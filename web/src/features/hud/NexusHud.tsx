@@ -161,29 +161,22 @@ export const NexusHud: React.FC<NexusHudProps> = ({
       .then((rawNext) => {
         const next = normalizeHudResponse(rawNext);
         setResponse(next);
-        if (COMPOSER_FLOW_ENABLED) {
-          const attentionRequest = ++attentionRequestSequence.current;
-          void nexus
-            .getAttention()
-            .then((group) => {
-              if (attentionRequest === attentionRequestSequence.current) {
-                setAttentionGroup(normalizeAttentionGroup(group));
-                setAttentionStale(false);
-                setAttentionUpdatedAt(Date.now());
-              }
-            })
-            .catch(() => {
-              // Keep the last known questions/approvals visible and mark stale.
-              if (attentionRequest === attentionRequestSequence.current) {
-                setAttentionStale(true);
-              }
-            });
-        } else {
-          attentionRequestSequence.current++;
-          setAttentionGroup(undefined);
-          setAttentionStale(false);
-          setAttentionUpdatedAt(null);
-        }
+        const attentionRequest = ++attentionRequestSequence.current;
+        void nexus
+          .getAttention()
+          .then((group) => {
+            if (attentionRequest === attentionRequestSequence.current) {
+              setAttentionGroup(normalizeAttentionGroup(group));
+              setAttentionStale(false);
+              setAttentionUpdatedAt(Date.now());
+            }
+          })
+          .catch(() => {
+            // Keep the last known questions/approvals visible and mark stale.
+            if (attentionRequest === attentionRequestSequence.current) {
+              setAttentionStale(true);
+            }
+          });
         setOffline(false);
         setLastSuccessAt(Date.now());
         // Presentation reads existing capacity state; it never probes providers.
@@ -214,7 +207,7 @@ export const NexusHud: React.FC<NexusHudProps> = ({
       });
     requestInFlight.current = task;
     return task;
-  }, [projectId, COMPOSER_FLOW_ENABLED]);
+  }, [projectId]);
 
   useEffect(() => {
     void refresh();

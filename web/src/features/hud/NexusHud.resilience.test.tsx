@@ -131,6 +131,46 @@ afterEach(async () => {
 });
 
 describe('HUD resilience (no silent disappearance)', () => {
+  it('keeps read-only attention polling available while Composer and Flow UI stay disabled', async () => {
+    applyOptionalFeatureSnapshot({
+      global: true,
+      features: { COMPOSER: false, FLOW: false, MISSIONS: false },
+    });
+    const response = baseHudResponse();
+    response.state!.missions = [
+      {
+        run_id: 'mission-off-1',
+        project_id: 'proj-1',
+        state: 'EXECUTING',
+        current_stage: 'Testing',
+        current_task_title: 'Flow-only task details',
+        completed_packages: 1,
+        total_packages: 2,
+        needs_user: false,
+        updated_at: '2026-12-26T20:00:00Z',
+      },
+    ];
+    const getHud = vi.spyOn(nexus, 'getHUDState').mockResolvedValue(response as never);
+    const getAttention = vi.spyOn(nexus, 'getAttention').mockResolvedValue({
+      needs_you: [],
+      completed: [],
+      failed: [],
+      all_items: [],
+      total_needs: 0,
+    });
+    const getCapacity = vi
+      .spyOn(nexus, 'getCapacityStatus')
+      .mockResolvedValue(capacityWithPace() as never);
+
+    await render(<NexusHud projectId="proj-1" />);
+    await flushMicrotasks();
+
+    expect(getHud).toHaveBeenCalledWith('proj-1');
+    expect(getAttention).toHaveBeenCalled();
+    expect(getCapacity).toHaveBeenCalled();
+    expect(host.textContent).not.toContain('Flow-only task details');
+  });
+
   it('keeps attention items visible with a stale badge when getAttention fails after a valid read', async () => {
     const getHud = vi.spyOn(nexus, 'getHUDState').mockResolvedValue(baseHudResponse() as never);
     const getAttention = vi.spyOn(nexus, 'getAttention').mockResolvedValue(attentionWithQuestion());
