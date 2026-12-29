@@ -4,10 +4,10 @@
 > parecer jurídico. `REVIEW` significa licença copyleft, ausente, ilegível ou
 > não reconhecida: exige decisão humana antes de distribuir.
 
-Escopo: módulos efetivamente usados nos builds linux/amd64, darwin/arm64 e windows/amd64 (`go list -deps ./...`), sem o módulo principal. A licença vem do arquivo publicado no diretório do módulo.
+Escopo: módulos efetivamente usados nos builds linux/amd64, darwin/arm64 e windows/amd64 (`go list -deps ./...`), sem o módulo principal. A fonte é o arquivo de licença ou a seção License explícita do README publicado pelo módulo.
 
 - Componentes: 48
-- Precisam de revisão: 1
+- Precisam de revisão: 0
 
 | Componente | Versão | Licença | Arquivo | Estado |
 | --- | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ Escopo: módulos efetivamente usados nos builds linux/amd64, darwin/arm64 e wind
 | `github.com/lucasb-eyer/go-colorful` | `v1.3.0` | MIT | LICENSE | OK |
 | `github.com/mattn/go-colorable` | `v0.1.15` | MIT | LICENSE | OK |
 | `github.com/mattn/go-isatty` | `v0.0.24` | MIT | LICENSE | OK |
-| `github.com/mattn/go-localereader` | `v0.0.1` | MISSING LICENSE FILE |  | REVIEW |
+| `github.com/mattn/go-localereader` | `v0.0.1` | MIT | README.md (declaração explícita) | OK |
 | `github.com/mattn/go-runewidth` | `v0.0.19` | MIT | LICENSE | OK |
 | `github.com/muesli/ansi` | `v0.0.0-20230316100256-276c6243b2f6` | MIT | LICENSE | OK |
 | `github.com/muesli/cancelreader` | `v0.2.2` | MIT | LICENSE | OK |
