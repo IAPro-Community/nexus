@@ -3,6 +3,7 @@ package intelligence
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 )
 
@@ -22,25 +23,12 @@ func (p *OpenAIIntelligenceProvider) NexReply(ctx context.Context, system, user 
 	if !p.Available(ctx) {
 		return "", ErrIntelligenceUnavailable
 	}
-	body := map[string]any{
-		"model": p.Model,
-		"messages": []map[string]string{
-			{"role": "system", "content": system},
-			{"role": "user", "content": user},
-		},
-	}
-	raw, err := p.doRequest(ctx, body)
+	resp, err := p.requestNexChat(ctx, system, user, false)
 	if err != nil {
 		return "", err
 	}
-	reply := strings.TrimSpace(string(raw))
-	if reply == "" {
-		return "", errors.New("empty Nex answer")
-	}
-	if len(reply) > 6000 {
-		reply = strings.ToValidUTF8(reply[:6000], "")
-	}
-	return reply, nil
+	defer resp.Body.Close()
+	return readNexJSON(ctx, resp.Body)
 }
 
 // NexReply runs a narrow read-only conversation prompt when and only when the
@@ -65,4 +53,31 @@ func (p *CLIProvider) NexReply(ctx context.Context, system, user string) (string
 		reply = strings.ToValidUTF8(reply[:6000], "")
 	}
 	return reply, nil
+}
+
+// Keep this policy local to the NEX call. A 307/308 redirect would otherwise
+// replay the potentially billable POST, even after a provider accepted it.
+func (p OpenAIIntelligenceProvider) requestNexChat(ctx context.Context, system, user string, stream bool) (*http.Response, error) {
+	client := *p.HTTPClient
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	p.HTTPClient = &client
+	body := map[string]any{
+		"model": p.Model,
+		"messages": []map[string]string{
+			{"role": "system", "content": system},
+			{"role": "user", "content": user},
+		},
+	}
+	if stream {
+		body["stream"] = true
+	}
+	resp, err := p.sendChatRequest(ctx, body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_ = resp.Body.Close()
+		return nil, ErrIntelligenceUnavailable
+	}
+	return resp, nil
 }

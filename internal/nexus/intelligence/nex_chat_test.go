@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestNexChatUsesConfiguredEndpointWithoutTools(t *testing.T) {
@@ -73,5 +74,81 @@ func TestCLIProviderNexChatRequiresVerifiedReadOnlyRunner(t *testing.T) {
 	}
 	if !readOnlyCalled || regularCalled {
 		t.Fatalf("expected only readOnlyCalled=true regularCalled=false, got readOnly=%v regular=%v", readOnlyCalled, regularCalled)
+	}
+}
+
+func TestNexStreamCompletionAndDisconnect(t *testing.T) {
+	for _, complete := range []bool{false, true} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req struct {
+				Stream bool `json:"stream"`
+			}
+			if json.NewDecoder(r.Body).Decode(&req) != nil || !req.Stream {
+				t.Error("missing stream")
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"olá\"}}]}\n\n"))
+			w.(http.Flusher).Flush()
+			if complete {
+				_, _ = w.Write([]byte("data: [DONE]\n\n"))
+			}
+		}))
+		var seen string
+		answer, err := NewOpenAIProvider(srv.URL, "fake", "test").StreamNexReply(context.Background(), "test", "test", func(text string) error { seen += text; return nil })
+		srv.Close()
+		if seen != "olá" || (complete && (err != nil || answer != seen)) || (!complete && (err == nil || answer != "")) {
+			t.Fatal(complete, seen, answer, err)
+		}
+	}
+}
+
+func TestNexStreamCancellationReachesProvider(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	disconnected := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"first\"}}]}\n\n"))
+		w.(http.Flusher).Flush()
+		select {
+		case <-r.Context().Done():
+			close(disconnected)
+		case <-time.After(3 * time.Second):
+		}
+	}))
+	defer srv.Close()
+	_, err := NewOpenAIProvider(srv.URL, "fake", "test").StreamNexReply(ctx, "test", "test", func(string) error { cancel(); return nil })
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	select {
+	case <-disconnected:
+	case <-time.After(4 * time.Second):
+		t.Fatal("upstream did not see cancellation")
+	}
+}
+
+func TestNexStreamAcceptsNullErrorButStopsOnProviderError(t *testing.T) {
+	for _, tc := range []struct {
+		name, event string
+		wantError   bool
+	}{
+		{"null error", `{"error":null,"choices":[{"delta":{"content":"olá"}}]}`, false},
+		{"provider error", `{"error":{"message":"provider failure"},"choices":[]}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				calls++
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = w.Write([]byte("data: " + tc.event + "\n\ndata: [DONE]\n\n"))
+			}))
+			defer server.Close()
+			var seen string
+			answer, err := NewOpenAIProvider(server.URL, "fake", "test").StreamNexReply(context.Background(), "test", "test", func(s string) error { seen += s; return nil })
+			if (err != nil) != tc.wantError || (!tc.wantError && (answer != "olá" || seen != "olá")) || (tc.wantError && (answer != "" || seen != "")) || calls != 1 {
+				t.Fatalf("answer=%q seen=%q err=%v calls=%d", answer, seen, err, calls)
+			}
+		})
 	}
 }

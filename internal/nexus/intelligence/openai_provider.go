@@ -279,7 +279,7 @@ Output ONLY valid JSON matching this schema:
 	return &parsed, nil
 }
 
-func (p *OpenAIIntelligenceProvider) doRequest(ctx context.Context, body map[string]any) ([]byte, error) {
+func (p *OpenAIIntelligenceProvider) sendChatRequest(ctx context.Context, body map[string]any) (*http.Response, error) {
 	reqData, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
@@ -296,12 +296,19 @@ func (p *OpenAIIntelligenceProvider) doRequest(ctx context.Context, body map[str
 		req.Header.Set("Authorization", "Bearer "+p.APIKey)
 	}
 
-	resp, err := p.HTTPClient.Do(req)
+	return p.HTTPClient.Do(req)
+}
+
+func (p *OpenAIIntelligenceProvider) doRequest(ctx context.Context, body map[string]any) ([]byte, error) {
+	resp, err := p.sendChatRequest(ctx, body)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	return readChatResponse(resp)
+}
 
+func readChatResponse(resp *http.Response) ([]byte, error) {
 	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxOpenAIResponseBytes+1))
 	if err != nil {
 		return nil, err
