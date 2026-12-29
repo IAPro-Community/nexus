@@ -206,6 +206,7 @@ func TestNexCompatibilityRouteProtection(t *testing.T) {
 	}
 	for _, route := range []struct{ method, path string }{
 		{http.MethodPost, "assistant"},
+		{http.MethodPost, "writing"},
 		{http.MethodPost, "threads/assistant"},
 		{http.MethodPost, "threads/conversation?conversation_id=sample"},
 		{http.MethodPost, "threads/conversation?conversation_id=sample&recovery=true"},
@@ -296,5 +297,71 @@ func TestNexCompatibilityNamedRoutes(t *testing.T) {
 	check(base, "original-request", "completed")
 	if api.calls.Load() != 0 {
 		t.Fatal("unexpected provider dispatch")
+	}
+}
+
+func TestNexCompatibilityWritingSession(t *testing.T) {
+	api := newNexCompatibilityAPI(t)
+	owner := api.session(t, "")
+	controller := api.session(t, RoleController)
+	preview := fmt.Sprintf(`{"project_id":%q,"cost_preview":true}`, api.project)
+	post := func(session *Session, body string) *http.Request {
+		return nexCompatibilityRequest(http.MethodPost, "writing", body, session)
+	}
+	approval := func(session *Session) string {
+		t.Helper()
+		w := api.expect(t, post(session, preview), http.StatusOK)
+		var result struct {
+			Binding string `json:"writing_binding"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || len(result.Binding) != 64 || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("missing private writing preview", err)
+		}
+		return result.Binding
+	}
+	draft := func(binding string) string {
+		return fmt.Sprintf(`{"project_id":%q,"message":"[NEX-WRITING]\nRevise this draft","writing_provider":"openai-compatible","writing_model":"fixture","writing_binding":%q}`, api.project, binding)
+	}
+
+	binding := approval(owner)
+	renew := fmt.Sprintf(`{"project_id":%q,"cost_preview":true,"writing_binding":%q}`, api.project, binding)
+	message := draft(binding)
+	for _, payload := range []string{preview, renew, message} {
+		api.expect(t, post(nil, payload), http.StatusUnauthorized)
+		for _, role := range []string{RoleViewer, RoleManager} {
+			api.expect(t, post(api.session(t, role), payload), http.StatusForbidden)
+		}
+		missing := post(owner, payload)
+		missing.Header.Del(csrfHeaderName)
+		api.expect(t, missing, http.StatusForbidden)
+		wrong := post(owner, payload)
+		wrong.Header.Set(csrfHeaderName, controller.CSRFToken)
+		api.expect(t, wrong, http.StatusForbidden)
+	}
+	// An authorized controller can request its own preview, but cannot
+	// revalidate or consume the local owner's approval.
+	api.expect(t, post(controller, renew), http.StatusConflict)
+	api.expect(t, post(controller, message), http.StatusConflict)
+	api.expect(t, post(owner, renew), http.StatusOK)
+	next, err := api.auth.RotateSession(owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.expect(t, post(owner, message), http.StatusUnauthorized)
+	api.expect(t, post(next, renew), http.StatusConflict)
+	api.expect(t, post(next, message), http.StatusConflict)
+	if api.calls.Load() != 0 {
+		t.Fatal("preview or rejected requests reached the model")
+	}
+	for _, session := range []*Session{controller, next} {
+		body := draft(approval(session))
+		w := api.expect(t, post(session, body), http.StatusOK)
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("writing response must not be cached")
+		}
+		api.expect(t, post(session, body), http.StatusConflict)
+	}
+	if api.calls.Load() != 2 {
+		t.Fatalf("expected one dispatch per fresh authorization, got %d", api.calls.Load())
 	}
 }

@@ -44,6 +44,7 @@ type NexusHandler struct {
 	nexActions            *nexus.NexActionService
 	nexModelLimiter       nexAssistantModelLimiter
 	nexCosts              nexCostConfirmations
+	nexWriting            nexWritingApprovals
 	voice                 *voice.Service
 	hostFilesystemEnabled bool
 	// remoteExposure reports whether this server is reachable beyond the

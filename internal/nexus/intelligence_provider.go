@@ -2,8 +2,10 @@ package nexus
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -368,6 +370,33 @@ type NexChatRoute struct {
 	Provider, Profile, Model string
 	Fallback                 bool
 	AllowPaidFallback        bool
+	DestinationID            string `json:"-"`
+	DestinationLabel         string `json:"-"`
+}
+
+// Bind consent to the effective provider instance. The URL can include
+// credentials or a tenant path, so only its host is suitable for display.
+// A missing identity must not authorize a writing request.
+func (r NexChatRoute) withDestination(mode coreconfig.IntelligenceMode, baseURL string) NexChatRoute {
+	r.DestinationID, r.DestinationLabel = "", ""
+	switch mode {
+	case coreconfig.IntelligenceOpenAICompatible:
+		u, err := url.Parse(baseURL)
+		if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
+			return r
+		}
+		r.DestinationLabel = u.Host
+	case coreconfig.IntelligenceCLI:
+		if r.Provider == "" || r.Profile == "" {
+			return r
+		}
+		r.DestinationLabel = r.Provider + "/" + r.Profile
+	default:
+		return r
+	}
+	identity := fmt.Sprintf("%q %q %q %q %q %t %t", mode, baseURL, r.Provider, r.Profile, r.Model, r.Fallback, r.AllowPaidFallback)
+	r.DestinationID = fmt.Sprintf("%x", sha256.Sum256([]byte(identity)))
+	return r
 }
 
 // ResolveNexChatProvider limits automatic routing to authorized read-only profiles.
@@ -389,8 +418,9 @@ func (n *Nexus) ResolveNexChatProviderWithRoute(ctx context.Context, projectID s
 	switch cfg.Mode {
 	case coreconfig.IntelligenceOpenAICompatible:
 		provider, provErr := intelligence.ProviderFromConfig(cfg)
-		if provErr == nil && provider != nil && provider.Available(ctx) {
-			return provider, "configured_model", nil, NexChatRoute{Provider: "openai-compatible", Model: cfg.Model}, nil
+		if endpoint, ok := provider.(*intelligence.OpenAIIntelligenceProvider); provErr == nil && ok && endpoint.Available(ctx) {
+			route := NexChatRoute{Provider: "openai-compatible", Model: endpoint.Model}
+			return provider, "configured_model", nil, route.withDestination(cfg.Mode, endpoint.BaseURL), nil
 		}
 		return nil, "", n.InspectNexSetupAssistance(ctx, "openai_config_invalid"), NexChatRoute{}, firstError(provErr, intelligence.ErrIntelligenceUnavailable)
 
@@ -404,7 +434,7 @@ func (n *Nexus) ResolveNexChatProviderWithRoute(ctx context.Context, projectID s
 			cfg.Profile = selected
 			provider, err := n.cliIntelligenceProvider(ctx, projectID, cfg)
 			if cli, ok := provider.(*intelligence.CLIProvider); err == nil && ok && cli.SupportsNexReadOnly() {
-				return cli, "configured_model", nil, route, nil
+				return cli, "configured_model", nil, route.withDestination(cfg.Mode, ""), nil
 			}
 		}
 		return nil, "", n.InspectNexSetupAssistance(ctx, "configured_cli_unavailable"), NexChatRoute{}, intelligence.ErrIntelligenceUnavailable

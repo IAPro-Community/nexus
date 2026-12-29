@@ -157,6 +157,10 @@ type nexAssistantTurn struct {
 }
 
 type nexAssistantChatRequest struct {
+	WritingBinding        string             `json:"writing_binding,omitempty"`
+	WritingProvider       string             `json:"writing_provider,omitempty"`
+	WritingProfile        string             `json:"writing_profile,omitempty"`
+	WritingModel          string             `json:"writing_model,omitempty"`
 	CostPreview           bool               `json:"cost_preview,omitempty"`
 	CostConfirmationToken string             `json:"cost_confirmation_token,omitempty"`
 	ConversationID        string             `json:"conversation_id,omitempty"`
@@ -619,7 +623,8 @@ func (h *NexusHandler) handleNexAssistant(w http.ResponseWriter, r *http.Request
 		return
 	}
 	named := r.URL.Path == nexNamedAssistantPath
-	if named && r.Method != http.MethodPost {
+	writing := r.URL.Path == nexWritingPath
+	if (named || writing) && r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
@@ -645,8 +650,33 @@ func (h *NexusHandler) handleNexAssistant(w http.ResponseWriter, r *http.Request
 		}
 		body.ProjectID = strings.TrimSpace(body.ProjectID)
 		body.Message = strings.TrimSpace(body.Message)
+		if writing {
+			w.Header().Set("Cache-Control", "no-store")
+			if h.auth != nil {
+				session := h.auth.AuthenticateRequest(r)
+				if session == nil || !session.CanControl() || session.CSRFToken == "" || r.Header.Get(csrfHeaderName) != session.CSRFToken {
+					writeError(w, http.StatusForbidden, "writing requires session control")
+					return
+				}
+			}
+			if !validNexWritingRequest(body) {
+				writeError(w, http.StatusBadRequest, "invalid writing request")
+				return
+			}
+			if _, err := h.nexAssistantQueryStore(r.Context(), body.ProjectID); err != nil {
+				if errors.Is(err, errNexAssistantProjectNotFound) {
+					writeError(w, http.StatusNotFound, "Nex project not found")
+				} else {
+					writeError(w, http.StatusServiceUnavailable, "Nex project unavailable")
+				}
+				return
+			}
+		} else if body.WritingBinding != "" || body.WritingProvider != "" || body.WritingProfile != "" || body.WritingModel != "" {
+			writeError(w, http.StatusBadRequest, "writing requires its own route")
+			return
+		}
 		if body.CostPreview && len(body.ProjectID) <= 128 {
-			h.previewNexCost(w, r, body.ProjectID)
+			h.previewNexCost(w, r, body.ProjectID, body.WritingBinding)
 			return
 		}
 		if len(body.CostConfirmationToken) > 128 || len(body.RequestID) > 128 || len(body.Message) == 0 || len(body.Message) > nexMessageBytes ||
@@ -660,6 +690,10 @@ func (h *NexusHandler) handleNexAssistant(w http.ResponseWriter, r *http.Request
 			return
 		}
 		body.History = history
+		if writing {
+			h.dispatchNexModel(w, r, body, nil)
+			return
+		}
 		state, err := h.hud.State(r.Context(), body.ProjectID)
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, "Nex context unavailable")
@@ -872,171 +906,7 @@ func (h *NexusHandler) handleNexAssistant(w http.ResponseWriter, r *http.Request
 			return
 		}
 
-		ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
-		defer cancel()
-		provider, replySource, setupAssistance, route, err := h.nexus.ResolveNexChatProviderWithRoute(ctx, body.ProjectID)
-		if err != nil {
-			detail := nexUnavailableReply(language, false)
-			if setupAssistance != nil && setupAssistance.CanAutoConfigure {
-				detail = nexUnavailableReply(language, true)
-			}
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
-				"error":            "nex_model_unavailable",
-				"detail":           detail,
-				"setup_assistance": setupAssistance,
-			})
-			return
-		}
-		chat, ok := provider.(intelligence.NexChatProvider)
-		if !ok {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
-				"error":            "nex_model_unavailable",
-				"detail":           nexUnsupportedProviderReply(language),
-				"setup_assistance": h.nexus.InspectNexSetupAssistance(ctx, "chat_unsupported"),
-			})
-			return
-		}
-
-		sessionID, controller := "", ""
-		if h.auth != nil {
-			if session := h.auth.AuthenticateRequest(r); session != nil {
-				sessionID = session.ID
-				if session.CanControl() && session.CSRFToken != "" && r.Header.Get(csrfHeaderName) == session.CSRFToken {
-					controller = session.ID
-				}
-			}
-		}
-		costService, _ := h.costService() // A nil service also denies dispatch.
-		quote := costService.QuoteNexChatSpend(ctx, body.ProjectID, route)
-		if !h.allowNexCost(w, body, quote, controller) {
-			return
-		}
-		// Citation identifiers are for local resolution only.
-		for i := range body.History {
-			body.History[i].EvidenceIDs = nil
-		}
-		personalSummary := ""
-		if body.Persist && h.nexMemory != nil {
-			personalSummary = h.nexMemory.BoundedSummary(400)
-		}
-		// Optional static project context comes from the Nexus scanner only.
-		// Scans are never started merely because someone asked a question.
-		projectFacts := []nexProjectFact{}
-		if body.IncludeProjectContext && body.ProjectID != "" {
-			view, contextErr := h.nexus.GetProjectIntelligence(ctx, body.ProjectID)
-			if contextErr == nil {
-				projectFacts = boundedNexProjectFacts(view)
-			}
-		}
-		// The model gets a bounded factual projection, not raw provider output,
-		// credentials, filesystem contents, or private transcripts.
-		data, _ := json.Marshal(struct {
-			Overview                nexAssistantOverview `json:"overview"`
-			System                  nexus.HUDSystemState `json:"system"`
-			Providers               []nexProviderSummary `json:"providers,omitempty"`
-			History                 []nexAssistantTurn   `json:"history"`
-			Message                 string               `json:"message"`
-			Language                string               `json:"language"`
-			PersonalSummary         string               `json:"personal_summary,omitempty"`
-			ProjectContextRequested bool                 `json:"project_context_requested"`
-			ProjectFacts            []nexProjectFact     `json:"project_facts"`
-		}{
-			Overview:                overview,
-			System:                  state.System,
-			Providers:               boundedNexProviders(state.Providers),
-			History:                 body.History,
-			Message:                 body.Message,
-			Language:                language,
-			PersonalSummary:         personalSummary,
-			ProjectContextRequested: body.IncludeProjectContext,
-			ProjectFacts:            projectFacts,
-		})
-		releaseModelCall, retryAfter, admitted := h.nexModelLimiter.acquire(sessionID)
-		if !admitted {
-			retrySeconds := int((retryAfter + time.Second - 1) / time.Second)
-			if retrySeconds < 1 {
-				retrySeconds = 1
-			}
-			w.Header().Set("Retry-After", fmt.Sprintf("%d", retrySeconds))
-			writeJSON(w, http.StatusTooManyRequests, map[string]any{
-				"error":               "nex_model_rate_limited",
-				"detail":              nexModelRateLimitedReply(language),
-				"retry_after_seconds": retrySeconds,
-			})
-			return
-		}
-		defer releaseModelCall()
-		if modelThread != nil {
-			if err := modelThread.ReserveModelRequest(body.RequestID, time.Now()); err != nil {
-				writeNexSaveError(w, err)
-				return
-			}
-		}
-		var answer string
-		stream := newNexReplyStream(w, r)
-		if stream != nil {
-			streaming, canStream := chat.(intelligence.NexStreamingProvider)
-			if err := stream.send(map[string]any{"type": "start", "streaming": canStream}); err != nil {
-				return
-			}
-			if canStream {
-				answer, err = streaming.StreamNexReply(ctx, nexPersonaV1, string(data), stream.delta)
-			} else {
-				answer, err = chat.NexReply(ctx, nexPersonaV1, string(data))
-			}
-		} else {
-			answer, err = chat.NexReply(ctx, nexPersonaV1, string(data))
-		}
-		if err == nil {
-			err = ctx.Err()
-		}
-		if err != nil {
-			if errors.Is(err, context.Canceled) {
-				return
-			}
-			if stream != nil {
-				_ = stream.send(map[string]any{"type": "error", "error": "nex_reply_failed", "detail": nexModelFailureReply(language)})
-				return
-			}
-			// Never echo raw provider errors: CLI/API errors may contain tokens
-			// or prompt material.
-			writeJSON(w, http.StatusBadGateway, map[string]any{
-				"error":  "nex_reply_failed",
-				"detail": nexModelFailureReply(language),
-			})
-			return
-		}
-		if replySource == "" {
-			replySource = "configured_model"
-		}
-		var userSequence int64
-		if persistExchange != nil {
-			saved, sequence, saveErr := persistExchange(answer, replySource)
-			if saveErr != nil {
-				if stream != nil {
-					code := "save_failed"
-					if errors.Is(saveErr, store.ErrNexConversationConflict) {
-						code = "request_conflict"
-					}
-					_ = stream.send(map[string]any{"type": "error", "error": code})
-					return
-				}
-				writeNexSaveError(w, saveErr)
-				return
-			}
-			answer, userSequence = saved, sequence
-		}
-		response := map[string]any{"answer": answer, "source": replySource}
-		if userSequence > 0 {
-			response["user_sequence"] = userSequence
-		}
-		response["provider"] = provider.Name()
-		if stream != nil {
-			response["type"] = "done"
-			_ = stream.send(response)
-			return
-		}
-		writeJSON(w, http.StatusOK, response)
+		h.dispatchNexModel(w, r, body, &nexChatContext{state: state, overview: overview, thread: modelThread, save: persistExchange})
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
@@ -1056,3 +926,204 @@ func writeNexSaveError(w http.ResponseWriter, err error) {
 
 const nexSpanishDecisions = "decisiones"
 const nexSpanishDecisionHistory = "historial de " + nexSpanishDecisions
+
+type nexChatContext struct {
+	state    nexus.HUDState
+	overview nexAssistantOverview
+	thread   *store.NexThread
+	save     func(string, string) (string, int64, error)
+}
+
+func (h *NexusHandler) nexChatProjection(ctx context.Context, body nexAssistantChatRequest, projection *nexChatContext, language string) []byte {
+	state, overview := projection.state, projection.overview
+	// Citation identifiers are for local resolution only.
+	for i := range body.History {
+		body.History[i].EvidenceIDs = nil
+	}
+	personalSummary := ""
+	if body.Persist && h.nexMemory != nil {
+		personalSummary = h.nexMemory.BoundedSummary(400)
+	}
+	// Optional static project context comes from the Nexus scanner only.
+	// Scans are never started merely because someone asked a question.
+	projectFacts := []nexProjectFact{}
+	if body.IncludeProjectContext && body.ProjectID != "" {
+		view, contextErr := h.nexus.GetProjectIntelligence(ctx, body.ProjectID)
+		if contextErr == nil {
+			projectFacts = boundedNexProjectFacts(view)
+		}
+	}
+	// The model gets a bounded factual projection, not raw provider output,
+	// credentials, filesystem contents, or private transcripts.
+	data, _ := json.Marshal(struct {
+		Overview                nexAssistantOverview `json:"overview"`
+		System                  nexus.HUDSystemState `json:"system"`
+		Providers               []nexProviderSummary `json:"providers,omitempty"`
+		History                 []nexAssistantTurn   `json:"history"`
+		Message                 string               `json:"message"`
+		Language                string               `json:"language"`
+		PersonalSummary         string               `json:"personal_summary,omitempty"`
+		ProjectContextRequested bool                 `json:"project_context_requested"`
+		ProjectFacts            []nexProjectFact     `json:"project_facts"`
+	}{
+		Overview:                overview,
+		System:                  state.System,
+		Providers:               boundedNexProviders(state.Providers),
+		History:                 body.History,
+		Message:                 body.Message,
+		Language:                language,
+		PersonalSummary:         personalSummary,
+		ProjectContextRequested: body.IncludeProjectContext,
+		ProjectFacts:            projectFacts,
+	})
+
+	return data
+}
+
+// A writing request shares the admission and cost controls but has no access to
+// conversation history, local commands, the scanner, memory or the HUD snapshot.
+func (h *NexusHandler) dispatchNexModel(w http.ResponseWriter, r *http.Request, body nexAssistantChatRequest, chatContext *nexChatContext) {
+	language := normalizeNexLanguage(body.Language)
+	ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
+	defer cancel()
+	provider, replySource, setupAssistance, route, err := h.nexus.ResolveNexChatProviderWithRoute(ctx, body.ProjectID)
+	if err != nil {
+		detail := nexUnavailableReply(language, false)
+		if setupAssistance != nil && setupAssistance.CanAutoConfigure {
+			detail = nexUnavailableReply(language, true)
+		}
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"error":            "nex_model_unavailable",
+			"detail":           detail,
+			"setup_assistance": setupAssistance,
+		})
+		return
+	}
+	chat, ok := provider.(intelligence.NexChatProvider)
+	if !ok {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"error":            "nex_model_unavailable",
+			"detail":           nexUnsupportedProviderReply(language),
+			"setup_assistance": h.nexus.InspectNexSetupAssistance(ctx, "chat_unsupported"),
+		})
+		return
+	}
+
+	sessionID, controller := "", ""
+	if h.auth != nil {
+		if session := h.auth.AuthenticateRequest(r); session != nil {
+			sessionID = session.ID
+			if session.CanControl() && session.CSRFToken != "" && r.Header.Get(csrfHeaderName) == session.CSRFToken {
+				controller = session.ID
+			}
+		}
+	}
+	costService, _ := h.costService() // A nil service also denies dispatch.
+	quote := costService.QuoteNexChatSpend(ctx, body.ProjectID, route)
+	if chatContext == nil && quote.Estimate.Fallback && !h.matchesNexWritingPreview(body, sessionID, route, quote, false) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "writing_route_changed"})
+		return
+	}
+	if !h.allowNexCost(w, body, quote, controller) {
+		return
+	}
+	_, isolated := provider.(*intelligence.OpenAIIntelligenceProvider)
+	if chatContext == nil && (!isolated || !h.matchesNexWritingPreview(body, sessionID, route, quote, true)) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "writing_route_changed"})
+		return
+	}
+	persona := nexPersonaV1
+	var data []byte
+	if chatContext == nil {
+		persona = nexWritingPersona
+		data, _ = json.Marshal(map[string]string{"message": strings.TrimPrefix(body.Message, nexWritingPrefix), "language": language})
+	} else {
+		data = h.nexChatProjection(ctx, body, chatContext, language)
+	}
+	releaseModelCall, retryAfter, admitted := h.nexModelLimiter.acquire(sessionID)
+	if !admitted {
+		retrySeconds := int((retryAfter + time.Second - 1) / time.Second)
+		if retrySeconds < 1 {
+			retrySeconds = 1
+		}
+		w.Header().Set("Retry-After", fmt.Sprintf("%d", retrySeconds))
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error":               "nex_model_rate_limited",
+			"detail":              nexModelRateLimitedReply(language),
+			"retry_after_seconds": retrySeconds,
+		})
+		return
+	}
+	defer releaseModelCall()
+	if chatContext != nil && chatContext.thread != nil {
+		if err := chatContext.thread.ReserveModelRequest(body.RequestID, time.Now()); err != nil {
+			writeNexSaveError(w, err)
+			return
+		}
+	}
+	var answer string
+	stream := newNexReplyStream(w, r)
+	if stream != nil {
+		streaming, canStream := chat.(intelligence.NexStreamingProvider)
+		if err := stream.send(map[string]any{"type": "start", "streaming": canStream}); err != nil {
+			return
+		}
+		if canStream {
+			answer, err = streaming.StreamNexReply(ctx, persona, string(data), stream.delta)
+		} else {
+			answer, err = chat.NexReply(ctx, persona, string(data))
+		}
+	} else {
+		answer, err = chat.NexReply(ctx, persona, string(data))
+	}
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return
+		}
+		if stream != nil {
+			_ = stream.send(map[string]any{"type": "error", "error": "nex_reply_failed", "detail": nexModelFailureReply(language)})
+			return
+		}
+		// Never echo raw provider errors: CLI/API errors may contain tokens
+		// or prompt material.
+		writeJSON(w, http.StatusBadGateway, map[string]any{
+			"error":  "nex_reply_failed",
+			"detail": nexModelFailureReply(language),
+		})
+		return
+	}
+	if replySource == "" {
+		replySource = "configured_model"
+	}
+	var userSequence int64
+	if chatContext != nil && chatContext.save != nil {
+		saved, sequence, saveErr := chatContext.save(answer, replySource)
+		if saveErr != nil {
+			if stream != nil {
+				code := "save_failed"
+				if errors.Is(saveErr, store.ErrNexConversationConflict) {
+					code = "request_conflict"
+				}
+				_ = stream.send(map[string]any{"type": "error", "error": code})
+				return
+			}
+			writeNexSaveError(w, saveErr)
+			return
+		}
+		answer, userSequence = saved, sequence
+	}
+	response := map[string]any{"answer": answer, "source": replySource}
+	if userSequence > 0 {
+		response["user_sequence"] = userSequence
+	}
+	response["provider"] = provider.Name()
+	if stream != nil {
+		response["type"] = "done"
+		_ = stream.send(response)
+		return
+	}
+	writeJSON(w, http.StatusOK, response)
+}

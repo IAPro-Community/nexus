@@ -230,6 +230,7 @@ func registerSystemRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/nex/assistant", s.authMiddleware(h.handleNexAssistant))
 	mux.HandleFunc("/api/v1/nex/intelligence/auto-configure", s.authMiddleware(h.handleNexIntelligenceAutoConfigure))
 	mux.HandleFunc("/api/v1/nex/conversation", s.authMiddleware(h.handleNexConversation))
+	mux.HandleFunc(nexWritingPath, s.authMiddleware(h.handleNexAssistant))
 	mux.HandleFunc(nexNamedAssistantPath, s.authMiddleware(h.handleNexAssistant))
 	mux.HandleFunc(nexNamedConversationPath, s.authMiddleware(h.handleNexConversation))
 	mux.HandleFunc("/api/v1/nex/events", s.authMiddleware(h.handleNexEvents))

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/nexus"
+	"github.com/IAPro-Community/nexus/internal/nexus/intelligence"
 )
 
 // Only a digest survives between requests. In particular, a temporary chat
@@ -90,9 +91,9 @@ func (h *NexusHandler) allowNexCost(w http.ResponseWriter, body nexAssistantChat
 
 // Preview the configured model route without reserving a request, opening a
 // thread, invoking the provider, creating an action or authorizing a charge.
-func (h *NexusHandler) previewNexCost(w http.ResponseWriter, r *http.Request, projectID string) {
+func (h *NexusHandler) previewNexCost(w http.ResponseWriter, r *http.Request, projectID, previousBinding string) {
 	w.Header().Set("Cache-Control", "no-store")
-	_, _, _, route, err := h.nexus.ResolveNexChatProviderWithRoute(r.Context(), projectID)
+	provider, _, _, route, err := h.nexus.ResolveNexChatProviderWithRoute(r.Context(), projectID)
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "nex_model_unavailable"})
 		return
@@ -103,5 +104,33 @@ func (h *NexusHandler) previewNexCost(w http.ResponseWriter, r *http.Request, pr
 		writeJSON(w, http.StatusPaymentRequired, map[string]any{"error": quote.Decision.Code, "detail": quote.Decision.Reason})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"cost_estimate": quote.Estimate})
+	response := map[string]any{"cost_estimate": quote.Estimate}
+	if r.URL.Path == nexWritingPath {
+		// A CLI may inherit a working directory or select an alternate profile.
+		if _, ok := provider.(*intelligence.OpenAIIntelligenceProvider); !ok {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "writing_isolation_unavailable"})
+			return
+		}
+		sessionID := ""
+		if h.auth != nil {
+			session := h.auth.AuthenticateRequest(r)
+			if session == nil {
+				writeError(w, http.StatusForbidden, "writing requires session control")
+				return
+			}
+			sessionID = session.ID
+		}
+		binding := h.nexWriting.authorize(previousBinding, sessionID, projectID, route, quote, false, time.Now())
+		if binding == "" && previousBinding != "" {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "writing_route_changed"})
+			return
+		}
+		if binding == "" {
+			writeError(w, http.StatusServiceUnavailable, "writing destination unavailable")
+			return
+		}
+		response["writing_binding"] = binding
+		response["writing_destination"] = route.DestinationLabel
+	}
+	writeJSON(w, http.StatusOK, response)
 }
