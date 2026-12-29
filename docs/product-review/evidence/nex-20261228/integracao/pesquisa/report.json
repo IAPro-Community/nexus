@@ -1,0 +1,73 @@
+{
+  "baseline": false,
+  "researchAPI": "fixture",
+  "chunkName": "chunks/NexSourceSearch-FXDZQFCS.js",
+  "events": [
+    "list",
+    "preview",
+    "cancel",
+    "list",
+    "preview",
+    "read"
+  ],
+  "blocked": [],
+  "shots": [
+    {
+      "file": "preview-320.png",
+      "width": 320,
+      "height": 568,
+      "contentWidth": 250,
+      "scroll": 250,
+      "controls": [
+        44,
+        44
+      ]
+    },
+    {
+      "file": "preview-768.png",
+      "width": 768,
+      "height": 1024,
+      "contentWidth": 354,
+      "scroll": 354,
+      "controls": [
+        44,
+        44
+      ]
+    },
+    {
+      "file": "preview-1440.png",
+      "width": 1440,
+      "height": 900,
+      "contentWidth": 354,
+      "scroll": 354,
+      "controls": [
+        32,
+        32
+      ]
+    },
+    {
+      "file": "comparison-320.png",
+      "width": 320,
+      "height": 568,
+      "contentWidth": 250,
+      "scroll": 250,
+      "controls": []
+    },
+    {
+      "file": "comparison-768.png",
+      "width": 768,
+      "height": 1024,
+      "contentWidth": 354,
+      "scroll": 354,
+      "controls": []
+    },
+    {
+      "file": "comparison-1440.png",
+      "width": 1440,
+      "height": 900,
+      "contentWidth": 354,
+      "scroll": 354,
+      "controls": []
+    }
+  ]
+}
