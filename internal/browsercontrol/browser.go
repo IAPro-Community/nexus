@@ -133,26 +133,29 @@ type Action struct {
 }
 
 type Session struct {
-	mu                 sync.Mutex
-	info               Info
-	previewOrigin      string
-	previewRegistry    *RuntimePreviewRegistry
-	previewViolation   bool
-	onPreviewViolation func()
-	wsURL              string
-	cmd                *exec.Cmd
-	done               chan struct{}
-	directory          string
-	closed             bool
-	cdpConn            *websocket.Conn
-	cdpNextID          int
-	researchRemoteIPs  map[string]researchDocumentResponse
-	controller         string
-	controllerUntil    time.Time
-	handoff            Handoff
-	streamMu           sync.Mutex
-	streamReaders      map[chan []byte]struct{}
-	streamCancel       context.CancelFunc
+	mu                   sync.Mutex
+	info                 Info
+	previewOrigin        string
+	previewRegistry      *RuntimePreviewRegistry
+	previewViolation     bool
+	onPreviewViolation   func()
+	wsURL                string
+	cmd                  *exec.Cmd
+	done                 chan struct{}
+	directory            string
+	closed               bool
+	cdpConn              *websocket.Conn
+	cdpNextID            int
+	researchRemoteIPs    map[string]researchDocumentResponse
+	researchMainFrameID  string
+	researchMainLoaderID string
+	researchUnsafe       researchUnsafeResponse
+	controller           string
+	controllerUntil      time.Time
+	handoff              Handoff
+	streamMu             sync.Mutex
+	streamReaders        map[chan []byte]struct{}
+	streamCancel         context.CancelFunc
 }
 
 type Manager struct {
@@ -644,6 +647,9 @@ func (s *Session) call(ctx context.Context, method string, params any, into any)
 		if msg.ID != id {
 			if msg.Method == "Network.responseReceived" {
 				s.recordResearchResponse(msg.Params)
+			}
+			if isResearchUnverifiableNetworkEvent(msg.Method) {
+				s.markResearchUnverifiableResponse()
 			}
 			if msg.Method == "Fetch.requestPaused" && s.previewOrigin != "" {
 				if err := s.handlePreviewRequestPaused(c, msg.Params); err != nil {

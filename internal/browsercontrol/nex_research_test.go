@@ -98,12 +98,111 @@ func TestNexResearchPublicConnectedAddress(t *testing.T) {
 	}
 	for _, raw := range []string{
 		"127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.1.1",
-		"100.64.0.1", "198.18.0.1", "192.0.2.1", "203.0.113.1", "224.0.0.1",
-		"::1", "::", "fc00::1", "fe80::1", "::ffff:127.0.0.1", "2001:db8::1", "64:ff9b::a00:1", "",
+		"0.1.2.3", "100.64.0.1", "198.18.0.1", "192.0.2.1", "203.0.113.1", "224.0.0.1",
+		"::1", "::", "::2", "fc00::1", "fe80::1", "::ffff:127.0.0.1", "2001:db8::1",
+		"2001:20::1", "3fff::1", "5f00::1", "64:ff9b::a00:1", "",
 	} {
 		if publicResearchIP(raw) {
 			t.Errorf("non-public address accepted: %s", raw)
 		}
+	}
+}
+
+func TestNexResearchRejectsUnsafeCurrentFrameResources(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		event map[string]any
+	}{
+		{
+			name: "private subresource",
+			event: map[string]any{
+				"frameId": "main", "loaderId": "main-loader", "type": "Image",
+				"response": map[string]any{"url": "https://assets.example.org/image.png", "remoteIPAddress": "10.0.0.2"},
+			},
+		},
+		{
+			name: "cached subresource",
+			event: map[string]any{
+				"frameId": "child", "loaderId": "child-loader", "type": "Document",
+				"response": map[string]any{"url": "https://docs.example.org/embed", "remoteIPAddress": "8.8.8.8", "fromDiskCache": true},
+			},
+		},
+		{
+			name: "resource without loader",
+			event: map[string]any{
+				"frameId": "child", "type": "Fetch",
+				"response": map[string]any{"url": "https://api.example.org/data", "remoteIPAddress": "192.168.1.1"},
+			},
+		},
+		{
+			name: "worker response without frame or loader",
+			event: map[string]any{
+				"type":     "Fetch",
+				"response": map[string]any{"url": "https://api.example.org/data", "remoteIPAddress": "10.0.0.2"},
+			},
+		},
+		{
+			name: "removed private iframe",
+			event: map[string]any{
+				"frameId": "removed", "loaderId": "removed-loader", "type": "Document",
+				"response": map[string]any{"url": "https://private.example.org/embed", "remoteIPAddress": "192.168.1.2"},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &Session{}
+			payload, err := json.Marshal(tc.event)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.recordResearchResponse(payload)
+			if s.researchResponsesArePublic(publicResearchIP) {
+				t.Fatal("unsafe response from a current page frame was accepted")
+			}
+		})
+	}
+
+	for _, event := range []string{
+		"Network.webSocketCreated", "Network.webTransportCreated",
+		"Network.directTCPSocketCreated", "Network.directUDPSocketCreated",
+	} {
+		s := &Session{}
+		if !isResearchUnverifiableNetworkEvent(event) {
+			t.Errorf("unverified transport is not classified: %s", event)
+			continue
+		}
+		s.markResearchUnverifiableResponse()
+		if s.researchResponsesArePublic(publicResearchIP) {
+			t.Errorf("unverified transport did not block page reads: %s", event)
+		}
+	}
+
+	s := &Session{
+		researchMainFrameID:  "main",
+		researchMainLoaderID: "old-loader",
+		researchUnsafe:       researchUnsafeResponse{remote: "127.0.0.1"},
+	}
+	publicNavigation, err := json.Marshal(map[string]any{
+		"frameId": "main", "loaderId": "new-loader", "type": "Document",
+		"response": map[string]any{"url": "https://docs.example.org/guide", "remoteIPAddress": "8.8.8.8"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.recordResearchResponse(publicNavigation)
+	if !s.researchResponsesArePublic(publicResearchIP) {
+		t.Fatal("a verified top-level navigation did not clear the prior page marker")
+	}
+	privateNavigation, err := json.Marshal(map[string]any{
+		"frameId": "main", "loaderId": "next-loader", "type": "Document",
+		"response": map[string]any{"url": "https://docs.example.org/guide", "remoteIPAddress": "10.0.0.2"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.recordResearchResponse(privateNavigation)
+	if s.researchResponsesArePublic(publicResearchIP) {
+		t.Fatal("a private top-level navigation was accepted after marker reset")
 	}
 }
 

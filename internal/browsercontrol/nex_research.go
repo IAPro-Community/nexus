@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -25,6 +26,16 @@ type researchDocumentResponse struct {
 	remote  string
 }
 
+type researchUnsafeResponse struct {
+	remote       string
+	unverifiable bool
+}
+
+type researchFrameTree struct {
+	Frame       researchFrame       `json:"frame"`
+	ChildFrames []researchFrameTree `json:"childFrames"`
+}
+
 var researchNonPublicRanges = []netip.Prefix{
 	netip.MustParsePrefix("100.64.0.0/10"),
 	netip.MustParsePrefix("192.0.0.0/24"),
@@ -34,12 +45,17 @@ var researchNonPublicRanges = []netip.Prefix{
 	netip.MustParsePrefix("198.51.100.0/24"),
 	netip.MustParsePrefix("203.0.113.0/24"),
 	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("0.0.0.0/8"),
 	netip.MustParsePrefix("64:ff9b::/96"),
 	netip.MustParsePrefix("64:ff9b:1::/48"),
 	netip.MustParsePrefix("100::/64"),
 	netip.MustParsePrefix("2001::/23"),
+	netip.MustParsePrefix("2001:20::/28"),
 	netip.MustParsePrefix("2001:db8::/32"),
 	netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("3fff::/20"),
+	netip.MustParsePrefix("5f00::/16"),
+	netip.MustParsePrefix("::/96"),
 }
 
 func publicResearchIP(raw string) bool {
@@ -59,9 +75,24 @@ func publicResearchIP(raw string) bool {
 	return true
 }
 
-// recordResearchResponse binds later page reads to the address Chrome actually
-// used for the main document. A separate DNS lookup would leave a rebinding
-// window and would not describe a cached page's connection.
+func (s *Session) markResearchUnverifiableResponse() {
+	if s.researchUnsafe == (researchUnsafeResponse{}) {
+		s.researchUnsafe.unverifiable = true
+	}
+}
+
+func isResearchUnverifiableNetworkEvent(method string) bool {
+	switch method {
+	case "Network.webSocketCreated", "Network.webTransportCreated", "Network.directTCPSocketCreated", "Network.directUDPSocketCreated":
+		return true
+	default:
+		return false
+	}
+}
+
+// recordResearchResponse binds reads to addresses observed by Chrome. Any
+// unsafe response stays attached to the top-level navigation until it changes,
+// including responses from workers or frames removed before extraction.
 func (s *Session) recordResearchResponse(raw json.RawMessage) {
 	var event struct {
 		FrameID  string `json:"frameId"`
@@ -72,24 +103,57 @@ func (s *Session) recordResearchResponse(raw json.RawMessage) {
 			RemoteIPAddress   string `json:"remoteIPAddress"`
 			FromDiskCache     bool   `json:"fromDiskCache"`
 			FromServiceWorker bool   `json:"fromServiceWorker"`
+			FromPrefetchCache bool   `json:"fromPrefetchCache"`
 		} `json:"response"`
 	}
-	if json.Unmarshal(raw, &event) != nil || event.Type != "Document" || event.FrameID == "" || event.LoaderID == "" {
+	if json.Unmarshal(raw, &event) != nil {
+		s.markResearchUnverifiableResponse()
 		return
 	}
-	if s.researchRemoteIPs == nil {
-		s.researchRemoteIPs = make(map[string]researchDocumentResponse)
+	parsed, parseErr := url.Parse(event.Response.URL)
+	if parseErr != nil {
+		s.markResearchUnverifiableResponse()
+		return
+	}
+	if parsed.Scheme == "about" || parsed.Scheme == "blob" || parsed.Scheme == "data" {
+		return
+	}
+	if event.FrameID == "" {
+		s.markResearchUnverifiableResponse()
+		return
 	}
 	remote := event.Response.RemoteIPAddress
-	if event.Response.FromDiskCache || event.Response.FromServiceWorker {
+	if event.Response.FromDiskCache || event.Response.FromServiceWorker || event.Response.FromPrefetchCache {
 		remote = ""
 	}
-	s.researchRemoteIPs[event.LoaderID] = researchDocumentResponse{frameID: event.FrameID, url: event.Response.URL, remote: remote}
-	if len(s.researchRemoteIPs) > 32 {
-		for loader := range s.researchRemoteIPs {
-			if loader != event.LoaderID {
-				delete(s.researchRemoteIPs, loader)
+	if event.Type == "Document" && event.LoaderID != "" {
+		if event.FrameID == s.researchMainFrameID && s.researchMainLoaderID != "" && event.LoaderID != s.researchMainLoaderID {
+			s.researchUnsafe = researchUnsafeResponse{}
+			s.researchMainLoaderID = event.LoaderID
+		}
+		if s.researchRemoteIPs == nil {
+			s.researchRemoteIPs = make(map[string]researchDocumentResponse)
+		}
+		s.researchRemoteIPs[event.LoaderID] = researchDocumentResponse{frameID: event.FrameID, url: event.Response.URL, remote: remote}
+		if len(s.researchRemoteIPs) > 32 {
+			for loader := range s.researchRemoteIPs {
+				if loader != event.LoaderID {
+					delete(s.researchRemoteIPs, loader)
+				}
 			}
+		}
+	}
+	unsafe := false
+	if event.Response.FromDiskCache || event.Response.FromServiceWorker || event.Response.FromPrefetchCache {
+		unsafe = true
+	} else if !publicResearchIP(remote) {
+		unsafe = true
+	}
+	if unsafe && s.researchUnsafe == (researchUnsafeResponse{}) {
+		if remote == "" {
+			s.researchUnsafe.unverifiable = true
+		} else {
+			s.researchUnsafe.remote = remote
 		}
 	}
 }
@@ -158,18 +222,24 @@ type researchFrame struct {
 	Unreachable string `json:"unreachableUrl"`
 }
 
-func (s *Session) researchFrameLocked(ctx context.Context) (researchFrame, error) {
+func (s *Session) researchFrameLocked(ctx context.Context) (researchFrameTree, error) {
 	var result struct {
-		Tree struct {
-			Frame researchFrame `json:"frame"`
-		} `json:"frameTree"`
+		Tree researchFrameTree `json:"frameTree"`
 	}
 	err := s.call(ctx, "Page.getFrameTree", map[string]any{}, &result)
 	frame := result.Tree.Frame
 	if err != nil || frame.Loader == "" || frame.ID == "" || frame.Mime != "text/html" || frame.Unreachable != "" {
-		return researchFrame{}, ErrNexResearchUnavailable
+		return researchFrameTree{}, ErrNexResearchUnavailable
 	}
-	return frame, nil
+	if s.researchMainFrameID == "" {
+		s.researchMainFrameID = frame.ID
+		s.researchMainLoaderID = frame.Loader
+	}
+	return result.Tree, nil
+}
+
+func (s *Session) researchResponsesArePublic(allowRemote func(string) bool) bool {
+	return !s.researchUnsafe.unverifiable && (s.researchUnsafe.remote == "" || allowRemote(s.researchUnsafe.remote))
 }
 
 type researchView struct {
@@ -244,12 +314,13 @@ func (s *Session) nexResearchPage(ctx context.Context, projectID string, expecte
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	frame, err := s.researchFrameLocked(ctx)
+	tree, err := s.researchFrameLocked(ctx)
 	if err != nil {
 		return NexResearchPage{}, err
 	}
+	frame := tree.Frame
 	response, ok := s.researchRemoteIPs[frame.Loader]
-	if !ok || response.frameID != frame.ID || response.url != frame.URL || !allowRemote(response.remote) {
+	if !ok || response.frameID != frame.ID || response.url != frame.URL || !allowRemote(response.remote) || !s.researchResponsesArePublic(allowRemote) {
 		return NexResearchPage{}, ErrNexResearchUnavailable
 	}
 	raw := frame.URL + frame.Fragment
@@ -289,7 +360,7 @@ func (s *Session) nexResearchPage(ctx context.Context, projectID string, expecte
 		page.Truncated = view.Truncated
 	}
 	last, err := s.researchFrameLocked(ctx)
-	if err != nil || last != frame || ctx.Err() != nil {
+	if err != nil || !reflect.DeepEqual(last, tree) || !s.researchResponsesArePublic(allowRemote) || ctx.Err() != nil {
 		return NexResearchPage{}, ErrNexResearchChanged
 	}
 	return page, nil
