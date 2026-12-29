@@ -197,7 +197,7 @@ const defaultRunner = ({ command, args, cwd }) => {
   return {
     status: result.status ?? 1,
     stdout: result.stdout || "",
-    stderr: result.stderr || "",
+    failureKind: result.error ? "process-error" : result.signal ? "terminated" : "nonzero-exit",
   };
 };
 
@@ -223,7 +223,9 @@ export function runPlan(plan, { runner = defaultRunner, logDir } = {}) {
       writeFileSync(
         resolve(logDir, `${safe}.log`),
         // Uploaded artifacts must not contain arbitrary output from subprocesses.
-        JSON.stringify({ ...result, passed: result.passed ? [...result.passed].filter(
+        JSON.stringify({ ...result,
+          failureKind: status === "failed" ? outcome.failureKind || "nonzero-exit" : undefined,
+          passed: result.passed ? [...result.passed].filter(
           (name) => [...clientTests.values()].some((tests) => tests.includes(name)),
         ) : undefined }) + "\n",
       );
@@ -525,17 +527,23 @@ function main() {
       ? PLATFORM_IDS.filter((platform) => !option(`--${platform}`))
       : [];
     const certificationJobUrl = option("--native-certification-job-url");
-    const records = PLATFORM_IDS.filter((platform) => !waivedPlatforms.includes(platform)).map((platform) => {
+    const repository = process.env.GITHUB_REPOSITORY || "IAPro-Community/nexus";
+    const activePlatforms = PLATFORM_IDS.filter((platform) => !waivedPlatforms.includes(platform));
+    if (activePlatforms.some((platform) => platform !== "linux-amd64") &&
+        (!ACTION_URL.test(certificationJobUrl || "") ||
+         !certificationJobUrl.startsWith("https://github.com/" + repository + "/actions/runs/"))) {
+      throw new Error("native records require --native-certification-job-url for this repository");
+    }
+    const records = activePlatforms.map((platform) => {
       const file = option(`--${platform}`);
       if (!file) throw new Error(`missing --${platform}`);
       const record = readJson(resolve(file));
       if (record.platform !== platform) {
         throw new Error(`--${platform} evidence declares platform ${record.platform}`);
       }
-      const repository = process.env.GITHUB_REPOSITORY || "IAPro-Community/nexus";
       const jobUrl = platform === "linux-amd64"
         ? "https://github.com/" + repository + "/actions/runs/" + ciRunId
-        : certificationJobUrl || record.jobUrl;
+        : certificationJobUrl;
       validatePlatformRecord(record, { plan: buildPlan({ contract, map, root, platform }), sourceSha, jobUrl });
       return record;
     });

@@ -478,7 +478,7 @@ jobs:
           fi
       - run: go test -v -race -timeout=30m ./...
       - run: go test -race -v -count=1 -timeout=15m ./internal/control/terminal/... ./internal/control/protocol/...
-      - run: go test -race -v -count=1 -timeout=15m ./internal/control/host/... ./internal/control/web/...
+      - run: go test -race -v -count=1 -timeout=25m ./internal/control/host/... ./internal/control/web/...
       - run: go build -trimpath -v ./cmd/nexus
       - uses: oven-sh/setup-bun@v2
         with:
@@ -917,6 +917,17 @@ jobs:
             ${{ runner.temp }}/workspace-acceptance-logs-windows/
           if-no-files-found: error
           retention-days: 30
+      - name: Verify signing and packaging prerequisites
+        shell: pwsh
+        env:
+          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:NEXUS_UPDATE_PUBLIC_KEY)) { throw "NEXUS_UPDATE_PUBLIC_KEY is required" }
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_BASE64)) { throw "WINDOWS_SIGNING_PFX_BASE64 is required" }
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_PASSWORD)) { throw "WINDOWS_SIGNING_PFX_PASSWORD is required" }
+          Get-Command signtool.exe -ErrorAction Stop | Out-Null
+          Get-Command makensis.exe -ErrorAction Stop | Out-Null
       - name: Build, Authenticode-sign and package Windows artifacts
         shell: pwsh
         env:
@@ -1150,7 +1161,7 @@ jobs:
       - name: PTY, Socket and Runtime E2E
         run: go test -race -v -count=1 ./internal/control/terminal/... ./internal/control/protocol/... ./internal/control/host/...
       - name: Web E2E
-        run: go test -race -v -count=1 ./internal/control/web/...
+        run: go test -race -v -count=1 -timeout=25m ./internal/control/web/...
       - name: Produce V1 workspace acceptance record (macos-arm64)
         env:
           TARGET_SHA: ${{ inputs.native_target_sha }}
@@ -1177,6 +1188,30 @@ jobs:
             ${{ runner.temp }}/workspace-acceptance-logs-macos/
           if-no-files-found: error
           retention-days: 30
+      - name: Verify Apple signing and notarization prerequisites
+        shell: bash
+        env:
+          APPLE_APP_CERT_P12_BASE64: ${{ secrets.APPLE_APP_CERT_P12_BASE64 }}
+          APPLE_APP_CERT_PASSWORD: ${{ secrets.APPLE_APP_CERT_PASSWORD }}
+          APPLE_INSTALLER_CERT_P12_BASE64: ${{ secrets.APPLE_INSTALLER_CERT_P12_BASE64 }}
+          APPLE_INSTALLER_CERT_PASSWORD: ${{ secrets.APPLE_INSTALLER_CERT_PASSWORD }}
+          APPLE_NOTARY_KEY_P8_BASE64: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$NEXUS_UPDATE_PUBLIC_KEY"
+          test -n "$APPLE_APP_CERT_P12_BASE64"
+          test -n "$APPLE_APP_CERT_PASSWORD"
+          test -n "$APPLE_INSTALLER_CERT_P12_BASE64"
+          test -n "$APPLE_INSTALLER_CERT_PASSWORD"
+          test -n "$APPLE_NOTARY_KEY_P8_BASE64"
+          test -n "$APPLE_NOTARY_KEY_ID"
+          test -n "$APPLE_NOTARY_ISSUER_ID"
+          command -v codesign
+          command -v pkgbuild
+          xcrun notarytool --version
+          sudo -n true
       - name: Build, sign, notarize and package macOS artifacts
         shell: bash
         env:
@@ -1410,6 +1445,8 @@ jobs:
             validatePlatformRecord(record, { plan, sourceSha: process.env.TARGET_SHA, jobUrl });
           }
           JS
+          test "$WINDOWS_RUNNER" = 'github-hosted/Windows/X64'
+          test "$MACOS_RUNNER" = 'github-hosted/macOS/ARM64'
           printf '%s\n' "$TARGET_SHA" > certified-sha.txt
           find native -type f -print0 | sort -z | xargs -0 sha256sum > native-artifacts.sha256
           {

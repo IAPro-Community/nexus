@@ -1,5 +1,7 @@
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import test from "node:test";
@@ -499,4 +501,15 @@ test("Vitest runs the locked script with the current Node executable", (t) => {
   const [runtime, , ...args] = readJson(resolve(cwd, "runtime"));
   assert.equal(runtime, process.execPath);
   assert.deepEqual(args, step.args);
+});
+
+test("assemble CLI requires independent native provenance from the repository", () => {
+  for (const extra of [[], ["--native-certification-job-url", "https://github.com/other/nexus/actions/runs/123"]]) {
+    const result = spawnSync(process.execPath, [
+      fileURLToPath(new URL("./workspace-acceptance-e2e.mjs", import.meta.url)),
+      "assemble", "--sha", SHA, "--ci-run-id", "123", ...extra,
+    ], { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /native records require --native-certification-job-url for this repository/);
+  }
 });
