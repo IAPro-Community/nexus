@@ -5,6 +5,7 @@
  * have verifiable evidence. Does not deploy or change Nexus/HUD itself.
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +16,10 @@ const fail=[];
 const check=(ok,msg)=>{if(!ok)fail.push(msg)};
 // A commit claim must exist in this checkout: a fabricated SHA is not approval.
 const commitExists=(sha)=>{try{execFileSync('git',['cat-file','-e',sha+'^{commit}'],{cwd:root,stdio:'ignore'});return true;}catch{return false;}};
+// Hash the uncompressed, unprefixed tar stream defined by `git archive`.
+const sourceArchiveSha256=(sha)=>createHash('sha256').update(execFileSync(
+ 'git',['archive','--format=tar',sha],{cwd:root,maxBuffer:256*1024*1024}
+)).digest('hex');
 // Every waiver must point at a real approval record committed in the repo.
 const approvalRecordFor=(evidence)=>{for(const e of evidence||[]){if(typeof e!=='string')continue;const match=e.match(/(docs\/[A-Za-z0-9_./-]+\.md)/);if(match)return match[1];}return null;};
 const ids=new Set();
@@ -60,11 +65,23 @@ for(const x of m.requirements||[]){
 if(m.status==='READY'){
  check(allPassed,'Release marked READY without PASSED evidence for all 11 gates; owner waivers do not substitute for evidence');
  check(m.public_site_allowed===true&&m.replace_hud_allowed===true,'READY state must activate both surfaces');
- check(typeof m.reference_commit==='string'&&/^[a-f0-9]{40}$/.test(m.reference_commit),'Missing 40-char source SHA');
- check(typeof m.release_artifact_sha256==='string'&&/^[a-f0-9]{64}$/.test(m.release_artifact_sha256),'Missing release artifact SHA-256');
+ const validReferenceCommit=typeof m.reference_commit==='string'&&/^[a-f0-9]{40}$/.test(m.reference_commit);
+ check(validReferenceCommit,'Missing 40-char source SHA');
+ const validArtifactSha=typeof m.release_artifact_sha256==='string'&&/^[a-f0-9]{64}$/.test(m.release_artifact_sha256);
+ check(validArtifactSha,'Missing release artifact SHA-256');
  check(Boolean(m.approval?.approved_by&&m.approval.approved_at&&m.approval.approved_commit),'Missing explicit human approval');
  check(!/^(nobody|none|placeholder|x+)$/i.test(String(m.approval?.approved_by||'')),'Owner approval identity is a placeholder');
- check(commitExists(m.reference_commit),'reference_commit does not exist in this checkout');
+ const referenceCommitExists=validReferenceCommit&&commitExists(m.reference_commit);
+ check(referenceCommitExists,'reference_commit does not exist in this checkout');
+ if(referenceCommitExists&&validArtifactSha){
+  try{
+   const computedArtifactSha=sourceArchiveSha256(m.reference_commit);
+   check(computedArtifactSha===m.release_artifact_sha256,
+    'release_artifact_sha256 does not match git archive --format=tar of reference_commit');
+  }catch{
+   check(false,'could not compute git archive --format=tar for reference_commit');
+  }
+ }
  check(m.approval?.approved_commit===m.reference_commit,'Approval must bind to exact source SHA');
 } else {
  check(m.public_site_allowed===false,'Site publication must be false while BLOCKED');

@@ -86,7 +86,22 @@ jobs:
           path: ${{ runner.temp }}/workspace-acceptance-linux-amd64.json
           if-no-files-found: error
           retention-days: 30
+      - name: Check NEX gate for Linux preview package
+        id: nex-preview-publication
+        env:
+          NEX_EXPECTED_REFERENCE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_version="v$(tr -d '\r\n[:space:]' < VERSION)"
+          if node scripts/verify-nex-release-target.mjs "$release_version"; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::NEX binary upload is blocked until readiness passes for this exact SHA."
+          fi
       - uses: actions/upload-artifact@v4
+        if: steps.nex-preview-publication.outputs.allowed == 'true'
         with:
           name: preview-linux
           path: preview-out/*.tar.gz
@@ -159,7 +174,24 @@ jobs:
           path: ${{ runner.temp }}/workspace-acceptance-windows-amd64.json
           if-no-files-found: error
           retention-days: 30
+      - name: Check NEX gate for Windows preview package
+        id: nex-preview-publication
+        env:
+          NEX_EXPECTED_REFERENCE_SHA: ${{ github.sha }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $releaseVersion = "v$((Get-Content VERSION -Raw).Trim())"
+          node scripts/verify-nex-release-target.mjs $releaseVersion
+          $gateExitCode = $LASTEXITCODE
+          if ($gateExitCode -eq 0) {
+            "allowed=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "allowed=false" >> $env:GITHUB_OUTPUT
+            Write-Host 'NEX binary upload is blocked until readiness passes for this exact SHA.'
+          }
       - uses: actions/upload-artifact@v4
+        if: steps.nex-preview-publication.outputs.allowed == 'true'
         with:
           name: preview-windows
           path: preview-out/*.zip
@@ -243,7 +275,22 @@ jobs:
           path: ${{ runner.temp }}/workspace-acceptance-macos-arm64.json
           if-no-files-found: error
           retention-days: 30
+      - name: Check NEX gate for macOS preview package
+        id: nex-preview-publication
+        env:
+          NEX_EXPECTED_REFERENCE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_version="v$(tr -d '\r\n[:space:]' < VERSION)"
+          if node scripts/verify-nex-release-target.mjs "$release_version"; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::NEX binary upload is blocked until readiness passes for this exact SHA."
+          fi
       - uses: actions/upload-artifact@v4
+        if: steps.nex-preview-publication.outputs.allowed == 'true'
         with:
           name: preview-macos-${{ matrix.arch }}
           path: preview-out/*
@@ -305,17 +352,14 @@ jobs:
         with:
           node-version: '22.14.0'
       - name: Require approved NEX candidate before publishing preview
+        env:
+          NEX_EXPECTED_REFERENCE_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
           release_version="v$(tr -d '\r\n[:space:]' < VERSION)"
           node scripts/verify-nex-release-target.mjs "$release_version"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          approved="$(jq -er '.reference_commit | select(type == "string")' docs/design/nex/RELEASE_READINESS.json)"
-          test "$approved" = "$GITHUB_SHA" || {
-            echo "Refusing preview publication: readiness is not approved for exact SHA $GITHUB_SHA" >&2
-            exit 1
-          }
       - uses: actions/download-artifact@v4
         with:
           pattern: preview-*

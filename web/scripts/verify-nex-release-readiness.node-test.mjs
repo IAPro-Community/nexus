@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,9 @@ function fixture({ status, waivedGate = '' }) {
   execFileSync('git', ['add', '-A'], { cwd: repo });
   execFileSync('git', ['commit', '-qm', 'fixture'], { cwd: repo });
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim();
+  const sourceArchiveSha = createHash('sha256')
+    .update(execFileSync('git', ['archive', '--format=tar', sha], { cwd: repo }))
+    .digest('hex');
 
   const manifest = {
     schema_version: '1.1',
@@ -54,7 +58,7 @@ function fixture({ status, waivedGate = '' }) {
     public_site_allowed: status === 'READY',
     replace_hud_allowed: status === 'READY',
     reference_commit: sha,
-    release_artifact_sha256: 'a'.repeat(64),
+    release_artifact_sha256: sourceArchiveSha,
     approval: { approved_by: 'Nexus test owner', approved_at: '2026-12-25', approved_commit: sha },
     requirements: gateIds.map((id) => ({
       id,
@@ -92,6 +96,19 @@ test('READY requires all 11 gates PASSED and exact-SHA owner approval', () => {
 
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /11 PASSED \/ 11 gates/);
+});
+
+test('READY rejects a source archive digest that does not match reference_commit', () => {
+  const repo = fixture({ status: 'READY' });
+  const manifestPath = path.join(repo, 'docs/design/nex/RELEASE_READINESS.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  manifest.release_artifact_sha256 = '0'.repeat(64);
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
+  const result = run(repo);
+
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /release_artifact_sha256 does not match git archive --format=tar/);
 });
 
 test('owner waivers do not satisfy READY', () => {

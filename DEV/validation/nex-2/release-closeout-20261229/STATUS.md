@@ -135,7 +135,14 @@ Checks run on this update:
 Remaining blockers:
 
 - `release_target` remains the already-tagged `v1.0.1`. Patch versus minor is still an owner decision; no version or target was changed. The gate now fails closed until the chosen future version and target are updated together.
-- `release_artifact_sha256` is still format-checked only. The manifest does not identify which file or deterministic bundle this value covers; define that contract before adding a comparison to built output.
+- `release_artifact_sha256` names the source archive of `reference_commit` in `release_artifact_note`, but its byte encoding was not exact and its recorded value did not reproduce under common formats. Codex added a canonical method and a READY-time comparison below; the historical digest remains unchanged.
 - The remote Nexus-Site preview ref can still deploy its stale NEX showcase. This requires repository-admin handling or a narrowly scoped Site release-path change; no Site push/deploy was made.
 - The active soak and exact-candidate work remain pending. Linux Wayland is the only available local homologation environment; Linux X11, Windows, macOS, and physical mobile QA remain unavailable.
 - Exact-SHA human visual approval and admin checks for the self-hosted `nexus-ci` runner and `beta-signing` environment remain outstanding.
+
+## Update — archive integrity and public preview artifacts (2026-12-29 19:50 UTC)
+
+- The canonical archive method is now explicit in `RELEASE_READINESS.json`: SHA-256 of the uncompressed, unprefixed `git archive --format=tar <reference_commit>` stream. The readiness verifier compares this digest whenever a manifest claims `READY`; the isolated verifier tests pass for a matching archive and reject a mismatch.
+- The historic `f878c898...` digest does not match the defined plain-tar form for `1b588fdf8ec2111babca7367800c2ce40b1ddcad`; local output was `33867c377fd28b8df48da26776b01e6fd395d9d16c7209a9e5b52d6cef1a3f3d`. Tar.gz, zip, gzip, and common prefix variants did not reproduce the recorded value. The value and approval are unchanged; a future exact candidate needs a fresh owner-approved digest.
+- The Nexus repository is public. Linux, Windows, and macOS `preview-*` binary artifacts are now uploaded only if readiness passes and `reference_commit` equals the triggering SHA. Separate workspace-acceptance JSON artifacts remain available while blocked.
+- `node --test scripts/release-version.test.mjs`: PASS, 7/7. `node --test web/scripts/verify-nex-release-readiness.node-test.mjs`: PASS, 4/4. `docs-verify`: PASS (331 Markdown files, 33 required files/assets). YAML parses and `git diff --check` pass.

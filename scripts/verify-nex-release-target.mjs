@@ -43,6 +43,17 @@ function main() {
   const releaseVersion = process.argv[2];
   const manifest = JSON.parse(readFileSync(releaseReadinessPath, "utf8"));
   const target = validateNexReleaseTarget(manifest.release_target);
+  const expectedReferenceSha = process.env.NEX_EXPECTED_REFERENCE_SHA;
+  if (expectedReferenceSha) {
+    if (!/^[0-9a-f]{40}$/.test(expectedReferenceSha)) {
+      throw new Error("NEX_EXPECTED_REFERENCE_SHA must be a 40-character lowercase commit SHA");
+    }
+    if (manifest.reference_commit !== expectedReferenceSha) {
+      throw new Error(
+        `Readiness reference_commit ${manifest.reference_commit} does not match expected SHA ${expectedReferenceSha}`,
+      );
+    }
+  }
   if (!isNexReleaseTarget(releaseVersion, target)) {
     throw new Error(
       `Release ${releaseVersion} does not match the declared NEX target ${target}; update the release target before publishing.`,

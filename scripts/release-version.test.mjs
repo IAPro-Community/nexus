@@ -51,18 +51,23 @@ test("NEX target CLI fails closed, including for non-target releases and symlink
     await writeFile(path.join(scripts, "verify-nex-release-readiness.mjs"), "process.exit(3);\n");
     await writeFile(
       path.join(dir, "docs/design/nex/RELEASE_READINESS.json"),
-      JSON.stringify({ release_target: "v1.0.2" }),
+      JSON.stringify({ release_target: "v1.0.2", reference_commit: "a".repeat(40) }),
     );
-    const status = (script, ...args) => spawnSync(process.execPath, [script, ...args]).status;
+    const status = (script, args, expectedReferenceSha = "") =>
+      spawnSync(process.execPath, [script, ...args], {
+        env: { ...process.env, NEX_EXPECTED_REFERENCE_SHA: expectedReferenceSha },
+      }).status;
 
-    assert.equal(status(helper, "v1.0.2"), 3);
-    assert.equal(status(helper, "v1.1.0"), 1);
-    assert.equal(status(helper, "v1.0.2\n"), 1);
-    assert.equal(status(helper), 1);
+    assert.equal(status(helper, ["v1.0.2"]), 3);
+    assert.equal(status(helper, ["v1.0.2"], "a".repeat(40)), 3);
+    assert.equal(status(helper, ["v1.0.2"], "b".repeat(40)), 1);
+    assert.equal(status(helper, ["v1.1.0"]), 1);
+    assert.equal(status(helper, ["v1.0.2\n"]), 1);
+    assert.equal(status(helper, []), 1);
     if (process.platform !== "win32") {
       const link = path.join(dir, "linked-helper.mjs");
       await symlink(helper, link);
-      assert.equal(status(link, "v1.0.2"), 3);
+      assert.equal(status(link, ["v1.0.2"]), 3);
     }
   } finally {
     await rm(dir, { recursive: true, force: true });
