@@ -263,7 +263,11 @@ func resolveAllowedGitDiffDir(ctx context.Context, canonicalPath, requestedWorkt
 	if raw == "" {
 		return base, nil
 	}
-	candidate := filepath.Clean(raw)
+	candidate, err := filepath.EvalSymlinks(filepath.Clean(raw))
+	if err != nil {
+		return "", fmt.Errorf("worktree %q is not registered for this project", raw)
+	}
+	candidate = filepath.Clean(candidate)
 	if candidate == base {
 		return base, nil
 	}
