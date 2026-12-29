@@ -4,7 +4,9 @@
 - Current UI-removal commit: `09e7321b31a59a220d5df4cdbfd7da495f17a414`.
 - Follow-up noindex/asset-guard commit: `21b7f8e60e748c2d61e6e07064322e0ebcbd8b18`.
 - Site mirror commit: `0caa70844cce1d87dcbeb2d4056ff59b10d59549`.
-- Canonical Nexus manifest source SHA in that mirror: `5f0afbabed0ec82e4bd449873e5ca47ae620f0b6`.
+- Canonical Nexus manifest source SHA in the initial mirror: `5f0afbabed0ec82e4bd449873e5ca47ae620f0b6` (**invalid; no such commit exists**).
+- Correct source commit: `5f0afbab3bb475aacf56fc7b62ac727de20f979f`; manifest Git blob: `88e6fa13b5db7276516b60cc5453fe17cfbf3afc`.
+- Follow-up correction is in the Nexus-Site working tree: it stores a byte-for-byte canonical manifest snapshot, verifies its Git blob/SHA-256, compares all 11 mirrored gates/evidence/notes, and checks the pinned source commit/blob through a Nexus checkout in CI. Publication tests pass 11/11; built-output guard passes; `--require-ready` still fails because the release remains BLOCKED.
 
 ## Finding and correction
 
