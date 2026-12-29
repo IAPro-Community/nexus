@@ -27,8 +27,10 @@ BLOCKED  node scripts/verify-nex-release-readiness.mjs --require-ready
 
 BLOCKED  make lint-go did not complete in this host. The host probe
          pkg-config --modversion gtk+-3.0 reports that gtk+-3.0 is missing.
-BLOCKED  make docs-verify reports the global visual screenshot manifest stale
-         after changes since 67ba393d and cannot certify the changed UI files.
+PASS  SKIP_BUILD=1 NEXUS_E2E_BINARY=/tmp/nex-nexus-f76598cd \
+        npm --prefix web run docs:capture
+      captured 10 synthetic surfaces; 11 manifest rows at f76598cd.
+PASS  make docs-verify in a clean worktree at f76598cd.
 
 The browser E2E endpoint and page contents are synthetic fixtures. These
 results are local engineering evidence, not native or public homologation.

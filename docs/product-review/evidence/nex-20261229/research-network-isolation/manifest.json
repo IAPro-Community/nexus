@@ -39,7 +39,7 @@
     "focused_golangci_lint": "PASS",
     "focused_go_vet": "PASS",
     "full_go_lint": "BLOCKED: GTK 3 development package gtk+-3.0 unavailable on host",
-    "docs_verify": "BLOCKED: global visual screenshot manifest is stale after changes since 67ba393d",
+    "docs_verify": "PASS: global synthetic screenshots recaptured at f76598cdd0f5475673ba5e6ff5ef04392851ea57",
     "joint_nex_release": "BLOCKED: 4 PASSED + 7 WAIVED_BY_OWNER / 11 gates; public site false"
   },
   "artifacts": [
