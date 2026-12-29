@@ -61,7 +61,6 @@
   "explain.rejected": "no elegible: {{.Reason}}",
   "explain.tip": "Datos brutos de puntuación: {{.Command}}",
   "explain.factor.capacity": "{{.Value}}% de cuota disponible",
-  "explain.factor.resets_soon": "la cuota se renueva pronto, por eso se gasta primero",
   "explain.factor.priority": "prioridad nivel {{.Value}}",
   "explain.factor.bound": "vinculada a este workspace",
   "explain.factor.binding_ignored": "vínculo del workspace ignorado: solo quedan {{.Value}}% (mínimo {{.Floor}}%)",

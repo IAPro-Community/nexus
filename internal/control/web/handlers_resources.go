@@ -162,6 +162,7 @@ func (h *NexusHandler) handleResourceRecommend(w http.ResponseWriter, r *http.Re
 	var req struct {
 		Requirements nexus.TaskRequirements `json:"requirements"`
 		Policy       string                 `json:"policy"`
+		Workspace    string                 `json:"workspace"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
@@ -181,7 +182,16 @@ func (h *NexusHandler) handleResourceRecommend(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusRequestTimeout, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, result)
+	order, err := nexus.AccountEntryOrder(r.Context(), req.Workspace)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	nexus.ApplyEntryOrder(&result, order)
+	writeJSON(w, http.StatusOK, struct {
+		nexus.RecommendationResult
+		EntryOrder []nexus.EntryOrderItem `json:"entry_order"`
+	}{result, order})
 }
 
 // handleDesktopCommand POST /api/v1/desktop/commands

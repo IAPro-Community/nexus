@@ -1492,28 +1492,11 @@ func explainCmd(args []string) error {
 		return fmt.Errorf("usage: %s explain <provider> [--json]", progName())
 	}
 	prov := positional[0]
-	cfg, _ := config.LoadConfig()
-	qEng := quota.NewEngine(5 * time.Minute)
-	cdTracker := cooldown.NewTracker()
-	sel := scheduler.NewSelector(cfg, qEng, cdTracker)
-	sel.SetSessionLoad(claude.WithBackgroundLoad(registry.DefaultRegistry().SessionLoad()))
-
-	ps, _ := profile.List()
-	var candidates []model.Profile
-	accounts := make(map[string]model.AccountInfo)
-	for _, p := range ps {
-		if p.Provider == prov {
-			candidates = append(candidates, p)
-			accounts[p.Name] = profile.GetAccountInfo(prov, p.Name)
-			snap := profile.GetUsageSnapshot(prov, p.Name)
-			account := accounts[p.Name]
-			account.Usage = snap
-			accounts[p.Name] = account
-		}
-	}
-
 	cwd, _ := os.Getwd()
-	res, _ := sel.SelectBestProfile(context.Background(), prov, cwd, candidates, accounts, nil)
+	res, _, err := nexus.AccountSelection(context.Background(), prov, cwd)
+	if err != nil {
+		return err
+	}
 	if asJSON {
 		b, err := json.MarshalIndent(res, "", "  ")
 		if err != nil {

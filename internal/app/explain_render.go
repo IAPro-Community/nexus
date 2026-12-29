@@ -1,7 +1,9 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/core/scheduler"
@@ -16,7 +18,7 @@ func explainFactorText(f scheduler.ScoreFactor) string {
 		"Floor": fmt.Sprintf("%.0f", f.Floor),
 	}
 	switch f.Code {
-	case "capacity", "resets_soon", "priority", "bound", "binding_ignored",
+	case "capacity", "priority", "bound", "binding_ignored",
 		"default", "opaque_quota", "unknown_quota", "unmeasured_capacity", "open_sessions":
 		return localization.T("explain.factor."+f.Code, data)
 	}
@@ -65,9 +67,22 @@ func renderSelectionExplanation(provider string, res *scheduler.SelectionResult)
 	}
 	sb.WriteString("\n")
 
-	for _, ev := range res.Evaluations {
+	// Queued accounts first, numbered in the order they enter; then the rest.
+	position := make(map[string]int, len(res.Order))
+	for i, name := range res.Order {
+		position[name] = i + 1
+	}
+	ranked := slices.Clone(res.Evaluations)
+	slices.SortStableFunc(ranked, func(a, b scheduler.CandidateEvaluation) int {
+		last := len(res.Order) + 1
+		return cmp.Compare(cmp.Or(position[a.Profile.Name], last), cmp.Or(position[b.Profile.Name], last))
+	})
+	for _, ev := range ranked {
 		name := ev.Profile.Name
-		if res.SelectedProfile != nil && name == res.SelectedProfile.Name {
+		if n := position[name]; n > 0 {
+			name = fmt.Sprintf("%d. %s", n, name)
+		}
+		if res.SelectedProfile != nil && ev.Profile.Name == res.SelectedProfile.Name {
 			name += " *"
 		}
 		if !ev.Eligible {

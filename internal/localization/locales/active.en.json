@@ -61,7 +61,6 @@
   "explain.rejected": "not eligible: {{.Reason}}",
   "explain.tip": "Raw scoring data: {{.Command}}",
   "explain.factor.capacity": "{{.Value}}% quota available",
-  "explain.factor.resets_soon": "quota resets soon, so it is spent first",
   "explain.factor.priority": "priority level {{.Value}}",
   "explain.factor.bound": "bound to this workspace",
   "explain.factor.binding_ignored": "workspace binding ignored: only {{.Value}}% left (minimum {{.Floor}}%)",

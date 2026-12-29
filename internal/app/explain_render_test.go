@@ -15,7 +15,7 @@ func explainFixture() *scheduler.SelectionResult {
 		SelectedProfile: &winner,
 		Evaluations: []scheduler.CandidateEvaluation{
 			{Profile: winner, Eligible: true, Score: 123.4, Factors: []scheduler.ScoreFactor{
-				{Code: "capacity", Value: 40}, {Code: "resets_soon"}}},
+				{Code: "capacity", Value: 40}}},
 			{Profile: model.Profile{Provider: "agy", Name: "late"}, Eligible: true, Factors: []scheduler.ScoreFactor{
 				{Code: "capacity", Value: 60}}},
 			{Profile: model.Profile{Provider: "agy", Name: "offline"}, Eligible: false, RejectReason: "authentication required"},
@@ -27,9 +27,9 @@ func TestRenderSelectionExplanationIsPlainAndLocalized(t *testing.T) {
 	defer localization.Set(localization.Current())
 
 	for lang, want := range map[string][]string{
-		"en":    {"Chosen account: expiring", "40% quota available", "resets soon", "not eligible"},
-		"pt-BR": {"Conta escolhida: expiring", "40% de cota disponível", "renova em breve", "não elegível"},
-		"es":    {"Cuenta elegida: expiring", "40% de cuota disponible", "se renueva pronto", "no elegible"},
+		"en":    {"Chosen account: expiring", "40% quota available", "not eligible"},
+		"pt-BR": {"Conta escolhida: expiring", "40% de cota disponível", "não elegível"},
+		"es":    {"Cuenta elegida: expiring", "40% de cuota disponible", "no elegible"},
 	} {
 		localization.Set(lang)
 		out := renderSelectionExplanation("agy", explainFixture())

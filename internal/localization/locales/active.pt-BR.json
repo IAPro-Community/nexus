@@ -61,7 +61,6 @@
   "explain.rejected": "não elegível: {{.Reason}}",
   "explain.tip": "Dados brutos de pontuação: {{.Command}}",
   "explain.factor.capacity": "{{.Value}}% de cota disponível",
-  "explain.factor.resets_soon": "a cota renova em breve, então é gasta primeiro",
   "explain.factor.priority": "prioridade nível {{.Value}}",
   "explain.factor.bound": "vinculada a este workspace",
   "explain.factor.binding_ignored": "vínculo do workspace ignorado: restam só {{.Value}}% (mínimo {{.Floor}}%)",
