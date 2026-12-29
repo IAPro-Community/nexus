@@ -1157,7 +1157,8 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
           ref={chatInputRef}
           className={styles.chatInput}
           value={input}
-          disabled={sending || clearing}
+          readOnly={sending || clearing}
+          aria-busy={sending || clearing}
           onChange={(event) => {
             setInput(event.target.value);
             setChatRequestError(null);

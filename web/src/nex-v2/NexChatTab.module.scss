@@ -10,7 +10,6 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-start;
   gap: var(--nx-space-1);
 }
 
@@ -188,7 +187,7 @@
   border-color: var(--nx-focus);
 }
 
-.chatInput:disabled {
+.chatInput:read-only {
   cursor: wait;
 }
 
@@ -347,6 +346,10 @@
 }
 
 @media (max-width: 360px) {
+  .chatMessages {
+    min-height: var(--nx-touch-min);
+  }
+
   .chatRequestError {
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
