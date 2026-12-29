@@ -38,15 +38,6 @@ func NexHUDTrayIcon() []byte {
 	return nexHudTrayIcon
 }
 
-// HUDTrayAppearanceActions optionally adds Guardian modes to the native tray.
-// Generic desktop windows keep the existing Show/Hide/Quit behavior.
-type HUDTrayAppearanceActions struct {
-	Select          func(mode string)
-	Show            func()
-	Hide            func()
-	MascotAvailable bool
-}
-
 // NewNativeTray creates and brands the platform system tray without requiring
 // an initial WebView window (safe for lazy / on-demand HUD hibernation).
 func NewNativeTray(app *application.App, tooltip string) *application.SystemTray {
@@ -96,25 +87,18 @@ func ConfigureNativeTray(app *application.App, window application.Window, toolti
 		return nil
 	}
 
+	actions := newNativeTrayLifecycle(
+		window.IsVisible,
+		func() { window.Show() },
+		func() { window.Restore() },
+		func() { window.Focus() },
+		func() { window.Hide() },
+		app.Quit,
+		guardian...,
+	)
 	menu := app.NewMenu()
-	show := func() {
-		if len(guardian) > 0 && guardian[0].Show != nil {
-			guardian[0].Show()
-			return
-		}
-		window.Show()
-		window.Restore()
-		window.Focus()
-	}
-	hide := func() {
-		if len(guardian) > 0 && guardian[0].Hide != nil {
-			guardian[0].Hide()
-			return
-		}
-		window.Hide()
-	}
-	menu.Add("Mostrar").OnClick(func(_ *application.Context) { show() })
-	menu.Add("Ocultar").OnClick(func(_ *application.Context) { hide() })
+	menu.Add("Mostrar").OnClick(func(_ *application.Context) { actions.show() })
+	menu.Add("Ocultar").OnClick(func(_ *application.Context) { actions.hide() })
 	if len(guardian) > 0 && guardian[0].Select != nil {
 		menu.Add("Guardian: Barra").OnClick(func(_ *application.Context) {
 			guardian[0].Select(HUDAppearanceBar)
@@ -128,21 +112,12 @@ func ConfigureNativeTray(app *application.App, window application.Window, toolti
 			guardian[0].Select(HUDAppearanceTray)
 		})
 	}
-	menu.Add("Sair").OnClick(func(_ *application.Context) {
-		app.Quit()
-	})
+	menu.Add("Sair").OnClick(func(_ *application.Context) { actions.quit() })
 	tray.SetMenu(menu)
-	tray.OnClick(func() {
-		if window.IsVisible() {
-			hide()
-			return
-		}
-		show()
-	})
+	tray.OnClick(actions.toggle)
 
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
-		window.Hide()
-		event.Cancel()
+		actions.windowClose(event.Cancel)
 	})
 	return tray
 }
