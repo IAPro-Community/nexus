@@ -225,12 +225,17 @@ func applyIsolation(profileHome string, policy Policy, preservedConfigDirs map[s
 		_ = os.MkdirAll(profileConfig, 0700)
 		if entries, err := os.ReadDir(hostConfig); err == nil {
 			for _, e := range entries {
-				if e.Name() == "ai-cli" || e.Name() == "ai-manager" {
+				name := e.Name()
+				if name == "ai-cli" || name == "ai-manager" {
 					continue
 				}
-				src := filepath.Join(hostConfig, e.Name())
-				dst := filepath.Join(profileConfig, e.Name())
-				if _, preserve := preservedConfigDirs[e.Name()]; preserve {
+				if !shareHostConfigEntry(name, preservedConfigDirs, false) {
+					unlinkHostConfigEntry(profileConfig, hostConfig, name)
+					continue
+				}
+				src := filepath.Join(hostConfig, name)
+				dst := filepath.Join(profileConfig, name)
+				if _, preserve := preservedConfigDirs[name]; preserve {
 					// Provider config trees may contain large dependencies. Seed an
 					// empty directory once, then preserve its profile-owned contents
 					// on later launches instead of copying them before IPC startup.
@@ -245,9 +250,297 @@ func applyIsolation(profileHome string, policy Policy, preservedConfigDirs map[s
 				linkHostEntry(src, dst)
 			}
 		}
+		unlinkHostConfigLinks(profileConfig, hostConfig, preservedConfigDirs, false)
+		shareHostCaches(profileHome, hostHome)
+	} else {
+		profileConfig := filepath.Join(profileHome, ".config")
+		unlinkHostConfigLinks(profileConfig, filepath.Join(hostHome, ".config"), preservedConfigDirs, true)
+		unlinkHostCacheLinks(profileHome, hostHome)
 	}
 
 	return nil
+}
+
+// sensitiveHostConfigEntries are directories under ~/.config that store
+// account credentials, browser sessions, API tokens or other authentication
+// state. They must never be linked into an isolated profile home: each
+// account keeps its own auth. Entries are matched by exact name because
+// Linux and macOS are case-sensitive.
+var sensitiveHostConfigEntries = map[string]struct{}{
+	".wrangler":                 {},
+	"@ai-workspace":             {},
+	"ai.opencode.desktop":       {},
+	"AionUi":                    {},
+	"antigravity":               {},
+	"Antigravity":               {},
+	"Antigravity IDE":           {},
+	"Calango Desktop":           {},
+	"calango":                   {},
+	"chromium":                  {},
+	"Code":                      {},
+	"Codex":                     {},
+	"configstore":               {},
+	"cursor":                    {},
+	"Cursor":                    {},
+	"cursor-manager":            {},
+	"Electron":                  {},
+	"gh":                        {},
+	"GitHub":                    {},
+	"github-copilot":            {},
+	"google-chrome":             {},
+	"google-chrome-for-testing": {},
+	"google-chrome-headless":    {},
+	"herdr-app":                 {},
+	"Omega":                     {},
+	"omega-gitlab":              {},
+	"omega-ia-bridge":           {},
+	"orca":                      {},
+	"zed":                       {},
+}
+
+// shareHostConfigEntry reports whether a host ~/.config entry may be exposed
+// to an isolated profile. OpenCode config is shared only by the OpenCode
+// provider (whose Prepare preserves its own config tree); every other provider
+// would inherit OpenCode's gateway token and plugin credentials. Strict preset
+// shares no host config entries.
+func shareHostConfigEntry(name string, preservedConfigDirs map[string]struct{}, strict bool) bool {
+	if strict {
+		return false
+	}
+	if name == "opencode" {
+		_, preserved := preservedConfigDirs[name]
+		return preserved
+	}
+	_, sensitive := sensitiveHostConfigEntries[name]
+	return !sensitive
+}
+
+// unlinkHostConfigEntry removes a profile symlink that points into host
+// ~/.config/<name>, leaving profile-owned regular files and directories and
+// unrelated symlinks intact.
+func unlinkHostConfigEntry(profileConfig, hostConfig, name string) {
+	dst := filepath.Join(profileConfig, name)
+	if !isLinkTarget(dst, filepath.Join(hostConfig, name)) {
+		return
+	}
+	_ = os.Remove(dst)
+}
+
+// unlinkHostConfigLinks removes shared config links that are no longer allowed,
+// including links left behind when a profile switches to strict mode. It never
+// removes profile-owned files or directories.
+func unlinkHostConfigLinks(profileConfig, hostConfig string, preservedConfigDirs map[string]struct{}, strict bool) {
+	entries, err := os.ReadDir(profileConfig)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if _, preserve := preservedConfigDirs[name]; preserve && !strict {
+			continue
+		}
+		if shareHostConfigEntry(name, preservedConfigDirs, strict) {
+			continue
+		}
+		dst := filepath.Join(profileConfig, name)
+		if isLinkTarget(dst, filepath.Join(hostConfig, name)) {
+			_ = os.Remove(dst)
+		}
+	}
+}
+
+// SharedHomeCacheDirs is the strict allowlist of regenerable host cache
+// directories exposed to isolated profiles. Entries such as ai-manager,
+// antigravity, copilot, Codex, claude-cli-nodejs, gh, google-chrome and
+// opencode can contain account credentials or session state and MUST stay
+// profile-local.
+var SharedHomeCacheDirs = []string{
+	"go-build", "go-tmp", "npm", "yarn", "pnpm", "pip", "uv", "node-gyp",
+	"golangci-lint", "ms-playwright", "Cypress", "electron", "electron-builder",
+	"google-chrome-headless", "node", "bun", "staticcheck", "prisma",
+	"puppeteer", "nexus-toolchains", "codex-runtimes", "omega-m2",
+	"omega-bridge-electron",
+}
+
+// shareHostCaches links only allowlisted, regenerable caches to the host.
+// Accounts keep their own auth and configuration; Wine prefixes and Yarn's
+// package cache are stored once per machine.
+func shareHostCaches(profileHome, hostHome string) {
+	if os.Getenv("NEXUS_ISOLATE_BUILD_CACHES") == "1" {
+		unlinkHostCacheLinks(profileHome, hostHome)
+		return
+	}
+	hostCache := filepath.Join(hostHome, ".cache")
+	profileCache := filepath.Join(profileHome, ".cache")
+
+	// A legacy whole-directory link exposed credential-bearing caches. Replace
+	// it with a real directory containing only the allowlisted entries; host
+	// files stay untouched.
+	if fi, err := os.Lstat(profileCache); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		if isLinkTarget(profileCache, hostCache) {
+			_ = os.Remove(profileCache)
+		} else if target, readErr := os.Readlink(profileCache); readErr == nil {
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(filepath.Dir(profileCache), target)
+			}
+			if target == hostCache {
+				_ = os.Remove(profileCache)
+			}
+		}
+	}
+	_ = os.MkdirAll(profileCache, 0700)
+	_ = os.MkdirAll(hostCache, 0700)
+
+	allowed := make(map[string]struct{}, len(SharedHomeCacheDirs))
+	for _, name := range SharedHomeCacheDirs {
+		allowed[name] = struct{}{}
+		src := filepath.Join(hostCache, name)
+		dst := filepath.Join(profileCache, name)
+		if _, statErr := os.Stat(src); statErr != nil {
+			if _, localErr := os.Lstat(dst); localErr == nil {
+				// Profile-local allowlisted cache: merge it once into the host
+				// and replace it with the canonical link.
+				_ = os.MkdirAll(src, 0700)
+				linkSharedCacheDir(src, dst)
+			}
+			continue
+		}
+		linkSharedCacheDir(src, dst)
+	}
+	if entries, err := os.ReadDir(profileCache); err == nil {
+		for _, entry := range entries {
+			name := entry.Name()
+			if _, ok := allowed[name]; ok {
+				continue
+			}
+			dst := filepath.Join(profileCache, name)
+			if isLinkTarget(dst, filepath.Join(hostCache, name)) {
+				_ = os.Remove(dst)
+			}
+		}
+	}
+
+	// Yarn's cache lives below ~/.local/share. Only attach it when the profile
+	// already has a ~/.local/share tree (providers that never use it stay clean).
+	profileShare := filepath.Join(profileHome, ".local", "share")
+	if info, err := os.Lstat(profileShare); err == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+		hostYarn := filepath.Join(hostHome, ".local", "share", "yarn")
+		_ = os.MkdirAll(hostYarn, 0700)
+		linkSharedCacheDir(hostYarn, filepath.Join(profileShare, "yarn"))
+	}
+
+	// Wine prefixes are machine-wide runtime state, not account state. Link
+	// only when the host already has one, so profiles that never use Wine are
+	// not given an empty prefix.
+	hostWine := filepath.Join(hostHome, ".wine")
+	if info, err := os.Stat(hostWine); err == nil && info.IsDir() {
+		linkSharedCacheDir(hostWine, filepath.Join(profileHome, ".wine"))
+	}
+}
+
+// unlinkHostCacheLinks removes only links we own when switching to strict mode.
+func unlinkHostCacheLinks(profileHome, hostHome string) {
+	hostCache := filepath.Join(hostHome, ".cache")
+	profileCache := filepath.Join(profileHome, ".cache")
+	if fi, err := os.Lstat(profileCache); err == nil && fi.Mode()&os.ModeSymlink != 0 && isLinkTarget(profileCache, hostCache) {
+		_ = os.Remove(profileCache)
+	}
+	for _, name := range SharedHomeCacheDirs {
+		dst := filepath.Join(profileCache, name)
+		if isLinkTarget(dst, filepath.Join(hostCache, name)) {
+			_ = os.Remove(dst)
+		}
+	}
+	for _, pair := range [][2]string{
+		{filepath.Join(hostHome, ".local", "share", "yarn"), filepath.Join(profileHome, ".local", "share", "yarn")},
+		{filepath.Join(hostHome, ".wine"), filepath.Join(profileHome, ".wine")},
+	} {
+		target, dst := pair[0], pair[1]
+		if isLinkTarget(dst, target) {
+			_ = os.Remove(dst)
+		}
+	}
+}
+
+func isLinkTarget(path, target string) bool {
+	got, err := os.Readlink(path)
+	if err != nil {
+		return false
+	}
+	if !filepath.IsAbs(got) {
+		got = filepath.Join(filepath.Dir(path), got)
+	}
+	return filepath.Clean(got) == filepath.Clean(target)
+}
+
+// linkSharedCacheDir replaces a profile-local cache dir with a symlink to the
+// host cache. Existing profile content is merged into the host first without
+// overwriting host entries, matching the one-time manual migration.
+func linkSharedCacheDir(src, dst string) {
+	if isLinkTarget(dst, src) {
+		return
+	}
+	if fi, err := os.Lstat(dst); err == nil {
+		if fi.Mode()&os.ModeSymlink != 0 {
+			_ = os.Remove(dst)
+		} else if fi.IsDir() {
+			if err := mergeDirIntoHost(dst, src); err != nil {
+				return
+			}
+			if err := os.RemoveAll(dst); err != nil {
+				return
+			}
+		} else {
+			if err := os.Remove(dst); err != nil {
+				return
+			}
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
+		return
+	}
+	_ = os.Symlink(src, dst)
+}
+
+// mergeDirIntoHost copies entries missing on the host and keeps host data on
+// conflicts. It never follows symlinks in the profile tree.
+func mergeDirIntoHost(src, dst string) error {
+	if err := os.MkdirAll(dst, 0700); err != nil {
+		return err
+	}
+	return filepath.WalkDir(src, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == src {
+			return nil
+		}
+		rel, relErr := filepath.Rel(src, path)
+		if relErr != nil {
+			return relErr
+		}
+		target := filepath.Join(dst, rel)
+		if entry.Type()&os.ModeSymlink != 0 {
+			if _, statErr := os.Lstat(target); statErr == nil {
+				return nil
+			}
+			link, readErr := os.Readlink(path)
+			if readErr != nil {
+				return nil
+			}
+			return os.Symlink(link, target)
+		}
+		if entry.IsDir() {
+			return os.MkdirAll(target, 0700)
+		}
+		if _, statErr := os.Lstat(target); statErr == nil {
+			return nil
+		}
+		if os.Link(path, target) == nil {
+			return nil
+		}
+		return CopyFile(path, target)
+	})
 }
 
 // linkHostEntry exposes a host entry inside the profile home through a link.

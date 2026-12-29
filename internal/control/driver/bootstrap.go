@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"os"
-	"path/filepath"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/historysync"
@@ -23,6 +22,16 @@ func bootstrapProfile(provider string, p model.Profile) (string, error) {
 	if err := os.MkdirAll(home, 0700); err != nil {
 		return "", err
 	}
+	if provider == "codex" {
+		// Supervised launches previously skipped adapter.Prepare, so
+		// CrossAccountResume never seeded into CODEX_HOME. Prepare also owns
+		// isolation under its maintenance lock, native shared-store links,
+		// database merges and artifact sharing.
+		if err := codex.New().Prepare(context.Background(), p); err != nil {
+			return "", err
+		}
+		return config.ProfileHome(provider, p.Name)
+	}
 	cfgObj, _ := config.LoadConfig()
 	policy := security.GetPolicy(cfgObj.IsolationPreset)
 	var isolationErr error
@@ -34,40 +43,8 @@ func bootstrapProfile(provider string, p model.Profile) (string, error) {
 	if isolationErr != nil {
 		return "", isolationErr
 	}
-	hostHome := security.FindHostHome()
-	switch provider {
-	case "codex":
-		if hostHome != "" {
-			linkConversationArtifacts(home, filepath.Join(hostHome, ".codex"), codex.SharedCustomizationItems(home))
-		}
-		// Ensure isolated session dirs exist (do not symlink host sessions).
-		_ = os.MkdirAll(filepath.Join(home, "sessions"), 0700)
-		// Supervised launches previously skipped adapter.Prepare, so
-		// CrossAccountResume never seeded into CODEX_HOME. Mirror the direct path.
-		if err := codex.New().Prepare(context.Background(), p); err != nil {
-			return "", err
-		}
-		home, err = config.ProfileHome(provider, p.Name)
-		if err != nil {
-			return "", err
-		}
-	default:
-		if err := historysync.SyncProviderHistory(provider, p.Name, home); err != nil {
-			slog.Warn("provider history sync warning", "provider", provider, "profile", p.Name, "err", err)
-		}
+	if err := historysync.SyncProviderHistory(provider, p.Name, home); err != nil {
+		slog.Warn("provider history sync warning", "provider", provider, "profile", p.Name, "err", err)
 	}
 	return home, nil
-}
-
-func linkConversationArtifacts(destinationRoot, sourceRoot string, items []string) {
-	for _, item := range items {
-		src := filepath.Join(sourceRoot, item)
-		if _, err := os.Stat(src); err != nil {
-			continue
-		}
-		if err := security.SafeLinkOrCopy(src, filepath.Join(destinationRoot, item)); err != nil {
-			// Best-effort continuity; missing history must not block bootstrap.
-			continue
-		}
-	}
 }

@@ -6,9 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/agy"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/runtime"
 )
@@ -165,4 +168,15 @@ func (d *AGYDriver) BuildKickoffArgs(ctx context.Context, p model.Profile, kicko
 		return nil, err
 	}
 	return spec.MustGet("agy").Kickoff(kickoffPrompt), nil
+}
+
+// DiscoverSessionID implements driver.SessionIDDiscoverer for supervised AGY
+// TUI runtimes by reading conversation_summaries.db / history.jsonl in the
+// profile's own home directory without modifying provider state.
+func (d *AGYDriver) DiscoverSessionID(ctx context.Context, p model.Profile, workspace string, since time.Time) (string, error) {
+	home, err := config.ProfileHome(d.ProviderID(), p.Name)
+	if err != nil {
+		return "", err
+	}
+	return agy.FindActiveSessionID(ctx, home, since, workspace)
 }

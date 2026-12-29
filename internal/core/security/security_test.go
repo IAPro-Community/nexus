@@ -347,12 +347,12 @@ func TestApplyIsolationSharesMissingConfigDirectory(t *testing.T) {
 	hostHome := t.TempDir()
 	t.Setenv("NEXUS_REAL_HOME", hostHome)
 	t.Setenv("AI_REAL_HOME", hostHome)
-	hostConfig := filepath.Join(hostHome, ".config", "opencode")
+	hostConfig := filepath.Join(hostHome, ".config", "tool")
 	if err := os.MkdirAll(hostConfig, 0700); err != nil {
 		t.Fatal(err)
 	}
-	want := []byte(`{"plugin":"shared"}`)
-	if err := os.WriteFile(filepath.Join(hostConfig, "opencode.json"), want, 0600); err != nil {
+	want := []byte(`{"theme":"shared"}`)
+	if err := os.WriteFile(filepath.Join(hostConfig, "settings.json"), want, 0600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -360,7 +360,7 @@ func TestApplyIsolationSharesMissingConfigDirectory(t *testing.T) {
 	if err := ApplyIsolation(profileHome, GetPolicy(model.IsolationDeveloper)); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(profileHome, ".config", "opencode", "opencode.json"))
+	got, err := os.ReadFile(filepath.Join(profileHome, ".config", "tool", "settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,6 +451,188 @@ func TestApplyIsolationLinksEmptyProfileConfigDirectory(t *testing.T) {
 	}
 	if info.Mode()&os.ModeSymlink == 0 {
 		t.Fatal("empty profile config directory was copied instead of linked")
+	}
+}
+
+func TestApplyIsolationSharesOnlyAllowlistedHostCaches(t *testing.T) {
+	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
+	t.Setenv("AI_REAL_HOME", hostHome)
+
+	hostCache := filepath.Join(hostHome, ".cache")
+	for _, name := range []string{"go-build", "ai-manager", "copilot", "google-chrome", "Codex"} {
+		if err := os.MkdirAll(filepath.Join(hostCache, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(hostCache, "ai-manager", "agy-oauth-client.json"), []byte(`{"secret":"keep-isolated"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(hostHome, ".local", "share", "yarn"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(hostHome, ".wine"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	profileHome := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(profileHome, ".local", "share"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Legacy whole-cache link must be migrated to the allowlist.
+	if err := os.Symlink(hostCache, filepath.Join(profileHome, ".cache")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ApplyIsolation(profileHome, GetPolicy(model.IsolationDeveloper)); err != nil {
+		t.Fatal(err)
+	}
+
+	if fi, err := os.Lstat(filepath.Join(profileHome, ".cache")); err != nil || fi.Mode()&os.ModeSymlink != 0 {
+		t.Fatalf("profile .cache must be a real directory after migration: info=%v err=%v", fi, err)
+	}
+	if target, err := os.Readlink(filepath.Join(profileHome, ".cache", "go-build")); err != nil || target != filepath.Join(hostCache, "go-build") {
+		t.Fatalf("allowlisted cache not linked: target=%q err=%v", target, err)
+	}
+	for _, sensitive := range []string{"ai-manager", "copilot", "google-chrome", "Codex"} {
+		if _, err := os.Lstat(filepath.Join(profileHome, ".cache", sensitive)); !os.IsNotExist(err) {
+			t.Fatalf("credential-bearing cache %q was exposed to profile: %v", sensitive, err)
+		}
+	}
+	if target, err := os.Readlink(filepath.Join(profileHome, ".local", "share", "yarn")); err != nil || target != filepath.Join(hostHome, ".local", "share", "yarn") {
+		t.Fatalf("yarn cache not linked: target=%q err=%v", target, err)
+	}
+	if target, err := os.Readlink(filepath.Join(profileHome, ".wine")); err != nil || target != filepath.Join(hostHome, ".wine") {
+		t.Fatalf("wine prefix not linked: target=%q err=%v", target, err)
+	}
+}
+
+func TestApplyIsolationKeepsCredentialConfigHostOnly(t *testing.T) {
+	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
+	t.Setenv("AI_REAL_HOME", hostHome)
+
+	for _, name := range []string{"gh", "github-copilot", "antigravity", "Codex", "google-chrome", "cursor", "opencode"} {
+		dir := filepath.Join(hostHome, ".config", name)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "auth.json"), []byte(`{"token":"secret"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	benign := filepath.Join(hostHome, ".config", "tool")
+	if err := os.MkdirAll(benign, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(benign, "settings.json"), []byte(`{"theme":"host"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	profileHome := t.TempDir()
+	// Simulate a pre-existing profile that still links opencode and gh.
+	profileConfig := filepath.Join(profileHome, ".config")
+	if err := os.MkdirAll(profileConfig, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(hostHome, ".config", "opencode"), filepath.Join(profileConfig, "opencode")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(hostHome, ".config", "gh"), filepath.Join(profileConfig, "gh")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ApplyIsolation(profileHome, GetPolicy(model.IsolationDeveloper)); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{
+		filepath.Join(profileConfig, "opencode"),
+		filepath.Join(profileConfig, "gh"),
+		filepath.Join(profileConfig, "github-copilot"),
+		filepath.Join(profileConfig, "antigravity"),
+		filepath.Join(profileConfig, "Codex"),
+		filepath.Join(profileConfig, "google-chrome"),
+		filepath.Join(profileConfig, "cursor"),
+	} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Fatalf("credential-bearing config %s was exposed to profile: %v", path, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(profileConfig, "tool", "settings.json")); err != nil {
+		t.Fatalf("benign host config was not shared: %v", err)
+	}
+
+	// The OpenCode provider keeps its own config tree; a profile-owned config
+	// directory must survive even though other providers never inherit it.
+	if err := ApplyIsolationPreservingConfigDirs(profileHome, GetPolicy(model.IsolationDeveloper), "opencode"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(profileConfig, "opencode", "auth.json")); err != nil || !strings.Contains(string(got), "secret") {
+		t.Fatalf("OpenCode provider config was not seeded: %v %q", err, got)
+	}
+	// Strict mode must remove even the preserved shared config link.
+	strict := t.TempDir()
+	strictConfig := filepath.Join(strict, ".config")
+	if err := os.MkdirAll(strictConfig, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(benign, filepath.Join(strictConfig, "tool")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyIsolation(strict, GetPolicy(model.IsolationStrict)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(strictConfig, "tool")); !os.IsNotExist(err) {
+		t.Fatalf("strict mode kept host config link: %v", err)
+	}
+}
+
+func TestApplyIsolationStrictRemovesSharedCacheLinks(t *testing.T) {
+	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
+	t.Setenv("AI_REAL_HOME", hostHome)
+
+	hostCache := filepath.Join(hostHome, ".cache")
+	if err := os.MkdirAll(filepath.Join(hostCache, "go-build"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(hostHome, ".local", "share", "yarn"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(hostHome, ".wine"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	profileHome := t.TempDir()
+	if err := ApplyIsolation(profileHome, GetPolicy(model.IsolationDeveloper)); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyIsolation(profileHome, GetPolicy(model.IsolationStrict)); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{
+		filepath.Join(profileHome, ".cache", "go-build"),
+		filepath.Join(profileHome, ".local", "share", "yarn"),
+		filepath.Join(profileHome, ".wine"),
+	} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Fatalf("strict mode kept shared cache link %s: %v", path, err)
+		}
+	}
+}
+
+func TestApplyIsolationHonorsBuildCacheIsolationEnv(t *testing.T) {
+	hostHome := t.TempDir()
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
+	t.Setenv("AI_REAL_HOME", hostHome)
+	t.Setenv("NEXUS_ISOLATE_BUILD_CACHES", "1")
+	if err := os.MkdirAll(filepath.Join(hostHome, ".cache", "go-build"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	profileHome := t.TempDir()
+	if err := ApplyIsolation(profileHome, GetPolicy(model.IsolationDeveloper)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(profileHome, ".cache", "go-build")); !os.IsNotExist(err) {
+		t.Fatalf("NEXUS_ISOLATE_BUILD_CACHES=1 exposed host go-build cache: %v", err)
 	}
 }
 

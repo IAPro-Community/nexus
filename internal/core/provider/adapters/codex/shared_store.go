@@ -20,7 +20,22 @@ import (
 // sharedItems is what every account keeps in ~/.codex once histories are joined.
 // The writer locks must be shared with the sessions: they are what stops two
 // accounts from writing to the same conversation.
-var sharedItems = []string{"sessions", "archived_sessions", "thread-writer-locks", "session_index.jsonl"}
+var sharedItems = []string{
+	"sessions", "archived_sessions", "thread-writer-locks", "session_index.jsonl",
+	// Codex stores conversation metadata, logs, queued prompts, memories and
+	// usage state in SQLite databases. They are account-independent, so one
+	// canonical copy lives in the host ~/.codex and each profile links to it.
+	"state_5.sqlite", "logs_2.sqlite", "queue_1.sqlite", "memories_1.sqlite",
+	"thread_history_1.sqlite", "turn_metadata_1.sqlite", "goals_1.sqlite",
+	// Non-session artifacts and history index.
+	"history.jsonl", "plugins", "attachments", "agents", "memories", "prompts",
+}
+
+// sharedSidecars are WAL/SHM suffixes that can be left beside a profile
+// SQLite database. SQLite resolves sidecars relative to the real database
+// file, so a profile link never needs its own sidecar and any stale profile
+// entry is removed when linking the shared database.
+var sharedSidecars = []string{"-wal", "-shm"}
 
 const sharedStoreFile = "codex-shared-store.json"
 
@@ -323,6 +338,9 @@ func linkAccount(home, store string, state *sharedStoreState, report *UnifyRepor
 		pending = pending || !isLinkTo(filepath.Join(home, item), filepath.Join(store, item))
 	}
 	if !pending {
+		for _, item := range sharedSQLiteItems() {
+			removeProfileSQLiteSidecars(home, item)
+		}
 		return nil
 	}
 	if state.Origins == nil {
@@ -337,7 +355,7 @@ func linkAccount(home, store string, state *sharedStoreState, report *UnifyRepor
 	imported := readCrossAccountSessionIDs(home)
 	sessions := filepath.Join(store, "sessions")
 	for _, item := range sharedItems {
-		if item == "session_index.jsonl" {
+		if !isSharedDirectory(item) {
 			continue
 		}
 		if err := os.MkdirAll(filepath.Join(store, item), 0700); err != nil {
@@ -388,9 +406,23 @@ func linkAccount(home, store string, state *sharedStoreState, report *UnifyRepor
 	if err := mergeIndexIntoStore(home, store); err != nil {
 		return err
 	}
-	// Only on the first join: later, the account's old database would bring back
-	// goals already removed from the store.
-	if !usesSharedStore(home) {
+	if err := mergeHistoryIntoStore(home, store); err != nil {
+		return err
+	}
+	for _, item := range mergeableSQLiteItems() {
+		if _, err := mergeSQLiteIntoStore(home, store, item); err != nil {
+			return err
+		}
+	}
+	for _, item := range sharedArtifactDirs() {
+		if err := mergeDirIntoStore(home, store, item); err != nil {
+			return err
+		}
+	}
+	// Goals have their own timestamp-aware merge and backup. Once a goal
+	// database is linked to the store, the store is canonical so a goal removed
+	// there never comes back from a stale profile copy.
+	if !allGoalsLinked(home, store) {
 		goals, backups, err := mergeGoals(home, store, filepath.Join(store, "nexus-replaced-"+stamp))
 		report.Backups = append(report.Backups, backups...)
 		if err != nil {
@@ -425,8 +457,144 @@ func linkAccount(home, store string, state *sharedStoreState, report *UnifyRepor
 			return err
 		}
 	}
+	for _, item := range sharedSQLiteItems() {
+		removeProfileSQLiteSidecars(home, item)
+	}
 	report.Accounts = append(report.Accounts, account)
 	return writeJSONFile(statePath, state)
+}
+
+func isSharedDirectory(item string) bool {
+	switch item {
+	case "sessions", "archived_sessions", "thread-writer-locks", "plugins", "attachments", "agents", "memories", "prompts":
+		return true
+	}
+	return false
+}
+
+// sharedArtifactDirs returns the shared tree items that are merged entry by
+// entry before the account switches to a symlink.
+func sharedArtifactDirs() []string {
+	out := make([]string, 0, len(sharedItems))
+	for _, item := range sharedItems {
+		if isSharedDirectory(item) && item != "sessions" && item != "archived_sessions" && item != "thread-writer-locks" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+// mergeDirIntoStore copies a profile's artifact directory into the host store
+// without replacing host entries. Missing files and nested directories are
+// added, and exact duplicates are skipped so repeated joins stay cheap.
+func mergeDirIntoStore(home, store, item string) error {
+	src := filepath.Join(home, item)
+	dst := filepath.Join(store, item)
+	info, err := os.Lstat(src)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return nil
+	}
+	if err := os.MkdirAll(dst, 0700); err != nil {
+		return err
+	}
+	return filepath.WalkDir(src, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil || rel == "." {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if entry.Type()&os.ModeSymlink != 0 {
+			if _, statErr := os.Lstat(target); statErr == nil {
+				return nil
+			}
+			link, readErr := os.Readlink(path)
+			if readErr != nil {
+				return nil
+			}
+			return os.Symlink(link, target)
+		}
+		if entry.IsDir() {
+			return os.MkdirAll(target, 0700)
+		}
+		if _, statErr := os.Lstat(target); statErr == nil {
+			return nil
+		}
+		return linkOrCopy(path, target)
+	})
+}
+
+// sharedSQLiteItems returns the database names whose primary file is a shared
+// SQLite target. The sidecars are managed explicitly so stale profile WAL/SHM
+// files never shadow the host database.
+func sharedSQLiteItems() []string {
+	var out []string
+	for _, item := range sharedItems {
+		if strings.HasSuffix(item, ".sqlite") {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+// mergeableSQLiteItems excludes goals_*.sqlite, which mergeGoals handles with
+// its own timestamp rules and backup of the replaced database.
+func mergeableSQLiteItems() []string {
+	var out []string
+	for _, item := range sharedSQLiteItems() {
+		if strings.HasPrefix(item, "goals_") {
+			continue
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
+// allGoalsLinked reports whether every profile-local goals database is either
+// absent or already a link to the store. A dangling link still counts: the
+// store is canonical and the profile only needs the link re-established later.
+func allGoalsLinked(home, store string) bool {
+	paths, err := filepath.Glob(filepath.Join(home, "goals_*.sqlite"))
+	if err != nil {
+		return false
+	}
+	for _, path := range paths {
+		if _, err := os.Lstat(path); err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return false
+		}
+		if !isLinkTo(path, filepath.Join(store, filepath.Base(path))) {
+			return false
+		}
+	}
+	return true
+}
+
+// removeProfileSQLiteSidecars removes stale WAL/SHM entries beside a profile
+// database symlink. SQLite resolves sidecars relative to the real database
+// file, so an explicit profile sidecar symlink is never used and is unsafe to
+// leave as shared machine state.
+func removeProfileSQLiteSidecars(home, name string) {
+	for _, suffix := range sharedSidecars {
+		local := filepath.Join(home, name+suffix)
+		fi, err := os.Lstat(local)
+		if err != nil {
+			continue
+		}
+		if fi.Mode()&os.ModeSymlink != 0 || fi.Mode().IsRegular() {
+			_ = os.Remove(local)
+		}
+	}
 }
 
 func addMissingArchived(home, store string) error {
