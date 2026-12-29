@@ -1,0 +1,123 @@
+{
+  "provider": "intercepted local fixture",
+  "postCount": 3,
+  "explicitApprovals": 1,
+  "duplicateApprovals": 0,
+  "draftPreserved": true,
+  "requestIdPreserved": true,
+  "pageErrors": 0,
+  "checks": [
+    {
+      "kind": "estimate",
+      "width": 320,
+      "height": 568,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "estimate",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "estimate",
+      "width": 768,
+      "height": 1024,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "estimate",
+      "width": 820,
+      "height": 900,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "estimate",
+      "width": 821,
+      "height": 900,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "estimate",
+      "width": 1024,
+      "height": 768,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "estimate",
+      "width": 1280,
+      "height": 800,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "estimate",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "unknown",
+      "width": 320,
+      "height": 568,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "unknown",
+      "width": 390,
+      "height": 844,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "unknown",
+      "width": 768,
+      "height": 1024,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "unknown",
+      "width": 820,
+      "height": 900,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "unknown",
+      "width": 821,
+      "height": 900,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "unknown",
+      "width": 1024,
+      "height": 768,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "unknown",
+      "width": 1280,
+      "height": 800,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "kind": "unknown",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "visible": true
+    }
+  ]
+}

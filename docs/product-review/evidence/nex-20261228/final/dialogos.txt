@@ -1,0 +1,184 @@
+=== RUN   TestNexAssistantCoreQueryKindRecognizesExactLocalizedPrompts
+--- PASS: TestNexAssistantCoreQueryKindRecognizesExactLocalizedPrompts (0.00s)
+=== RUN   TestNexAssistantQueryWindowUsesUserLocalCalendarAndReportsFallback
+--- PASS: TestNexAssistantQueryWindowUsesUserLocalCalendarAndReportsFallback (0.00s)
+=== RUN   TestNexAssistantCoreQueriesReadScopedStoreAndReturnEvidence
+--- PASS: TestNexAssistantCoreQueriesReadScopedStoreAndReturnEvidence (0.18s)
+=== RUN   TestNexAssistantOverviewProjectsExistingHUDFacts
+--- PASS: TestNexAssistantOverviewProjectsExistingHUDFacts (0.00s)
+=== RUN   TestNexAssistantDoesNotInventSuggestions
+--- PASS: TestNexAssistantDoesNotInventSuggestions (0.00s)
+=== RUN   TestNexAssistantSetupAssistanceAndAutoConfigureFlow
+--- PASS: TestNexAssistantSetupAssistanceAndAutoConfigureFlow (0.15s)
+=== RUN   TestNexAssistantStreamTemporaryWithoutPersonalMemory
+--- PASS: TestNexAssistantStreamTemporaryWithoutPersonalMemory (0.17s)
+=== RUN   TestNexAssistantDeterministicChatPersistsWhenOptedIn
+--- PASS: TestNexAssistantDeterministicChatPersistsWhenOptedIn (0.17s)
+=== RUN   TestNexAgentPageFollowsIDsAcrossReordering
+=== RUN   TestNexAgentPageFollowsIDsAcrossReordering/pt-BR
+=== RUN   TestNexAgentPageFollowsIDsAcrossReordering/en
+=== RUN   TestNexAgentPageFollowsIDsAcrossReordering/es
+--- PASS: TestNexAgentPageFollowsIDsAcrossReordering (0.15s)
+    --- PASS: TestNexAgentPageFollowsIDsAcrossReordering/pt-BR (0.00s)
+    --- PASS: TestNexAgentPageFollowsIDsAcrossReordering/en (0.00s)
+    --- PASS: TestNexAgentPageFollowsIDsAcrossReordering/es (0.00s)
+=== RUN   TestNexAgentPaginationRejectsStaleAndUnrelatedEvidence
+--- PASS: TestNexAgentPaginationRejectsStaleAndUnrelatedEvidence (0.14s)
+=== RUN   TestNexAgentPaginationUsesStoredConversationWithoutModel
+--- PASS: TestNexAgentPaginationUsesStoredConversationWithoutModel (0.18s)
+=== RUN   TestNexConcurrentRegenerationReservesOnlyItsThread
+--- PASS: TestNexConcurrentRegenerationReservesOnlyItsThread (0.16s)
+=== RUN   TestNexLocalDialogues
+=== RUN   TestNexLocalDialogues/pt-BR/active
+=== RUN   TestNexLocalDialogues/pt-BR/next
+=== RUN   TestNexLocalDialogues/pt-BR/ordinal
+=== RUN   TestNexLocalDialogues/pt-BR/ambiguous
+=== RUN   TestNexLocalDialogues/pt-BR/changed-scope
+=== RUN   TestNexLocalDialogues/pt-BR/past-agents
+=== RUN   TestNexLocalDialogues/pt-BR/sessions
+=== RUN   TestNexLocalDialogues/pt-BR/past-sessions
+=== RUN   TestNexLocalDialogues/pt-BR/quotas
+=== RUN   TestNexLocalDialogues/pt-BR/attention
+=== RUN   TestNexLocalDialogues/pt-BR/cost
+=== RUN   TestNexLocalDialogues/pt-BR/no-costs
+=== RUN   TestNexLocalDialogues/pt-BR/timezone
+=== RUN   TestNexLocalDialogues/pt-BR/recent
+=== RUN   TestNexLocalDialogues/pt-BR/decisions
+=== RUN   TestNexLocalDialogues/pt-BR/missions
+=== RUN   TestNexLocalDialogues/pt-BR/scoped-alert
+=== RUN   TestNexLocalDialogues/pt-BR/global-alert
+=== RUN   TestNexLocalDialogues/pt-BR/resume
+=== RUN   TestNexLocalDialogues/pt-BR/no-action
+=== RUN   TestNexLocalDialogues/en/active
+=== RUN   TestNexLocalDialogues/en/next
+=== RUN   TestNexLocalDialogues/en/ordinal
+=== RUN   TestNexLocalDialogues/en/ambiguous
+=== RUN   TestNexLocalDialogues/en/changed-scope
+=== RUN   TestNexLocalDialogues/en/past-agents
+=== RUN   TestNexLocalDialogues/en/sessions
+=== RUN   TestNexLocalDialogues/en/past-sessions
+=== RUN   TestNexLocalDialogues/en/quotas
+=== RUN   TestNexLocalDialogues/en/attention
+=== RUN   TestNexLocalDialogues/en/cost
+=== RUN   TestNexLocalDialogues/en/no-costs
+=== RUN   TestNexLocalDialogues/en/timezone
+=== RUN   TestNexLocalDialogues/en/recent
+=== RUN   TestNexLocalDialogues/en/decisions
+=== RUN   TestNexLocalDialogues/en/missions
+=== RUN   TestNexLocalDialogues/en/scoped-alert
+=== RUN   TestNexLocalDialogues/en/global-alert
+=== RUN   TestNexLocalDialogues/en/resume
+=== RUN   TestNexLocalDialogues/en/no-action
+=== RUN   TestNexLocalDialogues/es/active
+=== RUN   TestNexLocalDialogues/es/next
+=== RUN   TestNexLocalDialogues/es/ordinal
+=== RUN   TestNexLocalDialogues/es/ambiguous
+=== RUN   TestNexLocalDialogues/es/changed-scope
+=== RUN   TestNexLocalDialogues/es/past-agents
+=== RUN   TestNexLocalDialogues/es/sessions
+=== RUN   TestNexLocalDialogues/es/past-sessions
+=== RUN   TestNexLocalDialogues/es/quotas
+=== RUN   TestNexLocalDialogues/es/attention
+=== RUN   TestNexLocalDialogues/es/cost
+=== RUN   TestNexLocalDialogues/es/no-costs
+=== RUN   TestNexLocalDialogues/es/timezone
+=== RUN   TestNexLocalDialogues/es/recent
+=== RUN   TestNexLocalDialogues/es/decisions
+=== RUN   TestNexLocalDialogues/es/missions
+=== RUN   TestNexLocalDialogues/es/scoped-alert
+=== RUN   TestNexLocalDialogues/es/global-alert
+=== RUN   TestNexLocalDialogues/es/resume
+=== RUN   TestNexLocalDialogues/es/no-action
+--- PASS: TestNexLocalDialogues (0.30s)
+    --- PASS: TestNexLocalDialogues/pt-BR/active (0.01s)
+    --- PASS: TestNexLocalDialogues/pt-BR/next (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/ordinal (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/ambiguous (0.01s)
+    --- PASS: TestNexLocalDialogues/pt-BR/changed-scope (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/past-agents (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/sessions (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/past-sessions (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/quotas (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/attention (0.01s)
+    --- PASS: TestNexLocalDialogues/pt-BR/cost (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/no-costs (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/timezone (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/recent (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/decisions (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/missions (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/scoped-alert (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/global-alert (0.01s)
+    --- PASS: TestNexLocalDialogues/pt-BR/resume (0.00s)
+    --- PASS: TestNexLocalDialogues/pt-BR/no-action (0.00s)
+    --- PASS: TestNexLocalDialogues/en/active (0.00s)
+    --- PASS: TestNexLocalDialogues/en/next (0.00s)
+    --- PASS: TestNexLocalDialogues/en/ordinal (0.00s)
+    --- PASS: TestNexLocalDialogues/en/ambiguous (0.00s)
+    --- PASS: TestNexLocalDialogues/en/changed-scope (0.00s)
+    --- PASS: TestNexLocalDialogues/en/past-agents (0.00s)
+    --- PASS: TestNexLocalDialogues/en/sessions (0.00s)
+    --- PASS: TestNexLocalDialogues/en/past-sessions (0.00s)
+    --- PASS: TestNexLocalDialogues/en/quotas (0.00s)
+    --- PASS: TestNexLocalDialogues/en/attention (0.00s)
+    --- PASS: TestNexLocalDialogues/en/cost (0.00s)
+    --- PASS: TestNexLocalDialogues/en/no-costs (0.00s)
+    --- PASS: TestNexLocalDialogues/en/timezone (0.01s)
+    --- PASS: TestNexLocalDialogues/en/recent (0.00s)
+    --- PASS: TestNexLocalDialogues/en/decisions (0.00s)
+    --- PASS: TestNexLocalDialogues/en/missions (0.00s)
+    --- PASS: TestNexLocalDialogues/en/scoped-alert (0.00s)
+    --- PASS: TestNexLocalDialogues/en/global-alert (0.00s)
+    --- PASS: TestNexLocalDialogues/en/resume (0.00s)
+    --- PASS: TestNexLocalDialogues/en/no-action (0.00s)
+    --- PASS: TestNexLocalDialogues/es/active (0.00s)
+    --- PASS: TestNexLocalDialogues/es/next (0.00s)
+    --- PASS: TestNexLocalDialogues/es/ordinal (0.00s)
+    --- PASS: TestNexLocalDialogues/es/ambiguous (0.00s)
+    --- PASS: TestNexLocalDialogues/es/changed-scope (0.00s)
+    --- PASS: TestNexLocalDialogues/es/past-agents (0.00s)
+    --- PASS: TestNexLocalDialogues/es/sessions (0.00s)
+    --- PASS: TestNexLocalDialogues/es/past-sessions (0.00s)
+    --- PASS: TestNexLocalDialogues/es/quotas (0.00s)
+    --- PASS: TestNexLocalDialogues/es/attention (0.00s)
+    --- PASS: TestNexLocalDialogues/es/cost (0.00s)
+    --- PASS: TestNexLocalDialogues/es/no-costs (0.00s)
+    --- PASS: TestNexLocalDialogues/es/timezone (0.00s)
+    --- PASS: TestNexLocalDialogues/es/recent (0.00s)
+    --- PASS: TestNexLocalDialogues/es/decisions (0.00s)
+    --- PASS: TestNexLocalDialogues/es/missions (0.00s)
+    --- PASS: TestNexLocalDialogues/es/scoped-alert (0.00s)
+    --- PASS: TestNexLocalDialogues/es/global-alert (0.00s)
+    --- PASS: TestNexLocalDialogues/es/resume (0.00s)
+    --- PASS: TestNexLocalDialogues/es/no-action (0.00s)
+=== RUN   TestNexQuickPromptsStayLocalWithConfiguredProvider
+=== RUN   TestNexQuickPromptsStayLocalWithConfiguredProvider/pt-BR/quotas
+=== RUN   TestNexQuickPromptsStayLocalWithConfiguredProvider/pt-BR/attention
+=== RUN   TestNexQuickPromptsStayLocalWithConfiguredProvider/pt-BR/agents
+=== RUN   TestNexQuickPromptsStayLocalWithConfiguredProvider/en/quotas
+=== RUN   TestNexQuickPromptsStayLocalWithConfiguredProvider/en/attention
+=== RUN   TestNexQuickPromptsStayLocalWithConfiguredProvider/en/agents
+=== RUN   TestNexQuickPromptsStayLocalWithConfiguredProvider/es/quotas
+=== RUN   TestNexQuickPromptsStayLocalWithConfiguredProvider/es/attention
+=== RUN   TestNexQuickPromptsStayLocalWithConfiguredProvider/es/agents
+--- PASS: TestNexQuickPromptsStayLocalWithConfiguredProvider (0.21s)
+    --- PASS: TestNexQuickPromptsStayLocalWithConfiguredProvider/pt-BR/quotas (0.01s)
+    --- PASS: TestNexQuickPromptsStayLocalWithConfiguredProvider/pt-BR/attention (0.00s)
+    --- PASS: TestNexQuickPromptsStayLocalWithConfiguredProvider/pt-BR/agents (0.00s)
+    --- PASS: TestNexQuickPromptsStayLocalWithConfiguredProvider/en/quotas (0.00s)
+    --- PASS: TestNexQuickPromptsStayLocalWithConfiguredProvider/en/attention (0.00s)
+    --- PASS: TestNexQuickPromptsStayLocalWithConfiguredProvider/en/agents (0.00s)
+    --- PASS: TestNexQuickPromptsStayLocalWithConfiguredProvider/es/quotas (0.00s)
+    --- PASS: TestNexQuickPromptsStayLocalWithConfiguredProvider/es/attention (0.00s)
+    --- PASS: TestNexQuickPromptsStayLocalWithConfiguredProvider/es/agents (0.00s)
+=== RUN   TestNexSpendGuardRechecksLedgerBeforeModelCall
+--- PASS: TestNexSpendGuardRechecksLedgerBeforeModelCall (0.22s)
+PASS
+ok  	github.com/IAPro-Community/nexus/internal/control/web	2.090s
+=== RUN   TestEvaluateNexSpendGuard
+--- PASS: TestEvaluateNexSpendGuard (0.00s)
+=== RUN   TestNexBudgetLevels
+--- PASS: TestNexBudgetLevels (0.00s)
+=== RUN   TestNexChatSpendMissingServiceDeniesDispatch
+--- PASS: TestNexChatSpendMissingServiceDeniesDispatch (0.00s)
+PASS
+ok  	github.com/IAPro-Community/nexus/internal/nexus	0.039s

@@ -1,0 +1,2 @@
+WM_CLASS(STRING) = "com.iapro.nexus.desktop", "Com.iapro.nexus.desktop"
+WM_CLASS(STRING) = "com.iapro.nexus.hud", "Com.iapro.nexus.hud"

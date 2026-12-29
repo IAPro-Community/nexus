@@ -1,0 +1,8 @@
+{
+  "arch": "amd64",
+  "build_date": "2026-12-29T01:00:56Z",
+  "commit": "cross-combo5-unverified",
+  "go": "go1.26.12",
+  "os": "windows",
+  "version": "1.0.1"
+}

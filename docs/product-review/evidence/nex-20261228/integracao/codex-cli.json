@@ -1,0 +1,21 @@
+{
+  "seconds": 5.171,
+  "status": 0,
+  "expected_response": true,
+  "usage": [
+    {
+      "input_tokens": 20718,
+      "cached_input_tokens": 0,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 7,
+      "reasoning_output_tokens": 0
+    }
+  ],
+  "event_types": [
+    "thread.started",
+    "turn.started",
+    "item.completed",
+    "turn.completed"
+  ],
+  "cost": null
+}

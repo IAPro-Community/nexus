@@ -1,0 +1,22 @@
+THEME_PRESETS 20
+{"stored":"nexus-dark","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"nexus-light","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"midnight","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"nord","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"dracula","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"monokai","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"solarized-dark","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"solarized-light","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"graphite-focus","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"vasco-noir","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"nord-light","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"aurora-ops","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"obsidian","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"slate-flat","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"paper-flat","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"clay-flat","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"nexus-dusk","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"ember-studio","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"high-contrast-dark","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+{"stored":"high-contrast-light","theme":null,"preset":null,"scheme":"dark","surface":"#292929","text":"rgb(245, 245, 245)","inputBg":"rgb(51, 51, 51)","overflow":0}
+distinct active palettes: 1 page errors: 0
