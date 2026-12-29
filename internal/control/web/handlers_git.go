@@ -242,6 +242,10 @@ func (h *NexusHandler) handleProjectGitCheckout(w http.ResponseWriter, r *http.R
 	}
 
 	ref, err := projectGitClient().Branch(ctx, dir)
+	writeCheckoutResult(w, expected, ref, err, out)
+}
+
+func writeCheckoutResult(w http.ResponseWriter, expected, ref string, err error, out []byte) {
 	if err != nil || ref != "refs/heads/"+expected {
 		writeError(w, http.StatusConflict, "could not confirm the checked-out branch; refresh Git status")
 		return

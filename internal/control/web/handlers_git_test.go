@@ -577,11 +577,17 @@ func TestHandleProjectGitCheckoutTargetsOnlyBranches(t *testing.T) {
 	if got := git("rev-parse", "--abbrev-ref", "@{upstream}"); got != "origin/feature/remote" {
 		t.Fatalf("unexpected tracking branch %q", got)
 	}
-	// A hook can change HEAD even when Git returns success.
+	// Repository hooks must not execute in a checkout run by the daemon.
 	hooks := t.TempDir()
 	git("config", "core.hooksPath", filepath.ToSlash(hooks))
 	if err := os.WriteFile(filepath.Join(hooks, "post-checkout"), []byte("#!/bin/sh\ngit symbolic-ref HEAD refs/heads/main\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	checkout(`{"branch":"topic"}`, http.StatusConflict, "main")
+	checkout(`{"branch":"topic"}`, http.StatusOK, "topic")
+	// Even a successful switch may race an external change of HEAD.
+	rec := httptest.NewRecorder()
+	writeCheckoutResult(rec, "topic", "refs/heads/main", nil, nil)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("mismatched HEAD status=%d", rec.Code)
+	}
 }

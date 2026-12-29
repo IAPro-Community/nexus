@@ -31,6 +31,8 @@ func TestMain(m *testing.M) {
 		_ = os.Setenv("AI_CLI_DATA_DIR", testDir)
 	}
 	_ = os.Setenv("NEXUS_DISABLE_HOSTS_FILE", "1")
+	// The diagnostic cancellation test launches only the opt-in fixture driver.
+	_ = os.Setenv("NEXUS_ENABLE_FAKE_DRIVER", "1")
 
 	// The web package uses the process-wide Nexus singleton. Reset it before and
 	// after the suite so SQLite/background workers cannot retain nexus.db handles
