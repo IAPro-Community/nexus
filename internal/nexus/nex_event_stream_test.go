@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -58,5 +59,70 @@ func TestNexEventStreamCursorDedupeAndNotificationPolicy(t *testing.T) {
 	batched := FilterForNotification(append(page0.Events, page0.Events[0]), NexNotificationPolicy{MaxBatch: 2})
 	if len(batched) != 2 {
 		t.Fatalf("expected deduplicated burst capped to 2, got %d", len(batched))
+	}
+}
+
+func TestNexEventStreamBoundsDedupeFingerprintsToRetainedEvents(t *testing.T) {
+	const maxEvents = 3
+	stream := NewNexEventStream(maxEvents)
+
+	for i := 0; i < 100; i++ {
+		fingerprint := fmt.Sprintf("event-%d", i)
+		if _, recorded := stream.Record(NexEventEnvelope{Fingerprint: fingerprint}); !recorded {
+			t.Fatalf("event %q was unexpectedly deduplicated", fingerprint)
+		}
+		if len(stream.events) > maxEvents {
+			t.Fatalf("retained events=%d, want <= %d", len(stream.events), maxEvents)
+		}
+		if len(stream.seenFingerprints) > maxEvents {
+			t.Fatalf("dedupe fingerprints=%d, want <= %d", len(stream.seenFingerprints), maxEvents)
+		}
+	}
+
+	if got, want := len(stream.seenFingerprints), maxEvents; got != want {
+		t.Fatalf("dedupe fingerprints=%d, want %d", got, want)
+	}
+	for i := 97; i < 100; i++ {
+		if _, ok := stream.seenFingerprints[fmt.Sprintf("event-%d", i)]; !ok {
+			t.Errorf("retained fingerprint event-%d missing from dedupe set", i)
+		}
+	}
+}
+
+func TestNexEventStreamAllowsFingerprintAgainAfterEviction(t *testing.T) {
+	stream := NewNexEventStream(2)
+
+	for _, fingerprint := range []string{"event-a", "event-b"} {
+		if _, recorded := stream.Record(NexEventEnvelope{Fingerprint: fingerprint}); !recorded {
+			t.Fatalf("initial event %q was not recorded", fingerprint)
+		}
+	}
+
+	if _, recorded := stream.Record(NexEventEnvelope{Fingerprint: "event-a"}); recorded {
+		t.Fatal("duplicate fingerprint still in the buffer was recorded")
+	}
+	if got := stream.Since(0).Revision; got != 2 {
+		t.Fatalf("revision after retained duplicate=%d, want 2", got)
+	}
+
+	if _, recorded := stream.Record(NexEventEnvelope{Fingerprint: "event-c"}); !recorded {
+		t.Fatal("event-c was not recorded")
+	}
+	if _, recorded := stream.Record(NexEventEnvelope{Fingerprint: "event-b"}); recorded {
+		t.Fatal("event-b duplicate still in the buffer was recorded")
+	}
+	if _, recorded := stream.Record(NexEventEnvelope{Fingerprint: "event-a"}); !recorded {
+		t.Fatal("event-a recurrence was not recorded after eviction")
+	}
+
+	page := stream.Since(0)
+	if page.Revision != 4 || len(page.Events) != 2 {
+		t.Fatalf("unexpected post-eviction page: %+v", page)
+	}
+	if got := page.Events[0].Fingerprint; got != "event-c" {
+		t.Errorf("first retained fingerprint=%q, want event-c", got)
+	}
+	if got := page.Events[1].Fingerprint; got != "event-a" {
+		t.Errorf("recurrence fingerprint=%q, want event-a", got)
 	}
 }

@@ -133,6 +133,20 @@ func TestNexV2EnabledDefaultsOffAndRequiresExplicitOptIn(t *testing.T) {
 	}
 }
 
+func TestNexV2StaysOffWhenOnlyGlobalFeatureGateIsEnabled(t *testing.T) {
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_NEX_V2", "")
+
+	snapshot := AdvancedFeatureSnapshot()
+	if NexV2Enabled() || snapshot.Features[FeatureNexV2] {
+		t.Fatal("global feature gate alone must not enable NEX_V2")
+	}
+	if snapshot.Sources[FeatureNexV2] != FeatureFromDefault {
+		t.Fatalf("NEX_V2 source=%q, want default", snapshot.Sources[FeatureNexV2])
+	}
+}
+
 func TestNexV2SettingsCannotBypassGlobalOptIn(t *testing.T) {
 	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
 	t.Setenv("NEXUS_FEATURES_ENABLED", "")

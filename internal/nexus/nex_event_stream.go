@@ -78,8 +78,13 @@ func (s *NexEventStream) Record(ev NexEventEnvelope) (NexEventEnvelope, bool) {
 		ev.CreatedAt = ev.CreatedAt.UTC()
 	}
 	s.events = append(s.events, ev)
-	if len(s.events) > s.maxEvents {
-		s.events = append([]NexEventEnvelope{}, s.events[len(s.events)-s.maxEvents:]...)
+	if overflow := len(s.events) - s.maxEvents; overflow > 0 {
+		for _, evicted := range s.events[:overflow] {
+			if fingerprint := strings.TrimSpace(evicted.Fingerprint); fingerprint != "" {
+				delete(s.seenFingerprints, fingerprint)
+			}
+		}
+		s.events = append([]NexEventEnvelope{}, s.events[overflow:]...)
 	}
 	return ev, true
 }
