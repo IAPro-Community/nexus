@@ -1,7 +1,6 @@
 package scheduler
 
 import (
-	"sort"
 	"strings"
 	"time"
 
@@ -251,30 +250,6 @@ func representativeEvaluations(evaluations []CandidateEvaluation) []CandidateEva
 		result[idx] = seat
 	}
 	return result
-}
-
-func (s *Selector) representativeProfiles(provider, workspace string, profiles []model.Profile, accounts map[string]model.AccountInfo, excluded []string, requirements []SelectionRequirements) ([]model.Profile, []model.AccountScope) {
-	all := s.EvaluateAll(provider, workspace, profiles, accounts, excluded, requirements...)
-	var refresh []model.AccountScope
-	for _, ev := range all {
-		if ev.NeedsRefresh {
-			scope := profileScope(ev.Profile, accounts)
-			if scope.ProviderID == "" {
-				scope.ProviderID = provider
-			}
-			if scope.ProfileID == "" {
-				scope.ProfileID = ev.Profile.Name
-			}
-			refresh = appendRefreshScope(refresh, scope)
-		}
-	}
-	evals := representativeEvaluations(all)
-	result := make([]model.Profile, 0, len(evals))
-	for _, ev := range evals {
-		result = append(result, ev.Profile)
-	}
-	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
-	return result, refresh
 }
 
 func appendRefreshScope(scopes []model.AccountScope, scope model.AccountScope) []model.AccountScope {
