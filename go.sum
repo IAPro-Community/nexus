@@ -1,7 +1,7 @@
 github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
-github.com/IAPro-Community/IAPro-SDK v0.1.0 h1:EFCX5Aq5U4Suvw5D+wazXMyphiRkkQpssOvNe1zzaDY=
-github.com/IAPro-Community/IAPro-SDK v0.1.0/go.mod h1:SmlfjbREQkmCiQMzn7bwP3lgZnHKyp1AxxWpmQX/USE=
+github.com/IAPro-Community/IAPro-SDK v0.2.0 h1:5e8KQV6800n/aMrQc70Ry5jynRRXbOOkdO+bdYT/b+U=
+github.com/IAPro-Community/IAPro-SDK v0.2.0/go.mod h1:SDXuN4DAcEalv/nIHiGW+Tsno2CD5WOwf36njGqRMBc=
 github.com/Microsoft/go-winio v0.6.2 h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERoyfY=
 github.com/Microsoft/go-winio v0.6.2/go.mod h1:yd8OoFMLzJbo9gZq8j5qaps8bJ9aShtEA8Ipt1oGCvU=
 github.com/Xuanwo/go-locale v1.1.3 h1:EWZZJJt5rqPHHbqPRH1zFCn5D7xHjjebODctA4aUO3A=

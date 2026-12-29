@@ -7,14 +7,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
+	sdkagy "github.com/IAPro-Community/IAPro-SDK/providers/parsers/agy"
 	"log/slog"
 	"math"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -902,63 +901,8 @@ func (a *Adapter) fetchLiveQuota(ctx context.Context, p model.Profile) (model.Us
 }
 
 func parseAgyQuotaOutput(output string) ([]model.UsageWindow, bool) {
-	var windows []model.UsageWindow
-	for _, raw := range strings.Split(output, "\n") {
-		line := strings.TrimSpace(raw)
-		if line == "" {
-			continue
-		}
-		fields := strings.Split(line, "\t")
-		if len(fields) < 3 {
-			continue
-		}
-		groupName := strings.ToLower(strings.TrimSpace(fields[0]))
-		label := strings.ToLower(strings.TrimSpace(fields[1]))
-		pct, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(fields[2]), "%"), 64)
-		if err != nil || math.IsNaN(pct) || math.IsInf(pct, 0) {
-			continue
-		}
-		pct = agyClampPercent(pct)
-		reset := ""
-		var resetAt *time.Time
-		if len(fields) >= 4 {
-			resetAt = parseAgyResetTime(strings.TrimSpace(fields[3]), time.Now())
-			reset = formatAgyReset(strings.TrimSpace(fields[3]))
-		}
-		group := "gemini"
-		if strings.Contains(groupName, "claude") || strings.Contains(groupName, "gpt") {
-			group = "claude_gpt"
-		}
-		kind := "weekly"
-		if strings.Contains(label, "five hour") || strings.Contains(label, "5h") {
-			kind = "5h"
-			if group == "claude_gpt" {
-				kind = "claude_5h"
-			}
-		} else if strings.Contains(label, "weekly") {
-			if group == "claude_gpt" {
-				kind = "claude_weekly"
-			}
-		} else {
-			continue
-		}
-		remaining, usedCopy, ok := quota.NormalizePercentEvidence(pct, model.UsageSemanticsRemainingPercent)
-		if !ok {
-			continue
-		}
-		windows = append(windows, model.UsageWindow{
-			Kind:             kind,
-			Group:            group,
-			RemainingPercent: &remaining,
-			UsedPercent:      &usedCopy,
-			ResetDescription: reset,
-			ResetTime:        resetAt,
-		})
-	}
-	if !agyQuotaComplete(windows) {
-		return nil, false
-	}
-	return windows, true
+	windows, ok := sdkagy.ParseQuotaTSV(output, time.Now())
+	return windows, ok && agyQuotaComplete(windows)
 }
 
 // agyQuotaComplete accepts output as valid when at least one recognized
@@ -973,55 +917,6 @@ func agyQuotaComplete(windows []model.UsageWindow) bool {
 		}
 	}
 	return false
-}
-
-var agyCountdown = regexp.MustCompile(`(?i)refreshes in\s+(?:(\d+)d)?\s*(?:(\d+)h)?\s*(?:(\d+)m)?`)
-
-// parseAgyResetTime turns the reset field into an absolute time. The CLI prints
-// a timestamp or a countdown depending on its version; the countdown has
-// one-minute precision, which SameCapacityCycle absorbs.
-func parseAgyResetTime(raw string, now time.Time) *time.Time {
-	if at, err := time.Parse(time.RFC3339, raw); err == nil {
-		if !at.After(now) {
-			return nil
-		}
-		return &at
-	}
-	match := agyCountdown.FindStringSubmatch(raw)
-	if match == nil {
-		return nil
-	}
-	var left time.Duration
-	for i, unit := range []time.Duration{24 * time.Hour, time.Hour, time.Minute} {
-		if n, err := strconv.Atoi(match[i+1]); err == nil {
-			left += time.Duration(n) * unit
-		}
-	}
-	if left <= 0 {
-		return nil
-	}
-	at := now.Add(left).UTC().Truncate(time.Minute)
-	return &at
-}
-
-func formatAgyReset(raw string) string {
-	if raw == "" {
-		return ""
-	}
-	t, err := time.Parse(time.RFC3339, raw)
-	if err != nil {
-		return raw
-	}
-	d := time.Until(t)
-	if d <= 0 {
-		return "Quota available"
-	}
-	hours := int(d.Hours())
-	mins := int(d.Minutes()) % 60
-	if hours > 0 {
-		return fmt.Sprintf("Refreshes in %dh %dm", hours, mins)
-	}
-	return fmt.Sprintf("Refreshes in %dm", mins)
 }
 
 func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, workspace string) ([]model.Session, error) {
