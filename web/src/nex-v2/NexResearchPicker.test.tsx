@@ -120,7 +120,7 @@ it.each(['pt-BR', 'en', 'es'])(
     expect(host.textContent).toContain(url);
     expect(host.textContent).toContain(label('disclosure'));
     expect(label('disclosure')).toContain('90');
-    expect(label('disclosure')).toMatch(/earlier|anterior/i);
+    expect(label('disclosure')).toMatch(/received|receb|recibid/i);
     expect(host.innerHTML).not.toContain(ticket);
     expect(host.querySelector('b, a, img, iframe')).toBeNull();
     expect(onPage).not.toHaveBeenCalled();
