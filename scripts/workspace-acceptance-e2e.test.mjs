@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import test from "node:test";
 import {
@@ -7,7 +8,8 @@ import {
   PRODUCER,
   assembleProof,
   buildPlan,
-  detectTwoClient,
+  acceptableRecord,
+  validatePlatformRecord,
   readJson,
   runPlan,
 } from "./workspace-acceptance-e2e.mjs";
@@ -19,6 +21,15 @@ const contract = readJson(
 const map = readJson(
   resolve(root, "docs/reference/agent-workspace-v1-evidence-map.json"),
 );
+
+function events(Action = "pass", Package = "github.com/IAPro-Community/nexus/internal/control/web") {
+  return [
+    "TestTerminalHandoffAuthenticatedClientsShareProcessAndPersistIdentity",
+    "TestWorkspaceSharingTwoAuthenticatedClientsObserveRevocation",
+    "TestTwoSupervisedACPProcessesAndTwoAuthenticatedHTTPClients",
+    "TestTwoAgentsTwoClientsAttentionScenario",
+  ].map((Test) => JSON.stringify({ Action, Package, Test })).join("\n");
+}
 
 const SHA = "a".repeat(40);
 const JOB_URL = "https://github.com/IAPro-Community/nexus/actions/runs/123";
@@ -57,7 +68,7 @@ test("run marks capability passed only when every planned step passes", () => {
   const record = runPlan(plan, {
     runner: ({ args }) => ({
       status: failing.has(args.at(-1)) ? 1 : 0,
-      stdout: "",
+      stdout: events(),
       stderr: "",
     }),
   });
@@ -99,7 +110,7 @@ test("run reports blocked when capability has no executable reference", () => {
   );
   assert.ok(withoutSteps);
   assert.equal(withoutSteps.stepIds.length, 0);
-  const record = runPlan(plan, { runner: () => ({ status: 0, stdout: "", stderr: "" }) });
+  const record = runPlan(plan, { runner: () => ({ status: 0, stdout: events(), stderr: "" }) });
   const blocked = record.features.find(
     (feature) => feature.id === "cross-platform-exact-sha",
   );
@@ -113,7 +124,7 @@ test("run keeps failed and blocked evidence distinct", () => {
   const record = runPlan(plan, {
     runner: ({ args }) => ({
       status: failing.has(args.at(-1)) ? 1 : 0,
-      stdout: "",
+      stdout: events(),
       stderr: "",
     }),
   });
@@ -124,23 +135,35 @@ test("run keeps failed and blocked evidence distinct", () => {
   assert.equal(blocked.status, "blocked");
 });
 
-test("two-client evidence requires a real two-client test declaration", () => {
-  assert.equal(
-    detectTwoClient(root, "internal/control/web/multi_runtime_attention_e2e_test.go"),
-    true,
-  );
-  assert.equal(
-    detectTwoClient(root, "internal/control/web/structured_multiclient_process_e2e_test.go"),
-    true,
-  );
-  assert.equal(
-    detectTwoClient(root, "internal/control/host/host_test.go"),
-    true,
-  );
-  assert.equal(
-    detectTwoClient(root, "internal/nexus/agent_application_test.go"),
-    false,
-  );
+test("two clients require successful scenario events from the right package", () => {
+  const web = "github.com/IAPro-Community/nexus/internal/control/web";
+  const run = (action, pkg) => runPlan(planFor(), {
+    runner: () => ({ status: 0, stdout: events(action, pkg), stderr: "" }),
+  });
+  for (const record of [run("skip", web), run("pass", "unrelated")]) {
+    const sharing = record.features.find((f) => f.id === "workspace-sharing");
+    assert.equal(sharing.clients, 1);
+    assert.equal(sharing.status, "blocked");
+    assert.equal(acceptableRecord(record, true), false);
+  }
+  const record = run("pass", web);
+  assert.equal(record.features.filter((f) => f.clients === 2).length, 7);
+  assert.equal(acceptableRecord(record, true), true);
+  assert.equal(acceptableRecord(record, false), false);
+  for (const f of record.features.filter((item) => item.clients === 2)) {
+    assert.ok(f.tests.some((name) => name.startsWith("go:internal/control/web/Test")));
+  }
+  record.features.find((f) => f.id === "cross-platform-exact-sha").status = "failed";
+  assert.equal(acceptableRecord(record, true), false);
+});
+
+test("a successful package cannot certify a skipped or absent scenario", () => {
+  const record = runPlan(planFor(), {
+    runner: () => ({status: 0, stdout: events().split("\n").slice(1).join("\n")}),
+  });
+  assert.equal(record.features.find((f) => f.id === "device-handoff").status, "blocked");
+  assert.equal(record.features.find((f) => f.id === "workspace-sharing").status, "passed");
+  assert.equal(acceptableRecord(record, true), false);
 });
 
 test("assemble requires three native platforms with matching SHA", () => {
@@ -422,4 +445,58 @@ test("assemble accepts an explicit native waiver for skipped platforms", () => {
     }),
     /waived platform windows-amd64|record per certified platform/,
   );
+});
+
+test("malformed or missing evidence blocks the claim and raw logs stay private", (t) => {
+  const logDir = mkdtempSync(resolve(tmpdir(), "acceptance-"));
+  t.after(() => rmSync(logDir, { recursive: true, force: true }));
+  const plan = planFor();
+  const record = runPlan(plan, {
+    logDir,
+    runner: () => ({ status: 0, stdout: events() + "\ninvalid-private", stderr: "secret-sentinel" }),
+  });
+  assert.equal(acceptableRecord(record, true), false);
+  const log = readFileSync(resolve(logDir, "go_internal_control_web.log"), "utf8");
+  assert.doesNotMatch(log, /invalid-private|secret-sentinel/);
+  assert.equal(JSON.parse(log).exitCode, 0);
+  plan.steps = plan.steps.filter((step) => step.id !== "go:internal/control/host");
+  const incomplete = runPlan(plan, { runner: () => ({ status: 0, stdout: events() }) });
+  assert.equal(incomplete.features.find((item) => item.id === "terminal-studio").status, "blocked");
+});
+
+test("native validation requires a complete run-bound inventory with specific client tests", () => {
+  const plan = planFor("windows-amd64");
+  const original = { ...runPlan(plan, { runner: () => ({ status: 0, stdout: events() }) }),
+    jobUrl: JOB_URL, sourceSha: SHA };
+  const verify = (record) => validatePlatformRecord(record, { plan, sourceSha: SHA, jobUrl: JOB_URL });
+  verify(original);
+  for (const mutate of [
+    (r) => { r.jobUrl = JOB_URL + "4"; },
+    (r) => { r.sourceSha = "f".repeat(40); },
+    (r) => { r.status = "failed"; },
+    (r) => { r.features.pop(); },
+    (r) => { r.features.push(r.features[0]); },
+    (_, f) => { f.clients = 1; },
+    (_, f) => { f.steps.pop(); },
+    (_, f) => { f.steps[0].exitCode = 1; },
+    (_, f) => { f.tests = f.tests.filter((test) => !test.startsWith("go:")); },
+  ]) {
+    const record = structuredClone(original);
+    mutate(record, record.features.find((f) => f.id === "workspace-sharing"));
+    assert.throws(() => verify(record));
+  }
+});
+
+test("Vitest runs the locked script with the current Node executable", (t) => {
+  const cwd = mkdtempSync(resolve(tmpdir(), "acceptance with spaces "));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const dir = resolve(cwd, "node_modules/vitest");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(resolve(dir, "vitest.mjs"), 'import fs from "node:fs"; fs.writeFileSync("runtime", JSON.stringify(process.argv))');
+  const plan = planFor();
+  const step = plan.steps.find((s) => s.kind === "vitest");
+  runPlan({ ...plan, steps: [{ ...step, cwd }], features: [] });
+  const [runtime, , ...args] = readJson(resolve(cwd, "runtime"));
+  assert.equal(runtime, process.execPath);
+  assert.deepEqual(args, step.args);
 });

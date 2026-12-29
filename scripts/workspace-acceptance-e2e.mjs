@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import process from "node:process";
 
@@ -8,8 +8,76 @@ export const PRODUCER = "nexus-v1-agent-workspace-e2e";
 export const PLATFORM_IDS = ["linux-amd64", "windows-amd64", "macos-arm64"];
 const SHA = /^[0-9a-f]{40}$/;
 const ACTION_URL = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/\d+$/;
-const GO_TEST = /func Test\w*(TwoClient|TwoClients|TwoAuthenticated|TwoSessions|TwoAgents|SecondClient)/;
-const JS_TEST = /\b(test|it)\s*\(\s*[`'"][^`'"]*two[ _-]?client/i;
+// Count only completed authenticated scenarios, never filenames, comments,
+// or an unrelated test in a shared Go package.
+const handoff = "TestTerminalHandoffAuthenticatedClientsShareProcessAndPersistIdentity";
+const attention = "TestTwoSupervisedACPProcessesAndTwoAuthenticatedHTTPClients";
+const clientTests = new Map([
+  ["terminal-studio", [handoff]],
+  ["remote-companion", [handoff]],
+  ["mobile-inbox", [attention]],
+  ["remote-terminal", [handoff]],
+  ["workspace-sharing", ["TestWorkspaceSharingTwoAuthenticatedClientsObserveRevocation"]],
+  ["device-handoff", [handoff]],
+  ["two-client-real-e2e", [attention, handoff, "TestTwoAgentsTwoClientsAttentionScenario"]],
+]);
+const webStep = "go:internal/control/web";
+
+function passedWebTests(stdout) {
+  const passed = new Set();
+  for (const line of stdout.split("\n")) {
+    if (!line.trim()) continue;
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      return new Set();
+    }
+    if (event.Package === "github.com/IAPro-Community/nexus/internal/control/web" &&
+        event.Action === "pass" && event.Test) passed.add(event.Test);
+  }
+  return passed;
+}
+
+export function acceptableRecord(record, allowIncomplete) {
+  return ["passed", "blocked"].includes(record.status) &&
+    Array.isArray(record.features) && record.features.length > 0 && record.features.every((feature) =>
+    feature.status === "passed" ||
+    (allowIncomplete && feature.id === "cross-platform-exact-sha" && feature.status === "blocked"),
+  );
+}
+
+// Rebuild expectations from the candidate contract, never from a submitted
+// artifact. A native seal can supply only the cross-platform SHA check.
+export function validatePlatformRecord(record, { plan, sourceSha, jobUrl }) {
+  if (record.schemaVersion !== 1 || record.producer !== PRODUCER ||
+      record.platform !== plan.platform || record.sourceSha !== sourceSha ||
+      !SHA.test(sourceSha) || record.jobUrl !== jobUrl || !ACTION_URL.test(jobUrl)) {
+    throw new Error("acceptance provenance mismatch");
+  }
+  if (!acceptableRecord(record, true)) throw new Error("unsuccessful acceptance");
+  const remaining = new Map(plan.features.map((f) => [f.id, f]));
+  for (const f of record.features) {
+    const expected = remaining.get(f.id);
+    if (!expected) throw new Error("unknown or duplicate feature " + f.id);
+    remaining.delete(f.id);
+    if (f.id === "cross-platform-exact-sha" && f.status === "blocked") continue;
+    const steps = new Set(f.steps?.map((step) => step.id));
+    if (!Array.isArray(f.tests) || !f.tests.some((ref) => expected.plannedTests.includes(ref)) ||
+        !steps.size || !expected.stepIds.every((id) => steps.has(id)) ||
+        f.steps.some((step) => step.status !== "passed" || step.exitCode !== 0) ||
+        f.clients !== expected.requiredClients) {
+      throw new Error("incomplete proof for " + f.id);
+    }
+    if (expected.requiredClients === 2) {
+      const scenarios = clientTests.get(f.id);
+      if (!scenarios?.length || !scenarios.every((test) => f.tests.includes(webStep + "/" + test))) {
+        throw new Error("missing client scenario for " + f.id);
+      }
+    }
+  }
+  if (remaining.size) throw new Error("missing capabilities");
+}
 
 export function readJson(file) {
   return JSON.parse(readFileSync(file, "utf8"));
@@ -22,13 +90,6 @@ function classify(ref) {
   return null;
 }
 
-export function detectTwoClient(root, ref) {
-  const absolute = resolve(root, ref);
-  if (!existsSync(absolute)) return false;
-  const source = readFileSync(absolute, "utf8");
-  return ref.endsWith("_test.go") ? GO_TEST.test(source) : JS_TEST.test(source);
-}
-
 export function buildPlan({
   contract,
   map,
@@ -39,14 +100,16 @@ export function buildPlan({
   if (!PLATFORM_IDS.includes(platform)) {
     throw new Error(`unsupported platform ${platform}`);
   }
-  const categoryById = new Map(
-    contract.features.map((feature) => [feature.id, feature.category]),
+  const byId = new Map(
+    contract.features.map((feature) => [feature.id, feature]),
   );
   const steps = new Map();
   const features = [];
 
   const addStep = (step) => {
-    if (!steps.has(step.id)) steps.set(step.id, step);
+    const existing = steps.get(step.id);
+    if (existing) existing.tests = [...new Set([...existing.tests, ...step.tests])].sort();
+    else steps.set(step.id, step);
     return step.id;
   };
 
@@ -78,7 +141,6 @@ export function buildPlan({
             ? ["run", relative(resolve(root, "web"), resolve(root, ref))]
             : [ref],
         tests: [ref],
-        twoClient: detectTwoClient(root, ref),
       });
       stepIds.push(id);
     }
@@ -91,20 +153,25 @@ export function buildPlan({
         command: "go",
         // Linux builds the HUD/desktop packages with the gtk3 tag (see the
         // Makefile); without it cmd/nexus-hud pulls GTK4 and fails to compile.
-        args: ["test", ...(platform.startsWith("linux") ? ["-tags=gtk3"] : []), "-count=1", `./${pkg}`],
+        args: ["test", ...(id === webStep ? ["-json"] : []), ...(platform.startsWith("linux") ? ["-tags=gtk3"] : []), "-count=1", `./${pkg}`],
         tests: tests.sort(),
-        twoClient: tests.some((ref) => detectTwoClient(root, ref)),
       });
       stepIds.push(id);
     }
+    const feature = byId.get(entry.id);
+    if (!feature) throw new Error("unknown or duplicate feature " + entry.id);
+    byId.delete(entry.id);
+    if (feature.requiredClients === 2 && !stepIds.includes(webStep)) stepIds.push(webStep);
     features.push({
       id: entry.id,
-      category: categoryById.get(entry.id) || "unknown",
+      category: feature.category,
+      requiredClients: feature.requiredClients,
       stepIds,
       plannedTests: [...refs].sort(),
     });
   }
 
+  if (byId.size) throw new Error("missing features: " + [...byId].join(", "));
   features.sort((a, b) => a.id.localeCompare(b.id));
   return {
     schemaVersion: 1,
@@ -117,28 +184,10 @@ export function buildPlan({
 
 const defaultRunner = ({ command, args, cwd }) => {
   if (command === "vitest") {
-    const bunx = spawnSync("bunx", ["vitest", ...args], {
-      cwd,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    if (bunx.error?.code !== "ENOENT") {
-      return {
-        status: bunx.status ?? 1,
-        stdout: bunx.stdout || "",
-        stderr: bunx.stderr || "",
-      };
-    }
-    const npx = spawnSync("npx", ["vitest", ...args], {
-      cwd,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    return {
-      status: npx.status ?? 1,
-      stdout: npx.stdout || "",
-      stderr: npx.stderr || "",
-    };
+    // Run the locked dependency under exactly the Node binary selected by CI.
+    // Avoid platform-specific command shims and implicit package downloads.
+    args = [resolve(cwd, "node_modules/vitest/vitest.mjs"), ...args];
+    command = process.execPath;
   }
   const result = spawnSync(command, args, {
     cwd,
@@ -165,6 +214,7 @@ export function runPlan(plan, { runner = defaultRunner, logDir } = {}) {
       exitCode: outcome.status,
       durationMs: Date.now() - started,
       tests: step.tests,
+      passed: step.id === webStep && status === "passed" ? passedWebTests(outcome.stdout || "") : null,
     };
     stepResults.set(step.id, result);
     if (logDir) {
@@ -172,7 +222,10 @@ export function runPlan(plan, { runner = defaultRunner, logDir } = {}) {
       const safe = step.id.replace(/[^A-Za-z0-9._-]+/g, "_");
       writeFileSync(
         resolve(logDir, `${safe}.log`),
-        `${step.command} ${step.args.join(" ")}\n\n${outcome.stdout || ""}${outcome.stderr || ""}`,
+        // Uploaded artifacts must not contain arbitrary output from subprocesses.
+        JSON.stringify({ ...result, passed: result.passed ? [...result.passed].filter(
+          (name) => [...clientTests.values()].some((tests) => tests.includes(name)),
+        ) : undefined }) + "\n",
       );
     }
   }
@@ -182,12 +235,16 @@ export function runPlan(plan, { runner = defaultRunner, logDir } = {}) {
     const failed = results.filter((result) => result.status !== "passed");
     const passedTests = results
       .filter((result) => result.status === "passed")
-      .flatMap((result) => result.tests);
-    const twoClient = results.some(
-      (result) => result.status === "passed" && result.twoClient,
-    );
-    const status =
-      results.length === 0 ? "blocked" : failed.length === 0 ? "passed" : "failed";
+      .flatMap((result) => result.tests.filter((ref) => feature.plannedTests.includes(ref)));
+    const required = clientTests.get(feature.id) || [];
+    const passed = stepResults.get(webStep)?.passed;
+    const twoClient = feature.requiredClients === 2 && required.length > 0 &&
+      required.every((name) => passed?.has(name));
+    const hasMappedTest = passedTests.length > 0;
+    if (twoClient) passedTests.push(...required.map((name) => webStep + "/" + name));
+    const missingClients = feature.requiredClients === 2 && !twoClient;
+    const status = failed.length ? "failed" :
+      !hasMappedTest || missingClients || results.length !== feature.stepIds.length ? "blocked" : "passed";
     return {
       id: feature.id,
       category: feature.category,
@@ -347,12 +404,11 @@ export function assembleProof({
         const covered = record.features.every(
           (feature) =>
             feature?.status === "passed" ||
-            validCertification(feature?.id) !== null,
+            (feature?.status === "blocked" && validCertification(feature.id) !== null),
         );
         const failed = record.features.some(
           (feature) =>
-            feature?.status === "failed" &&
-            validCertification(feature?.id) === null,
+            feature?.status === "failed",
         );
         return [
           platform,
@@ -452,7 +508,7 @@ function main() {
       writeFileSync(resolve(out), `${JSON.stringify(payload, null, 2)}\n`);
     }
     process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
-    if (payload.status !== "passed" && !process.argv.includes("--allow-incomplete")) {
+    if (!acceptableRecord(payload, process.argv.includes("--allow-incomplete"))) {
       process.exitCode = 1;
     }
     return;
@@ -468,6 +524,7 @@ function main() {
     const waivedPlatforms = waiverPolicy
       ? PLATFORM_IDS.filter((platform) => !option(`--${platform}`))
       : [];
+    const certificationJobUrl = option("--native-certification-job-url");
     const records = PLATFORM_IDS.filter((platform) => !waivedPlatforms.includes(platform)).map((platform) => {
       const file = option(`--${platform}`);
       if (!file) throw new Error(`missing --${platform}`);
@@ -475,10 +532,17 @@ function main() {
       if (record.platform !== platform) {
         throw new Error(`--${platform} evidence declares platform ${record.platform}`);
       }
+      const repository = process.env.GITHUB_REPOSITORY || "IAPro-Community/nexus";
+      const jobUrl = platform === "linux-amd64"
+        ? "https://github.com/" + repository + "/actions/runs/" + ciRunId
+        : certificationJobUrl || record.jobUrl;
+      validatePlatformRecord(record, { plan: buildPlan({ contract, map, root, platform }), sourceSha, jobUrl });
       return record;
     });
     const nativeIds = optionAll("--native-certified");
-    const certificationJobUrl = option("--native-certification-job-url");
+    if (nativeIds.some((id) => id !== "cross-platform-exact-sha")) {
+      throw new Error("native certification covers only cross-platform-exact-sha");
+    }
     const certificationTests = optionAll("--native-certification-test");
     const nativeCertifications = nativeIds.map((id) => ({
       id,
