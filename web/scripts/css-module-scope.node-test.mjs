@@ -56,7 +56,33 @@ test('unwraps :global() without hashing global classes or leaking :global into o
   ]) {
     assert.equal(Object.hasOwn(result.classMap, globalName), false, `should not map ${globalName}`);
   }
-  for (const localName of ['shell', 'form', 'observationRow', 'compactToolbar', 'followBtn', 'card', 'item']) {
+  for (const localName of [
+    'shell',
+    'form',
+    'observationRow',
+    'compactToolbar',
+    'followBtn',
+    'card',
+    'item',
+  ]) {
     assert.equal(Object.hasOwn(result.classMap, localName), true, `should map ${localName}`);
   }
+});
+
+test('HUD module selectors stay compact, stable and isolated from global classes', () => {
+  const scope = (css, name = 'Tab') => scopeCssModule(css, 'src/nex-v2/' + name + '.module.scss');
+  const { css, classMap } = scope('.attentionHeader :global(.visible) .attentionHeader:hover{}');
+  assert.match(classMap.attentionHeader, /^n[\w-]{8}$/);
+  assert.equal(
+    css,
+    '.' + classMap.attentionHeader + ' .visible .' + classMap.attentionHeader + ':hover{}',
+  );
+  assert.equal(
+    classMap.attentionHeader,
+    scope('.other{} .attentionHeader{}').classMap.attentionHeader,
+  );
+  assert.notEqual(
+    classMap.attentionHeader,
+    scope('.attentionHeader{}', 'Other').classMap.attentionHeader,
+  );
 });

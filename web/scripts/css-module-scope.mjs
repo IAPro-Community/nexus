@@ -67,7 +67,14 @@ export function scopeCssModule(compiledCss, moduleIdentity) {
       selectors.walkClasses((classNode) => {
         if (insideGlobalPseudo(classNode)) return;
         const className = classNode.value;
-        const scoped = `${className}_${fileHash}`;
+        // Keep HUD identifiers short without tying them to traversal order.
+        const scoped = moduleIdentity.startsWith('src/nex-v2/')
+          ? 'n' +
+            createHash('sha256')
+              .update(moduleIdentity + ':' + className)
+              .digest('base64url')
+              .slice(0, 8)
+          : `${className}_${fileHash}`;
         classMap[className] = scoped;
         classNode.value = scoped;
       });
