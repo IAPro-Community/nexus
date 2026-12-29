@@ -1,9 +1,11 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import { nexCostMessages } from './nexCostI18n';
 
 const resources = {
   'pt-BR': {
     translation: {
+      nexCost: nexCostMessages['pt-BR'],
       nexV2: {
         avatarLabel: 'Nex, assistente do Nexus',
         avatarMood: 'Estado {{mood}}',
@@ -128,6 +130,10 @@ const resources = {
         modelChangeDeprecated: 'Descontinuado',
         modelChangeRemoved: 'Removido',
         chatWelcomeTitle: 'Como posso ajudar?',
+        openWorkspaceChat: 'Continuar no Chat do Workspace',
+        openWorkspaceChatTitle: 'Abra o chat persistente e mantenha este rascunho sem enviar',
+        openWorkspaceChatLoading: 'Abrindo…',
+        openWorkspaceChatError: 'Não foi possível abrir o chat. Seu rascunho continua aqui.',
         chatEmpty: 'Pergunte algo ao Nex ou use um atalho abaixo para consultar o Nexus.',
         chatPromptQuotas: 'Como estão minhas cotas?',
         chatPromptAttention: 'O que precisa da minha atenção?',
@@ -139,6 +145,38 @@ const resources = {
           'O Core local está desligado ou inacessível. Inicie o serviço Nexus antes de conversar com o Nex.',
         chatUserRole: 'Você',
         chatAssistantRole: 'Nex',
+        chatHistoryFailed:
+          'Não foi possível carregar o histórico. Tente novamente ou use o modo temporário.',
+        chatHistoryLabel: 'Histórico da conversa com o Nex',
+        chatGoLatest: 'Ir para a resposta mais recente',
+        chatEditLatest: 'Editar última pergunta',
+        chatRegenerate: 'Regenerar',
+        chatRegenerateHint:
+          'Substituir a última resposta? Uma nova consulta ao modelo pode gerar cobrança.',
+        chatRegenerateConfirm: 'Gerar de novo',
+        chatRegenerateFailed:
+          'Não foi possível confirmar a nova resposta. Confira o histórico antes de tentar de novo.',
+        chatClearFailed:
+          'Não foi possível limpar a conversa. Confira se há um envio em outra janela.',
+        chatEditingNotice: 'Ao enviar, somente esta pergunta e sua resposta serão substituídas.',
+        chatCancelEdit: 'Cancelar edição',
+        chatEditConflict:
+          'A conversa avançou em outra janela. O histórico foi atualizado e seu rascunho continua no campo.',
+        chatEditFailed: 'Não foi possível preparar a edição. Seu rascunho continua no campo.',
+        chatPersistenceToggleLabel: 'Modo de armazenamento do chat',
+        chatPersistenceSaved: 'Salvo',
+        chatPersistenceTemporary: 'Temporário',
+        chatPersistenceSavedHint: 'Novas mensagens ficam salvas no histórico local do Nexus.',
+        chatPersistenceTemporaryHint:
+          'Novas mensagens não serão salvas. Elas ficam nesta sessão do painel; o histórico salvo continua disponível ao voltar para Salvo.',
+        chatSourceLabel: 'Fonte',
+        chatSourceSnapshot: 'estado atual do Nexus',
+        chatSourceModel: 'modelo configurado',
+        chatSourceStored: 'histórico salvo',
+        chatHandoffContext: 'Contexto da conversa com o NEX (editável, ainda não enviado):',
+        chatHandoffCurrentRequest: 'Novo pedido:',
+        chatHandoffContinue: 'Continue a conversa a partir deste contexto.',
+        chatHandoffOmitted: '[Parte inicial omitida para caber no limite de {{limit}} caracteres.]',
         moodIdle: 'Estável',
         moodWorking: 'Em trabalho',
         moodAttention: 'Atenção',
@@ -160,6 +198,28 @@ const resources = {
         chatCancel: 'Cancelar',
         chatClear: 'Limpar',
         chatAbortedReply: 'Solicitação cancelada.',
+        threads: 'Conversas',
+        threadGlobal: 'Global',
+        threadDefault: 'Inicial',
+        threadProject: 'Projeto',
+        threadSearch: 'Pesquisar mensagens e títulos',
+        threadArchived: 'Arquivada',
+        threadSelect: 'Selecione uma conversa',
+        threadName: 'Nome da conversa',
+        threadBack: 'Voltar ao chat',
+        threadCreate: 'Criar',
+        threadOpen: 'Abrir',
+        threadExport: 'Exportar',
+        threadRename: 'Renomear',
+        threadArchive: 'Arquivar',
+        threadRestore: 'Restaurar',
+        threadDelete: 'Excluir',
+        threadConfirm: 'Confirmar exclusão',
+        threadError: 'Não foi possível concluir a operação. Confira a conexão e tente novamente.',
+        chatIncomplete: 'Resposta incompleta.',
+        chatDeliveryUnknown:
+          'Não foi possível confirmar a entrega. Confira o histórico antes de enviar novamente.',
+        chatRetrySeconds: ' ({{seconds}} s)',
         memoryToggleLabel: 'Memória pessoal (@personal)',
         memoryToggleShort: 'Memória',
         memoryEmpty: 'Nenhuma preferência pessoal salva.',
@@ -174,6 +234,7 @@ const resources = {
         receiptsEmpty: 'Nenhuma ação registrada.',
         actionReadHud: 'Ler resumo do HUD',
         receiptStatusLabel: '{{status}}',
+        receiptStatusApproved: 'Autorizado',
         receiptStatusExecuted: 'Executado',
         receiptStatusDenied: 'Recusado',
         receiptStatusUnavailable: 'Indisponível',
@@ -195,13 +256,37 @@ const resources = {
         setupModelLabel: 'Modelo',
         setupModelPlaceholder: 'ex: qwen2.5-coder:7b ou gpt-4o-mini',
         setupApiKeyEnvLabel: 'Variável de ambiente da chave (opcional)',
-        setupSaveAndRetryBtn: 'Salvar e tentar novamente',
+        setupSaveBtn: 'Salvar configuração',
         setupValidationMissing: 'Informe Base URL e Modelo para salvar.',
         setupFailed: 'Não foi possível aplicar a configuração.',
-        setupCompleted: 'Configuração aplicada. Você já pode perguntar ao Nex.',
+        setupCompleted: 'Configuração aplicada. Revise a mensagem e envie quando quiser.',
         chatAuthErrorReply:
           'A sessão entre o HUD/navegador e o Core Nexus precisou ser revalidada.',
         chatCoreErrorReply: 'O Core Nexus respondeu com erro ao processar sua pergunta.',
+        chatErrorInvalidRequest:
+          'O Core não conseguiu ler esta solicitação. Seu texto voltou ao campo para edição.',
+        chatErrorRequestLimits:
+          'A mensagem ou o histórico ultrapassa o limite aceito. Encurte o texto ou limpe a conversa.',
+        chatErrorInvalidHistory:
+          'O histórico desta conversa foi recusado. Limpe a conversa ou tente enviar novamente.',
+        chatErrorProjectMissing:
+          'O projeto atual não está disponível no Core. Confirme o projeto e tente de novo.',
+        chatErrorRequestConflict:
+          'Esta tentativa conflitou com um envio anterior. Confira o rascunho e tente novamente.',
+        chatErrorRateLimited:
+          'Muitas solicitações em pouco tempo. Aguarde alguns segundos e tente novamente.',
+        chatCopy: 'Copiar resposta',
+        chatCopied: 'Resposta copiada',
+        chatCopyFailed: 'Não foi possível copiar. Selecione o texto e copie manualmente.',
+        chatErrorPaidFallbackDenied:
+          'Perfil alternativo bloqueado. Revise a autorização de cobrança antes de tentar novamente.',
+        chatErrorSpendCapExceeded:
+          'O orçamento configurado foi atingido. Revise os limites antes de tentar novamente.',
+        chatErrorSpendConfirmationRequired:
+          'Não foi possível confirmar o orçamento. Revise o consumo antes de tentar novamente.',
+        chatErrorRequestRejected:
+          'O Core recusou esta solicitação. Seu texto continua editável no campo.',
+        chatErrorRetry: 'Tentar novamente',
         recoveryTitle: 'Como resolver agora',
         recoveryHintOffline:
           'O serviço local do Nexus não respondeu. Clique abaixo para iniciar/reconectar automaticamente ou execute o comando no terminal:',
@@ -222,6 +307,7 @@ const resources = {
   },
   en: {
     translation: {
+      nexCost: nexCostMessages['en'],
       nexV2: {
         avatarLabel: 'Nex, Nexus assistant',
         avatarMood: 'State {{mood}}',
@@ -345,6 +431,10 @@ const resources = {
         modelChangeDeprecated: 'Deprecated',
         modelChangeRemoved: 'Removed',
         chatWelcomeTitle: 'How can I help?',
+        openWorkspaceChat: 'Continue in Workspace Chat',
+        openWorkspaceChatTitle: 'Open the persistent chat and keep this draft unsent',
+        openWorkspaceChatLoading: 'Opening…',
+        openWorkspaceChatError: 'Could not open the chat. Your draft is still here.',
         chatEmpty: 'Ask Nex a question or pick a quick prompt below.',
         chatPromptQuotas: 'How are my quotas looking?',
         chatPromptAttention: 'What needs my attention?',
@@ -356,6 +446,36 @@ const resources = {
           'Local Core is stopped or unreachable. Start the Nexus service before chatting with Nex.',
         chatUserRole: 'You',
         chatAssistantRole: 'Nex',
+        chatHistoryFailed: 'Could not load history. Try again or use temporary mode.',
+        chatHistoryLabel: 'Nex conversation history',
+        chatGoLatest: 'Go to the latest reply',
+        chatEditLatest: 'Edit latest question',
+        chatRegenerate: 'Regenerate',
+        chatRegenerateHint: 'Replace the last reply? A new model request may incur a charge.',
+        chatRegenerateConfirm: 'Generate again',
+        chatRegenerateFailed:
+          'The new reply could not be confirmed. Check your history before trying again.',
+        chatClearFailed:
+          'Could not clear the conversation. Check for a pending request in another window.',
+        chatEditingNotice: 'Sending replaces only this question and its reply.',
+        chatCancelEdit: 'Cancel edit',
+        chatEditConflict:
+          'The conversation changed in another window. History was refreshed and your draft remains in the field.',
+        chatEditFailed: 'Could not prepare this edit. Your draft remains in the field.',
+        chatPersistenceToggleLabel: 'Chat history storage mode',
+        chatPersistenceSaved: 'Saved',
+        chatPersistenceTemporary: 'Temporary',
+        chatPersistenceSavedHint: 'New messages are saved in the local Nexus history.',
+        chatPersistenceTemporaryHint:
+          'New messages are not saved. They stay in this panel session; saved history is available again when you switch back to Saved.',
+        chatSourceLabel: 'Source',
+        chatSourceSnapshot: 'current Nexus state',
+        chatSourceModel: 'configured model',
+        chatSourceStored: 'saved conversation',
+        chatHandoffContext: 'NEX conversation context (editable, not sent):',
+        chatHandoffCurrentRequest: 'Current request:',
+        chatHandoffContinue: 'Continue the conversation from this context.',
+        chatHandoffOmitted: '[Earlier context omitted to fit the {{limit}}-character limit.]',
         moodIdle: 'Healthy',
         moodWorking: 'Working',
         moodAttention: 'Attention',
@@ -377,6 +497,27 @@ const resources = {
         chatCancel: 'Cancel',
         chatClear: 'Clear',
         chatAbortedReply: 'Request canceled.',
+        threads: 'Conversations',
+        threadGlobal: 'Global',
+        threadDefault: 'Initial',
+        threadProject: 'Project',
+        threadSearch: 'Search messages and titles',
+        threadArchived: 'Archived',
+        threadSelect: 'Select a conversation',
+        threadName: 'Conversation name',
+        threadBack: 'Back to chat',
+        threadCreate: 'Create',
+        threadOpen: 'Open',
+        threadExport: 'Export',
+        threadRename: 'Rename',
+        threadArchive: 'Archive',
+        threadRestore: 'Restore',
+        threadDelete: 'Delete',
+        threadConfirm: 'Confirm deletion',
+        threadError: 'Could not complete this operation. Check the connection and try again.',
+        chatIncomplete: 'Incomplete answer.',
+        chatDeliveryUnknown: 'Delivery could not be confirmed. Check history before sending again.',
+        chatRetrySeconds: ' ({{seconds}} s)',
         memoryToggleLabel: 'Personal memory (@personal)',
         memoryToggleShort: 'Memory',
         memoryEmpty: 'No personal preferences saved.',
@@ -391,6 +532,7 @@ const resources = {
         receiptsEmpty: 'No actions recorded.',
         actionReadHud: 'Read HUD summary',
         receiptStatusLabel: '{{status}}',
+        receiptStatusApproved: 'Approved',
         receiptStatusExecuted: 'Executed',
         receiptStatusDenied: 'Denied',
         receiptStatusUnavailable: 'Unavailable',
@@ -412,13 +554,37 @@ const resources = {
         setupModelLabel: 'Model',
         setupModelPlaceholder: 'e.g. qwen2.5-coder:7b or gpt-4o-mini',
         setupApiKeyEnvLabel: 'API key env var (optional)',
-        setupSaveAndRetryBtn: 'Save and retry',
+        setupSaveBtn: 'Save configuration',
         setupValidationMissing: 'Provide Base URL and Model before saving.',
         setupFailed: 'Could not apply configuration.',
-        setupCompleted: 'Configuration applied. You can ask Nex now.',
+        setupCompleted: 'Configuration saved. Review your message and send it when ready.',
         chatAuthErrorReply:
           'The session between the HUD/browser and Nexus Core needed revalidation.',
         chatCoreErrorReply: 'Nexus Core returned an error while processing your request.',
+        chatErrorInvalidRequest:
+          'Core could not read this request. Your text is back in the field so you can edit it.',
+        chatErrorRequestLimits:
+          'The message or conversation is over the accepted limit. Shorten it or clear the conversation.',
+        chatErrorInvalidHistory:
+          'Core could not use this conversation history. Clear it or try sending again.',
+        chatErrorProjectMissing:
+          'The current project is unavailable in Core. Check the project and try again.',
+        chatErrorRequestConflict:
+          'This attempt conflicts with an earlier send. Review the draft and try again.',
+        chatErrorRateLimited:
+          'Too many requests in a short time. Wait a few seconds and try again.',
+        chatCopy: 'Copy reply',
+        chatCopied: 'Reply copied',
+        chatCopyFailed: 'Could not copy. Select the text and copy it manually.',
+        chatErrorPaidFallbackDenied:
+          'The alternate profile is blocked. Review paid fallback authorization before trying again.',
+        chatErrorSpendCapExceeded:
+          'The configured budget has been reached. Review the limits before trying again.',
+        chatErrorSpendConfirmationRequired:
+          'The budget could not be confirmed. Review spending before trying again.',
+        chatErrorRequestRejected:
+          'Core rejected this request. Your text remains editable in the field.',
+        chatErrorRetry: 'Try again',
         recoveryTitle: 'How to fix it now',
         recoveryHintOffline:
           'Local Nexus service did not respond. Click below to start/reconnect automatically or run in terminal:',
@@ -439,6 +605,7 @@ const resources = {
   },
   es: {
     translation: {
+      nexCost: nexCostMessages['es'],
       nexV2: {
         avatarLabel: 'Nex, asistente de Nexus',
         avatarMood: 'Estado {{mood}}',
@@ -562,6 +729,10 @@ const resources = {
         modelChangeDeprecated: 'Obsoleto',
         modelChangeRemoved: 'Eliminado',
         chatWelcomeTitle: '¿Cómo puedo ayudar?',
+        openWorkspaceChat: 'Continuar en el Chat del Workspace',
+        openWorkspaceChatTitle: 'Abre el chat persistente y conserva este borrador sin enviarlo',
+        openWorkspaceChatLoading: 'Abriendo…',
+        openWorkspaceChatError: 'No se pudo abrir el chat. Tu borrador sigue aquí.',
         chatEmpty: 'Pregunta algo a Nex o elige una consulta rápida abajo.',
         chatPromptQuotas: '¿Cómo están mis cuotas?',
         chatPromptAttention: '¿Qué requiere mi atención?',
@@ -573,6 +744,39 @@ const resources = {
           'El Core local está detenido o inaccesible. Inicia el servicio Nexus antes de conversar con Nex.',
         chatUserRole: 'Tú',
         chatAssistantRole: 'Nex',
+        chatHistoryFailed:
+          'No se pudo cargar el historial. Vuelve a intentarlo o usa el modo temporal.',
+        chatHistoryLabel: 'Historial de conversación con Nex',
+        chatGoLatest: 'Ir a la respuesta más reciente',
+        chatEditLatest: 'Editar última pregunta',
+        chatRegenerate: 'Regenerar',
+        chatRegenerateHint:
+          '¿Sustituir la última respuesta? Una nueva consulta al modelo puede generar un cargo.',
+        chatRegenerateConfirm: 'Generar de nuevo',
+        chatRegenerateFailed:
+          'No se pudo confirmar la nueva respuesta. Comprueba el historial antes de volver a intentarlo.',
+        chatClearFailed:
+          'No se pudo borrar la conversación. Comprueba si hay un envío en otra ventana.',
+        chatEditingNotice: 'Al enviar, solo se reemplazarán esta pregunta y su respuesta.',
+        chatCancelEdit: 'Cancelar edición',
+        chatEditConflict:
+          'La conversación avanzó en otra ventana. Se actualizó el historial y el borrador sigue en el campo.',
+        chatEditFailed: 'No se pudo preparar la edición. El borrador sigue en el campo.',
+        chatPersistenceToggleLabel: 'Modo de almacenamiento del chat',
+        chatPersistenceSaved: 'Guardado',
+        chatPersistenceTemporary: 'Temporal',
+        chatPersistenceSavedHint: 'Los mensajes nuevos se guardan en el historial local de Nexus.',
+        chatPersistenceTemporaryHint:
+          'Los mensajes nuevos no se guardan. Permanecen en esta sesión del panel; el historial guardado sigue disponible al volver a Guardado.',
+        chatSourceLabel: 'Fuente',
+        chatSourceSnapshot: 'estado actual de Nexus',
+        chatSourceModel: 'modelo configurado',
+        chatSourceStored: 'conversación guardada',
+        chatHandoffContext: 'Contexto de la conversación con NEX (editable, aún sin enviar):',
+        chatHandoffCurrentRequest: 'Nueva solicitud:',
+        chatHandoffContinue: 'Continúa la conversación desde este contexto.',
+        chatHandoffOmitted:
+          '[Se omitió el inicio para respetar el límite de {{limit}} caracteres.]',
         moodIdle: 'Estable',
         moodWorking: 'Trabajando',
         moodAttention: 'Atención',
@@ -594,6 +798,29 @@ const resources = {
         chatCancel: 'Cancelar',
         chatClear: 'Limpiar',
         chatAbortedReply: 'Solicitud cancelada.',
+        threads: 'Conversaciones',
+        threadGlobal: 'Global',
+        threadDefault: 'Inicial',
+        threadProject: 'Proyecto',
+        threadSearch: 'Buscar mensajes y títulos',
+        threadArchived: 'Archivada',
+        threadSelect: 'Selecciona una conversación',
+        threadName: 'Nombre de la conversación',
+        threadBack: 'Volver al chat',
+        threadCreate: 'Crear',
+        threadOpen: 'Abrir',
+        threadExport: 'Exportar',
+        threadRename: 'Renombrar',
+        threadArchive: 'Archivar',
+        threadRestore: 'Restaurar',
+        threadDelete: 'Eliminar',
+        threadConfirm: 'Confirmar eliminación',
+        threadError:
+          'No se pudo completar la operación. Comprueba la conexión e inténtalo de nuevo.',
+        chatIncomplete: 'Respuesta incompleta.',
+        chatDeliveryUnknown:
+          'No se pudo confirmar la entrega. Revisa el historial antes de volver a enviar.',
+        chatRetrySeconds: ' ({{seconds}} s)',
         memoryToggleLabel: 'Memoria personal (@personal)',
         memoryToggleShort: 'Memoria',
         memoryEmpty: 'Ninguna preferencia personal guardada.',
@@ -608,6 +835,7 @@ const resources = {
         receiptsEmpty: 'Ninguna acción registrada.',
         actionReadHud: 'Leer resumen del HUD',
         receiptStatusLabel: '{{status}}',
+        receiptStatusApproved: 'Autorizado',
         receiptStatusExecuted: 'Ejecutado',
         receiptStatusDenied: 'Rechazado',
         receiptStatusUnavailable: 'No disponible',
@@ -629,13 +857,37 @@ const resources = {
         setupModelLabel: 'Modelo',
         setupModelPlaceholder: 'ej: qwen2.5-coder:7b o gpt-4o-mini',
         setupApiKeyEnvLabel: 'Variable de entorno de la clave (opcional)',
-        setupSaveAndRetryBtn: 'Guardar y reintentar',
+        setupSaveBtn: 'Guardar configuración',
         setupValidationMissing: 'Indica Base URL y Modelo antes de guardar.',
         setupFailed: 'No se pudo aplicar la configuración.',
-        setupCompleted: 'Configuración aplicada. Ya puedes preguntar a Nex.',
+        setupCompleted: 'Configuración guardada. Revisa el mensaje y envíalo cuando quieras.',
         chatAuthErrorReply:
           'La sesión entre el HUD/navegador y el Core de Nexus necesitó revalidarse.',
         chatCoreErrorReply: 'El Core de Nexus devolvió un error al procesar tu consulta.',
+        chatErrorInvalidRequest:
+          'El Core no pudo leer esta solicitud. El texto volvió al campo para que puedas editarlo.',
+        chatErrorRequestLimits:
+          'El mensaje o el historial supera el límite aceptado. Acorta el texto o limpia la conversación.',
+        chatErrorInvalidHistory:
+          'El Core rechazó el historial de esta conversación. Límpiala o vuelve a intentarlo.',
+        chatErrorProjectMissing:
+          'El proyecto actual no está disponible en el Core. Confirma el proyecto e inténtalo de nuevo.',
+        chatErrorRequestConflict:
+          'Este intento entra en conflicto con un envío anterior. Revisa el borrador e inténtalo de nuevo.',
+        chatErrorRateLimited:
+          'Hay demasiadas solicitudes en poco tiempo. Espera unos segundos y vuelve a intentarlo.',
+        chatCopy: 'Copiar respuesta',
+        chatCopied: 'Respuesta copiada',
+        chatCopyFailed: 'No se pudo copiar. Selecciona el texto y cópialo manualmente.',
+        chatErrorPaidFallbackDenied:
+          'El perfil alternativo está bloqueado. Revisa la autorización de cobro antes de volver a intentarlo.',
+        chatErrorSpendCapExceeded:
+          'Se alcanzó el presupuesto configurado. Revisa los límites antes de volver a intentarlo.',
+        chatErrorSpendConfirmationRequired:
+          'No se pudo confirmar el presupuesto. Revisa el consumo antes de volver a intentarlo.',
+        chatErrorRequestRejected:
+          'El Core rechazó esta solicitud. El texto sigue editable en el campo.',
+        chatErrorRetry: 'Intentar de nuevo',
         recoveryTitle: 'Cómo resolver ahora',
         recoveryHintOffline:
           'El servicio local de Nexus no respondió. Haz clic abajo para iniciar/reconectar automáticamente o ejecuta en terminal:',

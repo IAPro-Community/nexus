@@ -190,7 +190,7 @@ export const NexChatSetupCard: React.FC<NexChatSetupCardProps> = ({
               disabled={busy || !baseUrl.trim() || !modelName.trim()}
               data-nex-setup-submit
             >
-              <span>{busy ? t('nexV2.setupApplying') : t('nexV2.setupSaveAndRetryBtn')}</span>
+              <span>{busy ? t('nexV2.setupApplying') : t('nexV2.setupSaveBtn')}</span>
             </button>
           </div>
         </form>

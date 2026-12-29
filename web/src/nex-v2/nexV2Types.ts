@@ -197,7 +197,23 @@ export interface NexV2ChatRecovery {
   canStartCore: boolean;
 }
 
+export type NexV2ChatErrorCode =
+  | 'paid_fallback_denied'
+  | 'spend_cap_exceeded'
+  | 'spend_confirmation_required'
+  | 'invalid_request'
+  | 'request_limits'
+  | 'invalid_history'
+  | 'project_missing'
+  | 'request_conflict'
+  | 'rate_limited'
+  | 'request_rejected';
+
 export interface NexV2ChatTurn {
+  evidence_ids?: string[];
+  requestId?: string;
+  provider?: string;
+  incomplete?: boolean;
   sequence?: number;
   role: 'user' | 'assistant';
   content: string;
@@ -206,6 +222,7 @@ export interface NexV2ChatTurn {
   proposal?: NexV2ActionProposal;
   setup_assistance?: NexV2ChatSetupAssistance;
   recovery?: NexV2ChatRecovery;
+  errorCode?: NexV2ChatErrorCode;
 }
 
 export interface NexV2ActionProposal {
@@ -218,12 +235,30 @@ export interface NexV2ActionProposal {
   requires_confirmation?: boolean;
 }
 
+export interface NexV2CostConfirmation {
+  provider: string;
+  profile: string;
+  model?: string;
+  microUSD?: number;
+  samples: number;
+  expiresAt: number;
+  token: string;
+}
+
 export interface NexV2ChatResponse {
+  costConfirmation?: NexV2CostConfirmation;
+  historyExchanges?: number;
+  evidence_ids?: string[];
+  incomplete?: boolean;
+  provider?: string;
+  retryAfter?: number;
   answer: string;
+  user_sequence?: number;
   source?: string;
   proposal?: NexV2ActionProposal;
   setup_assistance?: NexV2ChatSetupAssistance;
   recovery?: NexV2ChatRecovery;
+  errorCode?: NexV2ChatErrorCode;
 }
 
 export interface NexV2PersonalMemoryEntry {

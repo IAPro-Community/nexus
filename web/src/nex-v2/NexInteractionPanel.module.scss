@@ -1,5 +1,8 @@
-.panel {
+.panel:not([hidden]) {
   display: grid;
+}
+
+.panel {
   flex: 1 1 auto;
   grid-template-rows: auto 1fr;
   gap: var(--nx-space-3);
@@ -14,6 +17,10 @@
   box-shadow: var(--nx-shadow-lg);
 
   --wails-draggable: no-drag;
+}
+
+.panel[data-active-tab='chat'] {
+  max-height: min(70dvh, 620px);
 }
 
 .header {

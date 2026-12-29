@@ -39,7 +39,7 @@ import { countOverviewDecisions } from '../features/overview/overviewResumeModel
 import { ProjectRail } from '../features/projects/ProjectRail';
 import { railToolFor } from '../features/projects/railTools';
 import { ProjectHub } from '../features/projects/ProjectHub';
-import { subscribeDesktopCommand } from '../platform/desktopEvents';
+import { subscribeDesktopCommand, type DesktopCommandPayload } from '../platform/desktopEvents';
 import type { NexusCommand } from './commands/registry';
 import type { DirectSessionRequest } from '../features/work/DirectSessionLauncher';
 import { NexusShell } from './NexusShell';
@@ -727,12 +727,15 @@ const WorkspaceCoordinator: React.FC<{
       project.id,
     ],
   );
-  const openKindRef = useRef<((kind: string) => void) | null>(null);
+  const openKindRef = useRef<((kind: string, command?: DesktopCommandPayload) => void) | null>(
+    null,
+  );
   useEffect(
     () =>
-      subscribeDesktopCommand((action) => {
+      subscribeDesktopCommand((action, command) => {
         if (action === 'new-agent') setNewAgentOpen(true);
-        else if (action === 'open-chat') openKindRef.current?.('chat');
+        else if (action === 'open-chat') openKindRef.current?.('chat', command);
+        else if (action === 'agents' || action === 'overview') openKindRef.current?.(action);
       }),
     [],
   );
@@ -833,8 +836,16 @@ const WorkspaceCoordinator: React.FC<{
     })();
   };
   const openKind = useCallback(
-    (kind: string) => {
+    (kind: string, command?: DesktopCommandPayload) => {
       if (!COMPOSER_FLOW_ENABLED && isExperimentalComposerFlowSurface(kind)) return;
+      if (kind === 'chat' && (command?.draft || command?.projectId)) {
+        openConversation(
+          command.projectId?.trim() || project.id,
+          NEW_CONVERSATION,
+          command.draft ?? '',
+        );
+        return;
+      }
       if (kind === 'mobile-agents') {
         navigate('/agents');
         return;
@@ -847,7 +858,7 @@ const WorkspaceCoordinator: React.FC<{
       }
       open(projectSurface(project.id, kind as any));
     },
-    [open, navigate, project.id, COMPOSER_FLOW_ENABLED],
+    [open, navigate, openConversation, project.id, COMPOSER_FLOW_ENABLED],
   );
   // Late binding for the desktop-command subscription created earlier.
   openKindRef.current = openKind;

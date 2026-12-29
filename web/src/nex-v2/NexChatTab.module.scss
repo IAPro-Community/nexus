@@ -8,13 +8,16 @@
 
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--nx-space-1);
 }
 
 .toolbarGroup {
   display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--nx-space-1);
 }
@@ -31,6 +34,7 @@
   cursor: pointer;
   font-size: var(--nx-font-size-caption);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .toolbarBtn[aria-expanded='true'] {
@@ -42,6 +46,26 @@
 .toolbarBtn:hover {
   background: var(--nx-surface-2);
   color: var(--nx-text);
+}
+
+.toolbarBtn:disabled {
+  cursor: progress;
+  color: var(--nx-muted);
+}
+
+.toolbarBtn:disabled:hover {
+  background: transparent;
+  color: var(--nx-muted);
+}
+
+.copyReply {
+  display: grid;
+  justify-items: start;
+  gap: var(--nx-space-1);
+}
+
+.copyReplyButton {
+  min-height: max(var(--nx-touch-min), var(--nx-spacing-11));
 }
 
 .smallBtn,
@@ -66,6 +90,16 @@
 .smallBtn:hover {
   background: var(--nx-surface-2);
   color: var(--nx-text);
+}
+
+.smallBtn:disabled {
+  cursor: not-allowed;
+  color: var(--nx-muted);
+}
+
+.smallBtn:disabled:hover {
+  background: transparent;
+  color: var(--nx-muted);
 }
 
 .primarySmallBtn,
@@ -135,6 +169,9 @@
 .chatInput {
   flex: 1;
   min-width: 0;
+  min-height: calc(var(--nx-space-6) * 2);
+  max-height: 112px;
+  resize: vertical;
   padding: var(--nx-space-1) var(--nx-space-2);
   border: 1px solid color-mix(in srgb, var(--nx-border) 55%, transparent);
   border-radius: var(--nx-radius);
@@ -143,13 +180,37 @@
   font-size: var(--nx-font-size-xs);
 }
 
+.chatInput {
+  field-sizing: content;
+}
+
+.chatInput:focus-visible {
+  border-color: var(--nx-focus);
+}
+
+.chatInput:disabled {
+  cursor: wait;
+}
+
 .chatMessages {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: var(--nx-space-2);
-  min-height: 0;
+  min-height: calc(var(--nx-spacing-11) * 2);
   overflow-y: auto;
+  padding-block: var(--nx-space-1);
+}
+
+.chatModeNotice {
+  margin: 0;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-caption);
+}
+
+.latestButton {
+  align-self: center;
+  min-height: var(--nx-touch-min);
 }
 
 .welcomeBox {
@@ -229,6 +290,12 @@
   color: var(--nx-text);
   font-size: var(--nx-font-size-xs);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sourceLabel {
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-caption);
 }
 
 .proposalActions {
@@ -242,6 +309,50 @@
   font-size: var(--nx-font-size-xs);
 }
 
+.chatEditError,
+.handoffError {
+  margin: 0;
+  color: var(--nx-danger);
+  font-size: var(--nx-font-size-caption);
+}
+
+.chatRequestError {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nx-space-2);
+  padding: var(--nx-space-2);
+  border: 1px solid color-mix(in srgb, var(--nx-danger) 45%, var(--nx-border));
+  border-radius: var(--nx-radius);
+  background: var(--nx-surface-2);
+}
+
+.chatRequestErrorText {
+  margin: 0;
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-caption);
+}
+
+.editingNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-1) var(--nx-space-2);
+  padding: var(--nx-space-1) var(--nx-space-2);
+  border-radius: var(--nx-radius);
+  background: var(--nx-surface-2);
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-caption);
+}
+
+@media (max-width: 360px) {
+  .chatRequestError {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}
+
 .toolbarBtn:focus-visible,
 .smallBtn:focus-visible,
 .primarySmallBtn:focus-visible,
@@ -250,5 +361,42 @@
 .chatInput:focus-visible,
 .promptChip:focus-visible {
   outline: 2px solid var(--nx-focus);
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+
+.threadPicker {
+  display: grid;
+  gap: var(--nx-space-2);
+  overflow-y: auto;
+  padding: var(--nx-space-1);
+  font-size: var(--nx-font-size-xs);
+
+  label {
+    display: grid;
+    gap: var(--nx-space-1);
+  }
+
+  input,
+  select {
+    min-width: 0;
+    width: 100%;
+    min-height: var(--nx-touch-min);
+    color: var(--nx-text);
+    background: var(--nx-surface-2);
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius);
+    padding-inline: var(--nx-space-2);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--nx-focus);
+    outline-offset: 2px;
+  }
+}
+
+.threadName {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }

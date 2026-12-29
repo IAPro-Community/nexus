@@ -37,7 +37,7 @@ import {
   updateNexV2ReducedMotion,
   updateNexV2SettingsOpen,
   updateNexV2ShowAvatar,
-} from './nexV2Client';
+} from './nexPresenceClient';
 import {
   countAttentionItems,
   hasCriticalAttention,
@@ -129,15 +129,16 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
   const openStartRef = useRef<number | null>(null);
   const toggleCountRef = useRef(0);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const settingsTriggerRef = useRef<HTMLElement | null>(null);
   const pollInFlightRef = useRef(false);
   const cursorRef = useRef(0);
   const failuresRef = useRef(0);
   const cooldownUntilRef = useRef(0);
 
-  // Handoff to the single persisted Workspace Chat (review item 6): the Nex
-  // assistant delegates multi-turn work there instead of being a third chat.
-  const handleOpenWorkspaceChat = useCallback(() => {
-    void openWorkspaceChatFromNex();
+  // Carry only the explicit draft and project into Workspace Chat. The HUD
+  // conversation stays in this window and the Desktop never auto-sends it.
+  const handleOpenWorkspaceChat = useCallback((draft: string, projectId: string) => {
+    return openWorkspaceChatFromNex(draft, projectId);
   }, []);
 
   const { refreshTheme, reducedMotion } = useNexTheme();
@@ -289,33 +290,48 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
   }, []);
 
   const setSettingsVisibility = useCallback((nextOpen: boolean) => {
+    if (nextOpen && document.activeElement instanceof HTMLElement) {
+      settingsTriggerRef.current = document.activeElement;
+    }
     setSettingsOpen(nextOpen);
     void updateNexV2SettingsOpen(nextOpen);
   }, []);
 
   useEffect(() => {
+    if (settingsOpen) return;
+    settingsTriggerRef.current?.focus();
+    settingsTriggerRef.current = null;
+  }, [settingsOpen]);
+
+  useEffect(() => {
+    if (panelOpen && !settingsOpen) setChunkLoaded(true);
     if (panelOpen && openStartRef.current !== null && typeof performance !== 'undefined') {
       const elapsed = Number((performance.now() - openStartRef.current).toFixed(2));
       openStartRef.current = null;
-      setChunkLoaded(true);
       if (coldOpenMsRef.current === null) {
         coldOpenMsRef.current = elapsed;
       } else {
         warmOpenMsRef.current = elapsed;
       }
     }
-  }, [panelOpen]);
+  }, [panelOpen, settingsOpen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (settingsOpen && event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        setSettingsVisibility(false);
+        return;
+      }
       if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'n') {
         event.preventDefault();
-        setPanelVisibility(!panelOpen);
+        if (settingsOpen) setSettingsVisibility(false);
+        else setPanelVisibility(!panelOpen);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [panelOpen, setPanelVisibility]);
+  }, [panelOpen, setPanelVisibility, settingsOpen, setSettingsVisibility]);
 
   const mood = useMemo(() => deriveNexV2Mood(hudState, offline), [hudState, offline]);
   const presetPx = presetSizePixels(presence.placement.presetId);
@@ -430,9 +446,12 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
         </section>
       )}
 
-      {panelOpen && !settingsOpen && (
-        <Suspense fallback={<div className={styles.loadingFallback}>...</div>}>
+      {panelOpen && (!settingsOpen || chunkLoaded) && (
+        <Suspense
+          fallback={settingsOpen ? null : <div className={styles.loadingFallback}>...</div>}
+        >
           <LazyNexInteractionPanel
+            hidden={settingsOpen}
             activeTab={activeTab}
             mood={mood}
             hudState={hudState}

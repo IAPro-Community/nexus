@@ -25,7 +25,7 @@ export {
   renderToolIfPresent,
 } from './ConversationSurface';
 export type { ConversationSurfaceProps, ConversationInspectorVariant } from './ConversationSurface';
-export { stripAnsiEscapeSequences } from './assistantMarkdown';
+export { renderAssistantMarkdown, stripAnsiEscapeSequences } from '../../lib/sanitizedMarkdown';
 export { AgentActivity } from './AgentActivity';
 export { ToolCard } from './ToolCard';
 export { useNexusAttachments } from './useNexusAttachments';

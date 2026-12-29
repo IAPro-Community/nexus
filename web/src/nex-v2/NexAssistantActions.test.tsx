@@ -29,7 +29,7 @@ const SAMPLE_TURNS: NexV2ChatTurn[] = [
   {
     sequence: 2,
     role: 'assistant',
-    content: 'Posso abrir essa área do Nexus.',
+    content: '**Posso abrir** essa área do Nexus.',
     source: 'nexus_snapshot',
     proposal: {
       id: 'nexus.open.agents',
@@ -85,6 +85,7 @@ describe('Nex 2.0 P4/P5 Assistant, Personal Memory & Audited Receipts', () => {
         initialMemories={SAMPLE_MEMORIES}
         initialReceipts={SAMPLE_RECEIPTS}
         initialReceiptsOpen={true}
+        onOpenWorkspaceChat={noop}
       />,
     );
 
@@ -96,6 +97,15 @@ describe('Nex 2.0 P4/P5 Assistant, Personal Memory & Audited Receipts', () => {
     expect(html).toContain('data-nex-proposal-confirm="true"');
     expect(html).toContain('data-nex-proposal-dismiss="true"');
     expect(html).toContain('data-nex-receipts-panel="true"');
+    expect(html).toContain('data-nex-chat-input');
+    expect(html).toContain('maxLength="8000"');
+    expect(html).toContain('data-nex-chat-open-workspace');
+    expect(html).toContain('Continuar no Chat do Workspace');
+    expect(html).toContain('role="log"');
+    expect(html).toContain('Histórico da conversa com o Nex');
+    expect(html).toContain('<textarea');
+    expect(html).toContain('Posso abrir');
+    expect(html).toContain('data-nex-chat-source="nexus_snapshot"');
     expect(html).toContain('navigation approved: agents');
   });
 

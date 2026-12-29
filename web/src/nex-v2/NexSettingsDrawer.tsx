@@ -92,6 +92,10 @@ export const NexSettingsDrawer: React.FC<NexSettingsDrawerProps> = ({
   onToggleHudMemoryMode,
 }) => {
   const { t } = useTranslation();
+  const closeButton = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    if (open) closeButton.current?.focus();
+  }, [open]);
 
   if (!open) {
     return null;
@@ -187,6 +191,7 @@ export const NexSettingsDrawer: React.FC<NexSettingsDrawerProps> = ({
           type="button"
           className={styles.iconBtn}
           aria-label={t('nexV2.closeSettingsLabel')}
+          ref={closeButton}
           data-nex-settings-close
           onClick={onClose}
         >

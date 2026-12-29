@@ -17,11 +17,13 @@ import type {
 } from './nexV2Types';
 import { NexAttentionTab } from './NexAttentionTab';
 import { NexChatTab } from './NexChatTab';
+import type { NexSelection } from './NexConversationPicker';
 import { NexResourcesTab } from './NexResourcesTab';
 import styles from './NexInteractionPanel.module.scss';
 
 export interface NexInteractionPanelProps {
   activeTab: NexV2TabId;
+  hidden?: boolean;
   mood?: NexOperationalMood;
   hudState: NexV2HudState | null;
   modelWatch?: NexV2ModelCatalogWatchSnapshot | null;
@@ -37,13 +39,14 @@ export interface NexInteractionPanelProps {
   onReplyResolved?: () => void;
   onCoreReconnected?: () => void;
   /** Opens the persisted Workspace Chat surface in the Desktop window. */
-  onOpenWorkspaceChat?: () => void;
+  onOpenWorkspaceChat?: (draft: string, projectId: string) => void | Promise<boolean>;
 }
 
 const TAB_ORDER: readonly NexV2TabId[] = ['resources', 'attention', 'chat'];
 
 export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
   activeTab,
+  hidden = false,
   mood = 'idle',
   hudState,
   modelWatch = null,
@@ -60,6 +63,17 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
   onCoreReconnected,
   onOpenWorkspaceChat,
 }) => {
+  const [selection, setSelection] = React.useState<(NexSelection & { origin: string }) | null>(
+    null,
+  );
+  // Keep drafts and temporary mode across tab switches and offline polls.
+  // A real project change still replaces the keyed conversation.
+  const [chatOrigin, setChatOrigin] = React.useState<string | null>(null);
+  const origin = hudState ? (hudState.project_id ?? '') : (chatOrigin ?? '');
+  useEffect(() => {
+    if (activeTab === 'chat') setChatOrigin(origin);
+  }, [activeTab, origin]);
+  const activeSelection = selection?.origin === origin ? selection : null;
   const handleConfirmProposal = (proposal: NexV2ActionProposal) => {
     switch (proposal.target) {
       case 'usage':
@@ -87,15 +101,16 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
   });
 
   useEffect(() => {
+    if (hidden) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault();
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [hidden, onClose]);
 
   const handleTabKeyDown = (
     event: React.KeyboardEvent<HTMLButtonElement>,
@@ -136,6 +151,7 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
   return (
     <section
       className={styles.panel}
+      hidden={hidden}
       aria-label={t('nexV2.presenceShellLabel')}
       data-nex-panel
       data-active-tab={activeTab}
@@ -218,12 +234,21 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
       <div
         className={styles.body}
         role="tabpanel"
-        id={`nex-v2-tabpanel-${activeTab}`}
-        aria-labelledby={`nex-v2-tab-${activeTab}`}
+        id="nex-v2-tabpanel-chat"
+        aria-labelledby="nex-v2-tab-chat"
+        hidden={activeTab !== 'chat'}
       >
-        {activeTab === 'chat' && (
+        {(activeTab === 'chat' || chatOrigin === origin) && (
           <NexChatTab
-            projectId={hudState?.project_id ?? ''}
+            key={JSON.stringify([
+              origin,
+              activeSelection?.projectId,
+              activeSelection?.conversationId,
+            ])}
+            projectId={activeSelection?.projectId ?? origin}
+            conversationId={activeSelection?.conversationId}
+            conversationLabel={activeSelection?.label}
+            onSelectThread={(next) => setSelection({ ...next, origin })}
             privacyMode={privacyMode}
             onConfirmProposal={handleConfirmProposal}
             onSendingChange={onSendingChange}
@@ -234,27 +259,35 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
             onOpenWorkspaceChat={onOpenWorkspaceChat}
           />
         )}
-
-        {activeTab === 'resources' && (
-          <NexResourcesTab
-            hudState={hudState}
-            modelWatch={modelWatch}
-            offline={offline}
-            privacyMode={privacyMode}
-          />
-        )}
-
-        {activeTab === 'attention' && (
-          <NexAttentionTab
-            offline={offline}
-            hudState={hudState}
-            events={events}
-            privacyMode={privacyMode}
-            onAckAlert={onAckAlert}
-            onSnoozeAlert={onSnoozeAlert}
-          />
-        )}
       </div>
+      {activeTab !== 'chat' && (
+        <div
+          className={styles.body}
+          role="tabpanel"
+          id={`nex-v2-tabpanel-${activeTab}`}
+          aria-labelledby={`nex-v2-tab-${activeTab}`}
+        >
+          {activeTab === 'resources' && (
+            <NexResourcesTab
+              hudState={hudState}
+              modelWatch={modelWatch}
+              offline={offline}
+              privacyMode={privacyMode}
+            />
+          )}
+
+          {activeTab === 'attention' && (
+            <NexAttentionTab
+              offline={offline}
+              hudState={hudState}
+              events={events}
+              privacyMode={privacyMode}
+              onAckAlert={onAckAlert}
+              onSnoozeAlert={onSnoozeAlert}
+            />
+          )}
+        </div>
+      )}
     </section>
   );
 };

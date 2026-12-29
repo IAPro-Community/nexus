@@ -10,10 +10,14 @@ import { isDesktopApp } from './index';
  */
 export const DESKTOP_COMMAND_EVENT = 'nexus:desktop-command';
 
-export type DesktopCommandAction = 'new-agent' | 'open-chat';
+export type DesktopCommandAction = 'new-agent' | 'open-chat' | 'agents' | 'overview';
+export interface DesktopCommandPayload {
+  draft?: string;
+  projectId?: string;
+}
 
 interface WailsEventLike {
-  data?: { action?: string } | null;
+  data?: { action?: unknown; draft?: unknown; project_id?: unknown } | null;
 }
 
 /**
@@ -22,7 +26,7 @@ interface WailsEventLike {
  * runtime is unavailable (for example in a plain browser build).
  */
 export function subscribeDesktopCommand(
-  handler: (action: DesktopCommandAction) => void,
+  handler: (action: DesktopCommandAction, payload?: DesktopCommandPayload) => void,
 ): () => void {
   if (!isDesktopApp()) return () => undefined;
   let disposed = false;
@@ -33,8 +37,15 @@ export function subscribeDesktopCommand(
       if (disposed) return;
       unsubscribe = Events.On(DESKTOP_COMMAND_EVENT, (event: WailsEventLike) => {
         const action = event?.data?.action;
-        if (action === 'new-agent') handler('new-agent');
-        else if (action === 'open-chat') handler('open-chat');
+        if (action === 'new-agent' || action === 'agents' || action === 'overview') handler(action);
+        else if (action === 'open-chat') {
+          const draft = event?.data?.draft;
+          const projectId = event?.data?.project_id;
+          handler('open-chat', {
+            draft: typeof draft === 'string' ? draft : undefined,
+            projectId: typeof projectId === 'string' ? projectId : undefined,
+          });
+        }
       });
     })
     .catch(() => undefined);

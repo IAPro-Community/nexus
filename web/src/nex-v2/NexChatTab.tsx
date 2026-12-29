@@ -1,9 +1,22 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bookmark, ExternalLink, History, Send, Sparkles, Trash2, X } from 'lucide-react';
+import {
+  ArrowDown,
+  Bookmark,
+  Database,
+  ExternalLink,
+  History,
+  Pencil,
+  Send,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { renderAssistantMarkdown } from '../lib/sanitizedMarkdown';
 import type {
   NexV2ActionProposal,
   NexV2ActionReceipt,
+  NexV2ChatErrorCode,
   NexV2ChatTurn,
   NexV2PersonalMemoryEntry,
 } from './nexV2Types';
@@ -13,17 +26,40 @@ import {
   loadNexV2Conversation,
   loadNexV2Memories,
   loadNexV2Receipts,
+  newNexRequestId,
   runNexV2Action,
   saveNexV2Memory,
   sendNexV2Chat,
+  reconcileNexReply,
 } from './nexV2Client';
+import { NexConversationPicker, type NexSelection } from './NexConversationPicker';
+import { NexCostReview, type PendingNexCost } from './NexCostReview';
+import { NexRegenerateReply } from './NexRegenerateReply';
+import { NexCopyReplyButton } from './NexCopyReplyButton';
 import { NexChatRecoveryCard } from './NexChatRecoveryCard';
 import { NexChatSetupCard } from './NexChatSetupCard';
 import { NexReceiptsPanel } from './NexReceiptsPanel';
+import { buildNexWorkspaceChatDraft } from './nexChatHandoff';
 import styles from './NexChatTab.module.scss';
+
+const chatErrorMessageKey: Record<NexV2ChatErrorCode, string> = {
+  paid_fallback_denied: 'nexV2.chatErrorPaidFallbackDenied',
+  spend_cap_exceeded: 'nexV2.chatErrorSpendCapExceeded',
+  spend_confirmation_required: 'nexV2.chatErrorSpendConfirmationRequired',
+  invalid_request: 'nexV2.chatErrorInvalidRequest',
+  request_limits: 'nexV2.chatErrorRequestLimits',
+  invalid_history: 'nexV2.chatErrorInvalidHistory',
+  project_missing: 'nexV2.chatErrorProjectMissing',
+  request_conflict: 'nexV2.chatErrorRequestConflict',
+  rate_limited: 'nexV2.chatErrorRateLimited',
+  request_rejected: 'nexV2.chatErrorRequestRejected',
+};
 
 export interface NexChatTabProps {
   projectId?: string;
+  conversationId?: string;
+  conversationLabel?: string;
+  onSelectThread?: (selection: NexSelection) => void;
   privacyMode: boolean;
   initialHistory?: NexV2ChatTurn[];
   initialMemories?: NexV2PersonalMemoryEntry[];
@@ -35,12 +71,15 @@ export interface NexChatTabProps {
   onOpenResources?: () => void;
   onOpenSettings?: () => void;
   onCoreReconnected?: () => void;
-  /** Opens the persisted Workspace Chat surface (single conversation home). */
-  onOpenWorkspaceChat?: () => void;
+  /** Opens a new Workspace Chat draft in the same project without sending it. */
+  onOpenWorkspaceChat?: (draft: string, projectId: string) => void | Promise<boolean>;
 }
 
 export const NexChatTab: React.FC<NexChatTabProps> = ({
   projectId = '',
+  conversationId = '',
+  conversationLabel,
+  onSelectThread,
   privacyMode,
   initialHistory,
   initialMemories,
@@ -54,10 +93,49 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   onCoreReconnected,
   onOpenWorkspaceChat,
 }) => {
-  const { t } = useTranslation();
-  const [input, setInput] = useState('');
+  const { t, i18n } = useTranslation();
+  const language = i18n.resolvedLanguage ?? i18n.language;
+  const [savedDraft, setSavedDraft] = useState('');
+  const [temporaryDraft, setTemporaryDraft] = useState('');
+  // A model 429 must not block unrelated local queries. Retain deadlines
+  // per trimmed question until expiry, even if another request succeeds.
+  const [retryDeadlines, setRetryDeadlines] = useState<Map<string, number>>(() => new Map());
+  const [retryClock, setRetryClock] = useState(0);
+  const hasRetries = retryDeadlines.size > 0;
+  useEffect(() => {
+    if (!hasRetries) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setRetryClock(now);
+      setRetryDeadlines((current) => new Map([...current].filter(([, until]) => until > now)));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hasRetries]);
+  const retrySeconds = (text: string) =>
+    Math.max(0, Math.ceil(((retryDeadlines.get(text.trim()) ?? 0) - retryClock) / 1000));
+  const [picking, setPicking] = useState(false);
   const [sending, setSending] = useState(false);
-  const [history, setHistory] = useState<NexV2ChatTurn[]>(initialHistory ?? []);
+  const [loadingSaved, setLoadingSaved] = useState(initialHistory === undefined);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [clearing, setClearing] = useState(false);
+  const [savedHistory, setSavedHistory] = useState<NexV2ChatTurn[]>(initialHistory ?? []);
+  const [temporaryHistory, setTemporaryHistory] = useState<NexV2ChatTurn[]>([]);
+  const [persistConversation, setPersistConversation] = useState(true);
+  const history = persistConversation ? savedHistory : temporaryHistory;
+  const setHistory = persistConversation ? setSavedHistory : setTemporaryHistory;
+  const input = persistConversation ? savedDraft : temporaryDraft;
+  const setInput = persistConversation ? setSavedDraft : setTemporaryDraft;
+  const remaining = retrySeconds(input);
+  const waiting = sending || clearing || (persistConversation && (loadingSaved || loadFailed));
+  const [editingSequence, setEditingSequence] = useState<number | null>(null);
+  const [chatEditError, setChatEditError] = useState<
+    'conflict' | 'failed' | 'unconfirmed' | 'clear' | null
+  >(null);
+  const [costReview, setCostReview] = useState<PendingNexCost | null>(null);
+  const restoreCostFocus = useRef(false);
+  const [chatRequestError, setChatRequestError] = useState<NexV2ChatErrorCode | null>(null);
+  const requestError = remaining > 0 ? 'rate_limited' : chatRequestError;
   const [memories, setMemories] = useState<NexV2PersonalMemoryEntry[]>(initialMemories ?? []);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [memKey, setMemKey] = useState('');
@@ -65,14 +143,76 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   const [receipts, setReceipts] = useState<NexV2ActionReceipt[]>(initialReceipts ?? []);
   const [receiptsOpen, setReceiptsOpen] = useState(initialReceiptsOpen);
   const [runningAction, setRunningAction] = useState(false);
+  const [openingWorkspaceChat, setOpeningWorkspaceChat] = useState(false);
+  const [workspaceChatError, setWorkspaceChatError] = useState(false);
+  const [showLatestButton, setShowLatestButton] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const submitLockRef = useRef(false);
+  const submitTokenRef = useRef(0);
+  const scopeKey = JSON.stringify([projectId, conversationId]);
+  const loadedScopeRef = useRef(scopeKey);
+  const activeScopeRef = useRef(scopeKey);
+  const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
+  useLayoutEffect(() => {
+    if (privacyMode && costReview) {
+      setCostReview(null);
+      setChatRequestError('spend_confirmation_required');
+    }
+    if (!costReview && restoreCostFocus.current) {
+      restoreCostFocus.current = false;
+      chatInputRef.current?.focus();
+    }
+  }, [costReview, privacyMode]);
+  const chatMessagesRef = useRef<HTMLDivElement | null>(null);
+  const followsLatestMessageRef = useRef(true);
+  const latestTurnRef = useRef<NexV2ChatTurn | undefined>(undefined);
+  useLayoutEffect(() => {
+    latestTurnRef.current = history.at(-1);
+  }, [history]);
+
+  useLayoutEffect(() => {
+    activeScopeRef.current = scopeKey;
+    if (loadedScopeRef.current !== scopeKey) {
+      loadedScopeRef.current = scopeKey;
+      setLoadingSaved(initialHistory === undefined);
+      setLoadFailed(false);
+      setReload(0);
+      setClearing(false);
+      setSavedHistory(initialHistory ?? []);
+      setTemporaryHistory([]);
+      setRetryDeadlines(new Map());
+      setCostReview(null);
+      setPersistConversation(true);
+      setSavedDraft('');
+      setTemporaryDraft('');
+      setSending(false);
+      submitTokenRef.current += 1;
+      submitLockRef.current = false;
+      setEditingSequence(null);
+      setChatEditError(null);
+      setChatRequestError(null);
+    }
+  }, [scopeKey, initialHistory]);
+
+  useLayoutEffect(() => {
+    const messageList = chatMessagesRef.current;
+    if (!messageList) return;
+    if (followsLatestMessageRef.current) {
+      if (history.length > 0) messageList.scrollTop = messageList.scrollHeight;
+      setShowLatestButton(false);
+    } else if (history.length > 0) {
+      setShowLatestButton(true);
+    }
+  }, [history]);
 
   useEffect(() => {
     let active = true;
-    if (initialHistory === undefined) {
-      void loadNexV2Conversation(projectId).then((turns) => {
-        if (active && turns.length > 0) {
-          setHistory(turns);
+    if (initialHistory === undefined || reload > 0) {
+      void loadNexV2Conversation(projectId, conversationId).then((turns) => {
+        if (active && activeScopeRef.current === scopeKey) {
+          if (turns) setSavedHistory(turns);
+          setLoadFailed(turns === null);
+          setLoadingSaved(false);
         }
       });
     }
@@ -91,69 +231,285 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
       abortRef.current?.abort();
       onSendingChange?.(false);
     };
-  }, [initialHistory, initialMemories, initialReceipts, onSendingChange, projectId]);
+  }, [
+    initialHistory,
+    initialMemories,
+    initialReceipts,
+    onSendingChange,
+    projectId,
+    conversationId,
+    scopeKey,
+    reload,
+  ]);
 
   const submitMessage = useCallback(
-    async (rawText: string, baseHistory?: NexV2ChatTurn[]) => {
+    async (
+      rawText: string,
+      replaceSequence?: number,
+      regenerate = false,
+      approval?: PendingNexCost,
+    ) => {
       const trimmed = rawText.trim();
-      if (!trimmed || sending) return;
+      if (!trimmed || waiting || submitLockRef.current || (regenerate && input)) return;
+      if ((retryDeadlines.get(trimmed) ?? 0) > Date.now()) return;
+      if (
+        approval &&
+        (approval !== costReview || privacyMode || approval.confirmation.expiresAt <= Date.now())
+      )
+        return;
+      submitLockRef.current = true;
+      setCostReview(null);
+      const submitToken = ++submitTokenRef.current;
 
+      setChatRequestError(null);
+      setChatEditError(null);
+      setWorkspaceChatError(false);
+      const priorHistory =
+        replaceSequence === undefined && !regenerate ? history : history.slice(0, -2);
       const controller = new AbortController();
       abortRef.current = controller;
+      followsLatestMessageRef.current = true;
+      setShowLatestButton(false);
       const userTurn: NexV2ChatTurn = { role: 'user', content: trimmed };
-      const priorHistory = baseHistory ?? history;
       setHistory([...priorHistory, userTurn]);
       setInput('');
       setSending(true);
       onSendingChange?.(true);
 
+      const requestId =
+        approval?.requestId ?? (persistConversation ? newNexRequestId() : undefined);
       const reply = await sendNexV2Chat(trimmed, priorHistory, projectId, {
-        persist: true,
+        persist: persistConversation,
+        requestId,
+        ...(approval ? { costConfirmationToken: approval.confirmation.token } : {}),
+        replaceSequence,
+        conversationId,
+        language,
         signal: controller.signal,
+        onProgress: (content) => {
+          if (
+            !controller.signal.aborted &&
+            submitTokenRef.current === submitToken &&
+            activeScopeRef.current === scopeKey
+          ) {
+            setHistory([
+              ...priorHistory,
+              userTurn,
+              { role: 'assistant', content, incomplete: true },
+            ]);
+          }
+        },
       });
+      const conflict = replaceSequence !== undefined && reply.errorCode === 'request_conflict';
+      const refreshed = conflict
+        ? await loadNexV2Conversation(projectId, conversationId)
+        : undefined;
+      if (activeScopeRef.current !== scopeKey || submitTokenRef.current !== submitToken) {
+        if (abortRef.current === controller) abortRef.current = null;
+        if (submitTokenRef.current === submitToken) submitLockRef.current = false;
+        return;
+      }
       if (abortRef.current === controller) {
         abortRef.current = null;
       }
       setSending(false);
       onSendingChange?.(false);
+      if (reply.retryAfter && Number.isFinite(reply.retryAfter) && reply.retryAfter > 0) {
+        const now = Date.now();
+        const until = now + reply.retryAfter * 1000;
+        setRetryClock(now);
+        setRetryDeadlines((current) => new Map(current).set(trimmed, until));
+      }
+      if (reply.errorCode && !conflict) {
+        setHistory(history);
+        if (!regenerate) setInput((current) => (current.trim() ? current : trimmed));
+        if (
+          reply.errorCode === 'spend_confirmation_required' &&
+          reply.costConfirmation &&
+          !privacyMode &&
+          !approval
+        ) {
+          setCostReview({
+            confirmation: reply.costConfirmation,
+            message: trimmed,
+            requestId,
+            replaceSequence,
+            regenerate,
+          });
+        } else setChatRequestError(reply.errorCode);
+        submitLockRef.current = false;
+        return;
+      }
+      if (regenerate || replaceSequence !== undefined) {
+        const confirmed = persistConversation
+          ? reply.user_sequence !== undefined
+          : !!reply.answer &&
+            !reply.incomplete &&
+            !reply.aborted &&
+            !reply.offline &&
+            reply.source !== 'unavailable';
+        if (!confirmed) {
+          setHistory(refreshed ?? history);
+          if (refreshed) setEditingSequence(null);
+          if (refreshed === null) setLoadFailed(true);
+          if (!regenerate) setInput((current) => (current.trim() ? current : trimmed));
+          setChatEditError(
+            refreshed === null
+              ? null
+              : regenerate
+                ? 'unconfirmed'
+                : conflict
+                  ? 'conflict'
+                  : 'failed',
+          );
+          submitLockRef.current = false;
+          return;
+        }
+        setEditingSequence(null);
+      }
       if (!reply.aborted && !reply.offline && reply.source !== 'unavailable' && reply.answer) {
         onReplyResolved?.();
       }
 
-      const replyContent = reply.aborted
-        ? t('nexV2.chatAbortedReply')
-        : reply.recovery?.kind === 'auth_required'
-          ? t('nexV2.chatAuthErrorReply')
-          : reply.recovery?.kind === 'core_error'
-            ? reply.answer || t('nexV2.chatCoreErrorReply')
-            : reply.offline || !reply.answer
-              ? t('nexV2.chatOfflineReply')
-              : reply.answer;
+      const replyContent = reply.incomplete
+        ? reply.answer
+        : reply.aborted
+          ? t('nexV2.chatAbortedReply')
+          : reply.recovery?.kind === 'auth_required'
+            ? t('nexV2.chatAuthErrorReply')
+            : reply.recovery?.kind === 'core_error'
+              ? reply.answer || t('nexV2.chatCoreErrorReply')
+              : reply.offline || !reply.answer
+                ? t('nexV2.chatOfflineReply')
+                : reply.answer;
 
-      setHistory((prev) => [
-        ...prev,
+      const nextHistory: NexV2ChatTurn[] = [
+        ...priorHistory,
+        { ...userTurn, sequence: reply.user_sequence },
         {
           role: 'assistant',
           content: replyContent,
-          source: reply.source,
+          incomplete: reply.incomplete,
+          provider: reply.provider,
+          evidence_ids: reply.evidence_ids,
+          source:
+            reply.aborted ||
+            reply.offline ||
+            reply.incomplete ||
+            reply.setup_assistance ||
+            !reply.answer
+              ? 'unavailable'
+              : reply.source,
           proposal: reply.proposal,
           setup_assistance: reply.setup_assistance,
           recovery: reply.recovery,
+          requestId: reply.recovery ? requestId : undefined,
         },
-      ]);
+      ];
+      setHistory(
+        persistConversation && reply.historyExchanges
+          ? nextHistory.slice(-2 * reply.historyExchanges)
+          : nextHistory,
+      );
+      submitLockRef.current = false;
     },
-    [history, onReplyResolved, onSendingChange, projectId, sending, t],
+    [
+      history,
+      language,
+      onReplyResolved,
+      onSendingChange,
+      persistConversation,
+      projectId,
+      conversationId,
+      scopeKey,
+      waiting,
+      retryDeadlines,
+      costReview,
+      privacyMode,
+      input,
+      setHistory,
+      setInput,
+      t,
+    ],
   );
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    await submitMessage(input);
+    await submitMessage(input, editingSequence ?? undefined);
   };
 
-  const handleClear = useCallback(async () => {
-    const ok = await clearNexV2Conversation(projectId);
-    if (ok) setHistory([]);
-  }, [projectId]);
+  const handleGoToLatest = () => {
+    followsLatestMessageRef.current = true;
+    const messageList = chatMessagesRef.current;
+    if (messageList) messageList.scrollTop = messageList.scrollHeight;
+    setShowLatestButton(false);
+  };
+
+  const handleOpenWorkspaceChat = useCallback(async () => {
+    if (!onOpenWorkspaceChat || openingWorkspaceChat) return;
+    setOpeningWorkspaceChat(true);
+    setWorkspaceChatError(false);
+    try {
+      const handoffDraft = buildNexWorkspaceChatDraft(history, input, {
+        contextHeading: t('nexV2.chatHandoffContext'),
+        currentRequestHeading: t('nexV2.chatHandoffCurrentRequest'),
+        continuePrompt: t('nexV2.chatHandoffContinue'),
+        omittedNotice: t('nexV2.chatHandoffOmitted', { limit: 8000 }),
+        userRole: t('nexV2.chatUserRole'),
+        assistantRole: t('nexV2.chatAssistantRole'),
+      });
+      if ((await onOpenWorkspaceChat(handoffDraft, projectId)) === false) {
+        setWorkspaceChatError(true);
+      }
+    } catch {
+      setWorkspaceChatError(true);
+    } finally {
+      setOpeningWorkspaceChat(false);
+    }
+  }, [history, input, onOpenWorkspaceChat, openingWorkspaceChat, projectId, t]);
+
+  const handleClear = async () => {
+    if (waiting) return;
+    setClearing(true);
+    const ok = !persistConversation || (await clearNexV2Conversation(projectId, conversationId));
+    if (activeScopeRef.current !== scopeKey) return;
+    setClearing(false);
+    if (!ok) {
+      setChatEditError('clear');
+      return;
+    }
+    setHistory([]);
+    setInput('');
+    setEditingSequence(null);
+    setChatEditError(null);
+    setChatRequestError(null);
+  };
+
+  const handleTogglePersistence = () => {
+    if (sending || clearing || editingSequence !== null) return;
+    setPersistConversation((saved) => !saved);
+    setChatEditError(null);
+    setChatRequestError(null);
+    setWorkspaceChatError(false);
+    followsLatestMessageRef.current = true;
+  };
+
+  const handleEditLatest = useCallback(
+    (turn: NexV2ChatTurn) => {
+      if (!turn.sequence) return;
+      setInput(turn.content);
+      setEditingSequence(turn.sequence);
+      setChatEditError(null);
+      setChatRequestError(null);
+      chatInputRef.current?.focus();
+    },
+    [setInput],
+  );
+
+  const handleCancelEdit = useCallback(() => {
+    setEditingSequence(null);
+    setChatEditError(null);
+  }, []);
 
   const handleSaveMemory = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -206,13 +562,14 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   };
 
   const handleConfirmProposal = async (index: number, proposal: NexV2ActionProposal) => {
-    onConfirmProposal?.(proposal);
     clearTurnProposal(index);
     const receipt = await runNexV2Action(
       'open_nexus_surface',
       proposal.target ? { target: proposal.target } : {},
       true,
     );
+    if (receipt?.status === 'APPROVED' && activeScopeRef.current === scopeKey)
+      onConfirmProposal?.(proposal);
     recordReceipt(receipt);
   };
 
@@ -248,9 +605,62 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
     t('nexV2.chatPromptAgents'),
   ];
 
+  if (costReview && !privacyMode)
+    return (
+      <NexCostReview
+        review={costReview}
+        onCancel={() => {
+          restoreCostFocus.current = true;
+          setCostReview(null);
+        }}
+        onConfirm={() =>
+          void submitMessage(
+            costReview.message,
+            costReview.replaceSequence,
+            costReview.regenerate,
+            costReview,
+          )
+        }
+      />
+    );
+
+  if (picking && onSelectThread && !privacyMode)
+    return (
+      <NexConversationPicker
+        initial={{ projectId, conversationId, label: conversationLabel ?? '' }}
+        onSelect={(next) => {
+          setPicking(false);
+          onSelectThread(next);
+        }}
+        onClose={() => setPicking(false)}
+      />
+    );
   return (
     <div className={styles.chatContainer} data-nex-chat>
       <div className={styles.toolbar}>
+        {onSelectThread && !privacyMode && (
+          <button
+            type="button"
+            data-nex-threads
+            className={`${styles.toolbarBtn} ${styles.threadName}`}
+            disabled={
+              sending ||
+              clearing ||
+              loadingSaved ||
+              !!input ||
+              !!temporaryDraft ||
+              !persistConversation ||
+              editingSequence !== null
+            }
+            onClick={() => setPicking(true)}
+            aria-label={t('nexV2.threads')}
+          >
+            <span className={styles.threadName}>
+              {conversationLabel || (projectId ? projectId : t('nexV2.threadGlobal'))} ·{' '}
+              {t('nexV2.threads')}
+            </span>
+          </button>
+        )}
         <div className={styles.toolbarGroup}>
           <button
             type="button"
@@ -278,6 +688,29 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
               {t('nexV2.receiptsToggleShort')} ({receipts.length})
             </span>
           </button>
+          <button
+            type="button"
+            className={styles.toolbarBtn}
+            aria-label={t('nexV2.chatPersistenceToggleLabel')}
+            aria-pressed={persistConversation}
+            title={t(
+              persistConversation
+                ? 'nexV2.chatPersistenceSavedHint'
+                : 'nexV2.chatPersistenceTemporaryHint',
+            )}
+            data-nex-chat-persistence-toggle
+            onClick={handleTogglePersistence}
+            disabled={sending || clearing || editingSequence !== null}
+          >
+            <Database size={12} aria-hidden="true" />
+            <span>
+              {t(
+                persistConversation
+                  ? 'nexV2.chatPersistenceSaved'
+                  : 'nexV2.chatPersistenceTemporary',
+              )}
+            </span>
+          </button>
         </div>
 
         {history.length > 0 && (
@@ -286,6 +719,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
             className={styles.toolbarBtn}
             aria-label={t('nexV2.chatClear')}
             data-nex-chat-clear
+            disabled={waiting || !!input || editingSequence !== null}
             onClick={() => void handleClear()}
           >
             <Trash2 size={12} aria-hidden="true" />
@@ -299,14 +733,26 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
             className={styles.toolbarBtn}
             aria-label={t('nexV2.openWorkspaceChat')}
             data-nex-chat-open-workspace
-            onClick={onOpenWorkspaceChat}
+            onClick={() => void handleOpenWorkspaceChat()}
+            disabled={openingWorkspaceChat}
+            aria-busy={openingWorkspaceChat}
             title={t('nexV2.openWorkspaceChatTitle')}
           >
             <ExternalLink size={12} aria-hidden="true" />
-            <span>{t('nexV2.openWorkspaceChat')}</span>
+            <span>
+              {openingWorkspaceChat
+                ? t('nexV2.openWorkspaceChatLoading')
+                : t('nexV2.openWorkspaceChat')}
+            </span>
           </button>
         )}
       </div>
+
+      {workspaceChatError && (
+        <p className={styles.handoffError} role="status" data-nex-chat-handoff-error>
+          {t('nexV2.openWorkspaceChatError')}
+        </p>
+      )}
 
       {memoryOpen && (
         <section className={styles.memoryBox} data-nex-memory-panel>
@@ -368,7 +814,34 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
         />
       )}
 
-      <div className={styles.chatMessages} data-nex-chat-messages>
+      <p
+        className={styles.chatModeNotice}
+        role="status"
+        data-nex-chat-mode={persistConversation ? 'saved' : 'temporary'}
+      >
+        {t(
+          persistConversation
+            ? 'nexV2.chatPersistenceSavedHint'
+            : 'nexV2.chatPersistenceTemporaryHint',
+        )}
+      </p>
+
+      <div
+        ref={chatMessagesRef}
+        className={styles.chatMessages}
+        data-nex-chat-messages
+        role="log"
+        aria-label={t('nexV2.chatHistoryLabel')}
+        aria-live="polite"
+        aria-relevant="additions text"
+        onScroll={(event) => {
+          const messageList = event.currentTarget;
+          const followsLatest =
+            messageList.scrollHeight - messageList.scrollTop - messageList.clientHeight <= 32;
+          followsLatestMessageRef.current = followsLatest;
+          setShowLatestButton(!followsLatest && history.length > 0);
+        }}
+      >
         {history.length === 0 ? (
           <div className={styles.welcomeBox}>
             <div className={styles.welcomeHeader}>
@@ -382,7 +855,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
                   key={prompt}
                   type="button"
                   className={styles.promptChip}
-                  disabled={sending}
+                  disabled={waiting || !!input || retrySeconds(prompt) > 0}
                   onClick={() => void submitMessage(prompt)}
                 >
                   {prompt}
@@ -396,23 +869,91 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
               <span className={styles.chatRole}>
                 {turn.role === 'user' ? t('nexV2.chatUserRole') : t('nexV2.chatAssistantRole')}
               </span>
-              <p className={styles.chatText}>{turn.content}</p>
-              {turn.setup_assistance && (
+              {turn.role === 'assistant' ? (
+                <div
+                  className={styles.chatText}
+                  dangerouslySetInnerHTML={{ __html: renderAssistantMarkdown(turn.content) }}
+                />
+              ) : (
+                <p className={styles.chatText}>{turn.content}</p>
+              )}
+              {turn.incomplete && !sending && (
+                <span role="status" className={styles.sourceLabel}>
+                  {t('nexV2.chatIncomplete')}
+                </span>
+              )}
+              {turn.provider && <span className={styles.sourceLabel}>{turn.provider}</span>}
+              {turn.role === 'user' &&
+                idx === history.length - 2 &&
+                history[history.length - 1]?.role === 'assistant' &&
+                turn.sequence !== undefined && (
+                  <button
+                    type="button"
+                    className={styles.smallBtn}
+                    aria-label={t('nexV2.chatEditLatest')}
+                    data-nex-chat-edit-latest
+                    disabled={waiting || !!input}
+                    onClick={() => handleEditLatest(turn)}
+                  >
+                    <Pencil size={12} aria-hidden="true" />
+                    {t('nexV2.chatEditLatest')}
+                  </button>
+                )}
+              {turn.role === 'assistant' && turn.source && turn.source !== 'unavailable' && (
+                <span className={styles.sourceLabel} data-nex-chat-source={turn.source}>
+                  {t('nexV2.chatSourceLabel')}:{' '}
+                  {turn.source === 'nexus_snapshot'
+                    ? t('nexV2.chatSourceSnapshot')
+                    : turn.source === 'configured_model'
+                      ? t('nexV2.chatSourceModel')
+                      : t('nexV2.chatSourceStored')}
+                </span>
+              )}
+              {turn.role === 'assistant' &&
+                turn.content &&
+                (!sending || idx < history.length - 1) && (
+                  <div className={styles.promptChips}>
+                    <NexCopyReplyButton key={turn.content} text={turn.content} />
+                    {idx === history.length - 1 &&
+                      !waiting &&
+                      !input &&
+                      editingSequence === null &&
+                      !turn.incomplete &&
+                      !turn.proposal &&
+                      !turn.recovery &&
+                      !turn.setup_assistance &&
+                      turn.source &&
+                      turn.source !== 'unavailable' &&
+                      history[idx - 1]?.role === 'user' &&
+                      retrySeconds(history[idx - 1].content) === 0 &&
+                      (!persistConversation || history[idx - 1]?.sequence !== undefined) && (
+                        <NexRegenerateReply
+                          key={history[idx - 1]?.sequence ?? 'temporary'}
+                          onConfirm={() => {
+                            const question = history[idx - 1];
+                            if (question)
+                              void submitMessage(question.content, question.sequence, true);
+                          }}
+                        />
+                      )}
+                  </div>
+                )}
+              {turn.setup_assistance && idx === history.length - 1 && (
                 <NexChatSetupCard
                   assistance={turn.setup_assistance}
                   onOpenResources={onOpenResources}
                   onOpenSettings={onOpenSettings}
                   onConfigured={() => {
-                    const retryText = [...history.slice(0, idx)]
-                      .reverse()
-                      .find((item) => item.role === 'user')?.content;
-                    if (retryText) {
-                      const trimmedHistory = history.slice(0, Math.max(0, idx - 1));
-                      return submitMessage(retryText, trimmedHistory);
+                    if (activeScopeRef.current !== scopeKey || latestTurnRef.current !== turn)
+                      return;
+                    const question = history[idx - 1];
+                    if (question?.role === 'user') {
+                      setInput((draft) => draft || question.content);
+                      chatInputRef.current?.focus();
                     }
                     setHistory((prev) =>
-                      prev.map((item, itemIdx) =>
-                        itemIdx === idx
+                      prev.map((item) =>
+                        item === turn
                           ? {
                               ...item,
                               content: t('nexV2.setupCompleted'),
@@ -421,23 +962,45 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
                           : item,
                       ),
                     );
-                    return undefined;
                   }}
                 />
               )}
-              {turn.recovery && (
+              {turn.recovery && idx === history.length - 1 && (
                 <NexChatRecoveryCard
+                  key={turn.recovery.command}
                   recovery={turn.recovery}
-                  onRecovered={() => {
+                  onRecovered={async () => {
+                    if (activeScopeRef.current !== scopeKey || latestTurnRef.current !== turn)
+                      return;
                     onCoreReconnected?.();
-                    const retryText = [...history.slice(0, idx)]
-                      .reverse()
-                      .find((item) => item.role === 'user')?.content;
-                    if (retryText) {
-                      const trimmedHistory = history.slice(0, Math.max(0, idx - 1));
-                      return submitMessage(retryText, trimmedHistory);
+                    const saved = turn.requestId
+                      ? await reconcileNexReply(projectId, turn.requestId, conversationId)
+                      : null;
+                    if (activeScopeRef.current !== scopeKey) return;
+                    if (!saved) {
+                      setHistory((prev) =>
+                        prev.map((item) =>
+                          item === turn
+                            ? {
+                                ...item,
+                                content: t('nexV2.chatDeliveryUnknown'),
+                                recovery: undefined,
+                                incomplete: true,
+                              }
+                            : item,
+                        ),
+                      );
+                      return;
                     }
-                    return undefined;
+                    const refreshed = await loadNexV2Conversation(projectId, conversationId);
+                    if (
+                      activeScopeRef.current === scopeKey &&
+                      refreshed &&
+                      refreshed.length > 0 &&
+                      !submitLockRef.current
+                    ) {
+                      setHistory((prev) => (prev.at(-1) === turn ? refreshed : prev));
+                    }
                   }}
                 />
               )}
@@ -472,14 +1035,108 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
         )}
       </div>
 
+      {showLatestButton && (
+        <button
+          type="button"
+          className={`${styles.smallBtn} ${styles.latestButton}`}
+          aria-label={t('nexV2.chatGoLatest')}
+          data-nex-chat-go-latest
+          onClick={handleGoToLatest}
+        >
+          <ArrowDown size={12} aria-hidden="true" />
+          {t('nexV2.chatGoLatest')}
+        </button>
+      )}
+
+      {editingSequence !== null && (
+        <div className={styles.editingNotice} role="status" data-nex-chat-editing>
+          <span>{t('nexV2.chatEditingNotice')}</span>
+          <button
+            type="button"
+            className={styles.smallBtn}
+            data-nex-chat-edit-cancel
+            onClick={handleCancelEdit}
+          >
+            {t('nexV2.chatCancelEdit')}
+          </button>
+        </div>
+      )}
+
+      {chatEditError && (
+        <p className={styles.chatEditError} role="alert" data-nex-chat-edit-error={chatEditError}>
+          {t(
+            chatEditError === 'unconfirmed'
+              ? 'nexV2.chatRegenerateFailed'
+              : chatEditError === 'clear'
+                ? 'nexV2.chatClearFailed'
+                : chatEditError === 'conflict'
+                  ? 'nexV2.chatEditConflict'
+                  : 'nexV2.chatEditFailed',
+          )}
+        </p>
+      )}
+
+      {loadFailed && persistConversation && (
+        <div className={styles.chatRequestError} role="alert" data-nex-history-error>
+          <p className={styles.chatRequestErrorText}>{t('nexV2.chatHistoryFailed')}</p>
+          <button
+            type="button"
+            className={styles.primarySmallBtn}
+            disabled={loadingSaved}
+            data-nex-history-retry
+            onClick={() => {
+              setLoadingSaved(true);
+              setEditingSequence(null);
+              setReload((version) => version + 1);
+            }}
+          >
+            {t('nexV2.chatErrorRetry')}
+          </button>
+        </div>
+      )}
+
+      {requestError && (
+        <div className={styles.chatRequestError} role="alert" data-nex-chat-request-error>
+          <p className={styles.chatRequestErrorText}>{t(chatErrorMessageKey[requestError])}</p>
+          {input.trim() && (
+            <button
+              type="button"
+              className={styles.primarySmallBtn}
+              disabled={waiting || remaining > 0}
+              data-nex-chat-request-retry
+              onClick={() => void submitMessage(input, editingSequence ?? undefined)}
+            >
+              {t('nexV2.chatErrorRetry')}
+              {remaining > 0 &&
+                t('nexV2.chatRetrySeconds', {
+                  seconds: new Intl.NumberFormat(language).format(remaining),
+                })}
+            </button>
+          )}
+        </div>
+      )}
+
       <form className={styles.chatForm} onSubmit={(e) => void handleSubmit(e)}>
-        <input
-          type="text"
+        <textarea
+          ref={chatInputRef}
           className={styles.chatInput}
           value={input}
-          onChange={(event) => setInput(event.target.value)}
+          disabled={sending || clearing}
+          onChange={(event) => {
+            setInput(event.target.value);
+            setChatRequestError(null);
+            setChatEditError(null);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void submitMessage(input, editingSequence ?? undefined);
+            }
+          }}
           placeholder={t('nexV2.chatPlaceholder')}
           aria-label={t('nexV2.chatPlaceholder')}
+          rows={Math.min(5, Math.max(2, input.split('\n').length))}
+          maxLength={8000}
           data-nex-chat-input
         />
         {sending ? (
@@ -494,7 +1151,7 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
           <button
             type="submit"
             className={styles.sendBtn}
-            disabled={!input.trim()}
+            disabled={waiting || remaining > 0 || !input.trim()}
             data-nex-chat-send
           >
             <Send size={13} aria-hidden="true" />

@@ -12,6 +12,8 @@ export interface NexReceiptsPanelProps {
 
 function resolveReceiptStatusLabel(status: string, t: (k: string) => string): string {
   switch (status.toUpperCase()) {
+    case 'APPROVED':
+      return t('nexV2.receiptStatusApproved');
     case 'EXECUTED':
       return t('nexV2.receiptStatusExecuted');
     case 'DENIED':

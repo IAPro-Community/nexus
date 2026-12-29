@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, Copy, Play, RefreshCw } from 'lucide-react';
 import type { NexV2ChatRecovery } from './nexV2Types';
 import { ensureNexCoreConnection } from './nexV2Client';
+import { useNexClipboard } from './useNexClipboard';
 import styles from './NexChatRecoveryCard.module.scss';
 
 export interface NexChatRecoveryCardProps {
@@ -20,7 +21,8 @@ export const NexChatRecoveryCard: React.FC<NexChatRecoveryCardProps> = ({
 }) => {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { copy, result } = useNexClipboard(recovery.command);
+  const copied = result === 'copied';
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleReconnect = async () => {
@@ -34,16 +36,6 @@ export const NexChatRecoveryCard: React.FC<NexChatRecoveryCardProps> = ({
       return;
     }
     await onRecovered();
-  };
-
-  const handleCopyCommand = async () => {
-    try {
-      await navigator.clipboard?.writeText(recovery.command);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
   };
 
   return (
@@ -73,13 +65,16 @@ export const NexChatRecoveryCard: React.FC<NexChatRecoveryCardProps> = ({
           className={styles.secondaryBtn}
           aria-label={t('nexV2.recoveryCopyCmdBtn')}
           data-nex-recovery-copy
-          onClick={() => void handleCopyCommand()}
+          onClick={() => void copy()}
         >
           {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
           <span>{copied ? t('nexV2.recoveryCopied') : t('nexV2.recoveryCopyCmdBtn')}</span>
         </button>
       </div>
 
+      <span role="status" className={styles.detail}>
+        {result === 'failed' ? t('nexV2.chatCopyFailed') : copied ? t('nexV2.recoveryCopied') : ''}
+      </span>
       <div className={styles.actionsRow}>
         <button
           type="button"
