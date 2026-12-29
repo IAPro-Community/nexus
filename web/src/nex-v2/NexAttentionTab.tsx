@@ -6,6 +6,7 @@ import { runtimeReasonKey } from './nexV2HudHelpers';
 import { NexDailyRoutines } from './NexDailyRoutines';
 import styles from './NexAttentionTab.module.scss';
 
+const NexSourceSearch = React.lazy(() => import('./NexSourceSearch'));
 const NexLocalNotes = React.lazy(() => import('./NexLocalNotes'));
 
 export interface NexAttentionTabProps {
@@ -211,6 +212,10 @@ export const NexAttentionTab: React.FC<NexAttentionTabProps> = ({
       )}
       {hudState && !privacyMode && (
         <React.Suspense fallback={null}>
+          <NexSourceSearch
+            key={JSON.stringify(['sources', hudState.project_id])}
+            projectId={hudState.project_id ?? ''}
+          />
           <NexLocalNotes
             key={hudState.project_id}
             projectId={hudState.project_id ?? ''}

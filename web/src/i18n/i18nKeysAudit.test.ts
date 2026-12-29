@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import hud from '../nex-v2/i18n';
 import '../nex-v2/nexHistoryMessages';
 import '../nex-v2/nexRoutineMessages';
+import '../nex-v2/nexNotesMessages';
+import '../nex-v2/nexSourceMessages';
 import '../nex-v2/nexMaestroMessages';
 import { en } from './resources';
 

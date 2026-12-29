@@ -87,6 +87,7 @@ export async function writeNotes(key: string, before: Notebook, items: LocalNote
         return 'failed';
       localStorage.setItem(key, JSON.stringify(items));
     }
+    window.dispatchEvent(new Event('nex-notes-updated'));
     return 'ok';
   };
   try {

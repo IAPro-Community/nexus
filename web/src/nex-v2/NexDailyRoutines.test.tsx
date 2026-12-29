@@ -196,10 +196,10 @@ it('distinguishes unavailable projections from zero observations', async () => {
   await show(state);
   await click('run');
   expect(control('review')?.querySelector('output')?.textContent).toBe(
-    i18n.t('unavailable', { ns: 'nexRoutines' }),
+    i18n.t('nexRoutines:unavailable'),
   );
   await click('next');
   expect(control('review')?.querySelector('output')?.textContent).toBe(
-    i18n.t('unavailable', { ns: 'nexRoutines' }),
+    i18n.t('nexRoutines:unavailable'),
   );
 });

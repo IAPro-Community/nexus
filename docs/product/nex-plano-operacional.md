@@ -20,7 +20,7 @@ Esta seção atualiza as etapas anteriores. Todos os resultados são locais. A r
 
 Em `c7f22853`, a retomada usa o mesmo interpretador da consulta anterior. Nove seguimentos antes recusados passaram nos três idiomas. Os 36 casos adicionais abrangem referências, troca de projeto, históricos inválidos e prioridades. Essa amostra sintética não estabelece uma taxa de acerto em uso livre.
 
-Em **Atenção → Notas locais**, ative o armazenamento para o escopo indicado. Sem projeto, o escopo é pessoal e separado dos projetos. As notas ficam sem criptografia no perfil local e não alimentam o contexto do assistente. O atalho Ctrl+Shift+F procura no texto e na origem com a aba aberta. Revogar remove o caderno daquele escopo. Lembretes exigem a aba Atenção aberta. Este recorte de D02 e D03 não pesquisa arquivos ou links externos.
+Em **Atenção → Notas locais**, ative o armazenamento para o escopo indicado. Sem projeto, o escopo é pessoal e separado dos projetos. As notas ficam sem criptografia no perfil local e não alimentam o contexto do assistente. O atalho Ctrl+Shift+F procura no texto e na origem com a aba aberta. Revogar remove o caderno daquele escopo. Lembretes exigem a aba Atenção aberta. A busca de arquivos escolhidos usa o controle separado descrito abaixo.
 
 O HUD independente não oferece destino em `openSurface`. As notas e as rotinas D07 são controles experimentais internos do painel. O catálogo do Workspace não oferece um tour para uma superfície que não consegue abrir. A ativação e o acesso aos dados continuam manuais.
 
@@ -43,6 +43,20 @@ O [ensaio D07](../../web/scripts/e2e-nex-routines.mjs) usa a base `c7f22853` com
 | 1440 px | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/antes-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/step-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/review-1440.png) | [Ver](../product-review/evidence/nex-20261228/integracao/rotinas/history-1440.png) |
 
 Em `8ef61df6`, as conversas nomeadas passaram a usar rotas próprias. Os testes simulam respostas 404, 405 e HTML com status 200 do Core antigo. O E2E com o Core atualizado comprovou um único envio para a rota nomeada e a recuperação de duas cópias. A simulação não comprova a execução do binário histórico.
+
+### Busca e comparação local · D03 a D05
+
+No HUD independente, use **Atenção → Buscar e comparar** ou Ctrl+K. Projetos do Core e notas do escopo atual exigem seleção. Arquivos ficam em memória durante a busca. Desmarcar a fonte, fechar a busca ou sair da aba descarta os resultados associados. Não há varredura de diretórios. Links aparecem como texto e nenhum site é consultado. A pesquisa web autorizada e a indexação de links externos continuam pendentes.
+
+Escolha até dois arquivos de 1 MiB cada. TXT e CSV exigem UTF-8, até 200 linhas e 64 mil caracteres. CSV admite até 26 colunas e mil células. A soma e a média referem-se à coluna numérica completa mesmo quando a busca filtra os trechos. Fórmulas permanecem texto. O leitor parcial de PDF aceita até 20 páginas textuais simples com referências clássicas. Sinaliza páginas ilegíveis ou recusa formatos incompatíveis. Não inclui OCR. A comparação literal destaca a primeira divergência em ordem de leitura. A data vem da modificação do arquivo, sem afirmar a data de publicação.
+
+Esses controles experimentais pertencem ao HUD sem destino no catálogo do Workspace. O [E2E local](../../web/scripts/e2e-nex-sources.mjs) usa dados sintéticos e o Core em Chromium. A tabela completa fica abaixo do resumo, com rolagem no HUD compacto.
+
+| Largura | Antes | Comparação |
+| --- | --- | --- |
+| 320 px | [Atenção](../product-review/evidence/nex-20261228/integracao/fontes/antes-320.png) | [Trechos](../product-review/evidence/nex-20261228/integracao/fontes/depois-320.png) |
+| 768 px | [Atenção](../product-review/evidence/nex-20261228/integracao/fontes/antes-768.png) | [Trechos](../product-review/evidence/nex-20261228/integracao/fontes/depois-768.png) |
+| 1440 px | [Atenção](../product-review/evidence/nex-20261228/integracao/fontes/antes-1440.png) | [Trechos](../product-review/evidence/nex-20261228/integracao/fontes/depois-1440.png) |
 
 ### Rodada após a correção de reconexão
 
