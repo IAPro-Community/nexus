@@ -1669,10 +1669,11 @@ export const nexus = {
       source?: string;
     },
     policy?: string,
+    workspace?: string,
   ) =>
     request<import('../types').RecommendationResult>('/api/v1/resources/recommend', {
       method: 'POST',
-      body: JSON.stringify({ requirements, policy }),
+      body: JSON.stringify({ requirements, policy, workspace }),
     }),
 
   // Voice accessibility: provider settings remain server-side and multipart audio

@@ -33,7 +33,7 @@ export const AccountsArea: React.FC<
   const [filter, setFilter] = useState<AccountFilter>('all');
   const { accounts, now, recommend, monitorByAccount } = data;
   const rows = useMemo(
-    () => buildAccountRows(accounts, recommend?.recommended?.account, now),
+    () => buildAccountRows(accounts, recommend?.recommended?.account, now, recommend?.entry_order),
     [accounts, recommend, now],
   );
   const counts = countAccountRows(rows);

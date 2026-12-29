@@ -131,6 +131,7 @@ export const DirectSessionLauncher: React.FC<{
           source: 'direct_session_launcher',
         },
         context.policy,
+        project.canonical_path,
       ),
     ]).then(([resourcesResult, recommendationResult]) => {
       if (!mounted) return;
@@ -167,7 +168,15 @@ export const DirectSessionLauncher: React.FC<{
     return () => {
       mounted = false;
     };
-  }, [open, request?.prompt, taskKind, preferredProvider, project.resource_policy, attempt]);
+  }, [
+    open,
+    request?.prompt,
+    taskKind,
+    preferredProvider,
+    project.resource_policy,
+    project.canonical_path,
+    attempt,
+  ]);
 
   const selected = useMemo(
     () => resources.find((resource) => resource.id === selectedID) || null,

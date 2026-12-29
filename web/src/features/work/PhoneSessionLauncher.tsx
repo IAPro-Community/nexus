@@ -80,6 +80,7 @@ export const PhoneSessionLauncher: React.FC<{
           source: 'direct_session_launcher',
         },
         context.policy,
+        target.canonical_path,
       ),
     ]).then(([resources, ranking]) => {
       if (!active) return;

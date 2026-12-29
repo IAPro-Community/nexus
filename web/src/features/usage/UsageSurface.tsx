@@ -31,6 +31,7 @@ import styles from './UsageSurface.module.scss';
 /** Which area holds the target of each announcement about accounts. */
 const REVEAL_AREA: Record<string, UsageArea> = {
   'usage-observed-windows': 'accounts',
+  'account-entry-order': 'accounts',
   'usage-monitoring-policy': 'accounts',
   'account-balancing-panel': 'accounts',
   'provider-host-session-connect': 'accounts',

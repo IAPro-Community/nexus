@@ -208,6 +208,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       body: 'tour.usageObservedWindowsBody',
     },
     {
+      id: 'usage-entry-order',
+      target: '[data-tour="usage-entry-order"]',
+      title: 'tour.accountEntryOrderTitle',
+      body: 'tour.accountEntryOrderBody',
+    },
+    {
       id: 'usage-monitoring-policy',
       target: '[data-tour="usage-monitoring-policy"]',
       title: 'tour.usageMonitoringTitle',

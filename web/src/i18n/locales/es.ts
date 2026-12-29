@@ -2379,6 +2379,9 @@ export const es = {
     usageObservedWindowsTitle: 'Todas las cuentas y sus límites en una lista',
     usageObservedWindowsBody:
       'Mira qué queda en cada ventana, cuándo se renueva y qué cuenta está en uso. Las acciones están en el menú de la fila.',
+    accountEntryOrderTitle: 'Orden de entrada de las cuentas',
+    accountEntryOrderBody:
+      'Cada cuenta muestra su puesto en la fila del proveedor. Es el mismo orden del terminal; un vínculo de proyecto puede cambiarlo dentro de él.',
     agentTerminalFollowTitle: 'Siga el terminal del Agent a su ritmo',
     agentTerminalFollowBody:
       'Pause el desplazamiento automático mientras llega nueva salida y reanude el seguimiento en vivo cuando quiera.',
@@ -2526,6 +2529,9 @@ export const es = {
     usageObservedWindowsTitle: 'Todas las cuentas y sus límites en una lista',
     usageObservedWindowsBody:
       'Mira qué queda en cada ventana, cuándo se renueva y qué cuenta está en uso. Las acciones están en el menú de la fila.',
+    accountEntryOrderTitle: 'Orden de entrada de las cuentas',
+    accountEntryOrderBody:
+      'Cada cuenta muestra su puesto en la fila del proveedor. Es el mismo orden del terminal; un vínculo de proyecto puede cambiarlo dentro de él.',
     agentTerminalFollowTitle: 'Siga el terminal del Agent a su ritmo',
     agentTerminalFollowBody:
       'Pause el desplazamiento automático mientras llega nueva salida y reanude el seguimiento en vivo cuando quiera.',
@@ -3185,6 +3191,22 @@ export const es = {
   },
 
   usage: {
+    entryOrder: {
+      position: '{{position}}º en la fila',
+      out: {
+        UNKNOWN_QUOTA: 'Fuera de la fila: lectura de límite desactualizada o ausente',
+        STALE_QUOTA: 'Fuera de la fila: lectura de límite desactualizada',
+        UNSUPPORTED_QUOTA: 'Fuera de la fila: el proveedor no informa límites',
+        EXHAUSTED: 'Fuera de la fila: límite agotado',
+        RATE_LIMITED: 'Fuera de la fila: límite de uso alcanzado',
+        AUTH_REQUIRED: 'Fuera de la fila: necesita iniciar sesión',
+        UNAVAILABLE: 'Fuera de la fila: cuenta no disponible',
+        NETWORK_ERROR: 'Fuera de la fila: fallo de red',
+        COOLDOWN: 'Fuera de la fila: en pausa tras un límite',
+        NOT_AUTHENTICATED: 'Fuera de la fila: necesita iniciar sesión',
+        same_account: 'Fuera de la fila: misma cuenta que otro perfil',
+      },
+    },
     areaResets: 'Restablecimientos',
     readAt: 'Leído a las {{time}}',
     readAgo: 'Límites leídos {{ago}}',

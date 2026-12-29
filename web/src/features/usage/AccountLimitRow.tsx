@@ -66,12 +66,24 @@ export const AccountLimitRow: React.FC<
       <div className={styles.identity}>
         <h3 className={styles.name}>{name}</h3>
         {name === exact ? null : <span className={styles.muted}>{exact}</span>}
+        {row.outReason ? (
+          <span className={styles.muted}>
+            {t(`usage.entryOrder.out.${row.outReason.code}`, {
+              defaultValue: row.outReason.text,
+            })}
+          </span>
+        ) : null}
         {inUse ? (
           <span className={styles.muted}>
             {t('usage.balancing.sessions', { count: inUse.sessions })}
           </span>
         ) : null}
         <span className={styles.badges}>
+          {row.position ? (
+            <span data-tour="usage-entry-order">
+              <Badge>{t('usage.entryOrder.position', { position: row.position })}</Badge>
+            </span>
+          ) : null}
           {row.recommended ? <Badge tone="brand">{t('usage.bestChoice')}</Badge> : null}
           {row.recommended && status === 'available' ? null : (
             <Badge tone={STATUS_TONE[status]}>

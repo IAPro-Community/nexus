@@ -88,3 +88,41 @@ describe('account list', () => {
     ]);
   });
 });
+
+describe('entry order', () => {
+  const windows = [{ kind: '5h', remaining: 80 }];
+  const named = (provider: string, profile: string) =>
+    account(provider, windows, { id: `${provider}:${profile}`, profile });
+  const accounts = [
+    named('codex', 'z'),
+    named('claude', 'a'),
+    named('claude', 'b'),
+    named('claude', 'c'),
+  ];
+  const item = (provider: string, profile: string, position: number, reason_code = '') => ({
+    provider,
+    profile,
+    position,
+    open_sessions: 0,
+    reason_code,
+  });
+
+  it('lists each provider in the order its accounts enter, leftovers last', () => {
+    const rows = buildAccountRows(accounts, undefined, now, [
+      item('claude', 'b', 1),
+      item('claude', 'a', 2),
+      item('claude', 'c', 0, 'UNKNOWN_QUOTA'),
+      item('codex', 'z', 1),
+    ]);
+    expect(rows.map((row) => row.account.profile)).toEqual(['b', 'a', 'c', 'z']);
+    expect(rows.map((row) => row.position)).toEqual([1, 2, 0, 1]);
+    expect(rows[2].outReason).toEqual({ code: 'UNKNOWN_QUOTA', text: '' });
+    expect(rows[0].outReason).toBeUndefined();
+  });
+
+  it('keeps the previous order when the server sends none', () => {
+    const plain = buildAccountRows(accounts, undefined, now, null);
+    expect(plain.map((row) => row.account.profile)).toEqual(['a', 'b', 'c', 'z']);
+    expect(plain.every((row) => row.position === 0 && !row.outReason)).toBe(true);
+  });
+});

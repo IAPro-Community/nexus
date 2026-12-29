@@ -2356,6 +2356,9 @@ export const en = {
     usageObservedWindowsTitle: 'Every account and its limits in one list',
     usageObservedWindowsBody:
       'See what is left in each window, when it resets and which account is in use. Actions are in the row menu.',
+    accountEntryOrderTitle: 'Account entry order',
+    accountEntryOrderBody:
+      'Each account shows its place in line for the provider. The terminal uses the same order; a project binding can change it inside that project.',
     agentTerminalFollowTitle: 'Follow an Agent terminal at your pace',
     agentTerminalFollowBody:
       'Pause automatic scrolling while output keeps arriving, then resume following the live terminal when you are ready.',
@@ -2501,6 +2504,9 @@ export const en = {
     usageObservedWindowsTitle: 'Every account and its limits in one list',
     usageObservedWindowsBody:
       'See what is left in each window, when it resets and which account is in use. Actions are in the row menu.',
+    accountEntryOrderTitle: 'Account entry order',
+    accountEntryOrderBody:
+      'Each account shows its place in line for the provider. The terminal uses the same order; a project binding can change it inside that project.',
     agentTerminalFollowTitle: 'Follow the Agent terminal at your pace',
     agentTerminalFollowBody:
       'Pause automatic scrolling while output keeps arriving, then resume following the live terminal when you are ready.',
@@ -3154,6 +3160,22 @@ export const en = {
   },
 
   usage: {
+    entryOrder: {
+      position: '#{{position}} in line',
+      out: {
+        UNKNOWN_QUOTA: 'Out of line: limit reading is stale or missing',
+        STALE_QUOTA: 'Out of line: limit reading is stale',
+        UNSUPPORTED_QUOTA: 'Out of line: provider does not report limits',
+        EXHAUSTED: 'Out of line: limit used up',
+        RATE_LIMITED: 'Out of line: rate limited',
+        AUTH_REQUIRED: 'Out of line: needs login',
+        UNAVAILABLE: 'Out of line: account unavailable',
+        NETWORK_ERROR: 'Out of line: network failure',
+        COOLDOWN: 'Out of line: cooling down after a limit',
+        NOT_AUTHENTICATED: 'Out of line: needs login',
+        same_account: 'Out of line: same account as another profile',
+      },
+    },
     areaResets: 'Resets',
     readAt: 'Read at {{time}}',
     readAgo: 'Limits read {{ago}}',

@@ -636,7 +636,20 @@ export interface ResourceCandidate {
   provider_priority?: number;
 }
 
+/** One account's place in the order the terminal launches them. */
+export interface EntryOrderItem {
+  provider: string;
+  profile: string;
+  /** 1..n within the provider; 0 when out of the queue. */
+  position: number;
+  open_sessions: number;
+  remaining_percent?: number;
+  reason_code?: string;
+  reason?: string;
+}
+
 export interface RecommendationResult {
+  entry_order?: EntryOrderItem[] | null;
   requirements: {
     task_kind: string;
     role: string;

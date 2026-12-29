@@ -26,6 +26,7 @@ const sourceFiles = [
   '../overview/DecisionsCard.tsx',
   '../usage/UsageSurface.tsx',
   '../usage/AccountsArea.tsx',
+  '../usage/AccountLimitRow.tsx',
   '../usage/AccountRowMenu.tsx',
   '../usage/HostAccountsSection.tsx',
   '../usage/UsageAreaTabs.tsx',

@@ -1,5 +1,5 @@
 import { asArray } from '../../lib/safeArray';
-import type { ProviderAccount } from '../../types';
+import type { EntryOrderItem, ProviderAccount } from '../../types';
 import { accountCapacity } from './accountCapacityModel';
 import {
   accountQuotaState,
@@ -63,6 +63,9 @@ export type AccountRow = {
   status: AccountRowStatus;
   meters: AccountMeter[];
   recommended: boolean;
+  /** Place in the launch order of its provider; 0 when out of it or unknown. */
+  position: number;
+  outReason?: { code: string; text: string };
 };
 
 type Group = NonNullable<NonNullable<ProviderAccount['quota_view']>['model_groups']>[number];
@@ -117,10 +120,16 @@ export function buildAccountRows(
   accounts: ProviderAccount[],
   recommended: ProviderAccount | undefined,
   now: number,
+  entryOrder?: EntryOrderItem[] | null,
 ): AccountRow[] {
+  const order = new Map(
+    asArray<EntryOrderItem>(entryOrder).map((item) => [`${item.provider}:${item.profile}`, item]),
+  );
+  const queueRank = (row: AccountRow) => row.position || Number.MAX_SAFE_INTEGER;
   return asArray<ProviderAccount>(accounts)
     .map((account) => {
       const meters = accountMeters(account, now);
+      const entry = order.get(`${account.provider}:${account.profile}`);
       return {
         account,
         name: account.display_name || accountLabel(account),
@@ -128,10 +137,19 @@ export function buildAccountRows(
         meters,
         recommended:
           recommended?.provider === account.provider && recommended.profile === account.profile,
+        position: entry?.position ?? 0,
+        outReason:
+          entry && entry.position === 0
+            ? { code: entry.reason_code ?? '', text: entry.reason ?? '' }
+            : undefined,
       };
     })
     .sort(
       (a, b) =>
+        (order.size
+          ? (a.account.provider ?? '').localeCompare(b.account.provider ?? '') ||
+            queueRank(a) - queueRank(b)
+          : 0) ||
         Number(b.recommended) - Number(a.recommended) ||
         STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) ||
         accountLabel(a.account).localeCompare(accountLabel(b.account)),

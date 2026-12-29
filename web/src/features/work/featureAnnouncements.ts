@@ -258,6 +258,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'usage-observed-windows',
   },
   {
+    id: 'account-entry-order',
+    revision: 1,
+    surfaces: ['resources'],
+    openSurface: 'resources',
+    target: '[data-tour="usage-entry-order"]',
+    title: 'discovery.accountEntryOrderTitle',
+    summary: 'discovery.accountEntryOrderBody',
+    tourStep: 'usage-entry-order',
+  },
+  {
     id: 'quota-resets',
     revision: 1,
     surfaces: ['resources'],
