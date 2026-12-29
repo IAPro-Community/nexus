@@ -755,7 +755,7 @@ func TestStableChannelPointerMovesTag(t *testing.T) {
 	}
 }
 
-func TestStagedNativeReleasePolicy(t *testing.T) {
+func TestRequiredNativeReleasePolicy(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
@@ -781,19 +781,29 @@ func TestStagedNativeReleasePolicy(t *testing.T) {
 		}
 	}
 
+	// CI can certify one platform at a time. Publication requires both on
+	// the same SHA for every version, including prereleases.
+	if strings.Count(release, "native_policy=") != 1 || strings.Contains(release, "NATIVE_POLICY:") {
+		t.Error("release must not select or override native certification by version")
+	}
 	for _, required := range []string{
-		"v1.0.0-beta.3|v1.0.0-beta.*|v1.0.0-rc.*|v1.0.0)",
 		"native_policy=all",
-		"NATIVE_POLICY:",
+		"native_required=('Windows native certification' 'macOS arm64 native certification' 'Seal native certification evidence')",
+		`gh run list --workflow ci.yml --commit "$SHA" --event workflow_dispatch`,
+		`test -n "$native_run_id" || {`,
+		`NATIVE_CI_RUN_ID: ${{ needs.same-sha-gate.outputs.native-ci-run-id }}`,
+		`gh run download "$NATIVE_CI_RUN_ID" --name "native-windows-${GITHUB_SHA}"`,
+		`gh run download "$NATIVE_CI_RUN_ID" --name "native-macos-${GITHUB_SHA}"`,
 		"'hud_linux_amd64'",
 		"'hud_windows_amd64'",
 		"'hud_darwin_arm64'",
-		`if [ "$NATIVE_POLICY" = all ]; then`,
+		"'windows_amd64_nsis'",
+		"'darwin_arm64_pkg'",
 		`--source-sha "$GITHUB_SHA"`,
 		"manifest.get('source_sha')",
 	} {
 		if !strings.Contains(release, required) {
-			t.Errorf("release.yml missing staged platform policy %q", required)
+			t.Errorf("release.yml missing mandatory platform policy %q", required)
 		}
 	}
 }
