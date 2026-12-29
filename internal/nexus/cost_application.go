@@ -79,17 +79,17 @@ type CostAnomalyAssessment struct {
 }
 
 type CostSummary struct {
-	Since         time.Time                     `json:"since"`
-	GeneratedAt   time.Time                     `json:"generated_at"`
-	ProjectID     string                        `json:"project_id,omitempty"`
-	Aggregate     store.CostAggregate           `json:"aggregate"`
-	ByProvider    []store.ProviderCostAggregate `json:"by_provider"`
+	Since                time.Time                     `json:"since"`
+	GeneratedAt          time.Time                     `json:"generated_at"`
+	ProjectID            string                        `json:"project_id,omitempty"`
+	Aggregate            store.CostAggregate           `json:"aggregate"`
+	ByProvider           []store.ProviderCostAggregate `json:"by_provider"`
 	CostEvidence         CostEvidenceState             `json:"cost_evidence"`
 	ReportedCostEvidence CostEvidenceState             `json:"reported_cost_evidence,omitempty"`
 	TokenEvidence        CostEvidenceState             `json:"token_evidence"`
-	Preferences   store.CostPreferences         `json:"preferences"`
-	Budget        CostBudgetAssessment          `json:"budget"`
-	Anomaly       CostAnomalyAssessment         `json:"anomaly"`
+	Preferences          store.CostPreferences         `json:"preferences"`
+	Budget               CostBudgetAssessment          `json:"budget"`
+	Anomaly              CostAnomalyAssessment         `json:"anomaly"`
 }
 
 type CostApplicationService struct {
