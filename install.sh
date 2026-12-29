@@ -308,6 +308,7 @@ mkdir -p "$TARGET_DIR"
 TARGET_DIR="$(cd -- "$TARGET_DIR" && pwd -P)"
 
 INSTALL_SUCCESS=0
+verified_manifest_digest=""
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -336,7 +337,8 @@ install_cli_from_dir() {
         return 1
     fi
 
-    chmod +x "$source_binary"
+    [ ! -L "$source_binary" ] || return 1
+    chmod +x "$source_binary" || return 1
     local actual_version
     actual_version="$("$source_binary" version --json 2>/dev/null | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)"
     if [ -z "$actual_version" ] || [ "$actual_version" != "$expected_version" ]; then
@@ -344,8 +346,12 @@ install_cli_from_dir() {
         return 1
     fi
 
-    install -m 0755 "$source_binary" "${TMP_DIR}/nexus.install"
-    mv -f "${TMP_DIR}/nexus.install" "${TARGET_DIR}/nexus"
+    install -m 0755 "$source_binary" "${TMP_DIR}/nexus.install" || return 1
+    if [ "$OS_NAME" = Linux ] && [ "$INSTALL_DESKTOP" = true ] && [ "$DESKTOP_SUPPORTED" = true ]; then
+        # Defer all three replacements until the complete set is verified.
+        return 0
+    fi
+    mv -f "${TMP_DIR}/nexus.install" "${TARGET_DIR}/nexus" || return 1
     INSTALL_SUCCESS=1
 }
 
@@ -368,14 +374,14 @@ verify_manifest_signature() {
     fi
 
     if command -v python3 >/dev/null 2>&1; then
-        if python3 -c "
+        if python3 - "$NEXUS_PUBKEY" "$sig_hex" "$manifest_path" 2>/dev/null <<'PY'
 import sys
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex('$NEXUS_PUBKEY'))
-sig = bytes.fromhex('$sig_hex')
-data = open('$manifest_path', 'rb').read()
-pub.verify(sig, data)
-" 2>/dev/null; then
+pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(sys.argv[1]))
+with open(sys.argv[3], 'rb') as manifest:
+    pub.verify(bytes.fromhex(sys.argv[2]), manifest.read())
+PY
+        then
             echo "Manifest signature VERIFIED (Ed25519)"
             return 0
         fi
@@ -449,6 +455,13 @@ download_and_verify_archive() {
     if ! verify_manifest_signature "$manifest_path" "$sig_path"; then
         return 1
     fi
+    local digest
+    digest="$(sha256_file "$manifest_path")" || return 1
+    if [ -n "${verified_manifest_digest:-}" ] && [ "$verified_manifest_digest" != "$digest" ]; then
+        echo "ERROR: signed release manifest changed during installation" >&2
+        return 1
+    fi
+    verified_manifest_digest="$digest"
     # The channel pointer may have advanced since a version was requested.
     if ! python3 - "$manifest_path" "$version_plain" "$expected_channel" <<'PY'
 import json, sys
@@ -487,9 +500,12 @@ PY
     fi
     echo "SHA-256 verified"
 
+    # An executable left by a different archive must not satisfy this one.
+    local payload="${TMP_DIR}/${archive_name}.contents"
     case "$archive_name" in
         *.tar.gz|*.tgz)
-            tar -xzf "$archive_path" -C "$TMP_DIR"
+            mkdir "$payload" || return 1
+            tar -xzf "$archive_path" -C "$payload" || return 1
             ;;
         *.zip)
             if command -v ditto >/dev/null 2>&1; then
@@ -507,7 +523,7 @@ PY
             ;;
     esac
     case "$archive_name" in
-        nexus_*) install_cli_from_dir "$TMP_DIR" "$version_plain" ;;
+        nexus_*) install_cli_from_dir "$payload" "$version_plain" ;;
     esac
 }
 
@@ -599,12 +615,41 @@ elif [ "$BUILD_FROM_SOURCE" = true ]; then
     INSTALL_SUCCESS=1
 fi
 
-if [ "$INSTALL_SUCCESS" -eq 0 ]; then
-    echo "Installation failed: no verified release artifact was installed." >&2
-    exit 1
-fi
+# Keep each rename on the destination filesystem, including when TMPDIR is
+# on tmpfs. Preserve previous files for rollback if a later rename fails.
+install_linux_bundle() {
+    python3 - "$TARGET_DIR" "$TMP_DIR/nexus.install" "$1" "$2" <<'PY'
+import os, shutil, sys, tempfile
+from pathlib import Path
 
-echo "✓ Successfully installed IAPro Nexus to ${TARGET_DIR}/nexus"
+target = Path(sys.argv[1])
+stage = Path(tempfile.mkdtemp(prefix=".nexus-upgrade-", dir=target))
+installed = []
+try:
+    for name, src in zip(("nexus", "nexus-desktop", "nexus-hud"), sys.argv[2:]):
+        dest = target / name
+        if dest.is_dir() or (dest.exists() and not dest.is_file()):
+            raise SystemExit(f"Invalid installation target: {dest}")
+        shutil.copyfile(src, stage / name)
+        (stage / name).chmod(0o755)
+        if os.path.lexists(dest):
+            os.link(dest, stage / (name + ".previous"), follow_symlinks=False)
+    for name in ("nexus-desktop", "nexus-hud", "nexus"):
+        os.replace(stage / name, target / name)
+        installed.append(name)
+except BaseException:
+    for name in reversed(installed):
+        backup = stage / (name + ".previous")
+        if os.path.lexists(backup):
+            os.replace(backup, target / name)
+        else:
+            (target / name).unlink()
+    shutil.rmtree(stage)
+    raise
+shutil.rmtree(stage)
+PY
+    INSTALL_SUCCESS=1
+}
 
 if [ "$OS_NAME" = "Linux" ] && [ -n "$VERSION_PLAIN" ] && [ "$BUILD_FROM_SOURCE" != true ]; then
     echo "Optional system packages (when published on the same release):"
@@ -645,13 +690,15 @@ refresh_linux_desktop_caches() {
 install_linux_desktop() {
     local source_binary="$1"
     local desktop_target="${TARGET_DIR}/nexus-desktop"
-    install -m 0755 "$source_binary" "$desktop_target"
+    if [ "$source_binary" != "$desktop_target" ]; then
+        install -m 0755 "$source_binary" "$desktop_target"
+    fi
     local desktop_exec
     desktop_exec="$(desktop_entry_exec_quote "$desktop_target")"
 
     local icon_dir="${USER_DATA_HOME}/icons/hicolor/256x256/apps"
     local icon_target="${icon_dir}/iapro-nexus.png"
-    local icon_source="${TMP_DIR}/nexus-icon-256.png"
+    local icon_source="${TMP_DIR}/${DESKTOP_ARCHIVE_NAME:-}.contents/nexus-icon-256.png"
     if [ ! -f "$icon_source" ]; then
         icon_source="${SCRIPT_DIR}/internal/desktop/assets/brand/nexus-icon-256.png"
     fi
@@ -710,7 +757,7 @@ install_linux_hud_launcher() {
     local applications_dir="${USER_DATA_HOME}/applications"
     local icon_dir="${USER_DATA_HOME}/icons/hicolor/256x256/apps"
     local hud_icon_target="${icon_dir}/iapro-nexus-hud.png"
-    local hud_icon_source="${TMP_DIR}/nex-hud-icon-256.png"
+    local hud_icon_source="${TMP_DIR}/${HUD_ARCHIVE_NAME:-}.contents/nex-hud-icon-256.png"
     if [ ! -f "$hud_icon_source" ]; then
         hud_icon_source="${SCRIPT_DIR}/internal/desktop/assets/brand/nex-hud-icon-256.png"
     fi
@@ -796,22 +843,21 @@ if [ "$INSTALL_DESKTOP" = true ] && [ -n "$VERSION_PLAIN" ] && [ "$DESKTOP_SUPPO
             ditto "$source_app" "$app_target"
             echo "✓ Native Desktop installed to ${app_target}"
         else
-            tar -xzf "${TMP_DIR}/${DESKTOP_ARCHIVE_NAME}" -C "$TMP_DIR"
-            DESKTOP_BINARY="${TMP_DIR}/nexus-desktop"
-            if [ -x "$DESKTOP_BINARY" ]; then
+            DESKTOP_BINARY="${TMP_DIR}/${DESKTOP_ARCHIVE_NAME:-}.contents/nexus-desktop"
+            if [ -f "$DESKTOP_BINARY" ] && [ -x "$DESKTOP_BINARY" ] && [ ! -L "$DESKTOP_BINARY" ]; then
                 HUD_ARCHIVE_NAME="nexus-hud_${OS_NAME}_${ARCH_NAME}.tar.gz"
                 echo "Attempting to install the linked IAPro Nexus HUD..."
                 if ! download_and_verify_archive "$HUD_ARCHIVE_NAME" "$VERSION_PLAIN"; then
                     echo "ERROR: Native HUD requires an entry in the signed update-manifest." >&2
                     exit 1
                 fi
-                HUD_BINARY="${TMP_DIR}/nexus-hud"
-                if [ ! -x "$HUD_BINARY" ]; then
+                HUD_BINARY="${TMP_DIR}/${HUD_ARCHIVE_NAME:-}.contents/nexus-hud"
+                if [ ! -f "$HUD_BINARY" ] || [ ! -x "$HUD_BINARY" ] || [ -L "$HUD_BINARY" ]; then
                     echo "ERROR: HUD executable missing from verified archive ${HUD_ARCHIVE_NAME}" >&2
                     exit 1
                 fi
-                install_linux_desktop "$DESKTOP_BINARY"
-                install -m 0755 "$HUD_BINARY" "${TARGET_DIR}/nexus-hud"
+                install_linux_bundle "$DESKTOP_BINARY" "$HUD_BINARY"
+                install_linux_desktop "${TARGET_DIR}/nexus-desktop"
                 install_linux_hud_launcher "${TARGET_DIR}/nexus-hud"
                 echo "✓ Linked HUD installed to ${TARGET_DIR}/nexus-hud"
                 warn_webkitgtk
@@ -837,6 +883,11 @@ if [ "$INSTALL_DESKTOP" = true ] && [ -n "$VERSION_PLAIN" ] && [ "$DESKTOP_SUPPO
     fi
 fi
 
+if [ "$INSTALL_SUCCESS" -eq 0 ]; then
+    echo "Installation failed: no verified release artifact was installed." >&2
+    exit 1
+fi
+echo "✓ Successfully installed IAPro Nexus to ${TARGET_DIR}/nexus"
 echo ""
 if [ "$WITH_MAESTRO" = true ]; then
     echo "Checking Orquestrador Maestro dependency (--with-maestro requested)..."
