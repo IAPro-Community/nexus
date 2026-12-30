@@ -87,7 +87,7 @@ try {
     );
   }
   await page.setViewportSize({ width: 1366, height: 768 });
-  await click('Nova Sessão IA');
+  await click('Abrir IA no terminal');
   await page.getByText(/Para trabalhar localmente/).waitFor();
   await capture('sessao');
   await page.keyboard.press('Escape');

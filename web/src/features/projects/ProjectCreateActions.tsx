@@ -29,29 +29,29 @@ export const ProjectCreateActions: React.FC<ProjectCreateActionsProps> = ({
       role="group"
       aria-label={t('overview.createInProject', 'Criar no projeto')}
     >
-      {onNewAgent && (
-        <button
-          type="button"
-          className="nx-button"
-          data-tone="brand"
-          data-size="sm"
-          onClick={onNewAgent}
-          title={t('agents.createInProjectTooltip', 'Criar novo Agente no Projeto')}
-        >
-          <Plus size={size === 'sm' ? 12 : 14} />
-          <span>{t('agents.new', 'Novo Agente')}</span>
-        </button>
-      )}
       {onNewAISession && (
         <button
           type="button"
           className="nx-button"
+          data-tone="brand"
           data-size="sm"
           onClick={onNewAISession}
           title={t('overview.newAISession')}
         >
           <Sparkles size={size === 'sm' ? 12 : 14} />
           <span>{t('overview.newAISession')}</span>
+        </button>
+      )}
+      {onNewAgent && (
+        <button
+          type="button"
+          className="nx-button"
+          data-size="sm"
+          onClick={onNewAgent}
+          title={t('agents.createInProjectTooltip', 'Criar novo Agente no Projeto')}
+        >
+          <Plus size={size === 'sm' ? 12 : 14} />
+          <span>{t('agents.new', 'Novo Agente')}</span>
         </button>
       )}
       {onProjectShell && (

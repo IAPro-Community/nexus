@@ -35,7 +35,7 @@ continua pendente. Veja o [status da release](docs/release-status.md).
 3. Confira a pasta com `pwd`. Em um repositório Git, execute `git status --short --branch`.
 4. Recarregue a página com o processo ativo. Retome o terminal e confira a saída antes de repetir qualquer comando.
 
-Uma sessão encerrada precisa ser aberta de novo. Para usar IA, escolha **Nova Sessão IA**
+Uma sessão encerrada precisa ser aberta de novo. Para usar IA, escolha **Abrir IA no terminal**
 com um provedor configurado. O uso pode gerar cobrança. Composer, Flow e Missions
 são recursos opcionais. Veja o [passo a passo](docs/quick-start.md).
 

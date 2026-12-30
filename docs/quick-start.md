@@ -34,7 +34,7 @@ Mantenha o servidor Web em execução. Abra o endereço temporário que o comand
 mostrar e mantenha-o em sigilo. O acesso usa loopback por padrão.
 
 1. Em **Projetos**, selecione uma pasta local em **Procurar** e confirme o cadastro.
-2. Abra **Terminal do Projeto**. Se entrou em **Nova Sessão IA**, feche a janela e volte ao projeto.
+2. Abra **Terminal do Projeto**. Se entrou em **Abrir IA no terminal**, feche a janela e volte ao projeto.
 3. No terminal, confira a pasta e o identificador do processo do shell.
 
 ```bash
@@ -59,7 +59,7 @@ Para a compilação local, use `./nexus` na pasta de build. Veja
 ## 4. Adicione IA se precisar
 
 Confira `nexus providers status --json`. Selecione um provedor instalado e autenticado
-em **Nova Sessão IA**. Se precisar, conecte uma conta em **Uso/Contas**.
+em **Abrir IA no terminal**. Se precisar, conecte uma conta em **Uso/Contas**.
 O provedor pode cobrar pelo uso. Quota e estimativas de custo não indicam saldo disponível.
 
 - [Configurar provedores e quota](product/providers-and-usage.md)

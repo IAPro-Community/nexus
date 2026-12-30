@@ -58,18 +58,6 @@ export const ProjectCreateMenu: React.FC<ProjectCreateMenuProps> = ({
             sideOffset={4}
             collisionPadding={8}
           >
-            {onNewAgent && (
-              <DropdownMenu.Item className="nx-create-menu__item" onSelect={() => onNewAgent()}>
-                <div className="nx-create-menu__icon nx-create-menu__icon--agent">
-                  <Plus size={13} />
-                </div>
-                <div className="nx-create-menu__text">
-                  <strong>{t('overview.newAgent')}</strong>
-                  <small>{t('overview.newAgentHint')}</small>
-                </div>
-              </DropdownMenu.Item>
-            )}
-
             {onNewAISession && (
               <DropdownMenu.Item className="nx-create-menu__item" onSelect={() => onNewAISession()}>
                 <div className="nx-create-menu__icon nx-create-menu__icon--session">
@@ -78,6 +66,18 @@ export const ProjectCreateMenu: React.FC<ProjectCreateMenuProps> = ({
                 <div className="nx-create-menu__text">
                   <strong>{t('overview.newAISession')}</strong>
                   <small>{t('overview.newAISessionHint')}</small>
+                </div>
+              </DropdownMenu.Item>
+            )}
+
+            {onNewAgent && (
+              <DropdownMenu.Item className="nx-create-menu__item" onSelect={() => onNewAgent()}>
+                <div className="nx-create-menu__icon nx-create-menu__icon--agent">
+                  <Plus size={13} />
+                </div>
+                <div className="nx-create-menu__text">
+                  <strong>{t('overview.newAgent')}</strong>
+                  <small>{t('overview.newAgentHint')}</small>
                 </div>
               </DropdownMenu.Item>
             )}
