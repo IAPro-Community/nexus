@@ -105,3 +105,7 @@ DEV/validation/baseline/*.status
 # RC signing material (private)
 DEV/validation/rc1-secrets/
 DEV/validation/**/isolated-state/
+
+# Native artifacts staged for packaging
+.release-native/
+native-artifacts/

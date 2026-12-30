@@ -61,3 +61,19 @@ func TestDesktopSelfUpdateCannotBeForcedThroughInstallMethodOverride(t *testing.
 		}
 	}
 }
+
+// Desktop and HUD ship in the same package as the CLI and must never replace
+// those system-managed files themselves.
+func TestPackagedNativeSurfacesDoNotSelfUpdate(t *testing.T) {
+	t.Setenv("NEXUS_INSTALL_METHOD", "")
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".nexus-deb"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"nexus-desktop", "nexus-hud"} {
+		got := DetectInstallationMethod(filepath.Join(dir, name))
+		if got.AllowsSelfUpdate() || !got.IsPackageManaged() {
+			t.Errorf("%s: method %s would self-update a packaged binary", name, got)
+		}
+	}
+}
