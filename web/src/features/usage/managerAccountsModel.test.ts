@@ -191,6 +191,9 @@ describe('managerAccountsModel', () => {
       removed: false,
     });
   });
+  it('does not report a never-saved allocation as removed', () => {
+    expect(managerSync([], { ...assignment, revision: 0 }).removed).toBe(false);
+  });
   it('prefers the latest valid measurement over a newer limited marker of the same cycle', () => {
     const reset = new Date(now + 60 * 60_000).toISOString();
     const measured: ManagerProviderResource = {

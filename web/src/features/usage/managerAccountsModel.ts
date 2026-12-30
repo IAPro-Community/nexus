@@ -57,7 +57,8 @@ export function managerSync(
   return {
     assignments: latest,
     conflict: draft && server && server.revision > draft.revision ? server : undefined,
-    removed: !!draft && !server,
+    // Revision 0 is a draft that was never saved, so its absence is expected.
+    removed: !!draft && draft.revision > 0 && !server,
   };
 }
 

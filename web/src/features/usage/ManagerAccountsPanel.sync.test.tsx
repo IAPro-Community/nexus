@@ -193,6 +193,48 @@ describe('ManagerAccountsPanel two-session synchronization', () => {
     container.remove();
   });
 
+  it('keeps the first allocation of an account free of a false removal notice', async () => {
+    mocks.assignments.mockResolvedValue([]);
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = await renderPanel(container, [account]);
+    const buttonIn = (scope: ParentNode | null, label: string) =>
+      [...(scope?.querySelectorAll('button') ?? [])].find((button) =>
+        button.textContent?.includes(label),
+      );
+    await act(async () => {
+      buttonIn(container, 'Editar alocação')?.click();
+      await Promise.resolve();
+    });
+    await act(async () => type(drawerInput('Responsável'), 'Ana'));
+
+    // The server still has no allocation because this one was never saved.
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.assignments).toHaveBeenCalledTimes(2);
+    expect(container.textContent).not.toContain('Esta alocação não existe mais');
+    expect(drawerInput('Responsável').value).toBe('Ana');
+
+    mocks.save.mockResolvedValue({ ...base, assigned_to: 'Ana' });
+    await act(async () => {
+      buttonIn(drawer(), 'Salvar alocação')?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(mocks.save).toHaveBeenCalledWith(
+      'codex',
+      'work',
+      expect.objectContaining({ scope_key: base.scope_key, assigned_to: 'Ana', revision: 0 }),
+    );
+    expect(container.textContent).toContain('Alocação salva');
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
   it('bills one declared subscription for two profiles of one verified account', async () => {
     const container = document.createElement('div');
     document.body.append(container);
