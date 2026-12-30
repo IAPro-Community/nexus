@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:e9c5432e-e7c5-f263-f651-1a65573ecadb",
+  "serialNumber": "urn:uuid:04cbbeca-6966-d607-0258-4fd49cc65b85",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-29T00:39:15Z",
@@ -63,8 +63,8 @@
     {
       "type": "library",
       "name": "github.com/IAPro-Community/IAPro-SDK",
-      "version": "v0.2.0",
-      "purl": "pkg:golang/github.com/IAPro-Community/IAPro-SDK@v0.2.0"
+      "version": "v0.3.0",
+      "purl": "pkg:golang/github.com/IAPro-Community/IAPro-SDK@v0.3.0"
     },
     {
       "type": "library",
