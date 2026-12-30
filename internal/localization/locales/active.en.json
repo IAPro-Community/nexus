@@ -535,5 +535,15 @@
   "background.choose": "Choose 1 or 2 (Enter cancels):",
   "background.canceled": "canceled; the session is still in the background",
   "background.moved": "⚡ [nexus] session stopped on account {{.Account}}. If the next step fails, resume with: {{.Command}}",
-  "background.left": "⚡ [nexus] conversation in the background on account {{.Account}}. To return: {{.Command}}"
+  "background.left": "⚡ [nexus] conversation in the background on account {{.Account}}. To return: {{.Command}}",
+  "tray.show": "Show",
+  "tray.hide": "Hide",
+  "tray.quit": "Quit",
+  "hud.tray.avatar": "Show / hide avatar",
+  "hud.tray.panel": "Open panel",
+  "hud.tray.compact": "Compact bar",
+  "hud.tray.ondemand": "Low-memory mode",
+  "hud.tray.dnd": "Do not disturb",
+  "hud.tray.pause": "Pause motion",
+  "hud.tray.autostart": "Start with the system"
 }

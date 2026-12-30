@@ -10,6 +10,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/desktop"
 	"github.com/IAPro-Community/nexus/internal/hudlink"
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -515,7 +516,7 @@ func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controll
 	}
 	initial := controller.GetPresenceState()
 	menu := native.NewMenu()
-	menu.Add("Mostrar / Ocultar Avatar").OnClick(func(_ *application.Context) {
+	menu.Add(localization.T("hud.tray.avatar")).OnClick(func(_ *application.Context) {
 		st := controller.GetPresenceState()
 		nextShow := !st.ShowAvatar
 		_, _ = controller.SetShowAvatar(nextShow)
@@ -523,11 +524,11 @@ func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controll
 			_ = host.EnsureOpen()
 		}
 	})
-	menu.Add("Abrir Painel").OnClick(func(_ *application.Context) {
+	menu.Add(localization.T("hud.tray.panel")).OnClick(func(_ *application.Context) {
 		_, _ = controller.SetPanelOpen(true)
 		_ = host.EnsureOpen()
 	})
-	menu.Add("Barra Compacta").OnClick(func(_ *application.Context) {
+	menu.Add(localization.T("hud.tray.compact")).OnClick(func(_ *application.Context) {
 		st := controller.GetPresenceState()
 		nextCompact := !st.CompactBar
 		_, _ = controller.SetCompactBar(nextCompact)
@@ -536,7 +537,7 @@ func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controll
 		}
 	})
 	onDemandItem := menu.AddCheckbox(
-		"Modo Econômico (Sob Demanda)",
+		localization.T("hud.tray.ondemand"),
 		desktop.NormalizeHudMemoryMode(initial.HudMemoryMode) == desktop.NexV2HudMemoryOnDemand,
 	)
 	onDemandItem.OnClick(func(_ *application.Context) {
@@ -553,7 +554,7 @@ func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controll
 			}
 		}
 	})
-	dndItem := menu.AddCheckbox("Não Perturbe", initial.DoNotDisturb)
+	dndItem := menu.AddCheckbox(localization.T("hud.tray.dnd"), initial.DoNotDisturb)
 	dndItem.OnClick(func(_ *application.Context) {
 		st := controller.GetPresenceState()
 		updated, err := controller.SetDoNotDisturb(!st.DoNotDisturb)
@@ -561,7 +562,7 @@ func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controll
 			dndItem.SetChecked(updated.DoNotDisturb)
 		}
 	})
-	pausedItem := menu.AddCheckbox("Pausar Movimento", initial.Paused)
+	pausedItem := menu.AddCheckbox(localization.T("hud.tray.pause"), initial.Paused)
 	pausedItem.OnClick(func(_ *application.Context) {
 		st := controller.GetPresenceState()
 		updated, err := controller.SetPaused(!st.Paused)
@@ -569,7 +570,26 @@ func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controll
 			pausedItem.SetChecked(updated.Paused)
 		}
 	})
-	menu.Add("Sair").OnClick(func(_ *application.Context) {
+	// The HUD has its own login entry. Keep the switch for whoever already
+	// enabled it in the previous HUD.
+	autoStart, _ := native.Autostart.IsEnabled()
+	autoStartItem := menu.AddCheckbox(localization.T("hud.tray.autostart"), autoStart)
+	autoStartItem.OnClick(func(_ *application.Context) {
+		enabled, err := native.Autostart.IsEnabled()
+		if err == nil {
+			if enabled {
+				err = native.Autostart.Disable()
+			} else {
+				err = native.Autostart.Enable()
+			}
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Nexus HUD autostart: %v\n", err)
+		}
+		current, _ := native.Autostart.IsEnabled()
+		autoStartItem.SetChecked(current)
+	})
+	menu.Add(localization.T("tray.quit")).OnClick(func(_ *application.Context) {
 		native.Quit()
 	})
 	tray.SetMenu(menu)

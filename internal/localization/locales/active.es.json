@@ -535,5 +535,15 @@
   "background.choose": "Elige 1 o 2 (Enter cancela):",
   "background.canceled": "cancelado; la sesión sigue en segundo plano",
   "background.moved": "⚡ [nexus] sesión detenida en la cuenta {{.Account}}. Si el siguiente paso falla, reanúdala con: {{.Command}}",
-  "background.left": "⚡ [nexus] conversación en segundo plano en la cuenta {{.Account}}. Para volver: {{.Command}}"
+  "background.left": "⚡ [nexus] conversación en segundo plano en la cuenta {{.Account}}. Para volver: {{.Command}}",
+  "tray.show": "Mostrar",
+  "tray.hide": "Ocultar",
+  "tray.quit": "Salir",
+  "hud.tray.avatar": "Mostrar / ocultar avatar",
+  "hud.tray.panel": "Abrir panel",
+  "hud.tray.compact": "Barra compacta",
+  "hud.tray.ondemand": "Modo de poca memoria",
+  "hud.tray.dnd": "No molestar",
+  "hud.tray.pause": "Pausar movimiento",
+  "hud.tray.autostart": "Iniciar con el sistema"
 }

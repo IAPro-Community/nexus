@@ -1584,7 +1584,7 @@
       "web/src/features/hud/NexusHud.tsx"
      ],
      "testRefs": [
-      "cmd/nexus-hud/attention_monitor_test.go",
+      "cmd/nexus-hud/nex_v2_watcher_test.go",
       "web/src/features/hud/GuardianMascot.test.tsx",
       "web/src/features/hud/hudModel.test.ts"
      ],
@@ -1600,13 +1600,13 @@
       "web/src/features/hud/NexusHud.tsx"
      ],
      "testRefs": [
-      "cmd/nexus-hud/attention_monitor_test.go",
+      "cmd/nexus-hud/nex_v2_watcher_test.go",
       "web/src/features/hud/GuardianMascot.test.tsx",
       "web/src/features/hud/hudModel.test.ts"
      ],
      "mappingStatus": "source-and-test-referenced",
      "coverage": "unverified",
-     "gap": "Auditoria: GuardianMascot.test.tsx afirma motion decorativo desligado e drag por teclado, e attention_monitor_test.go rastreia requests reais e ruido filtrado; falta smoke nativo no candidato em Windows e macOS.",
+     "gap": "Auditoria: GuardianMascot.test.tsx afirma motion decorativo desligado e drag por teclado, e nex_v2_watcher_test.go cobre alerta, silencio, intervalo e nova tentativa de aviso; falta smoke nativo no candidato em Windows e macOS.",
      "assertionAudit": "partial"
     }
    ],

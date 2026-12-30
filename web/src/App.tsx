@@ -1,7 +1,6 @@
 import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { NotificationRoute } from './app/NotificationRoute';
-import { isDesktopHudApp } from './app/desktopHudDetect';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SurfaceLoadingFallback } from './app/SurfaceLoadingFallback';
 import type { WorkspaceSurface } from './workspace/model';
@@ -21,9 +20,6 @@ const ConversationSpikePage =
     : React.lazy(() =>
         import('./app/ConversationSpikePage').then((m) => ({ default: m.ConversationSpikePage })),
       );
-const DesktopHudApp = React.lazy(() =>
-  import('./app/DesktopHudApp').then((m) => ({ default: m.DesktopHudApp })),
-);
 // The standalone manager panel is a separate chunk: a remote manager session
 // never needs the workspace bundle, and this surface must stay minimal.
 const ManagerPanelApp = React.lazy(() => import('./app/ManagerPanelApp'));
@@ -87,14 +83,6 @@ export const AppRoutes: React.FC = () => {
 };
 
 export const App: React.FC = () => {
-  if (isDesktopHudApp()) {
-    return (
-      <Suspense fallback={null}>
-        <DesktopHudApp />
-      </Suspense>
-    );
-  }
-
   if (
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('demo') === '1'

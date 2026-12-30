@@ -94,7 +94,6 @@ estender o Nexus.
 - [Visão geral do HUD Guardian](product/hud.md)
 - [Arquitetura do Desktop Guardian v1](product/hud-guardian-v1.md)
 - [Monitor de atenção em tempo real](product/hud-runtime-attention.md)
-- [Popup desacoplado e restrições de display](product/hud-detached-popover.md)
 - [Homologação nativa de janelas (Wayland, X11, Windows, macOS)](product/hud-native-visual-homologation.md)
 - [NEX — Contrato visual oficial 32-bit](design/NEX_32BIT_VISUAL_CONTRACT.md)
 - [Guia de geração de assets do NEX para IAs](design/NEX_AI_GENERATION_GUIDE.md)

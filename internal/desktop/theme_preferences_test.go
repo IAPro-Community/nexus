@@ -80,7 +80,7 @@ func TestThemePreferencesDesktopOnly(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("NEXUS_DATA_DIR", dir)
 	p := testNativeTheme(t)
-	for _, name := range []string{HUDWindowName, HUDPopupWindowName, NexV2WindowName, "unknown"} {
+	for _, name := range []string{HUDWindowName, NexV2WindowName, "unknown"} {
 		app := NewAppForWindow(nil, nil, name)
 		if err := app.SaveThemePreferences(p); !errors.Is(err, ErrCapabilityUnavailable) {
 			t.Fatalf("%q save error = %v", name, err)

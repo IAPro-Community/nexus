@@ -1,5 +1,11 @@
 # Homologação gráfica nativa do Nexus HUD
 
+> Em 30/12/2026 o HUD anterior do Desktop foi removido e o Nex 2.0 passou a ser o
+> único HUD nativo. Use `-NexPersistent` (Windows) ou `--nex-persistent` (macOS).
+> Os modos de cápsula, popup destacado e os executores de Linux X11 e Wayland
+> descritos abaixo testam o HUD removido e precisam ser refeitos para o Nex 2.0
+> antes de gerar nova evidência.
+
 Este procedimento comprova clique, popup, geometria, sombra, transparência e
 arraste nos executáveis reais de Windows, Linux X11, Linux Wayland e macOS. Não
 confundir com Playwright/Web E2E ou screenshot sintético.

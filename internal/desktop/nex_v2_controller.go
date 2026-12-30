@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -162,12 +163,10 @@ func DefaultNexV2Capabilities() NexV2PlatformCapabilities {
 	switch runtime.GOOS {
 	case "windows", "darwin":
 		caps.GlobalPositioning = true
-		caps.ClickThrough = runtime.GOOS == "darwin" || hudHitTestingSupported()
 	case "linux":
-		caps.Session = hudSession()
+		caps.Session = desktopSession()
 		if caps.Session == "wayland" {
 			caps.GlobalPositioning = false
-			caps.ClickThrough = false
 			caps.SecondaryWindow = false
 			caps.GlobalHotkeyReason = "Global hotkeys, positioning, and click-through are restricted by the Wayland compositor; use tray recovery or anchored panel."
 		} else {
@@ -224,7 +223,11 @@ func (m *NexV2StateManager) Load() NexV2PresenceState {
 	defer m.mu.RUnlock()
 	raw, err := os.ReadFile(m.filePath)
 	if err != nil {
-		return DefaultNexV2PresenceState()
+		state := DefaultNexV2PresenceState()
+		if errors.Is(err, os.ErrNotExist) {
+			adoptPreviousHUDPlacement(&state, filepath.Join(filepath.Dir(m.filePath), "hud-window-state.json"))
+		}
+		return state
 	}
 	var state NexV2PresenceState
 	if err := json.Unmarshal(raw, &state); err != nil {

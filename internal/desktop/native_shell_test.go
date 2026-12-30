@@ -37,29 +37,22 @@ func TestNativeTrayLifecycleRestoresHidesTogglesAndQuits(t *testing.T) {
 	}
 }
 
-func TestNativeTrayGuardianActionsAndWindowCloseKeepRecoveryPath(t *testing.T) {
+func TestNativeTrayWindowCloseKeepsRecoveryPath(t *testing.T) {
 	var operations []string
-	guardian := HUDTrayAppearanceActions{
-		Show: func() { operations = append(operations, "guardian-show") },
-		Hide: func() { operations = append(operations, "guardian-hide") },
-	}
 	actions := newNativeTrayLifecycle(
 		func() bool { return false },
-		func() { operations = append(operations, "window-show") },
+		func() { operations = append(operations, "show") },
 		func() { operations = append(operations, "restore") },
 		func() { operations = append(operations, "focus") },
-		func() { operations = append(operations, "window-hide") },
+		func() { operations = append(operations, "hide") },
 		func() {},
-		guardian,
 	)
 
-	actions.show()
-	actions.hide()
 	closeCancelled := false
 	actions.windowClose(func() { closeCancelled = true })
 
-	if want := []string{"guardian-show", "guardian-hide", "window-hide"}; !reflect.DeepEqual(operations, want) {
-		t.Fatalf("Guardian tray lifecycle=%v, want %v", operations, want)
+	if want := []string{"hide"}; !reflect.DeepEqual(operations, want) {
+		t.Fatalf("window close=%v, want %v", operations, want)
 	}
 	if !closeCancelled {
 		t.Fatal("closing the window must cancel destruction so the tray can restore it")

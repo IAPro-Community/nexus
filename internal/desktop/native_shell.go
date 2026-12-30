@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"runtime"
 
+	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/icons"
@@ -73,16 +74,11 @@ func NewNativeTrayWithIcon(app *application.App, tooltip string, iconBytes []byt
 
 // ConfigureNativeTray installs one cross-platform recovery path for a native
 // Nexus window. Closing the window hides it; Quit in the tray is authoritative.
-func ConfigureNativeTray(app *application.App, window application.Window, tooltip string, guardian ...HUDTrayAppearanceActions) *application.SystemTray {
+func ConfigureNativeTray(app *application.App, window application.Window, tooltip string) *application.SystemTray {
 	if app == nil || window == nil {
 		return nil
 	}
-	var tray *application.SystemTray
-	if len(guardian) > 0 {
-		tray = NewNexHUDTray(app, tooltip)
-	} else {
-		tray = NewNativeTray(app, tooltip)
-	}
+	tray := NewNativeTray(app, tooltip)
 	if tray == nil {
 		return nil
 	}
@@ -94,25 +90,11 @@ func ConfigureNativeTray(app *application.App, window application.Window, toolti
 		func() { window.Focus() },
 		func() { window.Hide() },
 		app.Quit,
-		guardian...,
 	)
 	menu := app.NewMenu()
-	menu.Add("Mostrar").OnClick(func(_ *application.Context) { actions.show() })
-	menu.Add("Ocultar").OnClick(func(_ *application.Context) { actions.hide() })
-	if len(guardian) > 0 && guardian[0].Select != nil {
-		menu.Add("Guardian: Barra").OnClick(func(_ *application.Context) {
-			guardian[0].Select(HUDAppearanceBar)
-		})
-		if guardian[0].MascotAvailable {
-			menu.Add("Guardian: Mascote").OnClick(func(_ *application.Context) {
-				guardian[0].Select(HUDAppearanceMascot)
-			})
-		}
-		menu.Add("Guardian: Bandeja").OnClick(func(_ *application.Context) {
-			guardian[0].Select(HUDAppearanceTray)
-		})
-	}
-	menu.Add("Sair").OnClick(func(_ *application.Context) { actions.quit() })
+	menu.Add(localization.T("tray.show")).OnClick(func(_ *application.Context) { actions.show() })
+	menu.Add(localization.T("tray.hide")).OnClick(func(_ *application.Context) { actions.hide() })
+	menu.Add(localization.T("tray.quit")).OnClick(func(_ *application.Context) { actions.quit() })
 	tray.SetMenu(menu)
 	tray.OnClick(actions.toggle)
 

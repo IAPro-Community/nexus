@@ -162,6 +162,8 @@ Em qualquer tarefa sobre **mascote, HUD Guardian, onboarding com NEX, sprites, a
 
 ## 8. NEX — entrega conjunta obrigatória HUD + Site
 
+**Exceção decidida pelo dono em 30/12/2026:** o Nex 2.0 é o HUD padrão do Desktop e o HUD anterior foi removido. Não recriar o HUD antigo nem desligar `NEX_V2` por padrão. A validação visual continua pendente e a política da página pública abaixo não muda. Ver [registro da decisão](docs/design/nex/approval-records/NEX-V2-DEFAULT-20261230.md).
+
 A decisão final do usuário é **não inserir NEX na página pública até o pacote completo estar pronto nas duas superfícies**. Antes de alterar o mascote, leia [plano completo](docs/design/nex/COMPLETE_DELIVERY_PLAN.md) e [gates rastreáveis](docs/design/nex/RELEASE_READINESS.json).
 
 **Proibido:** publicar Hero parcial, chamar SVG genérico de master aprovado, declarar giro 360° enquanto faltarem vistas reais, substituir o HUD por sprite não homologado ou alterar `status` para READY sem 11 evidências e aprovação explícita do owner no SHA exato.

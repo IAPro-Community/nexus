@@ -8,7 +8,6 @@ on:
       - .github/workflows/visual-refresh.yml
       - .gitattributes
       - web/src/**
-      - internal/desktop/hud_appearance.go
       - cmd/nexus-desktop/**
       - web/scripts/docs-capture.mjs
       - scripts/nex-reference-path.mjs
