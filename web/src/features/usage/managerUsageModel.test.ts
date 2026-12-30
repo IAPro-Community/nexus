@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type {
-  AccountState,
-  ManagerProviderResource,
-  ManagerTokenUsage,
-  ManagerUsageSeries,
-} from '../../typeDefs/usage';
+import type { ManagerTokenUsage, ManagerUsageSeries } from '../../typeDefs/usage';
 import {
-  accountReadiness,
   buildTimeline,
   dailyPeaks,
   filterSeries,
@@ -108,36 +102,5 @@ describe('manager usage model', () => {
       ['', 17],
       ['claude:ia1', 8],
     ]);
-  });
-
-  it('sorts accounts into what can be used and what needs an action', () => {
-    const account = (id: string, state: AccountState, remaining: number, reset?: number) =>
-      ({
-        id,
-        provider: 'claude',
-        profile: id,
-        insight: {
-          state,
-          next_action: 'use',
-          next_reset: reset === undefined ? undefined : iso(start + reset * HOUR),
-          windows: [
-            { kind: '5h', state: 'measured', remaining, forecast: { status: 'insufficient' } },
-          ],
-        },
-      }) as unknown as ManagerProviderResource;
-    const result = accountReadiness(
-      [
-        account('a', 'ready', 40, 5),
-        account('b', 'ready', 90, 2),
-        account('c', 'attention', 10, -1),
-        account('d', 'login_required', 0),
-        account('e', 'stale', 100),
-      ],
-      start,
-    );
-    expect(result.ready.map((item) => item.id)).toEqual(['b', 'a']);
-    expect(result.running.map((item) => item.id)).toEqual(['c']);
-    expect(result.failing.map((item) => item.id)).toEqual(['d', 'e']);
-    expect(result.resets.map((item) => item.account.id)).toEqual(['b', 'a']);
   });
 });

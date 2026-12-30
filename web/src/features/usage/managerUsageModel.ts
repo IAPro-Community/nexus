@@ -1,6 +1,4 @@
 import type {
-  AccountWindowInsight,
-  ManagerProviderResource,
   ManagerTokenUsage,
   ManagerUsagePoint,
   ManagerUsageSeries,
@@ -225,41 +223,4 @@ export function groupTokens(rows: ManagerTokenUsage[], dimension: TokenDimension
     groups.set(key, group);
   }
   return [...groups.values()].sort((a, b) => b.fresh - a.fresh || a.key.localeCompare(b.key));
-}
-
-export interface AccountReadiness {
-  ready: ManagerProviderResource[];
-  running: ManagerProviderResource[];
-  failing: ManagerProviderResource[];
-  resets: Array<{ account: ManagerProviderResource; at: number }>;
-}
-
-/** Answers "which account now?" from the state shared with the terminal. */
-export function accountReadiness(
-  accounts: ManagerProviderResource[],
-  now: number,
-): AccountReadiness {
-  const result: AccountReadiness = { ready: [], running: [], failing: [], resets: [] };
-  for (const account of accounts) {
-    const insight = account.insight;
-    if (!insight) continue;
-    if (insight.state === 'ready') result.ready.push(account);
-    else if (insight.state === 'attention') result.running.push(account);
-    else if (insight.state === 'exhausted' || insight.state === 'limited') {
-      result.running.push(account);
-    } else result.failing.push(account);
-    const at = Date.parse(insight.next_reset ?? '');
-    if (Number.isFinite(at) && at > now) result.resets.push({ account, at });
-  }
-  const room = (account: ManagerProviderResource) =>
-    Math.min(
-      ...asArray<AccountWindowInsight>(account.insight?.windows).map(
-        (window) => window.remaining ?? 100,
-      ),
-      100,
-    );
-  result.ready.sort((a, b) => room(b) - room(a));
-  result.running.sort((a, b) => room(a) - room(b));
-  result.resets.sort((a, b) => a.at - b.at);
-  return result;
 }
