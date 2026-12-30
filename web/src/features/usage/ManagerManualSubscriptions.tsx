@@ -14,7 +14,7 @@ import {
 } from './managerReportModel';
 import styles from './ManagerReportsPanel.module.scss';
 
-type Props = { accounts: ManagerProviderResource[]; onBack: () => void };
+type Props = { accounts: ManagerProviderResource[]; onBack?: () => void };
 const empty = (): ManagerManualSubscription => ({
   id: '',
   name: '',
@@ -147,7 +147,7 @@ export function ManagerManualSubscriptions({ accounts, onBack }: Props) {
     <section className={styles.root} aria-label={t('usage.managerManualTitle')}>
       <header className={styles.header}>
         <h2>{t('usage.managerManualTitle')}</h2>
-        <Button onClick={onBack}>{t('usage.managerInventory')}</Button>
+        {onBack ? <Button onClick={onBack}>{t('usage.managerInventory')}</Button> : null}
       </header>
       <p className={styles.note}>{t('usage.managerManualNote')}</p>
       {error ? <p role="alert">{error}</p> : null}

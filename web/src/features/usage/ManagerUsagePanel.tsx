@@ -10,6 +10,12 @@ import type {
   ManagerUsageReport,
   ManagerUsageSeries,
 } from '../../typeDefs/usage';
+import { PaceScatterCard } from './ManagerCharts';
+import { ManagerOverviewForecastCard } from './ManagerOverviewForecastCard';
+import type { ManagerOverviewForecastItem } from './managerOverviewModel';
+import { ManagerTrendChart } from './ManagerTrendChart';
+import type { ManagerTrendSeries } from './managerReportModel';
+import type { PaceAccount } from './managerPaceModel';
 import { ManagerCollectionNotice } from './ManagerCollectionNotice';
 import { ManagerFleetCard } from './ManagerFleetCard';
 import { ManagerTokensCard } from './ManagerTokensCard';
@@ -33,17 +39,32 @@ import { useWindowKindLabel } from './useWindowKindLabel';
 import styles from './ManagerUsagePanel.module.scss';
 
 const VISIBLE_CHARTS = 6;
+const VISIBLE_TRENDS = 4;
 
 interface Props {
   accounts: ManagerProviderResource[];
   active: boolean;
   /** Changes when the address was edited outside, such as with "back". */
   search: string;
+  pace: PaceAccount[];
+  forecasts: ManagerOverviewForecastItem[];
+  forecastState: 'loading' | 'ready' | 'error';
+  trends: ManagerTrendSeries[];
+  onOpenAccount: (accountId: string) => void;
 }
 
 /** Recorded quota use, fleet size and local tokens over time. */
-export function ManagerUsagePanel({ accounts, active, search }: Props) {
-  const { t } = useTranslation();
+export function ManagerUsagePanel({
+  accounts,
+  active,
+  search,
+  pace,
+  forecasts,
+  forecastState,
+  trends,
+  onOpenAccount,
+}: Props) {
+  const { t, i18n } = useTranslation();
   const windowLabel = useWindowKindLabel();
   const [filters, setFilters] = useState<ManagerUsageFilters>(() => readUsageFilters(search));
   const [report, setReport] = useState<ManagerUsageReport>();
@@ -102,6 +123,9 @@ export function ManagerUsagePanel({ accounts, active, search }: Props) {
   const seriesLabel = (item: ManagerUsageSeries) =>
     [accountName(accountKey(item)), item.group].filter(Boolean).join(' · ');
 
+  const matches = (item: PaceAccount) =>
+    (!filters.provider || item.provider === filters.provider) &&
+    (!filters.account || accountKey(item.row.account) === filters.account);
   const providers = [...new Set([...accounts, ...series, ...tokens].map((item) => item.provider))];
   const known = [...new Set([...accounts.map(accountKey), ...series.map(accountKey)])]
     .filter((key) => !filters.provider || key.startsWith(`${filters.provider}:`))
@@ -114,18 +138,17 @@ export function ManagerUsagePanel({ accounts, active, search }: Props) {
     <section
       className={styles.root}
       data-tour="manager-usage"
-      aria-labelledby="manager-usage-title"
+      aria-label={t('manager.usage.title')}
       aria-busy={busy}
     >
       <header className={styles.header}>
-        <div>
-          <h1 id="manager-usage-title">{t('manager.usage.title')}</h1>
-          <p className={styles.hint}>{t('manager.usage.subtitle')}</p>
-        </div>
+        <p className={styles.hint}>{t('manager.usage.subtitle')}</p>
         <Button onClick={() => void load()} disabled={busy}>
           {t('manager.overviewRefresh')}
         </Button>
       </header>
+
+      <PaceScatterCard accounts={pace.filter(matches)} onOpenAccount={onOpenAccount} />
 
       <div className={styles.filters} role="search">
         <Segmented
@@ -225,6 +248,37 @@ export function ManagerUsagePanel({ accounts, active, search }: Props) {
             </section>
           ) : null}
           {fleet.length > 0 && !filters.account ? <ManagerFleetCard fleet={fleet} /> : null}
+          <div className={styles.charts}>
+            <ManagerOverviewForecastCard
+              forecasts={forecasts}
+              percent={(value) =>
+                new Intl.NumberFormat(i18n.language, {
+                  style: 'percent',
+                  maximumFractionDigits: 0,
+                }).format(value / 100)
+              }
+              loading={forecastState === 'loading'}
+              unavailable={forecastState === 'error'}
+              loadingLabel={t('common.loading')}
+              unavailableLabel={t('manager.overviewForecastUnavailable')}
+            />
+            <section className={styles.card} aria-labelledby="manager-trend-title">
+              <h2 id="manager-trend-title">{t('manager.overviewTrendTitle')}</h2>
+              <p className={styles.hint}>{t('manager.overviewTrendHint')}</p>
+              {trends.length ? (
+                trends
+                  .slice(0, VISIBLE_TRENDS)
+                  .map((item) => <ManagerTrendChart key={item.key} series={item} />)
+              ) : (
+                <p className={styles.hint}>{t('manager.overviewTrendEmpty')}</p>
+              )}
+              {trends.length > VISIBLE_TRENDS ? (
+                <p className={styles.hint}>
+                  {t('manager.overviewTrendMore', { remaining: trends.length - VISIBLE_TRENDS })}
+                </p>
+              ) : null}
+            </section>
+          </div>
           <ManagerTokensCard
             rows={visibleTokens}
             days={calendar}

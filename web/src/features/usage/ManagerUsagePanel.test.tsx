@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('../../nexus/api', () => ({ nexus: mocks }));
 
+import { managerTrendSeries, type ManagerReportAccount } from './managerReportModel';
 import { ManagerUsagePanel } from './ManagerUsagePanel';
 
 const now = Date.now();
@@ -80,9 +81,20 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const render = () =>
+const render = (trends: ReturnType<typeof managerTrendSeries> = []) =>
   act(async () => {
-    root.render(<ManagerUsagePanel accounts={[]} active search={window.location.search} />);
+    root.render(
+      <ManagerUsagePanel
+        accounts={[]}
+        active
+        search={window.location.search}
+        pace={[]}
+        forecasts={[]}
+        forecastState="ready"
+        trends={trends}
+        onOpenAccount={() => undefined}
+      />,
+    );
   });
 
 describe('ManagerUsagePanel', () => {
@@ -145,5 +157,34 @@ describe('ManagerUsagePanel', () => {
     await act(async () => refresh!.click());
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('offline');
     expect(container.querySelector('figure')).toBeTruthy();
+  });
+
+  it('identifies the account, provider and window of every trend chart', async () => {
+    const row = (name: string, provider: string, kind: string) =>
+      ({
+        provider,
+        name,
+        windows: [
+          {
+            group: '',
+            kind,
+            coverage: { cycles: [{ reset_at: '2026-12-01T00:00:00Z', peak: 50, covered: true }] },
+          },
+        ],
+      }) as unknown as ManagerReportAccount;
+    const rows = [
+      row('Work', 'codex', '5h'),
+      row('Work', 'codex', 'weekly'),
+      row('Home', 'claude', '5h'),
+      row('C', 'claude', '5h'),
+      row('D', 'claude', '5h'),
+    ];
+    await render(managerTrendSeries(rows, { maxSeries: Number.POSITIVE_INFINITY }));
+    const card = container.querySelector('section[aria-labelledby="manager-trend-title"]')!;
+    const labels = [...card.querySelectorAll('svg')].map((svg) => svg.getAttribute('aria-label'));
+    expect(new Set(labels).size).toBe(4);
+    expect(labels[0]).toContain('Work · codex · ');
+    expect(card.querySelector('ol')?.textContent).toMatch(/pico 50%$/);
+    expect(card.textContent).toContain('Séries além dos gráficos exibidos: 1.');
   });
 });

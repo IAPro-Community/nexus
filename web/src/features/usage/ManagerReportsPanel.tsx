@@ -24,7 +24,13 @@ import { ManagerCostEvidence } from './ManagerCostEvidence';
 import { managerReadOnce } from './managerReadRequests';
 import styles from './ManagerReportsPanel.module.scss';
 
-export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
+export function ManagerReportsPanel({
+  onBack,
+  showCosts = true,
+}: {
+  onBack?: () => void;
+  showCosts?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [report, setReport] = useState<ManagerReport>();
@@ -191,7 +197,7 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
     });
     const csvRows = [...rows];
     // These totals cover every account, so they never belong to a filtered file.
-    const unfiltered = normalizedQuery === '';
+    const unfiltered = normalizedQuery === '' && showCosts;
     if (unfiltered && current.unattributed_cost?.observation_count) {
       csvRows.push(evidenceRow(t('usage.managerCostUnattributedTitle'), current.unattributed_cost));
     }
@@ -201,11 +207,16 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
       );
     }
     downloadCSV(
-      managerReportCSV(csvRows, headers, {
-        periodDays: days,
-        generatedAt: date(current.generated_at),
-        searchFilter: query.trim() || t('usage.managerAllAccountsFilter'),
-      }),
+      managerReportCSV(
+        csvRows,
+        headers,
+        {
+          periodDays: days,
+          generatedAt: date(current.generated_at),
+          searchFilter: query.trim() || t('usage.managerAllAccountsFilter'),
+        },
+        showCosts,
+      ),
       'nexus-manager-' + days + 'd.csv',
     );
   };
@@ -217,7 +228,7 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
     >
       <header className={styles.header}>
         <h2>{t('usage.managerReportTitle')}</h2>
-        <Button onClick={onBack}>{t('usage.managerInventory')}</Button>
+        {onBack ? <Button onClick={onBack}>{t('usage.managerInventory')}</Button> : null}
       </header>
       <p className={styles.note}>{t('usage.managerReportNote')}</p>
       <div className={styles.toolbar}>
@@ -260,12 +271,14 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
         <Button disabled={!current || rows.length === 0} tone="brand" onClick={exportReport}>
           {t('usage.managerReportExport')}
         </Button>
-        <Button
-          disabled={!current || !manualAvailable || financeRows.length === 0}
-          onClick={exportSubscriptions}
-        >
-          {t('usage.managerExportSubscriptions')}
-        </Button>
+        {showCosts ? (
+          <Button
+            disabled={!current || !manualAvailable || financeRows.length === 0}
+            onClick={exportSubscriptions}
+          >
+            {t('usage.managerExportSubscriptions')}
+          </Button>
+        ) : null}
       </div>
       {error ? (
         <p role="alert">
@@ -279,7 +292,7 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
             {t('usage.managerReportGeneratedAt')}: {date(current.generated_at)}
           </small>
           {!manualAvailable ? <p role="alert">{t('usage.managerManualLoadError')}</p> : null}
-          {manualAvailable && financeRows.length > 0 ? (
+          {showCosts && manualAvailable && financeRows.length > 0 ? (
             <section className={styles.account} aria-label={t('usage.managerKnownMonthly')}>
               <strong>{t('usage.managerKnownMonthly')}</strong>
               <dl className={styles.metrics}>
@@ -349,7 +362,7 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
               </section>
             </section>
           ) : null}
-          {costEvidence ? (
+          {!showCosts ? null : costEvidence ? (
             <div data-tour="usage-manager-cost">
               <ManagerCostEvidence evidence={costEvidence} />
             </div>
@@ -359,15 +372,19 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
               {t('usage.managerReportProviderCostUnavailable')}
             </p>
           ) : null}
-          <ManagerReportGroups groups={aggregates} />
-          {current?.unattributed_cost && current.unattributed_cost.observation_count > 0 ? (
+          <ManagerReportGroups groups={aggregates} showCosts={showCosts} />
+          {showCosts &&
+          current?.unattributed_cost &&
+          current.unattributed_cost.observation_count > 0 ? (
             <section aria-label={t('usage.managerCostUnattributedTitle')}>
               <strong>{t('usage.managerCostUnattributedTitle')}</strong>
               <p>{t('usage.managerCostUnattributedHint')}</p>
               <ManagerCostEvidence evidence={current.unattributed_cost} />
             </section>
           ) : null}
-          {current?.pre_attribution_cost && current.pre_attribution_cost.observation_count > 0 ? (
+          {showCosts &&
+          current?.pre_attribution_cost &&
+          current.pre_attribution_cost.observation_count > 0 ? (
             <section aria-label={t('usage.managerCostPreAttributionTitle')}>
               <strong>{t('usage.managerCostPreAttributionTitle')}</strong>
               <p>{t('usage.managerCostPreAttributionHint')}</p>
@@ -393,11 +410,13 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
                         ? `${t('usage.managerQuotaObservedAt')}: ${date(a.observed_at)}`
                         : t('usage.managerNoCurrentQuotaSample')}
                     </small>
-                    <small>
-                      {t('usage.managerMonthlyCost')}:{' '}
-                      {formatMonthlyCost(a.subscription, i18n.language) ?? '—'}
-                    </small>
-                    {a.subscription?.renewal_date ? (
+                    {showCosts ? (
+                      <small>
+                        {t('usage.managerMonthlyCost')}:{' '}
+                        {formatMonthlyCost(a.subscription, i18n.language) ?? '—'}
+                      </small>
+                    ) : null}
+                    {showCosts && a.subscription?.renewal_date ? (
                       <small>
                         {t('usage.managerRenewal')}:{' '}
                         {formatRenewalDate(a.subscription.renewal_date, i18n.language)} ·{' '}
@@ -419,7 +438,7 @@ export function ManagerReportsPanel({ onBack }: { onBack: () => void }) {
                     ) : null}
                   </div>
                 </header>
-                {a.cost_evidence && a.cost_evidence.observation_count > 0 ? (
+                {showCosts && a.cost_evidence && a.cost_evidence.observation_count > 0 ? (
                   <ManagerCostEvidence evidence={a.cost_evidence} />
                 ) : null}
                 {a.windows.length === 0 ? (

@@ -1,13 +1,11 @@
 import type { ManagerWindowMetric } from '../../types';
 import type { ManagerProviderResource } from '../../typeDefs/usage';
-import type { ManagerObservedWindow } from './managerAccountsModel';
+import {
+  managerMetric,
+  type ManagerAccountRow,
+  type ManagerObservedWindow,
+} from './managerAccountsModel';
 import type { ManagerReportAccount } from './managerReportModel';
-
-export interface ManagerOverviewObservedItem {
-  account: ManagerProviderResource;
-  window: ManagerObservedWindow;
-  used: number;
-}
 
 export interface ManagerOverviewForecastItem {
   account: ManagerProviderResource;
@@ -16,22 +14,35 @@ export interface ManagerOverviewForecastItem {
   projected: number;
 }
 
-export interface ManagerOverviewAttentionItem {
-  account: ManagerProviderResource;
-  person?: string;
-  team?: string;
-  reason: 'limited' | 'target' | 'forecast';
-  forecast?: number;
-}
-
 export interface ManagerOverviewRenewal {
   account: ManagerReportAccount;
   date: string;
   state: 'past' | 'upcoming';
 }
 
-export interface ManagerOverviewTeam {
-  team: string;
-  accounts: number;
-  attention: number;
+/** Projections with evidence for the exact account, window and cycle shown. */
+export function managerForecasts(
+  rows: ManagerAccountRow[],
+  metrics: ManagerWindowMetric[],
+  now: number,
+): ManagerOverviewForecastItem[] {
+  return rows
+    .flatMap(({ account, assignment, windows }) =>
+      windows.flatMap((window) => {
+        const metric = managerMetric(
+          metrics,
+          account,
+          window.group,
+          window.kind,
+          window.reset,
+          now,
+          assignment?.assigned_at,
+        );
+        const projected = metric?.forecast?.projected_used_at_reset;
+        return metric && projected != null && Number.isFinite(projected)
+          ? [{ account, window, metric, projected }]
+          : [];
+      }),
+    )
+    .sort((a, b) => b.projected - a.projected);
 }

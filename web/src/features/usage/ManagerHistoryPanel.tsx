@@ -12,9 +12,13 @@ import { managerScope } from './managerAccountsModel';
 import { formatMonthlyCost, formatRenewalDate } from './managerReportModel';
 import styles from './ManagerReportsPanel.module.scss';
 
-type Props = { accounts: ManagerProviderResource[]; onBack: () => void };
+type Props = {
+  accounts: ManagerProviderResource[];
+  onBack?: () => void;
+  showCosts?: boolean;
+};
 
-export function ManagerHistoryPanel({ accounts, onBack }: Props) {
+export function ManagerHistoryPanel({ accounts, onBack, showCosts = true }: Props) {
   const { t, i18n } = useTranslation();
   const [history, setHistory] = useState<ManagerAssignmentHistory[]>();
   const [manualHistory, setManualHistory] = useState<ManagerManualSubscriptionHistory[]>();
@@ -57,7 +61,7 @@ export function ManagerHistoryPanel({ accounts, onBack }: Props) {
     <section className={styles.root} aria-label={t('usage.managerHistory')}>
       <header className={styles.header}>
         <h2>{t('usage.managerHistory')}</h2>
-        <Button onClick={onBack}>{t('usage.managerInventory')}</Button>
+        {onBack ? <Button onClick={onBack}>{t('usage.managerInventory')}</Button> : null}
       </header>
       <p className={styles.note}>{t('usage.managerHistoryNote')}</p>
       {error ? <p role="alert">{t('usage.managerHistoryError')}</p> : null}
@@ -90,16 +94,20 @@ export function ManagerHistoryPanel({ accounts, onBack }: Props) {
             <span>
               {t('usage.managerPlan')}: {entry.plan_label || '—'}
             </span>
-            <span>
-              {t('usage.managerMonthlyCost')}:{' '}
-              {formatMonthlyCost(entry.subscription, i18n.language) || '—'}
-            </span>
-            <span>
-              {t('usage.managerRenewal')}:{' '}
-              {entry.subscription?.renewal_date
-                ? formatRenewalDate(entry.subscription.renewal_date, i18n.language)
-                : '—'}
-            </span>
+            {showCosts ? (
+              <>
+                <span>
+                  {t('usage.managerMonthlyCost')}:{' '}
+                  {formatMonthlyCost(entry.subscription, i18n.language) || '—'}
+                </span>
+                <span>
+                  {t('usage.managerRenewal')}:{' '}
+                  {entry.subscription?.renewal_date
+                    ? formatRenewalDate(entry.subscription.renewal_date, i18n.language)
+                    : '—'}
+                </span>
+              </>
+            ) : null}
             {provenance(entry)}
           </article>
         );
@@ -126,16 +134,20 @@ export function ManagerHistoryPanel({ accounts, onBack }: Props) {
             <span>
               {t('usage.managerPlan')}: {entry.plan_label || '—'}
             </span>
-            <span>
-              {t('usage.managerMonthlyCost')}:{' '}
-              {formatMonthlyCost(entry.subscription, i18n.language) || '—'}
-            </span>
-            <span>
-              {t('usage.managerRenewal')}:{' '}
-              {entry.subscription.renewal_date
-                ? formatRenewalDate(entry.subscription.renewal_date, i18n.language)
-                : '—'}
-            </span>
+            {showCosts ? (
+              <>
+                <span>
+                  {t('usage.managerMonthlyCost')}:{' '}
+                  {formatMonthlyCost(entry.subscription, i18n.language) || '—'}
+                </span>
+                <span>
+                  {t('usage.managerRenewal')}:{' '}
+                  {entry.subscription.renewal_date
+                    ? formatRenewalDate(entry.subscription.renewal_date, i18n.language)
+                    : '—'}
+                </span>
+              </>
+            ) : null}
             <span>
               {entry.linked_scope
                 ? t('usage.managerManualLinked')

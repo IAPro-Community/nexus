@@ -79,7 +79,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'manager-executive-portal',
-    revision: 9,
+    revision: 10,
     surfaces: ['resources'],
     openSurface: 'resources',
     target: '[data-tour="manager-executive-overview"]',

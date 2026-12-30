@@ -1,36 +1,49 @@
+import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ManagerOverviewTeam } from './managerOverviewModel';
-import styles from './ManagerOverviewPanel.module.scss';
+import { ManagerCard, useManagerFormat } from './ManagerCharts';
+import type { PaceGroup } from './managerPaceModel';
+import styles from './ManagerCharts.module.scss';
 
-export function ManagerOverviewTeamsCard({ teams }: { teams: ManagerOverviewTeam[] }) {
+/** Accounts, mean use and attention of each team or provider. */
+export function ManagerOverviewTeamsCard({
+  id,
+  title,
+  groups,
+  emptyLabel,
+}: {
+  id: string;
+  title: string;
+  groups: PaceGroup[];
+  emptyLabel: string;
+}) {
   const { t } = useTranslation();
+  const { percent } = useManagerFormat();
+  const largest = Math.max(1, ...groups.map((group) => group.accounts));
   return (
-    <section className={styles.card} aria-labelledby="manager-teams-title">
-      <header>
-        <div>
-          <h2 id="manager-teams-title">{t('manager.overviewTeamsTitle')}</h2>
-          <p>{t('manager.overviewTeamsHint')}</p>
-        </div>
-      </header>
-      {teams.length ? (
-        <ul className={styles.actions}>
-          {teams.map((team) => (
-            <li key={team.team || '__unassigned__'}>
-              <div>
-                <strong>{team.team || t('usage.managerReportUnassignedGroup')}</strong>
-                <small>
-                  {t('manager.overviewTeamAccounts', { count: team.accounts })}
-                  {team.attention > 0
-                    ? ` · ${t('manager.overviewTeamAttention', { count: team.attention })}`
-                    : ''}
-                </small>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className={styles.empty}>{t('manager.overviewTeamNoAccounts')}</p>
-      )}
-    </section>
+    <ManagerCard id={id} title={title} hint={t('manager.portal.groupsHint')}>
+      <ul className={styles.groups}>
+        {groups.map((group) => (
+          <li key={group.key || '__none__'} data-empty={group.key ? undefined : 'true'}>
+            <strong>{group.key || emptyLabel}</strong>
+            <span>
+              {[
+                t('manager.overviewTeamAccounts', { count: group.accounts }),
+                group.used === null
+                  ? t('manager.portal.noReading')
+                  : t('manager.overviewUsedPercent', { percent: percent(group.used) }),
+                group.attention
+                  ? t('manager.overviewTeamAttention', { count: group.attention })
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            <span className={styles.bandTrack} aria-hidden="true">
+              <span style={{ '--size': `${(group.accounts / largest) * 100}%` } as CSSProperties} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </ManagerCard>
   );
 }

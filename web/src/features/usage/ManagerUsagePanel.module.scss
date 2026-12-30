@@ -3,8 +3,6 @@
   align-content: start;
   gap: var(--nx-space-4);
   min-width: 0;
-  height: 100%;
-  overflow: auto;
   padding-bottom: var(--nx-space-4);
   container: manager-usage / inline-size;
 
@@ -12,14 +10,9 @@
     opacity: 0.7;
   }
 
-  h1,
   h2,
   p {
     margin: 0;
-  }
-
-  h1 {
-    font-size: var(--nx-font-size-2xl);
   }
 
   h2 {

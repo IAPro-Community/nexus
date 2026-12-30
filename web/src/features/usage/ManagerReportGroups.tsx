@@ -2,7 +2,13 @@ import { useTranslation } from 'react-i18next';
 import type { ManagerReportAggregate } from './managerReportModel';
 import styles from './ManagerReportGroups.module.scss';
 
-export function ManagerReportGroups({ groups }: { groups: ManagerReportAggregate[] }) {
+export function ManagerReportGroups({
+  groups,
+  showCosts = true,
+}: {
+  groups: ManagerReportAggregate[];
+  showCosts?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const currency = (minor: number, code: string) =>
     new Intl.NumberFormat(i18n.language, { style: 'currency', currency: code }).format(minor / 100);
@@ -23,46 +29,50 @@ export function ManagerReportGroups({ groups }: { groups: ManagerReportAggregate
               {t('usage.managerReportAccounts')}: {group.accounts}
             </span>
           </header>
-          <dl className={styles.metrics}>
-            {group.monthly_costs.map((cost) => (
-              <div key={cost.currency}>
-                <dt>
-                  {t('usage.managerReportMonthlyTotal')} · {cost.currency}
-                </dt>
-                <dd>{currency(cost.monthly_cost_minor, cost.currency)}</dd>
-                <dt>{t('usage.managerAnnualEstimate')}</dt>
-                <dd>{currency(cost.monthly_cost_minor * 12, cost.currency)}</dd>
-              </div>
-            ))}
-            {group.unknown_costs > 0 ? (
-              <div>
-                <dt>{t('usage.managerUnknownCost')}</dt>
-                <dd>{group.unknown_costs}</dd>
-              </div>
-            ) : null}
-          </dl>
-          <p className={styles.note}>
-            {t('usage.managerReportMeasuredCost')}:{' '}
-            {t(
-              group.measured_cost_status === 'reported'
-                ? 'usage.managerCostStatusReported'
-                : group.measured_cost_status === 'partial'
-                  ? 'usage.managerCostStatusPartial'
-                  : 'usage.managerReportProviderCostUnavailable',
-            )}
-          </p>
-          {group.cost_evidence?.reported_observations ? (
-            <p className={styles.note}>
-              {t('usage.managerReportMeasuredTotal')}:{' '}
-              {currency(
-                group.cost_evidence.provider_reported_microusd / 10_000,
-                group.cost_evidence.currency,
-              )}{' '}
-              ·{' '}
-              {t('usage.managerReportMeasuredObservations', {
-                count: group.cost_evidence.reported_observations,
-              })}
-            </p>
+          {showCosts ? (
+            <>
+              <dl className={styles.metrics}>
+                {group.monthly_costs.map((cost) => (
+                  <div key={cost.currency}>
+                    <dt>
+                      {t('usage.managerReportMonthlyTotal')} · {cost.currency}
+                    </dt>
+                    <dd>{currency(cost.monthly_cost_minor, cost.currency)}</dd>
+                    <dt>{t('usage.managerAnnualEstimate')}</dt>
+                    <dd>{currency(cost.monthly_cost_minor * 12, cost.currency)}</dd>
+                  </div>
+                ))}
+                {group.unknown_costs > 0 ? (
+                  <div>
+                    <dt>{t('usage.managerUnknownCost')}</dt>
+                    <dd>{group.unknown_costs}</dd>
+                  </div>
+                ) : null}
+              </dl>
+              <p className={styles.note}>
+                {t('usage.managerReportMeasuredCost')}:{' '}
+                {t(
+                  group.measured_cost_status === 'reported'
+                    ? 'usage.managerCostStatusReported'
+                    : group.measured_cost_status === 'partial'
+                      ? 'usage.managerCostStatusPartial'
+                      : 'usage.managerReportProviderCostUnavailable',
+                )}
+              </p>
+              {group.cost_evidence?.reported_observations ? (
+                <p className={styles.note}>
+                  {t('usage.managerReportMeasuredTotal')}:{' '}
+                  {currency(
+                    group.cost_evidence.provider_reported_microusd / 10_000,
+                    group.cost_evidence.currency,
+                  )}{' '}
+                  ·{' '}
+                  {t('usage.managerReportMeasuredObservations', {
+                    count: group.cost_evidence.reported_observations,
+                  })}
+                </p>
+              ) : null}
+            </>
           ) : null}
           {group.windows.map((window) => (
             <section

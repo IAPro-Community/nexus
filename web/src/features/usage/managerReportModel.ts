@@ -165,10 +165,14 @@ export function formatRenewalDate(value: string, locale: string): string {
     : '—';
 }
 
+/** Position of the six cost columns, from the cost status to its sources. */
+const COST_COLUMNS = { first: 19, last: 24 };
+
 export function managerReportCSV(
   rows: ManagerReportAccount[],
   headers: string[],
   metadata?: ManagerReportCsvMetadata,
+  includeCosts = true,
 ): string {
   const output: (string | number | null)[][] = [headers];
   // Ledger amounts are microUSD. They are exported separately from the
@@ -227,7 +231,12 @@ export function managerReportCSV(
       ]);
     }
   }
-  return '\uFEFF' + output.map((row) => row.map(reportCSVCell).join(',')).join('\r\n');
+  const visible = includeCosts
+    ? output
+    : output.map((row) =>
+        row.filter((_, index) => index < COST_COLUMNS.first || index > COST_COLUMNS.last),
+      );
+  return '\uFEFF' + visible.map((row) => row.map(reportCSVCell).join(',')).join('\r\n');
 }
 
 export function aggregateManagerReportAccounts(

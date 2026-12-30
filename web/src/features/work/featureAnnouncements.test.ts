@@ -243,7 +243,7 @@ describe('release-aware contextual feature discovery', () => {
 
   it('announces the updated Manager executive portal revision', () => {
     const manager = featureAnnouncements.find((item) => item.id === 'manager-executive-portal');
-    expect(manager?.revision).toBe(9);
+    expect(manager?.revision).toBe(10);
     expect(manager?.target).toBe('[data-tour="manager-executive-overview"]');
     expect(manager?.surfaces).toContain('resources');
   });

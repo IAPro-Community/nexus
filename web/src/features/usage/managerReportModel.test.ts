@@ -401,6 +401,23 @@ describe('manager reports', () => {
     expect(aggregateManagerReportAccounts([row], 'team')[0].windows[0].mean_peak).toBeNull();
     expect(managerReportCSV([row], ['person'])).toContain('"primary","5h","","100"');
   });
+
+  it('drops exactly the six cost columns when the amounts are hidden', () => {
+    const headers = Array.from({ length: 28 }, (_, index) => `h${index}`);
+    const row = {
+      person: 'Ana',
+      windows: [],
+      measured_cost_status: 'reported',
+      cost_evidence: { provider_reported_microusd: 987654, sources: ['ledger'] },
+    } as unknown as Parameters<typeof managerReportCSV>[0][number];
+    const metadata = { periodDays: 30, generatedAt: 'agora', searchFilter: 'todas' };
+    const lines = managerReportCSV([row], headers, metadata, false).split('\r\n');
+    expect(lines[0]).not.toMatch(/"h(19|2[0-4])"/);
+    expect(lines[0]).toMatch(/"h18","h25","h26","h27"$/);
+    expect(lines[1].split(',')).toHaveLength(22);
+    expect(lines[1]).not.toMatch(/987654|ledger|reported/);
+    expect(lines[1]).toMatch(/"30","agora","todas"$/);
+  });
 });
 
 it('formats renewal dates for the selected locale and keeps invalid data absent', () => {

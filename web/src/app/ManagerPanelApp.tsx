@@ -1,20 +1,57 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LoaderCircle, Lock, LogOut, ShieldCheck, Wifi } from 'lucide-react';
+import {
+  BarChart3,
+  Gauge,
+  House,
+  LoaderCircle,
+  LogOut,
+  Palette,
+  RefreshCw,
+  ShieldCheck,
+  Users,
+  WalletCards,
+  Wifi,
+  type LucideIcon,
+} from 'lucide-react';
 import { Button, ThemeProvider } from '../design-system';
 import { initSession, logoutSession, request } from '../api';
 import { ManagerAccountsPanel } from '../features/usage/ManagerAccountsPanel';
-import { ManagerOverviewPanel } from '../features/usage/ManagerOverviewPanel';
+import { ManagerAppearanceDrawer } from '../features/usage/ManagerAppearanceDrawer';
+import { managerRows } from '../features/usage/managerAccountsModel';
+import {
+  ManagerOverviewPanel,
+  type ManagerAccountsFilter,
+} from '../features/usage/ManagerOverviewPanel';
+import { managerForecasts } from '../features/usage/managerOverviewModel';
+import { paceAccounts } from '../features/usage/managerPaceModel';
+import { useManagerCosts } from '../features/usage/managerPreferences';
+import {
+  managerTrendSeries,
+  type ManagerReportAccount,
+} from '../features/usage/managerReportModel';
+import { ManagerTeamsPanel } from '../features/usage/ManagerTeamsPanel';
+import { ManagerValuesPanel } from '../features/usage/ManagerValuesPanel';
+import { useManagerData } from '../features/usage/useManagerData';
+import { asArray } from '../lib/safeArray';
 import { ManagerUsagePanel } from '../features/usage/ManagerUsagePanel';
 import { nexus } from '../nexus/api';
 import type { ManagerProviderResource } from '../typeDefs/usage';
 import styles from './ManagerPanelApp.module.scss';
 
-type ManagerView = 'overview' | 'usage' | 'accounts';
+type ManagerView = 'overview' | 'usage' | 'accounts' | 'teams' | 'values';
+
+const areas: Array<{ id: ManagerView; icon: LucideIcon; labelKey: string }> = [
+  { id: 'overview', icon: House, labelKey: 'manager.overviewNav' },
+  { id: 'usage', icon: BarChart3, labelKey: 'manager.usageNav' },
+  { id: 'accounts', icon: Gauge, labelKey: 'manager.accountsNav' },
+  { id: 'teams', icon: Users, labelKey: 'manager.portal.teamsNav' },
+  { id: 'values', icon: WalletCards, labelKey: 'manager.portal.valuesNav' },
+];
 
 const readView = (search: string): ManagerView => {
   const view = new URLSearchParams(search).get('view');
-  return view === 'accounts' || view === 'usage' ? view : 'overview';
+  return areas.find((area) => area.id === view)?.id ?? 'overview';
 };
 
 /**
@@ -31,7 +68,7 @@ const readView = (search: string): ManagerView => {
  * boundary.
  */
 const ManagerPanel: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [accounts, setAccounts] = useState<ManagerProviderResource[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -40,24 +77,22 @@ const ManagerPanel: React.FC = () => {
   const [ending, setEnding] = useState(false);
   const [endError, setEndError] = useState('');
   const [internalNetwork, setInternalNetwork] = useState(false);
-  const [view, setView] = useState<ManagerView>(() => readView(window.location.search));
+  const [requestedView, setView] = useState<ManagerView>(() => readView(window.location.search));
+  const [showCosts, setShowCosts] = useManagerCosts();
+  const [appearance, setAppearance] = useState(false);
+  // The values area does not exist while the amounts are hidden.
+  const view = requestedView === 'values' && !showCosts ? 'overview' : requestedView;
   const [search, setSearch] = useState(() => window.location.search);
-  const [accountsFilter, setAccountsFilter] = useState<'all' | 'risk' | 'unassigned' | 'unknown'>(
-    () => {
-      const filter = new URLSearchParams(window.location.search).get('filter');
-      return filter === 'risk' || filter === 'unassigned' || filter === 'unknown' ? filter : 'all';
-    },
-  );
+  const [accountsFilter, setAccountsFilter] = useState<ManagerAccountsFilter>(() => {
+    const filter = new URLSearchParams(window.location.search).get('filter');
+    return filter === 'risk' || filter === 'unassigned' || filter === 'unknown' ? filter : 'all';
+  });
   const [focusedAccount, setFocusedAccount] = useState(
     () => new URLSearchParams(window.location.search).get('account') ?? '',
   );
 
   const navigateView = useCallback(
-    (
-      next: ManagerView,
-      filter: 'all' | 'risk' | 'unassigned' | 'unknown' = 'all',
-      account = '',
-    ) => {
+    (next: ManagerView, filter: ManagerAccountsFilter = 'all', account = '') => {
       const url = new URL(window.location.href);
       url.searchParams.set('view', next);
       if (next === 'accounts' && filter !== 'all') url.searchParams.set('filter', filter);
@@ -158,38 +193,81 @@ const ManagerPanel: React.FC = () => {
     setEnding(false);
   }, [ending, t]);
 
+  const data = useManagerData(!loading && !forbidden, view);
+  const rows = useMemo(
+    () => managerRows(accounts, data.assignments, now),
+    [accounts, data.assignments, now],
+  );
+  const pace = useMemo(() => paceAccounts(rows, now), [now, rows]);
+  const forecasts = useMemo(
+    () => managerForecasts(rows, data.metrics, now),
+    [data.metrics, now, rows],
+  );
+  const trends = useMemo(
+    () =>
+      managerTrendSeries(
+        [
+          ...asArray<ManagerReportAccount>(data.report?.accounts),
+          ...asArray<ManagerReportAccount>(data.report?.manual_accounts),
+        ],
+        { maxSeries: Number.POSITIVE_INFINITY },
+      ),
+    [data.report],
+  );
+  const assignmentsKnown = data.assignmentsState === 'ready' || data.assignments.length > 0;
+  const unassigned = pace.filter((item) => !item.row.assignment?.assigned_to).length;
+  const lastRead = Math.max(
+    ...accounts.map((account) => Date.parse(account.quota_view?.fetched_at ?? '') || 0),
+    0,
+  );
+  const openAccount = (accountId: string) => navigateView('accounts', 'all', accountId);
+  const current = areas.find((area) => area.id === view) ?? areas[0];
+  const ready = !loading && !forbidden && !(error && accounts.length === 0);
+
   return (
     <div className={styles.panel}>
-      <header className={styles.header}>
+      <aside className={styles.rail}>
         <div className={styles.brand}>
-          <img src="/nexus-icon.svg" alt="" width={28} height={28} />
+          <img src="/nexus-icon.svg" alt="" width={32} height={32} />
           <div>
-            <strong>{t('manager.panelTitle')}</strong>
-            <small>{t('manager.panelSubtitle')}</small>
+            <strong>Nexus</strong>
+            <small>Manager</small>
           </div>
         </div>
-        <div className={styles.actions}>
-          <div className={styles.badges}>
-            <span
-              className={styles.badge}
-              title={t(internalNetwork ? 'manager.internalNetworkHint' : 'manager.scopeHint')}
-            >
-              {internalNetwork ? (
-                <Wifi size={14} aria-hidden="true" />
-              ) : (
-                <ShieldCheck size={14} aria-hidden="true" />
-              )}
-              {t(internalNetwork ? 'manager.internalNetworkBadge' : 'manager.scopeBadge')}
-            </span>
-            <span className={styles.badge}>
-              <Lock size={14} aria-hidden="true" />
-              {t('manager.noWorkspace')}
-            </span>
-          </div>
+        {ready ? (
+          <nav className={styles.navigation} aria-label={t('manager.navigationLabel')}>
+            {areas
+              .filter((area) => area.id !== 'values' || showCosts)
+              .map(({ id, icon: Icon, labelKey }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={view === id ? 'page' : undefined}
+                  onClick={() => navigateView(id)}
+                >
+                  <Icon size={17} aria-hidden="true" />
+                  <span>{t(labelKey)}</span>
+                  {id === 'accounts' && assignmentsKnown && unassigned ? (
+                    <b title={t('manager.portal.unassignedText', { count: unassigned })}>
+                      {unassigned}
+                    </b>
+                  ) : null}
+                </button>
+              ))}
+          </nav>
+        ) : null}
+        <div className={styles.access}>
+          <span title={t(internalNetwork ? 'manager.internalNetworkHint' : 'manager.scopeHint')}>
+            {internalNetwork ? (
+              <Wifi size={14} aria-hidden="true" />
+            ) : (
+              <ShieldCheck size={14} aria-hidden="true" />
+            )}
+            {t(internalNetwork ? 'manager.internalNetworkBadge' : 'manager.scopeBadge')}
+          </span>
           {!internalNetwork ? (
-            <Button
-              tone="ghost"
-              size="sm"
+            <button
+              type="button"
               onClick={() => void endSession()}
               disabled={ending}
               title={t('manager.endSessionHint')}
@@ -200,88 +278,101 @@ const ManagerPanel: React.FC = () => {
                 <LogOut size={14} aria-hidden="true" />
               )}
               {t('manager.endSession')}
-            </Button>
+            </button>
           ) : null}
         </div>
-      </header>
+      </aside>
 
-      <main className={styles.body}>
-        {endError ? (
-          <p className={styles.endError} role="alert">
-            {endError}
-          </p>
-        ) : null}
-        {loading ? (
-          <p className={styles.status} role="status">
-            <LoaderCircle size={16} aria-hidden="true" /> {t('common.loading')}
-          </p>
-        ) : forbidden ? (
-          <div className={styles.status} role="alert">
-            <strong>{t('manager.forbiddenTitle')}</strong>
-            <span>{t('manager.forbiddenHint')}</span>
-            <Button onClick={() => void load()}>{t('common.retry')}</Button>
-          </div>
-        ) : error && accounts.length === 0 ? (
-          <div className={styles.status} role="alert">
-            <span>{error}</span>
-            <Button onClick={() => void load()}>{t('common.retry')}</Button>
-          </div>
-        ) : (
-          <>
-            {error ? (
-              <p className={styles.refreshWarning} role="status">
-                {t('manager.staleDataHint')}: {error}
-              </p>
+      <div className={styles.page}>
+        <header className={styles.header}>
+          <h1>{ready ? t(current.labelKey) : t('manager.panelTitle')}</h1>
+          <div className={styles.actions}>
+            {lastRead ? (
+              <span className={styles.readAt}>
+                {t('manager.portal.readAt', {
+                  time: new Intl.DateTimeFormat(i18n.language, {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }).format(lastRead),
+                })}
+              </span>
             ) : null}
-            <nav className={styles.navigation} aria-label={t('manager.navigationLabel')}>
-              <Button
-                tone={view === 'overview' ? 'brand' : 'ghost'}
-                aria-current={view === 'overview' ? 'page' : undefined}
-                onClick={() => navigateView('overview')}
-              >
-                {t('manager.overviewNav')}
-              </Button>
-              <Button
-                tone={view === 'usage' ? 'brand' : 'ghost'}
-                aria-current={view === 'usage' ? 'page' : undefined}
-                onClick={() => navigateView('usage')}
-              >
-                {t('manager.usageNav')}
-              </Button>
-              <Button
-                tone={view === 'accounts' ? 'brand' : 'ghost'}
-                aria-current={view === 'accounts' ? 'page' : undefined}
-                onClick={() => navigateView('accounts')}
-              >
-                {t('manager.accountsNav')}
-              </Button>
-            </nav>
-            <div className={styles.content} data-feature-tour-scope="manager-portal">
-              <section className={styles.view} hidden={view !== 'overview'}>
+            <Button
+              onClick={() => {
+                void load(false);
+                void data.reload();
+              }}
+            >
+              <RefreshCw size={14} aria-hidden="true" /> {t('usage.managerReload')}
+            </Button>
+            <Button aria-haspopup="dialog" onClick={() => setAppearance(true)}>
+              <Palette size={14} aria-hidden="true" /> {t('manager.portal.appearance')}
+            </Button>
+          </div>
+        </header>
+
+        <main className={styles.body}>
+          {endError ? (
+            <p className={styles.endError} role="alert">
+              {endError}
+            </p>
+          ) : null}
+          {loading ? (
+            <p className={styles.status} role="status">
+              <LoaderCircle size={16} aria-hidden="true" /> {t('common.loading')}
+            </p>
+          ) : forbidden ? (
+            <div className={styles.status} role="alert">
+              <strong>{t('manager.forbiddenTitle')}</strong>
+              <span>{t('manager.forbiddenHint')}</span>
+              <Button onClick={() => void load()}>{t('common.retry')}</Button>
+            </div>
+          ) : !ready ? (
+            <div className={styles.status} role="alert">
+              <span>{error}</span>
+              <Button onClick={() => void load()}>{t('common.retry')}</Button>
+            </div>
+          ) : (
+            <div data-feature-tour-scope="manager-portal">
+              {error ? (
+                <p className={styles.refreshWarning} role="status">
+                  {t('manager.staleDataHint')}: {error}
+                </p>
+              ) : null}
+              {view === 'overview' ? (
                 <ManagerOverviewPanel
-                  accounts={accounts}
+                  accounts={pace}
                   now={now}
-                  active={view === 'overview'}
-                  passive={internalNetwork}
-                  onOpenAccounts={(filter, query) =>
-                    navigateView('accounts', filter ?? 'all', query ?? '')
-                  }
-                  onOpenAccount={(accountId) => navigateView('accounts', 'all', accountId)}
-                  onRefreshAccounts={() => void load(false)}
+                  assignmentsKnown={assignmentsKnown}
+                  partial={data.assignmentsState === 'error' || data.metricsState === 'error'}
+                  onOpenAccounts={(filter) => navigateView('accounts', filter ?? 'all')}
+                  onOpenAccount={openAccount}
+                  onOpenUsage={() => navigateView('usage')}
                 />
-              </section>
-              <section className={styles.view} hidden={view !== 'usage'}>
-                {view === 'usage' ? (
-                  <ManagerUsagePanel accounts={accounts} active search={search} />
-                ) : null}
-              </section>
-              <section className={styles.view} hidden={view !== 'accounts'}>
+              ) : null}
+              {view === 'usage' ? (
+                <ManagerUsagePanel
+                  accounts={accounts}
+                  active
+                  search={search}
+                  pace={pace}
+                  forecasts={forecasts}
+                  forecastState={data.metricsState}
+                  trends={trends}
+                  onOpenAccount={openAccount}
+                />
+              ) : null}
+              {/* Kept mounted: leaving the area must not drop an open draft. */}
+              <section hidden={view !== 'accounts'}>
                 <ManagerAccountsPanel
+                  portal
+                  showCosts={showCosts}
                   accounts={accounts}
                   now={now}
                   active={view === 'accounts'}
                   initialFilter={accountsFilter}
                   initialFocusedAccountId={focusedAccount}
+                  onAssignmentSaved={() => void data.reload()}
                   onFilterChange={(filter) => {
                     setAccountsFilter(filter);
                     setFocusedAccount('');
@@ -295,14 +386,34 @@ const ManagerPanel: React.FC = () => {
                   onRefreshAccounts={() => void load(false)}
                 />
               </section>
+              {view === 'teams' ? (
+                <ManagerTeamsPanel
+                  accounts={pace}
+                  resources={accounts}
+                  assignmentsKnown={assignmentsKnown}
+                  showCosts={showCosts}
+                  onAssign={() => navigateView('accounts', 'unassigned')}
+                />
+              ) : null}
+              {view === 'values' ? (
+                <ManagerValuesPanel
+                  report={data.report}
+                  unavailable={data.reportState === 'error'}
+                  resources={accounts}
+                  now={now}
+                />
+              ) : null}
             </div>
-          </>
-        )}
-      </main>
-
-      <footer className={styles.footer}>
-        <small>{t('manager.footerNote')}</small>
-      </footer>
+          )}
+          <p className={styles.footer}>{t('manager.footerNote')}</p>
+        </main>
+      </div>
+      <ManagerAppearanceDrawer
+        open={appearance}
+        onClose={() => setAppearance(false)}
+        showCosts={showCosts}
+        onShowCosts={setShowCosts}
+      />
     </div>
   );
 };

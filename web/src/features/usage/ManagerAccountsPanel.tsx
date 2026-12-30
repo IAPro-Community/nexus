@@ -26,9 +26,12 @@ import {
 import { isRateLimitedStatus, quotaReadAt } from './usageModel';
 import { useWindowKindLabel } from './useWindowKindLabel';
 import { managerReadOnce } from './managerReadRequests';
+import { byPace, paceAccounts, type PaceAccount } from './managerPaceModel';
+import { PaceBar } from './ManagerCharts';
 import styles from './ManagerAccountsPanel.module.scss';
 
 type ManagerAccountFilter = 'all' | 'unassigned' | 'risk' | 'unknown';
+type ManagerAccountSort = 'name' | 'pace' | 'free' | 'reset';
 
 interface Props {
   accounts: ManagerProviderResource[];
@@ -43,6 +46,12 @@ interface Props {
   executivePortalHref?: string;
   pendingFeatureRevealId?: string;
   onFeatureRevealHandled?: () => void;
+  /** Inside the Manager page: other areas own the summary, reports and history,
+   * and every verdict comes from the pace model. */
+  portal?: boolean;
+  /** Declared amounts and renewal dates. Hiding them never erases them. */
+  showCosts?: boolean;
+  onAssignmentSaved?: () => void;
 }
 
 type Edit = {
@@ -123,6 +132,9 @@ export function ManagerAccountsPanel({
   executivePortalHref,
   pendingFeatureRevealId,
   onFeatureRevealHandled,
+  portal = false,
+  showCosts = true,
+  onAssignmentSaved,
 }: Props) {
   const { t, i18n } = useTranslation();
   const [focusedAccountId, setFocusedAccountId] = useState(initialFocusedAccountId);
@@ -141,6 +153,7 @@ export function ManagerAccountsPanel({
   const [renewalDate, setRenewalDate] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ManagerAccountFilter>(initialFilter);
+  const [sort, setSort] = useState<ManagerAccountSort>('name');
   const [edit, setEdit] = useState<Edit>();
   const reloadInFlight = useRef(false);
   const [conflict, setConflict] = useState<ManagerAssignment>();
@@ -278,6 +291,10 @@ export function ManagerAccountsPanel({
   }, [metricsRecovered]);
 
   const rows = useMemo(() => managerRows(accounts, assignments, now), [accounts, assignments, now]);
+  const verdicts = useMemo(
+    () => new Map(portal ? paceAccounts(rows, now).map((item) => [item.id, item]) : []),
+    [now, portal, rows],
+  );
   const assigned = rows.filter((row) => row.assignment?.assigned_to).length;
   const people = new Set(rows.map((row) => row.assignment?.assigned_to).filter(Boolean)).size;
   const accountLimited = (account: ManagerProviderResource) =>
@@ -286,23 +303,38 @@ export function ManagerAccountsPanel({
     account: ManagerProviderResource,
     assignment: ManagerAssignment | undefined,
     windows = managerWindows(account, now),
-  ) =>
-    accountLimited(account) ||
-    windows.some((window) => {
-      if (window.limited) return true;
-      if (window.remaining === null) return false;
-      const metric = managerMetric(metrics, account, window.group, window.kind, window.reset, now);
-      return (
-        100 - window.remaining >= (assignment?.target_percent ?? 90) ||
-        (metric?.forecast?.projected_used_at_reset ?? 0) >= 100
-      );
-    });
+  ) => {
+    const verdict = verdicts.get(account.id);
+    if (verdict) return verdict.status === 'attention';
+    return (
+      accountLimited(account) ||
+      windows.some((window) => {
+        if (window.limited) return true;
+        if (window.remaining === null) return false;
+        const metric = managerMetric(
+          metrics,
+          account,
+          window.group,
+          window.kind,
+          window.reset,
+          now,
+        );
+        return (
+          100 - window.remaining >= (assignment?.target_percent ?? 90) ||
+          (metric?.forecast?.projected_used_at_reset ?? 0) >= 100
+        );
+      })
+    );
+  };
+  const isUnknown = (account: ManagerProviderResource, windows: ManagerObservedWindow[]) => {
+    const verdict = verdicts.get(account.id);
+    if (verdict) return verdict.status === 'unknown';
+    return !windows.some((window) => window.unlimited || window.remaining !== null);
+  };
   const riskCount = rows.filter(({ account, assignment, windows }) =>
     atRisk(account, assignment, windows),
   ).length;
-  const unknownCount = rows.filter(
-    ({ windows }) => !windows.some((window) => window.unlimited || window.remaining !== null),
-  ).length;
+  const unknownCount = rows.filter(({ account, windows }) => isUnknown(account, windows)).length;
   const connectedCount = rows.filter(({ account }) => account.authenticated).length;
 
   // An alias of a merged account resolves to the row that represents it.
@@ -316,13 +348,12 @@ export function ManagerAccountsPanel({
       )?.account
     : undefined;
 
-  const visible = rows.filter(
+  const matching = rows.filter(
     ({ account, assignment, windows }) =>
       (!focusedAccount || account.id === focusedAccount.id) &&
       (filter !== 'unassigned' || !assignment?.assigned_to) &&
       (filter !== 'risk' || atRisk(account, assignment, windows)) &&
-      (filter !== 'unknown' ||
-        !windows.some((window) => window.unlimited || window.remaining !== null)) &&
+      (filter !== 'unknown' || isUnknown(account, windows)) &&
       normalizeManagerSearch(
         [
           account.display_name,
@@ -336,6 +367,24 @@ export function ManagerAccountsPanel({
           .join(' '),
       ).includes(normalizeManagerSearch(query)),
   );
+
+  const ordered = (): typeof matching => {
+    if (!portal) return matching;
+    const known = matching.flatMap(({ account }) => verdicts.get(account.id) ?? []);
+    const free = (item: PaceAccount) => (item.main ? 100 - item.main.used : -1);
+    const reset = (item: PaceAccount) => item.main?.reset ?? Number.POSITIVE_INFINITY;
+    const sorted =
+      sort === 'pace'
+        ? byPace(known)
+        : known.sort(
+            (a, b) =>
+              (sort === 'free' ? free(b) - free(a) : 0) ||
+              (sort === 'reset' && reset(a) !== reset(b) ? reset(a) - reset(b) : 0) ||
+              a.name.localeCompare(b.name, undefined, { numeric: true }),
+          );
+    return sorted.map((item) => item.row);
+  };
+  const visible = ordered();
 
   const formatter = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'short',
@@ -390,8 +439,10 @@ export function ManagerAccountsPanel({
     setMessage('');
   };
 
+  // A hidden amount cannot be fixed or reviewed here, so it is sent as stored.
+  const canSave = loaded && validTarget && (validCost || !showCosts);
   const save = async () => {
-    if (!edit || busy || !loaded || !validTarget || !validCost) return;
+    if (!edit || busy || !canSave) return;
     setBusy(true);
     setError('');
     setMessage('');
@@ -402,11 +453,13 @@ export function ManagerAccountsPanel({
         {
           ...edit.assignment,
           target_percent: target === '' ? null : Number(target),
-          subscription: {
-            monthly_cost_minor: costMinor ?? null,
-            currency: costMinor == null ? '' : currency,
-            renewal_date: renewalDate,
-          },
+          subscription: showCosts
+            ? {
+                monthly_cost_minor: costMinor ?? null,
+                currency: costMinor == null ? '' : currency,
+                renewal_date: renewalDate,
+              }
+            : edit.assignment.subscription,
         },
       );
       setAssignments((old) => [
@@ -416,6 +469,7 @@ export function ManagerAccountsPanel({
       setEdit(undefined);
       setConflict(undefined);
       setMessage(t('usage.managerSaved'));
+      onAssignmentSaved?.();
     } catch (err) {
       if (!isRevisionConflict(err)) {
         setError(t(managerErrorKey(err)));
@@ -531,6 +585,23 @@ export function ManagerAccountsPanel({
     );
   };
 
+  const renderPace = (verdict: PaceAccount) => {
+    if (!verdict.windows.length) {
+      return <span className={styles.noData}>{t('usage.managerMissingQuota')}</span>;
+    }
+    return (
+      <div className={styles.paceWindows}>
+        {verdict.windows.map((window) => (
+          <div key={`${window.group}/${window.kind}`}>
+            <span>{[window.group, kindLabel(window.kind)].filter(Boolean).join(' · ')}</span>
+            <PaceBar window={window} attention={verdict.status === 'attention'} />
+            <strong>{t('manager.readiness.left', { percent: percent(100 - window.used) })}</strong>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   if (showReports) return <ManagerReportsPanel onBack={() => setShowReports(false)} />;
   if (showHistory)
     return <ManagerHistoryPanel accounts={accounts} onBack={() => setShowHistory(false)} />;
@@ -547,33 +618,35 @@ export function ManagerAccountsPanel({
 
   return (
     <section className={styles.root} aria-label={t('usage.managerTitle')}>
-      <h1 className="nx-sr-only">{t('usage.managerTitle')}</h1>
-      <div className={styles.summary} role="group" aria-label={t('usage.managerSummary')}>
-        <div>
-          <strong>{rows.length}</strong>
-          <small>{t('usage.managerTotal')}</small>
+      {portal ? null : <h1 className="nx-sr-only">{t('usage.managerTitle')}</h1>}
+      {portal ? null : (
+        <div className={styles.summary} role="group" aria-label={t('usage.managerSummary')}>
+          <div>
+            <strong>{rows.length}</strong>
+            <small>{t('usage.managerTotal')}</small>
+          </div>
+          <div>
+            <strong>{connectedCount}</strong>
+            <small>{t('usage.managerConnected')}</small>
+          </div>
+          <div>
+            <strong>{people}</strong>
+            <small>{t('usage.managerPeople')}</small>
+          </div>
+          <div>
+            <strong>{loaded ? rows.length - assigned : '—'}</strong>
+            <small>{t('usage.managerUnassigned')}</small>
+          </div>
+          <div data-tone={riskCount > 0 ? 'risk' : 'ok'}>
+            <strong>{riskCount}</strong>
+            <small>{t('usage.managerAtRisk')}</small>
+          </div>
+          <div data-tone={unknownCount > 0 ? 'unknown' : 'ok'}>
+            <strong>{unknownCount}</strong>
+            <small>{t('usage.managerWithoutQuota')}</small>
+          </div>
         </div>
-        <div>
-          <strong>{connectedCount}</strong>
-          <small>{t('usage.managerConnected')}</small>
-        </div>
-        <div>
-          <strong>{people}</strong>
-          <small>{t('usage.managerPeople')}</small>
-        </div>
-        <div>
-          <strong>{loaded ? rows.length - assigned : '—'}</strong>
-          <small>{t('usage.managerUnassigned')}</small>
-        </div>
-        <div data-tone={riskCount > 0 ? 'risk' : 'ok'}>
-          <strong>{riskCount}</strong>
-          <small>{t('usage.managerAtRisk')}</small>
-        </div>
-        <div data-tone={unknownCount > 0 ? 'unknown' : 'ok'}>
-          <strong>{unknownCount}</strong>
-          <small>{t('usage.managerWithoutQuota')}</small>
-        </div>
-      </div>
+      )}
 
       <div className={styles.toolbar} role="search">
         <Input
@@ -597,6 +670,17 @@ export function ManagerAccountsPanel({
             { value: 'unknown', label: t('usage.managerWithoutQuota') },
           ]}
         />
+        {portal ? (
+          <Select
+            aria-label={t('manager.portal.sortLabel')}
+            value={sort}
+            onChange={(value) => setSort(value as ManagerAccountSort)}
+            options={(['name', 'pace', 'free', 'reset'] as const).map((value) => ({
+              value,
+              label: t(`manager.portal.sort.${value}`),
+            }))}
+          />
+        ) : null}
         <Button
           disabled={busy}
           onClick={() => {
@@ -606,9 +690,11 @@ export function ManagerAccountsPanel({
         >
           {t('usage.managerReload')}
         </Button>
-        <Button data-tour="usage-manager-reports" onClick={() => setShowReports(true)}>
-          {t('usage.managerReports')}
-        </Button>
+        {portal ? null : (
+          <Button data-tour="usage-manager-reports" onClick={() => setShowReports(true)}>
+            {t('usage.managerReports')}
+          </Button>
+        )}
         {executivePortalHref ? (
           <a
             className={styles.managerPortalLink}
@@ -627,12 +713,16 @@ export function ManagerAccountsPanel({
             {t('manager.usage.openUsage')}
           </a>
         ) : null}
-        <Button data-tour="usage-manager-history" onClick={() => setShowHistory(true)}>
-          {t('usage.managerHistory')}
-        </Button>
-        <Button data-tour="usage-manager-manual" onClick={() => setShowManual(true)}>
-          {t('usage.managerManualTitle')}
-        </Button>
+        {portal ? null : (
+          <>
+            <Button data-tour="usage-manager-history" onClick={() => setShowHistory(true)}>
+              {t('usage.managerHistory')}
+            </Button>
+            <Button data-tour="usage-manager-manual" onClick={() => setShowManual(true)}>
+              {t('usage.managerManualTitle')}
+            </Button>
+          </>
+        )}
         {onRegister ? (
           <Button tone="brand" onClick={onRegister}>
             {t('usage.managerRegister')}
@@ -717,15 +807,22 @@ export function ManagerAccountsPanel({
                   window.remaining === null ? max : Math.max(max, 100 - window.remaining),
                 0,
               );
+              const verdict = verdicts.get(account.id);
               const tone: Tone = atRisk(account, assignment, windows)
                 ? 'risk'
-                : !windows.some((window) => window.unlimited || window.remaining !== null)
+                : isUnknown(account, windows)
                   ? 'unknown'
-                  : toneFor(worst, assignment?.target_percent);
+                  : verdict
+                    ? 'ok'
+                    : toneFor(worst, assignment?.target_percent);
               const resets = windows.flatMap((window) =>
                 window.reset == null ? [] : [window.reset],
               );
-              const firstReset = resets.length ? Math.min(...resets) : undefined;
+              const firstReset = verdict
+                ? (verdict.main?.reset ?? undefined)
+                : resets.length
+                  ? Math.min(...resets)
+                  : undefined;
               return (
                 <tr
                   key={account.id}
@@ -741,7 +838,7 @@ export function ManagerAccountsPanel({
                       {account.provider} ·{' '}
                       {assignment?.plan_label || account.quota_view?.plan || '—'}
                     </small>
-                    {formatMonthlyCost(assignment?.subscription, i18n.language) ? (
+                    {showCosts && formatMonthlyCost(assignment?.subscription, i18n.language) ? (
                       <small>
                         {t('usage.managerMonthlyCost')}:{' '}
                         {formatMonthlyCost(assignment?.subscription, i18n.language)}
@@ -774,7 +871,7 @@ export function ManagerAccountsPanel({
                     )}
                   </td>
                   <td className={styles.cellQuota} data-label={t('usage.managerQuota')}>
-                    {renderWindows(account, assignment, windows)}
+                    {verdict ? renderPace(verdict) : renderWindows(account, assignment, windows)}
                   </td>
                   <td className={styles.colReset}>
                     <span className={styles.reset}>{formatReset(firstReset)}</span>
@@ -791,13 +888,15 @@ export function ManagerAccountsPanel({
                               : 'info'
                       }
                     >
-                      {tone === 'risk'
-                        ? t('usage.managerStatusRisk')
-                        : tone === 'warning'
-                          ? t('usage.managerStatusWarning')
-                          : tone === 'unknown'
-                            ? t('usage.managerStatusUnknown')
-                            : t('usage.managerStatusOk')}
+                      {verdict
+                        ? t(`manager.portal.status.${verdict.reason ?? 'ok'}`)
+                        : tone === 'risk'
+                          ? t('usage.managerStatusRisk')
+                          : tone === 'warning'
+                            ? t('usage.managerStatusWarning')
+                            : tone === 'unknown'
+                              ? t('usage.managerStatusUnknown')
+                              : t('usage.managerStatusOk')}
                     </Badge>
                   </td>
                   <td className={styles.cellAction}>
@@ -846,7 +945,11 @@ export function ManagerAccountsPanel({
                   onClick={() => {
                     setEdit({
                       ...edit,
-                      assignment: rebaseManagerDraft(edit.assignment, conflict),
+                      assignment: {
+                        ...rebaseManagerDraft(edit.assignment, conflict),
+                        // Hidden amounts follow the server: nobody saw them change.
+                        ...(showCosts ? {} : { subscription: conflict.subscription }),
+                      },
                     });
                     setConflict(undefined);
                     setError('');
@@ -1003,35 +1106,35 @@ export function ManagerAccountsPanel({
                 <Input type="number" min={1} max={100} value={target} onChange={setTarget} />
               </label>
               <small className={styles.hint}>{t('usage.managerTargetHint')}</small>
-              <span className={styles.drawerCaption}>{t('usage.managerSubscription')}</span>
-              <label>
-                {t('usage.managerMonthlyCost')}
-                <Input
-                  inputMode="decimal"
-                  value={monthlyCost}
-                  onChange={setMonthlyCost}
-                  placeholder="—"
-                />
-              </label>
-              <label>
-                {t('usage.managerCurrency')}
-                <Select
-                  value={currency}
-                  onChange={setCurrency}
-                  options={subscriptionCurrencies.map((c) => ({ value: c, label: c }))}
-                />
-              </label>
-              <label>
-                {t('usage.managerRenewal')}
-                <Input type="date" value={renewalDate} onChange={setRenewalDate} />
-              </label>
-              <small className={styles.hint}>{t('usage.managerSubscriptionHint')}</small>
+              {showCosts ? (
+                <>
+                  <span className={styles.drawerCaption}>{t('usage.managerSubscription')}</span>
+                  <label>
+                    {t('usage.managerMonthlyCost')}
+                    <Input
+                      inputMode="decimal"
+                      value={monthlyCost}
+                      onChange={setMonthlyCost}
+                      placeholder="—"
+                    />
+                  </label>
+                  <label>
+                    {t('usage.managerCurrency')}
+                    <Select
+                      value={currency}
+                      onChange={setCurrency}
+                      options={subscriptionCurrencies.map((c) => ({ value: c, label: c }))}
+                    />
+                  </label>
+                  <label>
+                    {t('usage.managerRenewal')}
+                    <Input type="date" value={renewalDate} onChange={setRenewalDate} />
+                  </label>
+                  <small className={styles.hint}>{t('usage.managerSubscriptionHint')}</small>
+                </>
+              ) : null}
               <div className={styles.drawerActions}>
-                <Button
-                  type="submit"
-                  tone="brand"
-                  disabled={busy || !loaded || !validTarget || !validCost}
-                >
+                <Button type="submit" tone="brand" disabled={busy || !canSave}>
                   {t('usage.managerSave')}
                 </Button>
                 <Button disabled={busy} onClick={() => setEdit(undefined)}>

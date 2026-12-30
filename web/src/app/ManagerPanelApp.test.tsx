@@ -36,6 +36,7 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/manager');
+  window.localStorage.clear();
   container = document.createElement('div');
   document.body.appendChild(container);
   mocks.listManagerResources.mockResolvedValue({ accounts: [], can_control: false });
@@ -107,9 +108,7 @@ describe('Manager panel session control', () => {
     window.history.replaceState(null, '', '/manager?view=accounts&filter=risk');
     await render();
 
-    expect(container.querySelector('button[aria-current="page"]')?.textContent).toContain(
-      'Contas e alocações',
-    );
+    expect(container.querySelector('button[aria-current="page"]')?.textContent).toContain('Contas');
     const filter = Array.from(container.querySelectorAll('select')).find((select) =>
       Array.from(select.options).some((option) => option.value === 'risk'),
     );
@@ -143,5 +142,102 @@ describe('Manager panel session control', () => {
     });
     expect(container.textContent).toContain('Falha ao atualizar');
     expect(container.textContent).toContain('Team account');
+  });
+});
+
+const HOUR = 3_600_000;
+const account = (name: string, used: number, elapsed: number, state = 'ready') => ({
+  id: name,
+  provider: 'claude',
+  profile: name,
+  display_name: name,
+  authenticated: true,
+  rate_limited: false,
+  identity_verified: true,
+  account_scope: {
+    provider_id: 'claude',
+    profile_id: name,
+    account_id: name,
+    identity_version: '1',
+  },
+  insight: {
+    state,
+    next_action: 'use',
+    windows: [
+      {
+        kind: 'weekly',
+        state: 'measured',
+        remaining: 100 - used,
+        pace: used - elapsed,
+        reset_at: new Date(Date.now() + 30 * HOUR).toISOString(),
+        forecast: { status: 'lasts' },
+      },
+    ],
+  },
+});
+const nav = () =>
+  Array.from(container.querySelectorAll('nav button')).map((item) => item.textContent ?? '');
+const click = async (target: Element | null | undefined) => {
+  expect(target).toBeTruthy();
+  await act(async () => {
+    (target as HTMLElement).click();
+  });
+};
+const button = (text: string) =>
+  Array.from(document.querySelectorAll('button')).find((item) => item.textContent?.includes(text));
+
+describe('Manager panel areas', () => {
+  beforeEach(() => {
+    mocks.listManagerResources.mockResolvedValue({
+      accounts: [account('calm', 17, 79), account('fast', 60, 47), account('old', 5, 50, 'stale')],
+    });
+  });
+
+  it('shows the same accounts in the indicator and in the list it opens', async () => {
+    await render();
+    const value = (id: string) =>
+      container.querySelector(`[data-indicator="${id}"] strong`)?.textContent;
+    expect([value('ok'), value('attention'), value('unknown')]).toEqual(['1', '1', '1']);
+    const attention = container.querySelector('[aria-labelledby="manager-attention-title"]');
+    expect(attention?.textContent).toContain('fast');
+    expect(attention?.textContent).not.toContain('calm');
+
+    await click(container.querySelector('[data-indicator="attention"]'));
+    expect(window.location.search).toBe('?view=accounts&filter=risk');
+    const rows = Array.from(container.querySelectorAll('tbody tr')).map((row) => row.textContent);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain('fast');
+    expect(rows[0]).toContain('Acima do ritmo');
+  });
+
+  it('keeps the values area closed until the person shows the costs', async () => {
+    window.history.replaceState(null, '', '/manager?view=values');
+    await render();
+    expect(nav().join()).not.toContain('Valores');
+    expect(container.querySelector('h1')?.textContent).toBe('Visão geral');
+
+    await click(button('Aparência'));
+    const toggle = Array.from(document.querySelectorAll('[role="dialog"] input, [role="switch"]'))
+      .filter((item) => item.closest('label, div')?.textContent?.includes('Mostrar valores'))
+      .pop();
+    await click(toggle);
+    expect(nav().join()).toContain('Valores');
+    expect(window.localStorage.getItem('iapro:nexus:manager-show-costs')).toBe('1');
+  });
+
+  it('offers the twenty themes and applies the chosen one', async () => {
+    await render();
+    await click(button('Aparência'));
+    expect(document.querySelectorAll('[data-theme-option]')).toHaveLength(20);
+    await click(document.querySelector('[data-theme-option="dracula"]'));
+    expect(document.documentElement.dataset.preset).toBe('dracula');
+    expect(JSON.stringify({ ...window.localStorage })).toContain('dracula');
+  });
+
+  it('does not call accounts unassigned while the assignments are unknown', async () => {
+    mocks.listManagerAssignments.mockRejectedValue(new Error('offline'));
+    await render();
+    expect(container.querySelector('[data-indicator="unassigned"] strong')?.textContent).toBe('—');
+    expect(container.querySelector('#manager-unassigned-title')).toBeNull();
   });
 });

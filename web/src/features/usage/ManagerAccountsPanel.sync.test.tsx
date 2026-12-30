@@ -83,10 +83,14 @@ function type(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-async function renderPanel(container: HTMLElement, accounts: ManagerProviderResource[]) {
+async function renderPanel(
+  container: HTMLElement,
+  accounts: ManagerProviderResource[],
+  props: { portal?: boolean; showCosts?: boolean } = {},
+) {
   const root = createRoot(container);
   await act(async () => {
-    root.render(<ManagerAccountsPanel accounts={accounts} now={now} />);
+    root.render(<ManagerAccountsPanel accounts={accounts} now={now} {...props} />);
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
@@ -301,5 +305,52 @@ describe('ManagerAccountsPanel two-session synchronization', () => {
 
     await act(async () => root.unmount());
     container.remove();
+  });
+
+  const openHidden = async () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = await renderPanel(container, [account], { portal: true, showCosts: false });
+    await act(async () => container.querySelector<HTMLElement>('tbody tr')!.click());
+    return root;
+  };
+  const submit = () =>
+    act(async () => {
+      drawer()!
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+  it('hides the declared amounts and saves them untouched', async () => {
+    // A currency outside the list would block the visible form.
+    const stored = { monthly_cost_minor: 1234, currency: 'JPY', renewal_date: '2027-01-10' };
+    mocks.assignments.mockResolvedValue([{ ...base, subscription: stored }]);
+    mocks.save.mockImplementation((_provider, _profile, value) => Promise.resolve(value));
+    const root = await openHidden();
+    expect(document.body.textContent).not.toMatch(/Custo mensal|Mensalidade|JPY|12[,.]34/i);
+    expect(drawer()!.querySelector('input[type="date"]')).toBeNull();
+    await act(async () => type(drawerInput('Equipe'), 'Suporte'));
+    await submit();
+    expect(mocks.save.mock.calls[0][2]).toMatchObject({ team: 'Suporte', subscription: stored });
+    act(() => root.unmount());
+  });
+
+  it('keeps a newer amount when a hidden conflict is resolved with the draft', async () => {
+    const newer = { monthly_cost_minor: 9900, currency: 'BRL', renewal_date: '' };
+    mocks.save.mockRejectedValueOnce({ status: 409 });
+    const root = await openHidden();
+    await act(async () => type(drawerInput('Equipe'), 'Suporte'));
+    mocks.assignments.mockResolvedValue([{ ...base, revision: 2, subscription: newer }]);
+    await submit();
+    mocks.save.mockImplementation((_provider, _profile, value) => Promise.resolve(value));
+    await act(async () =>
+      drawer()!.querySelector<HTMLButtonElement>('[role="alert"] button')!.click(),
+    );
+    await submit();
+    expect(mocks.save.mock.calls[1][2]).toMatchObject({
+      team: 'Suporte',
+      revision: 2,
+      subscription: newer,
+    });
+    act(() => root.unmount());
   });
 });
