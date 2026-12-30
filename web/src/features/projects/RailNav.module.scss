@@ -12,6 +12,11 @@
   padding: 0;
   list-style: none;
 
+  // The grid would otherwise win over the hidden attribute.
+  &[hidden] {
+    display: none;
+  }
+
   & + & {
     margin-top: var(--nx-space-3);
     padding-top: var(--nx-space-3);
@@ -19,7 +24,8 @@
   }
 }
 
-.item {
+.item,
+.more {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -53,6 +59,27 @@
   &:focus-visible {
     outline: 2px solid var(--nx-rail-focus);
     outline-offset: -2px;
+  }
+}
+
+// "More" opens a list instead of a page, so it reads as a quieter heading.
+.more {
+  margin-top: var(--nx-space-3);
+  border-top: 1px solid var(--nx-rail-border);
+  border-radius: 0;
+
+  svg {
+    transition: transform var(--nx-motion-fast, 120ms) ease;
+  }
+
+  &[aria-expanded='true'] svg {
+    transform: rotate(90deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    svg {
+      transition: none;
+    }
   }
 }
 

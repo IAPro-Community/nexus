@@ -1,4 +1,6 @@
 {
+  "unauthEventsStatus": 401,
+  "unauthWatchStatus": 401,
   "authEventsStatus": 200,
   "authWatchStatus": 200,
   "privacyMode": true,

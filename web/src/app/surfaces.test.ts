@@ -16,10 +16,10 @@ describe('workspace surfaces', () => {
     expect(s.viewId).toBe('view:project:prj_1:overview');
     expect(s.closable).toBe(false);
   });
-  it('pins Composer, Flow, Overview and Terminals', () => {
-    expect(projectSurface('prj_1', 'work').closable).toBe(false);
+  it('pins only Overview and Terminals', () => {
     expect(projectSurface('prj_1', 'terminals').closable).toBe(false);
-    expect(projectSurface('prj_1', 'missions').closable).toBe(false);
+    expect(projectSurface('prj_1', 'work').closable).toBe(true);
+    expect(projectSurface('prj_1', 'missions').closable).toBe(true);
   });
   it('creates projects hub surface id', () => {
     const s = projectSurface('prj_1', 'projects');

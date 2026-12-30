@@ -44,6 +44,8 @@ const browser = await chromium.launch({
 });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 await context.addInitScript(() => localStorage.setItem('iapro:welcome:v1:seen', '1'));
+// Maestro lives under "More" in the menu; keep it open for the run.
+await context.addInitScript(() => localStorage.setItem('nexus.rail.more', '1'));
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (error) => errors.push(String(error?.message || error)));

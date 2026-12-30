@@ -2773,8 +2773,8 @@ export const ptBR = {
     maestroMethod: 'Orquestrador Maestro',
     group: {
       work: 'Trabalho do dia',
-      history: 'Registros',
       system: 'Sistema',
+      more: 'Mais',
     },
     filterPlaceholder: 'Filtrar projetos ou outline…',
     noProjectsFound: 'Nenhum projeto encontrado',

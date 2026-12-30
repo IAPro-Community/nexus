@@ -1050,11 +1050,10 @@ const WorkspaceCoordinator: React.FC<{
     return String(surface?.data?.runtimeId || '');
   }, [presentation.state.activePtyViewId, workspace.model.root]);
 
-  // Ensure pinned product tabs exist without stealing Overview focus.
+  // Ensure the pinned Terminals tab exists without stealing Overview focus.
   useEffect(() => {
     workspace.ensure(projectSurface(project.id, 'terminals'));
-    if (COMPOSER_FLOW_ENABLED) workspace.ensure(projectSurface(project.id, 'work'));
-  }, [project.id, workspace, COMPOSER_FLOW_ENABLED]);
+  }, [project.id, workspace]);
 
   useEffect(() => {
     const handleNewAgentEvent = () => setNewAgentOpen(true);

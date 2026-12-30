@@ -2752,8 +2752,8 @@ export const en = {
     maestroMethod: 'Maestro method',
     group: {
       work: 'Daily work',
-      history: 'Records',
       system: 'System',
+      more: 'More',
     },
     filterPlaceholder: 'Filter projects or outline…',
     noProjectsFound: 'No projects found',

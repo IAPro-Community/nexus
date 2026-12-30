@@ -6,11 +6,13 @@ const ids = (groups: ReturnType<typeof visibleRailGroups>) =>
 
 describe('rail navigation', () => {
   it('lists every place once, in the order of daily use', () => {
-    expect(ids(visibleRailGroups(() => true))).toEqual([
-      ['overview', 'agents', 'terminals', 'chat', 'work', 'missions'],
-      ['outputs', 'sessions', 'maestro'],
+    const groups = visibleRailGroups(() => true);
+    expect(ids(groups)).toEqual([
+      ['overview', 'agents', 'terminals', 'chat', 'sessions'],
       ['resources', 'projects', 'settings'],
+      ['work', 'missions', 'outputs', 'maestro'],
     ]);
+    expect(groups.map((group) => Boolean(group.collapsible))).toEqual([false, false, true]);
     const all = RAIL_TOOL_GROUPS.flatMap((group) => group.items.map((item) => item.id));
     expect(new Set(all).size).toBe(all.length);
   });

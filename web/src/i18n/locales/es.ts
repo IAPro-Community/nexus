@@ -2776,8 +2776,8 @@ export const es = {
     maestroMethod: 'Orquestrador Maestro',
     group: {
       work: 'Trabajo del día',
-      history: 'Registros',
       system: 'Sistema',
+      more: 'Más',
     },
     filterPlaceholder: 'Filtrar proyectos u outline…',
     noProjectsFound: 'No se encontraron proyectos',

@@ -56,6 +56,7 @@ beforeEach(() => {
   });
 });
 afterEach(async () => {
+  window.localStorage.clear();
   await act(async () => root.unmount());
   document.body.replaceChildren();
   vi.restoreAllMocks();
@@ -86,6 +87,35 @@ describe('Project rail', () => {
     document.body.replaceChildren();
     await render({ decisions: 0 });
     expect(document.querySelector('[data-surface="overview"]')?.textContent).toBe('Início');
+  });
+
+  it('keeps the less used places behind "Mais" until the person opens it', async () => {
+    await render();
+    const toggle = button(/^Mais$/);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    const list = document.getElementById(toggle.getAttribute('aria-controls')!)!;
+    expect(list.hidden).toBe(true);
+    expect(list.querySelector('[data-surface="maestro"]')).not.toBeNull();
+
+    await click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(list.hidden).toBe(false);
+  });
+
+  it('remembers that "Mais" was left open', async () => {
+    await render();
+    await click(button(/^Mais$/));
+    await act(async () => root.unmount());
+    document.body.replaceChildren();
+    await render();
+    expect(button(/^Mais$/).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('opens "Mais" by itself while the current page is inside it', async () => {
+    await render({ activeSurface: 'maestro' });
+    expect(button(/^Mais$/).getAttribute('aria-expanded')).toBe('true');
+    const current = document.querySelector('[aria-current="page"]');
+    expect(current?.closest('[hidden]')).toBeNull();
   });
 
   it('hides Composer and Flow while the optional features are off', async () => {

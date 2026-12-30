@@ -30,15 +30,17 @@ export type RailSurface =
 
 export type RailTool = { id: RailSurface; labelKey: string; icon: LucideIcon };
 
-export type RailToolGroupId = 'work' | 'history' | 'system';
+export type RailToolGroupId = 'work' | 'system' | 'more';
 
 export type RailToolGroup = {
   id: RailToolGroupId;
   titleKey: string;
   items: readonly RailTool[];
+  /** Closed until the person opens it, so the everyday menu stays short. */
+  collapsible?: boolean;
 };
 
-/** The one ordered list of places in Nexus: daily work, its records, the system. */
+/** The one ordered list of places in Nexus: daily work, the system, the rest. */
 export const RAIL_TOOL_GROUPS: readonly RailToolGroup[] = [
   {
     id: 'work',
@@ -48,17 +50,7 @@ export const RAIL_TOOL_GROUPS: readonly RailToolGroup[] = [
       { id: 'agents', labelKey: 'nav.agents', icon: Bot },
       { id: 'terminals', labelKey: 'nav.terminals', icon: TerminalSquare },
       { id: 'chat', labelKey: 'nav.chat', icon: MessageSquare },
-      { id: 'work', labelKey: 'nav.work', icon: PenLine },
-      { id: 'missions', labelKey: 'nav.missions', icon: Workflow },
-    ],
-  },
-  {
-    id: 'history',
-    titleKey: 'rail.group.history',
-    items: [
-      { id: 'outputs', labelKey: 'nav.outputs', icon: Images },
       { id: 'sessions', labelKey: 'nav.sessions', icon: History },
-      { id: 'maestro', labelKey: 'nav.maestro', icon: Sparkles },
     ],
   },
   {
@@ -68,6 +60,17 @@ export const RAIL_TOOL_GROUPS: readonly RailToolGroup[] = [
       { id: 'resources', labelKey: 'nav.resources', icon: Gauge },
       { id: 'projects', labelKey: 'rail.projects', icon: LayoutGrid },
       { id: 'settings', labelKey: 'nav.settings', icon: Settings },
+    ],
+  },
+  {
+    id: 'more',
+    titleKey: 'rail.group.more',
+    collapsible: true,
+    items: [
+      { id: 'work', labelKey: 'nav.work', icon: PenLine },
+      { id: 'missions', labelKey: 'nav.missions', icon: Workflow },
+      { id: 'outputs', labelKey: 'nav.outputs', icon: Images },
+      { id: 'maestro', labelKey: 'nav.maestro', icon: Sparkles },
     ],
   },
 ];
