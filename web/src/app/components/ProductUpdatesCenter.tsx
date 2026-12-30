@@ -6,6 +6,7 @@ import {
   announcementStorageKey,
   featureAnnouncements,
   isAnnouncementUnread,
+  markAnnouncementsRead,
   type FeatureAnnouncement,
 } from '../../features/work/featureAnnouncements';
 import { requestFeatureReveal } from '../../features/work/featureReveal';
@@ -42,17 +43,7 @@ export function useProductAnnouncements(enabled: boolean): {
       return false;
     }
   });
-  const markAllRead = () => {
-    for (const item of announcements) {
-      try {
-        window.localStorage.setItem(announcementStorageKey(item.id), String(item.revision));
-      } catch {
-        /* Local storage is optional. */
-      }
-    }
-    window.dispatchEvent(new Event('nexus:feature-discovery-updated'));
-  };
-  return { announcements, unread, markAllRead };
+  return { announcements, unread, markAllRead: () => markAnnouncementsRead(announcements) };
 }
 
 /**

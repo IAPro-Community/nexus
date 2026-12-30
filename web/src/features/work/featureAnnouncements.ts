@@ -661,6 +661,18 @@ export function isAnnouncementUnread(
   return storedRevision === null || !Number.isSafeInteger(previous) || previous < item.revision;
 }
 
+/** Records the current revision of each entry as seen on this device. */
+export function markAnnouncementsRead(items: readonly FeatureAnnouncement[]): void {
+  for (const item of items) {
+    try {
+      window.localStorage.setItem(announcementStorageKey(item.id), String(item.revision));
+    } catch {
+      /* Local storage is optional. */
+    }
+  }
+  window.dispatchEvent(new Event('nexus:feature-discovery-updated'));
+}
+
 export function announcementTourIndex(
   item: FeatureAnnouncement,
   stepIds: readonly string[],

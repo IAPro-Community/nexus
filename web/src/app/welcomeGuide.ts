@@ -1,3 +1,4 @@
+import { featureAnnouncements, markAnnouncementsRead } from '../features/work/featureAnnouncements';
 import { COMPACT_VIEWPORT_QUERY } from '../shared/useCompactViewport';
 
 const SEEN_KEY = 'iapro:welcome:v1:seen';
@@ -18,6 +19,8 @@ export function opensWelcomeByItself(): boolean {
 
 export function rememberWelcomeSeen(): void {
   try {
+    // To someone who has just arrived everything is new, so nothing is "news".
+    if (window.localStorage?.getItem(SEEN_KEY) !== '1') markAnnouncementsRead(featureAnnouncements);
     window.localStorage?.setItem(SEEN_KEY, '1');
   } catch {
     // Storage unavailable (private mode): the guide opens every session until
