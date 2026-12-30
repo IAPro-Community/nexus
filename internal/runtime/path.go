@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -15,6 +16,28 @@ import (
 // does not read the shell profile, and npm CLIs need `node` on PATH to start.
 func EnsureCLIPath() {
 	_ = os.Setenv("PATH", AugmentedPath(service.RealHomeDir(), os.Getenv("PATH")))
+	if _, err := exec.LookPath("nexus"); err == nil {
+		return
+	}
+	if executable, err := os.Executable(); err == nil {
+		_ = os.Setenv("PATH", withOwnCLI(os.Getenv("PATH"), executable))
+	}
+}
+
+// withOwnCLI appends the folder of this installation when it holds the `nexus`
+// program, so the terminals Nexus opens can run `nexus login`. A portable copy,
+// or one installed a moment ago, is not on PATH yet.
+func withOwnCLI(current, executable string) string {
+	dir := filepath.Dir(executable)
+	if slices.Contains(filepath.SplitList(current), dir) {
+		return current
+	}
+	for _, name := range []string{"nexus", "nexus.exe"} {
+		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && !info.IsDir() {
+			return current + string(os.PathListSeparator) + dir
+		}
+	}
+	return current
 }
 
 // AugmentedPath appends the existing user CLI folders that current lacks. It

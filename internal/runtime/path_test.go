@@ -41,3 +41,22 @@ func TestAugmentedPathIsIdempotent(t *testing.T) {
 		t.Fatalf("second pass changed PATH: %q != %q", twice, once)
 	}
 }
+
+// Terminals the guide opens type `nexus login`; a portable copy is not on PATH.
+func TestOwnCLIFolderIsAddedOnlyWhenItHoldsNexus(t *testing.T) {
+	dir := t.TempDir()
+	desktop := filepath.Join(dir, "nexus-desktop")
+	if got := withOwnCLI("/usr/bin", desktop); got != "/usr/bin" {
+		t.Fatalf("a folder without the CLI was added: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "nexus"), nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := "/usr/bin" + string(os.PathListSeparator) + dir
+	if got := withOwnCLI("/usr/bin", desktop); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := withOwnCLI(want, desktop); got != want {
+		t.Fatalf("added twice: %q", got)
+	}
+}
