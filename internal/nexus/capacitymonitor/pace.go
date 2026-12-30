@@ -23,7 +23,21 @@ type PaceForecast struct {
 	ProjectedUsedAtReset float64    `json:"projected_used_at_reset"`
 }
 
-// PredictPace requires >= 3 fresh samples spanning >= 10 minutes from a
+// Shortest history that supports a projection. A weekly window needs half a
+// day, or a short burst would be read as the pace of the whole week.
+const (
+	shortWindowMinSpan = 10 * time.Minute
+	longWindowMinSpan  = 12 * time.Hour
+)
+
+func minimumPaceSpan(kind string) time.Duration {
+	if quota.WindowDuration(kind) > quota.LongWindow {
+		return longWindowMinSpan
+	}
+	return shortWindowMinSpan
+}
+
+// PredictPace requires >= 3 fresh samples spanning minimumPaceSpan from a
 // single provider/profile/account/group/window/reset cycle. It rejects usage
 // decreases, resets and ambiguous data instead of making invented estimates.
 func PredictPace(samples []store.CapacityPaceSample, now time.Time) *PaceForecast {
@@ -52,7 +66,7 @@ func PredictPace(samples []store.CapacityPaceSample, now time.Time) *PaceForecas
 		}
 	}
 	span := last.ObservedAt.Sub(first.ObservedAt)
-	if span < 10*time.Minute {
+	if span < minimumPaceSpan(first.WindowKind) {
 		return nil
 	}
 	perHour := (last.UsedPercent - first.UsedPercent) / span.Hours()

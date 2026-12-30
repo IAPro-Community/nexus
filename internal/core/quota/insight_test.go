@@ -89,3 +89,27 @@ func TestInsightIndependentGroupsDoNotCancelEachOther(t *testing.T) {
 		t.Fatalf("state=%s", got.State)
 	}
 }
+
+func TestInsightWeeklyForecastNeedsUseAheadOfTime(t *testing.T) {
+	week := 7 * 24 * time.Hour
+	weekly := func(used, elapsed float64) AccountInsight {
+		left := time.Duration(float64(week) * (100 - elapsed) / 100)
+		return insightFor(model.UsageLive, "", time.Minute,
+			map[string]WindowForecast{"/weekly": {Status: ForecastExhausts}},
+			insightWindow("weekly", "", 100-used, in(left)))
+	}
+	cases := []struct {
+		name          string
+		used, elapsed float64
+		want          AccountState
+	}{
+		{"short burst with plenty left", 17, 79, StateReady},
+		{"ahead of time", 60, 47, StateAttention},
+		{"little left", 82, 95, StateAttention},
+	}
+	for _, tc := range cases {
+		if got := weekly(tc.used, tc.elapsed); got.State != tc.want {
+			t.Errorf("%s: %s want %s", tc.name, got.State, tc.want)
+		}
+	}
+}

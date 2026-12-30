@@ -113,3 +113,27 @@ func TestPaceSourceTrustBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestPredictPaceNeedsHalfADayForWeeklyWindows(t *testing.T) {
+	now := time.Date(2026, 10, 14, 15, 0, 0, 0, time.UTC)
+	series := func(kind string, span time.Duration) []store.CapacityPaceSample {
+		list := make([]store.CapacityPaceSample, 0, 7)
+		for i := range 7 {
+			list = append(list, store.CapacityPaceSample{
+				Provider: "claude", Profile: "account-1", AccountScope: "verified",
+				WindowKind: kind, ResetAt: now.Add(4 * time.Hour),
+				ObservedAt: now.Add(-span + span*time.Duration(i)/6), UsedPercent: 10 + float64(i),
+			})
+		}
+		return list
+	}
+	if got := PredictPace(series("weekly", 30*time.Minute), now); got != nil {
+		t.Fatalf("half an hour must not project a week: %+v", got)
+	}
+	if got := PredictPace(series("weekly", 12*time.Hour), now); got == nil {
+		t.Fatal("twelve hours of readings must project a week")
+	}
+	if got := PredictPace(series("5h", 30*time.Minute), now); got == nil {
+		t.Fatal("the five-hour window must keep its short history")
+	}
+}

@@ -64,6 +64,9 @@ const (
 	InsightStaleAfter = 45 * time.Minute
 	// attentionRemaining is the remaining percentage that asks for care.
 	attentionRemaining = 20.0
+	// LongWindow separates windows such as the weekly one, where a short burst
+	// says little about the rest of the cycle.
+	LongWindow = 24 * time.Hour
 )
 
 // WindowForecast is advisory. It must never be used as quota evidence.
@@ -229,12 +232,13 @@ func accountState(projection QuotaProjection, windows []WindowInsight, fetchedAt
 }
 
 // groupNeedsAttention is true only when no model group is comfortable:
-// independent pools do not cancel each other.
+// independent pools do not cancel each other. In a long window a forecast only
+// counts when use is ahead of the elapsed time.
 func groupNeedsAttention(windows []WindowInsight) bool {
 	low := map[string]bool{}
 	for _, window := range windows {
 		tight := window.Remaining != nil && *window.Remaining <= attentionRemaining
-		low[window.Group] = low[window.Group] || tight || window.Forecast.Status == ForecastExhausts
+		low[window.Group] = low[window.Group] || tight || forecastNeedsAttention(window)
 	}
 	for _, needsAttention := range low {
 		if !needsAttention {
@@ -242,6 +246,13 @@ func groupNeedsAttention(windows []WindowInsight) bool {
 		}
 	}
 	return len(low) > 0
+}
+
+func forecastNeedsAttention(window WindowInsight) bool {
+	if window.Forecast.Status != ForecastExhausts {
+		return false
+	}
+	return WindowDuration(window.Kind) <= LongWindow || (window.Pace != nil && *window.Pace > 0)
 }
 
 func nextAction(state AccountState, diagnostic string) string {
