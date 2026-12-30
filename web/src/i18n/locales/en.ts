@@ -2272,9 +2272,9 @@ export const en = {
     agentRosterTitle: 'Every agent in one list',
     agentRosterBody:
       'See who is waiting for you, plus the task, account and folder of each agent. Tap a name to open its terminal; other actions are in the row menu. The isolated worktree is now an option in New Agent.',
-    homeTitle: 'Home with your decisions',
+    homeTitle: 'A simpler home and menu',
     homeBody:
-      'Questions from agents come first, and you can answer them right there. The side menu brings every place together; language and text size are in Settings.',
+      'Questions from agents come first, with the answer right there. “Open AI in a terminal” is the main button, and the side menu is shorter: Composer, Flow, Outputs and Maestro are under “More”.',
     resetsTitle: 'Resets and opportunities',
     resetsBody:
       'Check balances and expiry dates, then preview one free reset per account before confirming.',

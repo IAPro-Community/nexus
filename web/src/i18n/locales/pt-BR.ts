@@ -2286,9 +2286,9 @@ export const ptBR = {
     agentRosterTitle: 'Todos os agentes em uma lista',
     agentRosterBody:
       'Veja quem espera você, a tarefa, a conta e a pasta de cada agente. Toque no nome para abrir o terminal; as outras ações ficam no menu da linha. O worktree isolado agora é uma opção de Novo Agente.',
-    homeTitle: 'Início com as suas decisões',
+    homeTitle: 'Início e menu mais simples',
     homeBody:
-      'As perguntas dos agentes aparecem primeiro, com resposta ali mesmo. O menu lateral reúne todos os lugares, e idioma e tamanho do texto ficam em Configurações.',
+      'As perguntas dos agentes aparecem primeiro, com resposta ali mesmo. “Abrir IA no terminal” é o botão principal, e o menu lateral ficou curto: Composer, Flow, Saídas e Maestro estão em “Mais”.',
     resetsTitle: 'Resets e oportunidades',
     resetsBody:
       'Consulte saldos e vencimentos e simule o uso de um reset gratuito por conta antes de confirmar.',

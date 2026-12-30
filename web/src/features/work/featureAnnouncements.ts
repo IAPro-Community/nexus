@@ -39,7 +39,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'home-decisions-and-side-menu',
-    revision: 1,
+    revision: 2,
     surfaces: ['overview'],
     openSurface: 'overview',
     target: '[data-tour="overview-decisions"]',
