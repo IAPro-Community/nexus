@@ -12,9 +12,8 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/config"
 )
 
-// The catalog is the only registry of optional product capabilities. Most are
-// on by default; NEX_V2 stays off until explicitly enabled while its release
-// gates remain open. The user may change supported choices in Settings, and an
+// The catalog is the only registry of optional product capabilities. All are on
+// by default. The user may change supported choices in Settings, and an
 // environment variable set by whoever starts Nexus wins over that choice.
 // Unknown identifiers always fail closed.
 const (
@@ -39,10 +38,8 @@ var advancedFeatures = [...]string{
 	FeatureNexV2,
 }
 
-// NexV2Enabled reports whether the Nex 2.0 desktop HUD shell is enabled. The
-// global environment gate must be true, plus an explicit per-feature opt-in
-// from the environment or saved Settings. Environment values override saved
-// choices while the joint HUD + Site release gate is not ready.
+// NexV2Enabled reports whether the Nex 2.0 desktop HUD runs. It is on by
+// default and follows the same switches as every other capability.
 func NexV2Enabled() bool {
 	return AdvancedFeatureEnabled(FeatureNexV2)
 }
@@ -106,12 +103,6 @@ func resolveFeature(feature string, saved map[string]bool, savedErr error) (enab
 	if global != "" && global != "true" {
 		return false, FeatureFromEnvironment
 	}
-	if feature == FeatureNexV2 && global != "true" {
-		if os.Getenv("NEXUS_FEATURE_NEX_V2") != "" {
-			return false, FeatureFromEnvironment
-		}
-		return false, FeatureFromDefault
-	}
 	if value := os.Getenv("NEXUS_FEATURE_" + feature); value != "" {
 		return value == "true", FeatureFromEnvironment
 	}
@@ -124,7 +115,7 @@ func resolveFeature(feature string, saved map[string]bool, savedErr error) (enab
 	if choice, ok := saved[feature]; ok {
 		return choice, FeatureFromSettings
 	}
-	return feature != FeatureNexV2, FeatureFromDefault
+	return true, FeatureFromDefault
 }
 
 func AdvancedFeatureEnabled(feature string) bool {
@@ -138,9 +129,6 @@ func advancedFeatureEnabledWithError(feature string) (bool, error) {
 	}
 	global := os.Getenv("NEXUS_FEATURES_ENABLED")
 	if global != "" && global != "true" {
-		return false, nil
-	}
-	if feature == FeatureNexV2 && global != "true" {
 		return false, nil
 	}
 	if value := os.Getenv("NEXUS_FEATURE_" + feature); value != "" {
@@ -158,9 +146,6 @@ func advancedFeatureEnabledWithError(feature string) (bool, error) {
 func SetAdvancedFeature(feature string, enabled bool) error {
 	if !knownFeature(feature) {
 		return fmt.Errorf("%w: %s", ErrUnknownFeature, feature)
-	}
-	if feature == FeatureNexV2 && os.Getenv("NEXUS_FEATURES_ENABLED") != "true" {
-		return fmt.Errorf("%w: NEX_V2 requires NEXUS_FEATURES_ENABLED=true", ErrFeatureLocked)
 	}
 	unlock, err := lockFeatureSettings(context.Background())
 	if err != nil {

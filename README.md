@@ -81,7 +81,7 @@ classificações diferentes e não substituem certificação de plataforma.
 
 ### Recursos ligados por padrão
 
-Os recursos gerais vêm ligados. Em **Configurações → Recursos**, cada um tem a sua chave, e a escolha vale para o Nexus inteiro. O Nex 2.0 permanece desligado até sua homologação conjunta:
+Os recursos gerais vêm ligados. Em **Configurações → Recursos**, cada um tem a sua chave, e a escolha vale para o Nexus inteiro.
 
 - **Composer, Flow e Missions:** planejar, revisar em etapas e executar com vários agentes. Trabalham juntos: sem um deles, os três saem do menu.
 - **Parallel Challenge e Comparison Lab:** a mesma tarefa para mais de um agente ou provedor, para comparar.
@@ -89,7 +89,7 @@ Os recursos gerais vêm ligados. Em **Configurações → Recursos**, cada um te
 - **NEX Proactivity:** sugestões do NEX no HUD.
 - **Design Inspect, Visual Diff e Device Preview:** ferramentas do navegador do Nexus.
 - **Smart Layouts:** organização automática das janelas.
-- **NEX_V2 (desligado por padrão):** o HUD Nex 2.0 precisa do gate global `NEXUS_FEATURES_ENABLED=true` e de um opt-in individual, pela variável `NEXUS_FEATURE_NEX_V2=true` ou por uma escolha salva em Recursos. Valores definidos no ambiente prevalecem sobre a escolha salva; sem o opt-in global e individual, o HUD legado continua ativo.
+- **Nex 2.0:** o HUD nativo do Desktop. Não tem chave na tela; para desligar, inicie o Nexus com `NEXUS_FEATURE_NEX_V2=false`. A validação visual em Windows e macOS ainda está pendente.
 
 Quem inicia o Nexus pode fixar a escolha: `NEXUS_FEATURE_<NOME>=true` ou `=false` vence a tela, e `NEXUS_FEATURES_ENABLED=false` desliga todos. O estado de cada um também sai em `GET /api/v1/system/features`.
 

@@ -5,26 +5,26 @@ import (
 	"testing"
 )
 
-func TestNexV2DesktopFlagDefaultsOffWithOptInAndMutualExclusion(t *testing.T) {
+func TestNexV2DesktopFlagDefaultsOnWithOptOutAndMutualExclusion(t *testing.T) {
 	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
 	t.Setenv("NEXUS_FEATURES_ENABLED", "")
 	t.Setenv("NEXUS_FEATURE_NEX_V2", "")
-	if NexV2DesktopEnabled() {
-		t.Fatal("Nex 2.0 desktop flag must default off")
+	if !NexV2DesktopEnabled() {
+		t.Fatal("Nex 2.0 desktop flag must default on")
 	}
-	if got := ActiveHUDPresenter(); got != HUDPresenterLegacy {
-		t.Fatalf("default presenter=%q, want %q", got, HUDPresenterLegacy)
+	if got := ActiveHUDPresenter(); got != HUDPresenterNexV2 {
+		t.Fatalf("default presenter=%q, want %q", got, HUDPresenterNexV2)
 	}
 
 	t.Setenv("NEXUS_FEATURES_ENABLED", "false")
 	t.Setenv("NEXUS_FEATURE_NEX_V2", "true")
 	if NexV2DesktopEnabled() {
-		t.Fatal("NEX_V2 opt-in must not override the global feature gate")
+		t.Fatal("NEX_V2 opt-in must not override the global feature switch")
 	}
 
 	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
 	if !NexV2DesktopEnabled() {
-		t.Fatal("global plus NEX_V2 opt-in must enable the Nex 2.0 presenter")
+		t.Fatal("the global switch on must keep the Nex 2.0 presenter")
 	}
 	if got := ActiveHUDPresenter(); got != HUDPresenterNexV2 {
 		t.Fatalf("opt-in presenter=%q, want %q", got, HUDPresenterNexV2)
