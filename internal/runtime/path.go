@@ -29,6 +29,8 @@ func AugmentedPath(home, current string) string {
 		filepath.Join(home, ".bun", "bin"),
 		filepath.Join(home, ".opencode", "bin"),
 		filepath.Join(home, ".cargo", "bin"),
+		// Where the Codex installer puts the program on Windows.
+		filepath.Join(home, "AppData", "Local", "Programs", "OpenAI", "Codex", "bin"),
 		filepath.Join(home, ".npm-global", "bin"),
 		newestNodeBin(home),
 	}

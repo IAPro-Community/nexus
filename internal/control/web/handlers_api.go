@@ -27,6 +27,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/security"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/profile"
+	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
 )
 
 type APIHandler struct {
@@ -599,6 +600,7 @@ func (h *APIHandler) handleProviders(w http.ResponseWriter, r *http.Request) {
 		DisplayName       string                       `json:"display_name,omitempty"`
 		ShortBadge        string                       `json:"short_badge,omitempty"`
 		InstallGuideURL   string                       `json:"install_guide_url,omitempty"`
+		Installer         *officialInstall             `json:"installer,omitempty"`
 		AuthKind          string                       `json:"auth_kind,omitempty"`
 		Installed         bool                         `json:"installed"`
 		Version           string                       `json:"version"`
@@ -624,6 +626,10 @@ func (h *APIHandler) handleProviders(w http.ResponseWriter, r *http.Request) {
 		}})
 		return
 	}
+
+	// A CLI installed a moment ago may have created its folder after Nexus
+	// started; look again before saying it is missing.
+	nexusruntime.EnsureCLIPath()
 
 	drivers := h.drivers.List()
 
@@ -667,6 +673,9 @@ func (h *APIHandler) handleProviders(w http.ResponseWriter, r *http.Request) {
 				res[idx].ShortBadge = provSpec.ShortBadge
 				res[idx].InstallGuideURL = provSpec.InstallGuideURL
 				res[idx].AuthKind = string(provSpec.AuthKind)
+			}
+			if !det.Installed {
+				res[idx].Installer = installerFor(drv.ProviderID())
 			}
 			// Discovery is an explicit experimental declaration, not a claim
 			// that the installed CLI version passed authenticated E2E.

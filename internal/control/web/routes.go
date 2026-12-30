@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"runtime"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
@@ -121,6 +122,10 @@ func registerControlRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/runtimes", s.authMiddleware(api.handleRuntimes))
 	mux.HandleFunc("/api/v1/runtimes/", s.routeRuntime(deps.nexusHandler))
 	mux.HandleFunc("/api/v1/providers", s.authMiddleware(api.handleProviders))
+	mux.HandleFunc("/api/v1/providers/", s.authMiddleware(s.requireLocalInstaller(providerInstallHandler(runtime.GOOS,
+		func(ctx context.Context, projectID string, opts nexus.ProjectShellOptions) (*registry.RuntimeSession, string, error) {
+			return deps.nexusHandler.nexus.StartProjectShellWithOptions(ctx, projectID, opts)
+		}))))
 	mux.HandleFunc("/api/v1/accounts/preferences", s.authMiddleware(api.handleAccountPreferences))
 	mux.HandleFunc("/api/v1/extensions", s.authMiddleware(s.handleExtensions))
 	mux.HandleFunc("/api/v1/profiles", s.authMiddleware(api.handleProfiles))
