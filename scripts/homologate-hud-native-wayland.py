@@ -32,6 +32,7 @@ SHELL_DISPLAY = "nexus-test"
 EXTENSION_UUID = "nex-wayland-probe@iapro"
 EXPECTED_HUD_APP_ID = "com.iapro.nexus.hud"
 INTERNAL_PROBE_ENV = "NEXUS_WAYLAND_PROBE_INTERNAL"
+SESSION_RESULT_PREFIX = "NEXUS_WAYLAND_RESULT="
 
 
 class ProbeBlocked(RuntimeError):
@@ -791,15 +792,31 @@ def _run_session(repo: pathlib.Path, hud: pathlib.Path, cycles: int, private: pa
     finally:
         if not _terminate_process_group(session.pid):
             raise ProbeBlocked("private D-Bus process group did not terminate cleanly")
+    payload = parse_session_result(stdout, stderr)
+    if session.returncode != 0 and payload.get("verdict") == "PASS_FUNCTIONAL_PENDING_VISUAL":
+        raise ProbeBlocked("private GNOME session returned inconsistent exit status")
+    return payload
+
+
+def parse_session_result(stdout: str, stderr: str = "") -> dict:
+    """Read the child's marked result while ignoring D-Bus service log lines."""
+    result_lines = [
+        line[len(SESSION_RESULT_PREFIX) :]
+        for line in stdout.splitlines()
+        if line.startswith(SESSION_RESULT_PREFIX)
+    ]
+    if len(result_lines) != 1:
+        tail = (stderr or "").strip()[-500:]
+        raise ProbeBlocked(
+            f"private GNOME session returned {len(result_lines)} structured results; {tail}"
+        )
     try:
-        payload = json.loads(stdout)
+        payload = json.loads(result_lines[0])
     except json.JSONDecodeError as error:
         tail = (stderr or "").strip()[-500:]
         raise ProbeBlocked(f"private GNOME session returned malformed result {tail}") from error
-    if not isinstance(payload, dict):
-        raise ProbeBlocked("private GNOME session result is not an object")
-    if session.returncode != 0 and payload.get("verdict") == "PASS_FUNCTIONAL_PENDING_VISUAL":
-        raise ProbeBlocked("private GNOME session returned inconsistent exit status")
+    if not isinstance(payload, dict) or not isinstance(payload.get("verdict"), str):
+        raise ProbeBlocked("private GNOME session result is not a verdict object")
     return payload
 
 
@@ -819,7 +836,7 @@ def _inside_main(context_file: pathlib.Path) -> int:
             "cycles_completed": 0,
             "click_through_receipt": "NOT_TESTED",
         }
-    print(json.dumps(report, separators=(",", ":")))
+    print(SESSION_RESULT_PREFIX + json.dumps(report, separators=(",", ":")))
     return 0 if report.get("verdict") == "PASS_FUNCTIONAL_PENDING_VISUAL" else 1
 
 
@@ -828,7 +845,8 @@ def main(argv: list[str] | None = None) -> int:
     if len(values) == 2 and values[0] == "--inside":
         if os.environ.get(INTERNAL_PROBE_ENV) != "1":
             print(
-                json.dumps(
+                SESSION_RESULT_PREFIX
+                + json.dumps(
                     {
                         "verdict": "BLOCKED",
                         "reason": "--inside is an internal child entry point; use the outer runner",

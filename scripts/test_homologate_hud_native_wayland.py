@@ -55,6 +55,25 @@ class WaylandProbeContractTests(unittest.TestCase):
             inside_main.assert_not_called()
             self.assertIn("internal child entry point", output.getvalue())
 
+    def test_session_result_ignores_desktop_service_output(self):
+        stdout = (
+            "SpiRegistry daemon is running with well-known name\n"
+            + PROBE.SESSION_RESULT_PREFIX
+            + '{"verdict":"BLOCKED","reason":"calibration"}\n'
+            + "gnome-shell-calendar-server: exiting\n"
+        )
+        self.assertEqual(
+            PROBE.parse_session_result(stdout),
+            {"verdict": "BLOCKED", "reason": "calibration"},
+        )
+
+    def test_session_result_rejects_missing_and_duplicate_markers(self):
+        with self.assertRaises(PROBE.ProbeBlocked):
+            PROBE.parse_session_result("desktop service output\n")
+        result = PROBE.SESSION_RESULT_PREFIX + '{"verdict":"BLOCKED"}'
+        with self.assertRaises(PROBE.ProbeBlocked):
+            PROBE.parse_session_result(result + "\n" + result)
+
     def test_png_header_requires_signature_ihdr_crc_and_bounds(self):
         with tempfile.TemporaryDirectory() as temp:
             path = pathlib.Path(temp) / "good.png"
