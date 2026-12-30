@@ -1,4 +1,5 @@
 import React, { Suspense } from 'react';
+import { ConnectFrameRoute } from './shared/ConnectFrameRoute';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { NotificationRoute } from './app/NotificationRoute';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -97,6 +98,7 @@ export const App: React.FC = () => {
   return (
     <BrowserRouter>
       <NotificationRoute />
+      <ConnectFrameRoute />
       <ErrorBoundary>
         <Suspense fallback={<SurfaceLoadingFallback />}>
           <AppRoutes />

@@ -349,6 +349,41 @@ describe('api request layer', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [true, 'remoteconnect:ready'],
+    [false, 'remoteconnect:blocked'],
+  ])('tells Connect whether the framed browser kept the session (%s)', async (kept, note) => {
+    const postMessage = vi.fn();
+    const stored = new Map<string, string>();
+    vi.stubGlobal('window', {
+      location: {
+        hash: '#nexus_bootstrap=framed-token&embed=1',
+        pathname: '/',
+        search: '',
+        protocol: 'https:',
+        hostname: 'fixture.trycloudflare.com',
+      },
+      history: { replaceState: vi.fn() },
+      parent: { postMessage },
+      sessionStorage: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => void stored.set(key, value),
+      },
+    });
+    const reply = (authenticated: boolean) => ({
+      ok: true,
+      json: () => Promise.resolve({ authenticated }),
+    });
+    const fetchMock = vi.fn().mockResolvedValueOnce(reply(true)).mockResolvedValueOnce(reply(kept));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(initSession()).resolves.toMatchObject({ authenticated: kept });
+    expect(fetchMock.mock.calls[0][1].body).toBe(
+      JSON.stringify({ token: 'framed-token', embedded: true }),
+    );
+    expect(postMessage).toHaveBeenCalledWith({ type: note }, 'https://connect.nexus.iapro.club');
+  });
+
   it('never blocks Wails bootstrap when the embedded window has no hostname', async () => {
     const bridge: PlatformBridge = {
       kind: 'desktop',

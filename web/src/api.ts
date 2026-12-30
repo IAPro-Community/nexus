@@ -1,4 +1,5 @@
 import { landingRoute } from './shared/landingRoute';
+import { inConnectFrame, rememberConnectFrame, tellConnect } from './shared/connectFrame';
 import {
   Workspace,
   RuntimeSession,
@@ -131,6 +132,7 @@ function consumeBrowserBootstrapToken(): string {
   const params = new URLSearchParams(window.location.hash.slice(1));
   const token = params.get('nexus_bootstrap') || '';
   if (!token) return '';
+  rememberConnectFrame(params);
 
   const route = landingRoute(params.get('route'));
   // Remove the token before navigation or subsequent requests can retain it.
@@ -145,6 +147,8 @@ function consumeBrowserBootstrapToken(): string {
 }
 
 function notifySessionExpired() {
+  // Framed by Connect: it can open a new session by itself.
+  tellConnect({ type: 'remoteconnect:reconnect' });
   clearDesktopAuth();
   clearLocalStorageNamespace(MOBILE_TERMINAL_DRAFT_STORAGE_PREFIX);
   clearLocalStorageNamespace(DIFF_ASK_DRAFT_STORAGE_PREFIX);
@@ -202,7 +206,10 @@ export async function initSession(): Promise<BrowserSession> {
       const bootstrapResponse = await fetch('/api/v1/auth/bootstrap', {
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: bootstrapToken }),
+        body: JSON.stringify({
+          token: bootstrapToken,
+          ...(inConnectFrame() ? { embedded: true } : {}),
+        }),
       });
       if (bootstrapResponse.status >= 500 || bootstrapResponse.status === 429)
         return unreachableSession();
@@ -242,6 +249,9 @@ export async function initSession(): Promise<BrowserSession> {
           csrfToken = bootstrapData.csrf_token;
         }
         if (bootstrapData.authenticated) {
+          if (inConnectFrame() && !(await frameKeptSession())) {
+            return { authenticated: false };
+          }
           return bootstrapData;
         }
       }
@@ -340,6 +350,15 @@ export async function initSession(): Promise<BrowserSession> {
     // A refusal arrives as a response; only a failed exchange lands here.
     return unreachableSession();
   }
+}
+
+// A browser that refuses the framed cookie answers every later call as signed
+// out. Find out now, so Connect can open the full page instead.
+async function frameKeptSession(): Promise<boolean> {
+  const res = await fetch('/api/v1/session', { headers: { Accept: 'application/json' } });
+  const kept = res.ok && ((await res.json()) as BrowserSession).authenticated;
+  tellConnect({ type: kept ? 'remoteconnect:ready' : 'remoteconnect:blocked' });
+  return kept;
 }
 
 /** Trusted localhost recovery when the bootstrap fragment was lost. */

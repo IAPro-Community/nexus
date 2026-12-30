@@ -15,7 +15,7 @@ import { NexusSplashScreen } from './NexusSplashScreen';
 import { AccessCodeGate } from './AccessCodeGate';
 import { NexusUnreachable } from './NexusUnreachable';
 import { isLoopbackHostname } from './remoteRecovery';
-import { CONNECT_ORIGIN } from '../shared/nexusConnect';
+import { ConnectReturn } from '../shared/ConnectReturn';
 import unauthorizedStyles from './NexusUnauthorized.module.scss';
 import { WorkspaceProvider, useWorkspace } from '../workspace/WorkspaceProvider';
 import { useWorkspaceAutoRestore } from '../workspace/useWorkspaceAutoRestore';
@@ -294,13 +294,13 @@ export const NexusWorkspaceSession: React.FC<{
             {!loopbackHost && (
               <>
                 <div className={unauthorizedStyles.actions}>
-                  <a
-                    href={CONNECT_ORIGIN}
+                  <ConnectReturn
+                    message={{ type: 'remoteconnect:reconnect' }}
                     className={`nx-button ${unauthorizedStyles.actionLink}`}
-                    data-tone="brand"
+                    tone="brand"
                   >
                     {t('auth.reopenViaConnect')}
-                  </a>
+                  </ConnectReturn>
                 </div>
                 <p className={unauthorizedStyles.connectHint}>{t('auth.reopenViaConnectHint')}</p>
                 <AccessCodeGate

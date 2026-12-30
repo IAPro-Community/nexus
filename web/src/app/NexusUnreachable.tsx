@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ThemeProvider } from '../design-system';
-import { CONNECT_ORIGIN } from '../shared/nexusConnect';
+import { ConnectReturn } from '../shared/ConnectReturn';
 import { isLoopbackHostname, shouldEscalateQuickTunnel } from './remoteRecovery';
 import styles from './NexusUnauthorized.module.scss';
 
@@ -55,13 +55,13 @@ export const NexusUnreachable: React.FC<{ onRetry: () => void }> = ({ onRetry })
           <div className={styles.actions}>
             {escalateQuickTunnel ? (
               <>
-                <a
-                  href={CONNECT_ORIGIN}
+                <ConnectReturn
+                  message={{ type: 'remoteconnect:reconnect' }}
                   className={`nx-button ${styles.actionLink}`}
-                  data-tone="brand"
+                  tone="brand"
                 >
                   {t('auth.reopenViaConnect')}
-                </a>
+                </ConnectReturn>
                 <button type="button" className="nx-button" onClick={handleRetry}>
                   {t('auth.retryConnection')}
                 </button>
@@ -72,9 +72,12 @@ export const NexusUnreachable: React.FC<{ onRetry: () => void }> = ({ onRetry })
                   {t('auth.retryConnection')}
                 </button>
                 {remoteHost && (
-                  <a href={CONNECT_ORIGIN} className={`nx-button ${styles.actionLink}`}>
+                  <ConnectReturn
+                    message={{ type: 'remoteconnect:reconnect' }}
+                    className={`nx-button ${styles.actionLink}`}
+                  >
                     {t('auth.reopenViaConnect')}
-                  </a>
+                  </ConnectReturn>
                 )}
               </>
             )}

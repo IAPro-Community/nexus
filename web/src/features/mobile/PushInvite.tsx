@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Bell, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, IconButton } from '../../design-system';
-import { CONNECT_ORIGIN } from '../../shared/nexusConnect';
+import { ConnectReturn } from '../../shared/ConnectReturn';
 import { usePushNotifications } from '../../shared/usePushNotifications';
 import styles from './PushInvite.module.scss';
 
@@ -45,7 +45,9 @@ export const PushInvite: React.FC = () => {
         <strong>{t('mobile.push.title')}</strong>
         <p>{push.message || t(throughConnect ? 'mobile.push.connectHint' : 'mobile.push.hint')}</p>
         {throughConnect ? (
-          <a href={`${CONNECT_ORIGIN}/#notifications`}>{t('mobile.push.openConnect')}</a>
+          <ConnectReturn message={{ type: 'remoteconnect:notifications' }} hash="/#notifications">
+            {t('mobile.push.openConnect')}
+          </ConnectReturn>
         ) : (
           <Button onClick={() => void push.enable()} disabled={push.busy}>
             {t('mobile.push.enable')}
