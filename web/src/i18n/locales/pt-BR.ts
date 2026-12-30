@@ -1870,6 +1870,7 @@ export const ptBR = {
     edgesCount_other: '{{count}} conexões',
   },
   directSession: {
+    untitled: 'Conversa',
     localHint:
       'Para usar IA, conecte um provedor em Contas e tente novamente. Para trabalhar localmente, feche esta janela e abra o Terminal do Projeto.',
     loadFailed:
@@ -4707,10 +4708,10 @@ export const ptBR = {
     cloneUrl: 'URL do Repositório Git',
     cloneDest: 'Pasta de Destino',
     cloning: 'Clonando…',
-    browseOS: 'Procurar Pastas no SO…',
+    browseOS: 'Escolha a pasta',
     pathPlaceholder: 'Digite um caminho e pressione Enter…',
-    scanOS: 'Escanear Projetos do Sistema…',
-    scanning: 'Escaneando sistema…',
+    scanOS: 'Procurar projetos neste computador…',
+    scanning: 'Procurando no computador…',
     scanFound_one: '{{count}} repositório Git encontrado',
     scanFound_other: '{{count}} repositórios Git encontrados',
     scanEmpty: 'Nenhum repositório Git encontrado nos diretórios padrão.',
@@ -4718,9 +4719,9 @@ export const ptBR = {
     newFolder: 'Nova Pasta',
     createFolder: 'Criar Pasta',
     folderName: 'Nome da Pasta',
-    bookmarks: 'Atalhos do SO',
+    bookmarks: 'Atalhos',
     openInFM: 'Abrir no Gerenciador de Arquivos',
-    openInTerm: 'Abrir no Terminal do SO',
+    openInTerm: 'Abrir no terminal',
     openInEditor: 'Abrir no VS Code / Cursor',
     importProject: 'Importar Projeto',
     gitDetected: 'Repositório Git ({{branch}})',

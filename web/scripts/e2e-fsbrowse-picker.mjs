@@ -34,11 +34,18 @@ const repoRoot = path.resolve(__dirname, '..', '..');
 const mode = process.env.NEXUS_E2E_EXPECT === 'bug' ? 'bug' : 'fixed';
 const serverCwd = process.env.NEXUS_E2E_SERVER_CWD || 'C:\\Windows\\System32';
 const artifactsDir =
-  process.env.NEXUS_E2E_ARTIFACTS_DIR || path.resolve(repoRoot, '.tempmediaStorage', 'fsbrowse-picker');
+  process.env.NEXUS_E2E_ARTIFACTS_DIR ||
+  path.resolve(repoRoot, '.tempmediaStorage', 'fsbrowse-picker');
 mkdirSync(artifactsDir, { recursive: true });
 
 const expectedHome = process.env.USERPROFILE || os.homedir();
-const samePath = (a, b) => String(a).toLowerCase().replace(/[\\/]+$/, '') === String(b).toLowerCase().replace(/[\\/]+$/, '');
+const samePath = (a, b) =>
+  String(a)
+    .toLowerCase()
+    .replace(/[\\/]+$/, '') ===
+  String(b)
+    .toLowerCase()
+    .replace(/[\\/]+$/, '');
 
 function log(step, detail = '') {
   console.log(`[e2e-fsbrowse] ${step}${detail ? ` — ${detail}` : ''}`);
@@ -93,7 +100,9 @@ async function main() {
     const timeoutMs = Number(process.env.NEXUS_E2E_TIMEOUT_MS || 20000);
     const timer = setTimeout(() => {
       clearInterval(poll);
-      killServer().finally(() => reject(new Error(`timed out waiting for bootstrap URL. Output:\n${serverOutput}`)));
+      killServer().finally(() =>
+        reject(new Error(`timed out waiting for bootstrap URL. Output:\n${serverOutput}`)),
+      );
     }, timeoutMs);
     let resolved = false;
     const poll = setInterval(() => {
@@ -153,22 +162,36 @@ async function main() {
     log('api browse status', String(apiResponse.status()));
 
     if (mode === 'bug') {
-      assert.equal(apiResponse.status(), 403, `expected the bug (403) without a path, got ${apiResponse.status()}`);
+      assert.equal(
+        apiResponse.status(),
+        403,
+        `expected the bug (403) without a path, got ${apiResponse.status()}`,
+      );
       assert.match(String(apiBody?.error || ''), /outside allowed directories/i);
     } else {
-      assert.equal(apiResponse.status(), 200, `browse without a path must return 200, got ${apiResponse.status()}: ${JSON.stringify(apiBody)}`);
-      assert.ok(samePath(apiBody.current_path, expectedHome), `current_path ${apiBody.current_path} should be the home directory ${expectedHome}`);
+      assert.equal(
+        apiResponse.status(),
+        200,
+        `browse without a path must return 200, got ${apiResponse.status()}: ${JSON.stringify(apiBody)}`,
+      );
+      assert.ok(
+        samePath(apiBody.current_path, expectedHome),
+        `current_path ${apiBody.current_path} should be the home directory ${expectedHome}`,
+      );
       const bookmarks = apiBody.bookmarks || [];
       assert.ok(bookmarks.length > 0, 'bookmarks must not be empty');
       for (const bookmark of bookmarks) {
-        assert.ok(!/^\/$/.test(String(bookmark.path)), `bookmark ${bookmark.label} must not point at the OS root`);
+        assert.ok(
+          !/^\/$/.test(String(bookmark.path)),
+          `bookmark ${bookmark.label} must not point at the OS root`,
+        );
       }
       log('api bookmarks', bookmarks.map((b) => b.label).join(', '));
     }
 
     // ── Level 2: real UI — open the picker modal on /projects ──────────────
     await page.goto(`${apiOrigin}/projects`, { waitUntil: 'domcontentloaded', timeout: 20000 });
-    const browseButton = page.getByRole('button', { name: /Procurar Pastas no SO/ }).first();
+    const browseButton = page.getByRole('button', { name: /Escolha a pasta/ }).first();
     await browseButton.waitFor({ state: 'visible', timeout: 20000 });
     await browseButton.click();
 
@@ -183,34 +206,79 @@ async function main() {
     if (mode === 'bug') {
       await errorAlert.waitFor({ state: 'visible', timeout: 10000 });
       const errorText = await errorAlert.innerText();
-      assert.match(errorText, /outside allowed directories|Não foi possível ler esta pasta/i, `unexpected picker error: ${errorText}`);
-      assert.equal(await bookmark('Home (~)').count(), 0, 'buggy build must expose no usable bookmarks');
-      await page.screenshot({ path: path.join(artifactsDir, 'red-picker-error.png'), fullPage: true });
+      assert.match(
+        errorText,
+        /outside allowed directories|Não foi possível ler esta pasta/i,
+        `unexpected picker error: ${errorText}`,
+      );
+      assert.equal(
+        await bookmark('Home (~)').count(),
+        0,
+        'buggy build must expose no usable bookmarks',
+      );
+      await page.screenshot({
+        path: path.join(artifactsDir, 'red-picker-error.png'),
+        fullPage: true,
+      });
       log('RED reproduced: picker fails with', JSON.stringify(errorText.slice(0, 120)));
     } else {
-      await page.waitForFunction(() => {
-        const input = document.querySelector('input[placeholder^="Digite um caminho"]');
-        return Boolean(input && input.value);
-      }, { timeout: 10000 });
-      assert.equal(await dialog.locator('[role="alert"]').filter({ hasText: /outside allowed/i }).count(), 0, 'fixed picker must not show the allowed-roots error');
+      await page.waitForFunction(
+        () => {
+          const input = document.querySelector('input[placeholder^="Digite um caminho"]');
+          return Boolean(input && input.value);
+        },
+        { timeout: 10000 },
+      );
+      assert.equal(
+        await dialog
+          .locator('[role="alert"]')
+          .filter({ hasText: /outside allowed/i })
+          .count(),
+        0,
+        'fixed picker must not show the allowed-roots error',
+      );
       const shownPath = await pathInput.inputValue();
-      assert.ok(samePath(shownPath, expectedHome), `picker should open at ${expectedHome}, got ${shownPath}`);
+      assert.ok(
+        samePath(shownPath, expectedHome),
+        `picker should open at ${expectedHome}, got ${shownPath}`,
+      );
 
       await bookmark('Home (~)').waitFor({ state: 'visible', timeout: 5000 });
       await bookmark('Documents').waitFor({ state: 'visible', timeout: 5000 });
-      assert.equal(await bookmark('Root (/)').count(), 0, 'fixed build must not expose the dead OS-root bookmark');
-      await dialog.getByRole('button', { name: /Abrir pasta src/i }).first().waitFor({ state: 'visible', timeout: 5000 });
-      await page.screenshot({ path: path.join(artifactsDir, 'green-picker-home.png'), fullPage: true });
+      assert.equal(
+        await bookmark('Root (/)').count(),
+        0,
+        'fixed build must not expose the dead OS-root bookmark',
+      );
+      await dialog
+        .getByRole('button', { name: /Abrir pasta src/i })
+        .first()
+        .waitFor({ state: 'visible', timeout: 5000 });
+      await page.screenshot({
+        path: path.join(artifactsDir, 'green-picker-home.png'),
+        fullPage: true,
+      });
       log('picker opened at', shownPath);
 
       // Bookmarks must navigate: click "Documents" and confirm the listing follows.
       await bookmark('Documents').click();
-      await page.waitForFunction((expected) => {
-        const input = document.querySelector('input[placeholder^="Digite um caminho"]');
-        return Boolean(input && input.value && input.value.toLowerCase().endsWith(expected));
-      }, 'documents', { timeout: 10000 });
-      assert.equal(await dialog.locator('[role="alert"]').count(), 0, 'navigating via bookmark must not surface errors');
-      await page.screenshot({ path: path.join(artifactsDir, 'green-picker-documents.png'), fullPage: true });
+      await page.waitForFunction(
+        (expected) => {
+          const input = document.querySelector('input[placeholder^="Digite um caminho"]');
+          return Boolean(input && input.value && input.value.toLowerCase().endsWith(expected));
+        },
+        'documents',
+        { timeout: 10000 },
+      );
+      assert.equal(
+        await dialog.locator('[role="alert"]').count(),
+        0,
+        'navigating via bookmark must not surface errors',
+      );
+      await page.screenshot({
+        path: path.join(artifactsDir, 'green-picker-documents.png'),
+        fullPage: true,
+      });
       log('bookmark navigation ok', await pathInput.inputValue());
     }
 
@@ -219,7 +287,10 @@ async function main() {
       .map((entry) => entry.status);
     log('browse responses', browseStatuses.join(', ') || 'none');
     if (mode === 'fixed') {
-      assert.ok(browseStatuses.length > 0 && browseStatuses.every((status) => status === 200), `every browse request must succeed, got ${browseStatuses.join(', ')}`);
+      assert.ok(
+        browseStatuses.length > 0 && browseStatuses.every((status) => status === 200),
+        `every browse request must succeed, got ${browseStatuses.join(', ')}`,
+      );
     }
 
     const requestFailures = meaningfulFixtureRequestFailures(collectors.requestFailures);
@@ -232,7 +303,10 @@ async function main() {
     console.log(`[e2e-fsbrowse] PASS (${mode}) — artifacts in ${artifactsDir}`);
   } catch (error) {
     try {
-      if (page) await page.screenshot({ path: path.join(artifactsDir, `failure-${mode}.png`), fullPage: true }).catch(() => {});
+      if (page)
+        await page
+          .screenshot({ path: path.join(artifactsDir, `failure-${mode}.png`), fullPage: true })
+          .catch(() => {});
       writeFileSync(
         path.join(artifactsDir, `failure-${mode}.json`),
         JSON.stringify(

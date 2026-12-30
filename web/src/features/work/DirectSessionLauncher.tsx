@@ -160,7 +160,12 @@ export const DirectSessionLauncher: React.FC<{
           if (preferred)
             setName(
               (previous) =>
-                previous.trim() || buildDirectAgentName(request?.prompt || '', preferred.provider),
+                previous.trim() ||
+                buildDirectAgentName(
+                  request?.prompt || '',
+                  preferred.provider,
+                  t('directSession.untitled'),
+                ),
             );
         }
       }
@@ -177,6 +182,7 @@ export const DirectSessionLauncher: React.FC<{
     project.resource_policy,
     project.canonical_path,
     attempt,
+    t,
   ]);
 
   const selected = useMemo(
@@ -186,13 +192,17 @@ export const DirectSessionLauncher: React.FC<{
 
   useEffect(() => {
     if (!selected || name.trim()) return;
-    setName(buildDirectAgentName(request?.prompt || '', selected.provider));
-  }, [selected, request?.prompt, name]);
+    setName(
+      buildDirectAgentName(request?.prompt || '', selected.provider, t('directSession.untitled')),
+    );
+  }, [selected, request?.prompt, name, t]);
 
   const choose = (resource: DirectResource) => {
     manualChoice.current = true;
     setSelectedID(resource.id);
-    setName(buildDirectAgentName(request?.prompt || '', resource.provider));
+    setName(
+      buildDirectAgentName(request?.prompt || '', resource.provider, t('directSession.untitled')),
+    );
   };
 
   const start = async () => {
@@ -216,7 +226,9 @@ export const DirectSessionLauncher: React.FC<{
         nexus,
         {
           projectId: project.id,
-          name: name.trim() || buildDirectAgentName(request.prompt, selected.provider),
+          name:
+            name.trim() ||
+            buildDirectAgentName(request.prompt, selected.provider, t('directSession.untitled')),
           provider: selected.provider,
           profile: selected.profile,
           model: modelOverride.trim() || undefined,

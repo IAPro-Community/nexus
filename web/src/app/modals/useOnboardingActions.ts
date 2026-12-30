@@ -110,7 +110,7 @@ export function useOnboardingActions(host: OnboardingHost) {
     if (!account) throw new Error(t('onboarding.open.noAccount'));
     const agent = await startDirectSession(nexus, {
       projectId: project.id,
-      name: buildDirectAgentName('', providerId),
+      name: buildDirectAgentName('', providerId, t('directSession.untitled')),
       provider: providerId,
       profile: account.profile,
       workspace: project.canonical_path || undefined,

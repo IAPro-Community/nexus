@@ -16,13 +16,13 @@ import {
 
 describe('direct session model', () => {
   it('builds a short useful Agent name from the prompt', () => {
-    expect(buildDirectAgentName('Corrigir autenticação Microsoft no backend', 'codex')).toBe(
-      'Codex · Corrigir autenticação Microsoft',
-    );
+    expect(
+      buildDirectAgentName('Corrigir autenticação Microsoft no backend', 'codex', 'Conversa'),
+    ).toBe('Codex · Corrigir autenticação Microsoft');
   });
 
   it('falls back to provider session when prompt is empty', () => {
-    expect(buildDirectAgentName('', 'claude')).toBe('Claude · Direct Session');
+    expect(buildDirectAgentName('', 'claude', 'Conversa')).toBe('Claude · Conversa');
   });
 
   it('offers operational manual resources, including opaque quota, and prefers the requested provider', () => {

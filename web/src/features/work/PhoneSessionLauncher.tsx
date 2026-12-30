@@ -124,7 +124,7 @@ export const PhoneSessionLauncher: React.FC<{
     try {
       created = await startDirectSession(nexus, {
         projectId: target.id,
-        name: buildDirectAgentName(prompt, account.provider),
+        name: buildDirectAgentName(prompt, account.provider, t('directSession.untitled')),
         provider: account.provider,
         profile: account.profile,
         model: model.trim() || undefined,

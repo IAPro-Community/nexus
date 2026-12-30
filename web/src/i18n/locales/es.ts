@@ -1877,6 +1877,7 @@ export const es = {
     edgesCount_other: '{{count}} conexiones',
   },
   directSession: {
+    untitled: 'Conversación',
     localHint:
       'Para usar IA, conecta un proveedor en Cuentas y vuelve a intentarlo. Para trabajar en local, cierra esta ventana y abre la terminal del proyecto.',
     loadFailed:
@@ -4727,10 +4728,10 @@ export const es = {
     cloneUrl: 'URL del Repositorio Git',
     cloneDest: 'Carpeta de Destino',
     cloning: 'Clonando…',
-    browseOS: 'Explorar Carpetas en SO…',
+    browseOS: 'Elige la carpeta',
     pathPlaceholder: 'Escribe una ruta y presiona Enter…',
-    scanOS: 'Escanear Proyectos del Sistema…',
-    scanning: 'Escaneando sistema…',
+    scanOS: 'Buscar proyectos en este equipo…',
+    scanning: 'Buscando en el equipo…',
     scanFound_one: '{{count}} repositorio Git encontrado',
     scanFound_other: '{{count}} repositorios Git encontrados',
     scanEmpty: 'No se encontraron repositorios Git en los directorios predeterminados.',
@@ -4738,9 +4739,9 @@ export const es = {
     newFolder: 'Nueva Carpeta',
     createFolder: 'Crear Carpeta',
     folderName: 'Nombre de la Carpeta',
-    bookmarks: 'Acceso Rápido del SO',
+    bookmarks: 'Accesos directos',
     openInFM: 'Abrir en Administrador de Archivos',
-    openInTerm: 'Abrir en Terminal Nativo',
+    openInTerm: 'Abrir en una terminal',
     openInEditor: 'Abrir en VS Code / Cursor',
     importProject: 'Importar Proyecto',
     gitDetected: 'Repositorio Git ({{branch}})',
