@@ -55,7 +55,10 @@ export function canManuallySelectResourceAccount(account: ManualResourceCandidat
   }
 
   if (reason === 'UNSUPPORTED_QUOTA') return true;
-  if (reason === 'UNKNOWN_QUOTA') return account.available;
+  if (reason === 'UNKNOWN_QUOTA') {
+    const { unknown_quota: unmeasured, exhausted_windows: spent } = account.avail_reasons || {};
+    return account.available || Boolean(unmeasured && !spent?.length);
+  }
 
   return account.available && account.eligibility?.eligible !== false;
 }

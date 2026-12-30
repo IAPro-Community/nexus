@@ -44,6 +44,22 @@ describe('manual resource selection', () => {
     );
   });
 
+  // A login made a moment ago has no balance yet. The server relaxes only that
+  // for an account a person picks, so the screen must not hide it.
+  it('allows an account whose only obstacle is a quota never measured', () => {
+    const eligibility = { eligible: false, reason: 'UNKNOWN_QUOTA', confidence: 'UNKNOWN' };
+    const unmeasured = { available: false, eligibility, avail_reasons: { unknown_quota: true } };
+    expect(canManuallySelectResourceAccount(account(unmeasured))).toBe(true);
+    expect(
+      canManuallySelectResourceAccount(
+        account({
+          ...unmeasured,
+          avail_reasons: { unknown_quota: true, exhausted_windows: ['5h'] },
+        }),
+      ),
+    ).toBe(false);
+  });
+
   it.each([
     ['authentication is missing', { authenticated: false }],
     ['the provider is unavailable', { health: 'unavailable' }],
