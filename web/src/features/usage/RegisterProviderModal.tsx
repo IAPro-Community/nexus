@@ -79,9 +79,7 @@ export const RegisterProviderModal: React.FC<RegisterProviderModalProps> = ({
       return;
     }
     if (requiresName) {
-      setError(
-        'Este provedor já possui um perfil. Conclua o login em Uso/Contas ou informe um nome diferente para adicionar outra conta.',
-      );
+      setError(t('usage.extraAccountNeedsName'));
       return;
     }
     const cleanProfile = profileName.trim() || selectedProvider;
@@ -108,8 +106,9 @@ export const RegisterProviderModal: React.FC<RegisterProviderModalProps> = ({
         await onRegistered(selectedProvider, cleanProfile);
       } catch (followUpError) {
         toast.error(
-          'Perfil registrado, mas não foi possível abrir o próximo passo: ' +
-            (followUpError instanceof Error ? followUpError.message : String(followUpError)),
+          t('usage.registerFollowUpFailed', {
+            error: followUpError instanceof Error ? followUpError.message : String(followUpError),
+          }),
         );
       }
     } catch (err) {
@@ -144,8 +143,7 @@ export const RegisterProviderModal: React.FC<RegisterProviderModalProps> = ({
 
         {!loading && providers.every((provider) => !provider.installed) && (
           <div className={styles.intro}>
-            Nenhuma CLI compatível está disponível para cadastro. Instale uma ferramenta oficial e
-            volte para verificar o ambiente:{' '}
+            {t('usage.noAiInstalled')}{' '}
             {OFFICIAL_PROVIDER_INSTALL_GUIDES.map((guide) => (
               <a
                 key={guide.label}
@@ -191,7 +189,7 @@ export const RegisterProviderModal: React.FC<RegisterProviderModalProps> = ({
                       {getRegistrationBadge(prov)}
                     </span>
                     <span className={styles.providerMeta}>
-                      <span>{prov.version || 'Versão indisponível'}</span>
+                      <span>{prov.version || t('usage.versionUnavailable')}</span>
                       {prov.binary_path ? <code>{prov.binary_path}</code> : null}
                     </span>
                   </span>
@@ -206,12 +204,7 @@ export const RegisterProviderModal: React.FC<RegisterProviderModalProps> = ({
           </ChoiceGroup>
         ) : null}
 
-        {requiresName ? (
-          <p className={styles.intro}>
-            Já existe um perfil deste provedor. Para adicionar outra conta, informe um nome de
-            perfil diferente; para continuar com a conta atual, conclua o login em Uso/Contas.
-          </p>
-        ) : null}
+        {requiresName ? <p className={styles.intro}>{t('usage.extraAccountHint')}</p> : null}
 
         {selectedRegistration?.host_session?.available &&
         selectedProvider.toLowerCase() !== 'agy' ? (
@@ -259,7 +252,7 @@ export const RegisterProviderModal: React.FC<RegisterProviderModalProps> = ({
             onChange={setProfileName}
             placeholder={
               selectedProvider
-                ? `ex: ${selectedProvider}-work, pessoal`
+                ? t('usage.profileNameExample', { provider: selectedProvider })
                 : t('usage.profileNamePlaceholder')
             }
           />

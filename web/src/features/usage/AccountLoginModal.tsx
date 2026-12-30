@@ -75,15 +75,11 @@ export const AccountLoginModal: React.FC<AccountLoginModalProps> = ({
     try {
       const updated = await nexus.refreshResources(provider, profile);
       if (!isProviderLoginVerified(updated.accounts || [], provider, profile)) {
-        toast.error(
-          'Login ainda não confirmado para esta conta. Conclua o login oficial e tente novamente.',
-        );
+        toast.error(t('usage.loginNotConfirmed'));
         return;
       }
       await onLoginSuccess();
-      toast.success(
-        'Autenticação confirmada. A disponibilidade de cota é verificada separadamente.',
-      );
+      toast.success(t('usage.loginConfirmed'));
       onClose();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
@@ -169,7 +165,7 @@ export const AccountLoginModal: React.FC<AccountLoginModalProps> = ({
               </div>
               {activeProvider && (
                 <div className={styles.activeProviderBadge}>
-                  <Check size={12} style={{ color: 'var(--nx-success)' }} />
+                  <Check size={12} className={styles.activeProviderIcon} />
                   <span>
                     {t('usage.opencodeActiveProvider', {
                       provider: activeProvider,
