@@ -31,7 +31,9 @@ func connectTestServer(t *testing.T) *Server {
 func connectToken(t *testing.T, session RemoteConnectSession) string {
 	t.Helper()
 	token, ok := strings.CutPrefix(session.URL, connectTestURL+"/#nexus_bootstrap=")
-	if !ok || token == "" {
+	// embed=1 tells the Connect app that this computer may be shown in a frame.
+	token, embeddable := strings.CutSuffix(strings.Split(token, "&route=")[0], "&embed=1")
+	if !ok || !embeddable || token == "" {
 		t.Fatalf("unexpected session address: %s", session.URL)
 	}
 	return token

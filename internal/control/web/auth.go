@@ -67,6 +67,8 @@ type Session struct {
 	// ConnectDeviceID links a session opened through Remote Connect to its
 	// durable device grant, so revoking the device also ends the session.
 	ConnectDeviceID string
+	// Embedded marks a Connect session shown inside the Connect frame.
+	Embedded bool
 }
 
 // managerLANSessionContextKey marks the ephemeral role installed by the
@@ -705,6 +707,7 @@ func (a *AuthManager) RotateSession(oldSessionID string) (*Session, error) {
 		Role:           previous.Role,
 
 		ConnectDeviceID: previous.ConnectDeviceID,
+		Embedded:        previous.Embedded,
 	}
 	delete(a.sessions, oldSessionID)
 	a.sessions[sessID] = sess

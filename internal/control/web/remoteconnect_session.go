@@ -83,7 +83,8 @@ func (s *Server) OpenConnectSession(role, connectDeviceID, route string) (Remote
 	if err != nil {
 		return RemoteConnectSession{}, err
 	}
-	link := *address + "/#nexus_bootstrap=" + token
+	// embed=1 lets the Connect app show this computer in a frame.
+	link := *address + "/#nexus_bootstrap=" + token + "&embed=1"
 	if route != "" {
 		link += "&route=" + url.QueryEscape(route)
 	}

@@ -209,7 +209,7 @@ func (h *APIHandler) handleSession(w http.ResponseWriter, r *http.Request) {
 		if remaining < 1 {
 			remaining = 1
 		}
-		http.SetCookie(w, &http.Cookie{
+		http.SetCookie(w, frameCookie(&http.Cookie{
 			Name:     sessionCookieName,
 			Value:    sess.ID,
 			Path:     "/",
@@ -218,7 +218,7 @@ func (h *APIHandler) handleSession(w http.ResponseWriter, r *http.Request) {
 			Secure:   h.auth != nil && (h.auth.IsTunnelActive() || !isLoopbackHost(h.auth.listenHost)),
 			Expires:  sess.ExpiresAt,
 			MaxAge:   remaining,
-		})
+		}, sess))
 	}
 	payload := map[string]any{
 		"authenticated": true,

@@ -326,7 +326,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 // browser restarts (up to the session's expiry). Server-side idle/absolute TTL
 // still applies; remote sessions never survive a Nexus server restart.
 func (s *Server) setAuthenticatedSessionCookie(w http.ResponseWriter, r *http.Request, sess *Session) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, frameCookie(&http.Cookie{
 		Name:     sessionCookieName,
 		Value:    sess.ID,
 		Path:     "/",
@@ -335,7 +335,7 @@ func (s *Server) setAuthenticatedSessionCookie(w http.ResponseWriter, r *http.Re
 		Secure:   s.cookieSecure() && !s.auth.directLocalRequest(r),
 		Expires:  sess.ExpiresAt,
 		MaxAge:   int(sessionTTL.Seconds()),
-	})
+	}, sess))
 }
 
 func (s *Server) handleSessionRotate(w http.ResponseWriter, r *http.Request) {
@@ -389,7 +389,7 @@ func (s *Server) handleSessionLogout(w http.ResponseWriter, r *http.Request) {
 		resumeRevokeErr = s.revokeRemoteResumeByConnectDevice(r.Context(), sess.ConnectDeviceID)
 	}
 	clearRemoteResumeCookie(w)
-	http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: "", Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1, Expires: time.Unix(1, 0), Secure: s.cookieSecure()})
+	http.SetCookie(w, frameCookie(&http.Cookie{Name: sessionCookieName, Value: "", Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1, Expires: time.Unix(1, 0), Secure: s.cookieSecure()}, sess))
 	s.clearLoopbackDeviceCookie(w)
 	if resumeRevokeErr != nil {
 		writeError(w, http.StatusServiceUnavailable, "session ended, but persistent resume revocation failed")
@@ -436,6 +436,12 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 		}
 
 		h := w.Header()
+		// Nexus Connect shows this computer inside its own page, but only on the
+		// tunnel address it handed out.
+		frameAncestors := "'none'"
+		if s.connectFrameable(r.Host) {
+			frameAncestors = connectAppOrigin
+		}
 		h.Set("Content-Security-Policy",
 			"default-src 'self' wails:; "+
 				"script-src 'self' wails:; "+
@@ -445,7 +451,7 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 				"connect-src 'self' ws: wss: wails:; "+
 				"base-uri 'self'; "+
 				"form-action 'self'; "+
-				"frame-ancestors 'none'; "+
+				"frame-ancestors "+frameAncestors+"; "+
 				"object-src 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
@@ -454,7 +460,9 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 		// action fails silently in the browser pane. Camera and the rest stay
 		// denied.
 		h.Set("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=()")
-		h.Set("X-Frame-Options", "DENY")
+		if frameAncestors == "'none'" {
+			h.Set("X-Frame-Options", "DENY")
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -1010,6 +1018,9 @@ func (s *Server) handleAuthBootstrap(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Token string `json:"token"`
+		// Embedded is the page saying it runs inside the Connect frame. It only
+		// picks cookie attributes, and only for Connect sessions.
+		Embedded bool `json:"embedded"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil || body.Token == "" {
 		writeError(w, http.StatusBadRequest, "missing bootstrap token")
@@ -1028,7 +1039,10 @@ func (s *Server) handleAuthBootstrap(w http.ResponseWriter, r *http.Request) {
 		}
 		label, kind := DeviceLabelFromUserAgent(r.UserAgent())
 		_, _ = s.auth.AnnotateDevice(sess.ID, label, kind)
-		s.maybeIssueRemoteResumeGrant(w, r, sess)
+		// A framed session reconnects through Connect, not by a resume cookie.
+		if !body.Embedded || !s.auth.MarkEmbedded(sess.ID) {
+			s.maybeIssueRemoteResumeGrant(w, r, sess)
+		}
 	}
 	s.setAuthenticatedSessionCookie(w, r, sess)
 	s.setLoopbackDeviceCookie(w, r)
