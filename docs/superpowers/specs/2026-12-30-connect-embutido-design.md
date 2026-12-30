@@ -40,9 +40,13 @@ Lado Connect (IAPro-SDK, `services/remote-registry`):
 2. Tela do visualizador: altura acompanha o teclado (`visualViewport`), áreas
    seguras, volta à mesma tela ao reconectar, tela ligada (wake lock),
    microfone e área de transferência delegados.
-3. Se o navegador bloquear o cookie ou o Nexus não responder, abrir em tela
-   cheia como hoje.
+3. Se o navegador bloquear o cookie, abrir em tela cheia como hoje. Se o
+   computador demorar 20 s, a barra oferece a página inteira, sem sair sozinho:
+   num celular com rede lenta, navegar por conta própria atrapalharia.
 4. CSP: `frame-src https://*.trycloudflare.com`.
+
+Sair dentro do quadro (`remoteconnect:leave`) fecha o visualizador em vez de
+reconectar, o que desfaria o logout.
 
 Protocolo neutro (`remoteconnect:*`), sem nada específico do Nexus no SDK.
 
