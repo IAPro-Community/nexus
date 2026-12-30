@@ -75,12 +75,17 @@ func (h *NexusHandler) handleProjectSummaries(w http.ResponseWriter, r *http.Req
 
 // handleProjectDetail GET/PATCH/DELETE /api/v1/projects/{id}
 func (h *NexusHandler) handleProjectDetail(w http.ResponseWriter, r *http.Request) {
-	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/projects/"), "/")
-	if len(parts) == 0 || parts[0] == "" {
+	// This is the router's fallback, so it also receives unknown routes under a
+	// project. They must not act on the project itself.
+	id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/projects/"), "/")
+	if id == "" {
 		writeError(w, http.StatusNotFound, "missing project id")
 		return
 	}
-	id := parts[0]
+	if strings.Contains(id, "/") {
+		writeError(w, http.StatusNotFound, "unknown project route")
+		return
+	}
 
 	switch r.Method {
 	case http.MethodGet:

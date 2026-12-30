@@ -138,3 +138,35 @@ func TestHandleProjectDeleteSeesTheAgentOfTheChat(t *testing.T) {
 		t.Fatalf("status = %d %s, want 409", rec.Code, rec.Body)
 	}
 }
+
+// A mistyped or unknown route under a project must never act on the project.
+func TestHandleProjectDetailRejectsUnknownSubPath(t *testing.T) {
+	n, handler, proj := openTestWebProjectHarness(t)
+	rec := httptest.NewRecorder()
+	handler.handleProjectDetail(rec, httptest.NewRequest(http.MethodDelete, "/api/v1/projects/"+proj.ID+"/chat/sessions/wchat_1", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d %s, want 404", rec.Code, rec.Body)
+	}
+	st, _ := n.OpenProject()
+	if _, err := st.GetProject(proj.ID); err != nil {
+		t.Fatalf("project was deleted by an unknown route: %v", err)
+	}
+}
+
+func TestHandleAgentDetailRejectsUnknownSubPath(t *testing.T) {
+	n, handler, proj := openTestWebProjectHarness(t)
+	handler.agents = nexus.NewAgentApplicationService(n)
+	st, _ := n.OpenProject()
+	agent, err := st.CreateAgent(store.Agent{ProjectID: proj.ID, Name: "Keep me"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	handler.handleAgentDetail(rec, httptest.NewRequest(http.MethodDelete, "/api/v1/agents/"+agent.ID+"/sessions/1", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d %s, want 404", rec.Code, rec.Body)
+	}
+	if _, err := st.GetAgent(agent.ID, proj.ID); err != nil {
+		t.Fatalf("agent was deleted by an unknown route: %v", err)
+	}
+}

@@ -106,9 +106,15 @@ func (h *NexusHandler) handleAgentCreate(w http.ResponseWriter, r *http.Request)
 
 // handleAgentDetail GET/PATCH/DELETE /api/v1/agents/{id}
 func (h *NexusHandler) handleAgentDetail(w http.ResponseWriter, r *http.Request) {
-	id := agentIDFromPath(r.URL.Path)
+	// Fallback of the agent router: unknown routes under an agent must not act
+	// on the agent itself.
+	id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/agents/"), "/")
 	if id == "" {
 		writeError(w, http.StatusNotFound, "missing agent id")
+		return
+	}
+	if strings.Contains(id, "/") {
+		writeError(w, http.StatusNotFound, "unknown agent route")
 		return
 	}
 	switch r.Method {
