@@ -607,6 +607,8 @@ jobs:
     name: Desktop Linux (Wails v3 native build)
     runs-on: ubuntu-24.04
     needs: frontend
+    outputs:
+      native_allowed: ${{ steps.nex-linux-artifacts.outputs.allowed }}
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/linux-native-deps
@@ -1570,11 +1572,33 @@ jobs:
           cache: false
       - name: Resolve snapshot version from VERSION
         run: echo "NEXUS_VERSION=$(tr -d '\r\n' < VERSION)" >> "$GITHUB_ENV"
+      - name: Download certified Linux Desktop and HUD
+        if: needs.desktop-linux.outputs.native_allowed == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-linux-${{ github.sha }}
+          path: ${{ runner.temp }}/native-linux
+      - name: Prepare package contents
+        env:
+          NATIVE_ALLOWED: ${{ needs.desktop-linux.outputs.native_allowed }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$NATIVE_ALLOWED" = "true" ]; then
+            scripts/stage-linux-native.sh "$RUNNER_TEMP/native-linux"
+            echo "GORELEASER_CONFIG=.goreleaser.yaml" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Desktop/HUD are withheld by the NEX gate; packaging the CLI only."
+            echo "GORELEASER_CONFIG=$(scripts/goreleaser-cli-only.sh)" >> "$GITHUB_ENV"
+          fi
       - uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
           version: v2.18.0
-          args: release --snapshot --clean
+          args: release --snapshot --clean --config ${{ env.GORELEASER_CONFIG }}
+      - name: Verify the package has CLI, Desktop and HUD
+        if: needs.desktop-linux.outputs.native_allowed == 'true'
+        run: scripts/verify-deb.sh dist/*_linux_amd64.deb
       - name: Verify Nexus v1 Linux amd64 artifacts
         run: |
           set -euo pipefail
@@ -1594,7 +1618,7 @@ jobs:
   package-smoke-deb:
     name: Smoke DEB install
     runs-on: ubuntu-latest
-    needs: snapshot
+    needs: [snapshot, desktop-linux]
     container: ubuntu:24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -1603,23 +1627,37 @@ jobs:
           path: ${{ runner.temp }}/nexus-deb-smoke-dist
       - name: Install DEB and run nexus version
         shell: bash
+        env:
+          NATIVE_ALLOWED: ${{ needs.desktop-linux.outputs.native_allowed }}
         run: |
           set -euo pipefail
           deb="$(find "$RUNNER_TEMP/nexus-deb-smoke-dist" -maxdepth 1 \( -name '*_linux_amd64.deb' -o -name '*_linux_x86_64.deb' \) | head -n1)"
           test -n "$deb"
-          if ! dpkg -i "$deb"; then
-            apt-get update
-            apt-get install -f -y
-          fi
+          apt-get update
+          # apt resolves the declared libraries, as a software center would.
+          apt-get install -y "$(realpath "$deb")"
           installed_path="$(command -v nexus)"
           test -n "$installed_path"
           nexus version
-          dpkg -r nexus
-          hash -r
-          if [ -e "$installed_path" ]; then
-            echo "nexus binary still exists after DEB uninstall: $installed_path" >&2
-            exit 1
+          if [ "$NATIVE_ALLOWED" = "true" ]; then
+            apt-get install -y desktop-file-utils
+            for bin in nexus-desktop nexus-hud; do
+              if ldd "/usr/local/bin/$bin" | grep -F 'not found'; then
+                echo "$bin has unresolved libraries" >&2
+                exit 1
+              fi
+            done
+            desktop-file-validate /usr/share/applications/com.iapro.nexus.desktop.desktop
+            desktop-file-validate /usr/share/applications/iapro-nexus-hud.desktop
           fi
+          apt-get remove -y nexus
+          hash -r
+          for bin in nexus nexus-desktop nexus-hud; do
+            if [ -e "/usr/local/bin/$bin" ]; then
+              echo "$bin still exists after DEB uninstall" >&2
+              exit 1
+            fi
+          done
           if command -v nexus >/dev/null 2>&1; then
             echo "another nexus command is still resolvable after DEB uninstall: $(command -v nexus)" >&2
             exit 1

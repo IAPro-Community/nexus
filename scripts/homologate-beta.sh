@@ -235,12 +235,29 @@ fi
 # is only created after homologation), otherwise the DEB smoke below is unable
 # to assert the packaged identity.
 export NEXUS_VERSION="$EXPECTED_VERSION"
-goreleaser release --snapshot --clean 2>&1 | tee "$OUT/goreleaser-snapshot.log"
+if [ "${NEXUS_SKIP_DESKTOP:-0}" != "1" ]; then
+  # The package carries Desktop and HUD: archive the builds above as CI does.
+  NATIVE_OUT="$OUT/native-linux"
+  rm -rf "$NATIVE_OUT"
+  mkdir -p "$NATIVE_OUT"
+  tar -czf "$NATIVE_OUT/nexus-desktop_Linux_x86_64.tar.gz" \
+    -C cmd/nexus-desktop/build/bin nexus-desktop -C "$PWD/internal/desktop/assets/brand" nexus-icon-256.png
+  tar -czf "$NATIVE_OUT/nexus-hud_Linux_x86_64.tar.gz" \
+    -C cmd/nexus-hud/build/bin nexus-hud -C "$PWD/internal/desktop/assets/brand" nexus-icon-256.png nex-hud-icon-256.png
+  scripts/stage-linux-native.sh "$NATIVE_OUT"
+  GORELEASER_CONFIG=.goreleaser.yaml
+else
+  GORELEASER_CONFIG="$(scripts/goreleaser-cli-only.sh)"
+fi
+goreleaser release --snapshot --clean --config "$GORELEASER_CONFIG" 2>&1 | tee "$OUT/goreleaser-snapshot.log"
 test -f dist/checksums.txt
 test -f dist/nexus_Linux_x86_64.tar.gz
 test "$(find dist -maxdepth 1 -name 'nexus_Linux_*.tar.gz' | wc -l)" -eq 1
 DEB_PATH="$(find dist -maxdepth 1 \( -name '*_linux_amd64.deb' -o -name '*_linux_x86_64.deb' \) | head -n1)"
 test -n "$DEB_PATH"
+if [ "${NEXUS_SKIP_DESKTOP:-0}" != "1" ]; then
+  scripts/verify-deb.sh "$DEB_PATH"
+fi
 test "$(find dist -maxdepth 1 -name '*.rpm' | wc -l)" -eq 0
 test "$(find dist -maxdepth 1 \( -name '*Darwin*' -o -name '*Windows*' -o -name '*arm64*' \) | wc -l)" -eq 0
 

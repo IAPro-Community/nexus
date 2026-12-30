@@ -308,13 +308,6 @@ jobs:
         run: |
           go test -race -timeout=30m ./...
           go vet ./...
-      - uses: goreleaser/goreleaser-action@v6
-        env:
-          GORELEASER_CURRENT_TAG: ${{ inputs.version || github.ref_name }}
-        with:
-          distribution: goreleaser
-          version: v2.18.0
-          args: release --clean --skip=publish
       - name: Promote exact-SHA Linux desktop artifact
         env:
           GH_TOKEN: ${{ github.token }}
@@ -325,6 +318,17 @@ jobs:
           gh run download "$CI_RUN_ID" --name "desktop-linux-${GITHUB_SHA}" --dir native-artifacts
           test -f native-artifacts/nexus-desktop_Linux_x86_64.tar.gz
           test -f native-artifacts/nexus-hud_Linux_x86_64.tar.gz
+      - name: Stage Linux Desktop and HUD into the package
+        run: scripts/stage-linux-native.sh native-artifacts
+      - uses: goreleaser/goreleaser-action@v6
+        env:
+          GORELEASER_CURRENT_TAG: ${{ inputs.version || github.ref_name }}
+        with:
+          distribution: goreleaser
+          version: v2.18.0
+          args: release --clean --skip=publish
+      - name: Verify the package has CLI, Desktop and HUD
+        run: scripts/verify-deb.sh dist/*_linux_amd64.deb
       - name: Promote exact-SHA certified native artifacts
         env:
           GH_TOKEN: ${{ github.token }}

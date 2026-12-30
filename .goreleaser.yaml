@@ -55,6 +55,7 @@ nfpms:
     formats:
       - deb
     bindir: /usr/local/bin
+    # native-begin
     # Desktop/HUD are built on Ubuntu 24.04 against GTK 3 and WebKitGTK 4.1.
     dependencies:
       - libc6 (>= 2.39)
@@ -62,6 +63,7 @@ nfpms:
       - libwebkit2gtk-4.1-0
       - libsoup-3.0-0
       - libx11-6
+    # native-end
     contents:
       - src: ./LICENSE
         dst: /usr/share/doc/nexus/LICENSE
@@ -73,6 +75,7 @@ nfpms:
       - src: ./packaging/linux/.nexus-rpm
         dst: /usr/local/bin/.nexus-rpm
         packager: rpm
+      # native-begin
       # Desktop and HUD come from the certified desktop-linux job, staged by
       # scripts/stage-linux-native.sh before GoReleaser runs.
       - src: ./.release-native/nexus-desktop
@@ -99,6 +102,7 @@ nfpms:
         dst: /usr/share/icons/hicolor/256x256/apps/iapro-nexus-hud.png
         file_info:
           mode: 0644
+      # native-end
 
 changelog:
   sort: asc
