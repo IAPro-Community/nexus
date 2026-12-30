@@ -23,28 +23,28 @@
 
 ### T1. Previsão semanal
 Arquivos: `internal/core/quota/insight.go`, `internal/nexus/capacitymonitor/pace.go` e testes.
-- [ ] Testes: 7 dias com 30 min de amostras → nil; com 12 h → previsão; 5 h com 20 min → previsão. Semanal com 17% usado, 79% decorrido e `exhausts` → `ready`; 60%/47% → `attention`; 82% usado → `attention`.
-- [ ] Rodar e ver falhar; implementar `longWindowMinSpan = 12 * time.Hour` e a condição de `Pace`; rodar e commitar.
+- [x] Testes: 7 dias com 30 min de amostras → nil; com 12 h → previsão; 5 h com 20 min → previsão. Semanal com 17% usado, 79% decorrido e `exhausts` → `ready`; 60%/47% → `attention`; 82% usado → `attention`.
+- [x] Rodar e ver falhar; implementar `longWindowMinSpan = 12 * time.Hour` e a condição de `Pace`; rodar e commitar.
 
 ### T2. Modelo de ritmo
 Criar `web/src/features/usage/managerPaceModel.ts` e teste.
 - `paceAccounts(rows, now): PaceAccount[]` com `{ id, name, provider, row, used, elapsed, pace, reset, status, reason }`.
 - `status`: `ok | attention | unknown`; `reason`: `limited | target | fast | low | stale | login`.
 - `PACE_AHEAD = 10`; `usageBands`, `usageShare`, `weekCalendar(accounts, now)`, `teamGroups`.
-- [ ] Testes do foco 3 e 4, contagem que soma o total e casos do spec; implementar; commitar.
+- [x] Testes do foco 3 e 4, contagem que soma o total e casos do spec; implementar; commitar.
 
 ### T3. Preferência e drawer de aparência
 Criar `managerPreferences.ts` (`useManagerCosts(): [boolean, (v: boolean) => void]`), `ManagerAppearanceDrawer.tsx` e `features/settings/ThemeGrid.tsx` (extraído de `ThemePicker`).
-- [ ] Testes: 20 temas, troca persiste, valores começam desligados; implementar; commitar.
+- [x] Testes: 20 temas, troca persiste, valores começam desligados; implementar; commitar.
 
 ### T4. Contas, relatórios e histórico com `showCosts` e `portal`
 Modificar `ManagerAccountsPanel`, `ManagerReportsPanel`, `ManagerReportGroups`, `ManagerHistoryPanel`, `managerReportModel`, `ManagerManualSubscriptions`. Padrão das props mantém o comportamento atual.
-- [ ] Testes do foco 1 e 2, CSV sem as seis colunas de custo, filtro "risco" igual ao modelo; implementar; commitar.
+- [x] Testes do foco 1 e 2, CSV sem as seis colunas de custo, filtro "risco" igual ao modelo; implementar; commitar.
 
 ### T5. Página e gráficos
 Criar `useManagerData.ts`, `ManagerCharts.tsx`, `ManagerTeamsPanel.tsx`, `ManagerValuesPanel.tsx`; reescrever `ManagerOverviewPanel` e `ManagerPanelApp`; acrescentar dispersão, projeção e tendência em `ManagerUsagePanel`.
-- [ ] Testes: indicadores iguais às listas, estados vazios, navegação, foco 5; implementar; commitar.
+- [x] Testes: indicadores iguais às listas, estados vazios, navegação, foco 5; implementar; commitar.
 
 ### T6. Fechamento
-- [ ] Anúncio (revisão 10), tipos, eslint, stylelint, prettier, vitest, build e testes Go dos pacotes tocados.
-- [ ] Navegador: 20 temas, 390 px, teclado, console limpo, com dados de exemplo.
+- [x] Anúncio (revisão 10), tipos, eslint, stylelint, prettier, vitest, build e testes Go dos pacotes tocados.
+- [x] Navegador: 20 temas, 390 px, teclado, console limpo, com dados de exemplo.

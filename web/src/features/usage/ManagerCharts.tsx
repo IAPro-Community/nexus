@@ -31,6 +31,12 @@ export function useManagerFormat() {
   };
 }
 
+/** Product name of a provider; an unknown one keeps its own identifier. */
+export function useProviderName(): (provider: string) => string {
+  const { t } = useTranslation();
+  return (provider) => t(`manager.usage.provider.${provider}`, { defaultValue: provider });
+}
+
 export function ManagerCard({
   id,
   title,
@@ -98,6 +104,7 @@ export function UsageShareCard({
 }) {
   const { t } = useTranslation();
   const { percent } = useManagerFormat();
+  const providerName = useProviderName();
   const [chosen, setChosen] = useState('');
   const provider = providers.includes(chosen) ? chosen : (providers[0] ?? '');
   const items = usageShare(accounts, provider);
@@ -122,7 +129,7 @@ export function UsageShareCard({
             ariaLabel={t('manager.usage.filterProvider')}
             value={provider}
             onChange={setChosen}
-            options={providers.map((value) => ({ value, label: value }))}
+            options={providers.map((value) => ({ value, label: providerName(value) }))}
           />
         ) : undefined
       }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Segmented } from '../../design-system';
 import type { ManagerProviderResource } from '../../typeDefs/usage';
+import { useProviderName } from './ManagerCharts';
 import { ManagerHistoryPanel } from './ManagerHistoryPanel';
 import { ManagerOverviewTeamsCard } from './ManagerOverviewTeamsCard';
 import { ManagerReportsPanel } from './ManagerReportsPanel';
@@ -24,6 +25,7 @@ export function ManagerTeamsPanel({
   onAssign: () => void;
 }) {
   const { t } = useTranslation();
+  const providerName = useProviderName();
   const [section, setSection] = useState<Section>('teams');
   const teams = groupAccounts(accounts, (item) => item.row.assignment?.team ?? '');
   const named = teams.some((team) => team.key);
@@ -71,7 +73,7 @@ export function ManagerTeamsPanel({
             <ManagerOverviewTeamsCard
               id="manager-providers-title"
               title={t('manager.portal.byProvider')}
-              groups={groupAccounts(accounts, (item) => item.provider)}
+              groups={groupAccounts(accounts, (item) => providerName(item.provider))}
               emptyLabel={t('manager.usage.unknown')}
             />
           </div>

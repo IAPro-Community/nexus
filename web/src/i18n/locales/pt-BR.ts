@@ -2995,6 +2995,8 @@ export const ptBR = {
     portal: {
       teamsNav: 'Equipes',
       valuesNav: 'Valores',
+      refresh: 'Atualizar',
+      followSystemHint: 'Escolher um tema abaixo desliga esta opção.',
       readAt: 'Lido às {{time}}',
       appearance: 'Aparência',
       appearanceHint: 'Vale só para este navegador.',
@@ -3012,7 +3014,7 @@ export const ptBR = {
       },
       kpi: {
         ok: 'contas com folga',
-        attention: 'precisam de atenção',
+        attention: 'em atenção',
         unknown: 'sem leitura atual',
         of: '{{value}} de {{total}}',
         free: 'contas {{provider}} livres, somando a cota',

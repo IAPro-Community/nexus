@@ -2999,6 +2999,8 @@ export const es = {
     portal: {
       teamsNav: 'Equipos',
       valuesNav: 'Valores',
+      refresh: 'Actualizar',
+      followSystemHint: 'Elegir un tema abajo desactiva esta opción.',
       readAt: 'Leído a las {{time}}',
       appearance: 'Apariencia',
       appearanceHint: 'Solo se aplica a este navegador.',
@@ -3016,7 +3018,7 @@ export const es = {
       },
       kpi: {
         ok: 'cuentas con margen',
-        attention: 'requieren atención',
+        attention: 'en atención',
         unknown: 'sin lectura actual',
         of: '{{value}} de {{total}}',
         free: 'cuentas {{provider}} libres, sumando la cuota',

@@ -1,6 +1,6 @@
 # Manager: novo visual, temas, valores opcionais e gráficos de gestão
 
-Status: aguardando aprovação.
+Status: aprovado em 30/12/2026 e implementado.
 
 ## Intenção
 Quem administra as contas precisa ver, sem interpretar números soltos, quais

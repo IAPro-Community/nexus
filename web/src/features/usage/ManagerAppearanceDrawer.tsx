@@ -41,7 +41,7 @@ export function ManagerAppearanceDrawer({
             follow ? theme.setScheme('system') : theme.setPreset(theme.preset)
           }
           label={t('settings.followSystem')}
-          description={t('settings.followSystemHint')}
+          description={t('manager.portal.followSystemHint')}
         />
         <Switch
           checked={theme.density === 'compact'}

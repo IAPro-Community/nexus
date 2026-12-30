@@ -80,6 +80,7 @@ const ManagerPanel: React.FC = () => {
   const [requestedView, setView] = useState<ManagerView>(() => readView(window.location.search));
   const [showCosts, setShowCosts] = useManagerCosts();
   const [appearance, setAppearance] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   // The values area does not exist while the amounts are hidden.
   const view = requestedView === 'values' && !showCosts ? 'overview' : requestedView;
   const [search, setSearch] = useState(() => window.location.search);
@@ -301,9 +302,10 @@ const ManagerPanel: React.FC = () => {
               onClick={() => {
                 void load(false);
                 void data.reload();
+                setRefresh((count) => count + 1);
               }}
             >
-              <RefreshCw size={14} aria-hidden="true" /> {t('usage.managerReload')}
+              <RefreshCw size={14} aria-hidden="true" /> {t('manager.portal.refresh')}
             </Button>
             <Button aria-haspopup="dialog" onClick={() => setAppearance(true)}>
               <Palette size={14} aria-hidden="true" /> {t('manager.portal.appearance')}
@@ -354,6 +356,7 @@ const ManagerPanel: React.FC = () => {
                 <ManagerUsagePanel
                   accounts={accounts}
                   active
+                  refresh={refresh}
                   search={search}
                   pace={pace}
                   forecasts={forecasts}
@@ -366,6 +369,7 @@ const ManagerPanel: React.FC = () => {
               <section hidden={view !== 'accounts'}>
                 <ManagerAccountsPanel
                   portal
+                  refresh={refresh}
                   showCosts={showCosts}
                   accounts={accounts}
                   now={now}

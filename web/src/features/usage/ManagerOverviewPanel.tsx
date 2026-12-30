@@ -6,6 +6,7 @@ import {
   UsageBandsCard,
   UsageShareCard,
   useManagerFormat,
+  useProviderName,
 } from './ManagerCharts';
 import { ManagerOverviewAttentionCard } from './ManagerOverviewAttentionCard';
 import { ManagerOverviewUsageCard } from './ManagerOverviewUsageCard';
@@ -43,6 +44,7 @@ export function ManagerOverviewPanel({
 }: Props) {
   const { t } = useTranslation();
   const { number } = useManagerFormat();
+  const providerName = useProviderName();
   const count = (status: PaceAccount['status']) =>
     accounts.filter((item) => item.status === status).length;
   const attention = count('attention');
@@ -89,7 +91,7 @@ export function ManagerOverviewPanel({
       value: capacity.total
         ? t('manager.portal.kpi.of', { value: number(capacity.free), total: capacity.total })
         : '—',
-      label: t('manager.portal.kpi.free', { provider }),
+      label: t('manager.portal.kpi.free', { provider: providerName(provider) }),
       onOpen: onOpenUsage,
     },
     {
@@ -142,7 +144,7 @@ export function ManagerOverviewPanel({
           />
           {assignmentsKnown && unassigned ? (
             <ManagerCard id="manager-unassigned-title" title={t('manager.portal.unassignedTitle')}>
-              <div className={styles.attention}>
+              <div className={styles.unassigned}>
                 <p>{t('manager.portal.unassignedText', { count: unassigned })}</p>
                 <Button size="sm" onClick={() => onOpenAccounts('unassigned')}>
                   {t('manager.portal.assign')}

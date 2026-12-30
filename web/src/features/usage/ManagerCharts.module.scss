@@ -106,7 +106,7 @@
     height: 10px;
     margin-right: var(--nx-space-1);
     border: 1px solid var(--nx-border);
-    border-radius: 2px;
+    border-radius: var(--nx-radius-sm);
     background: color-mix(in srgb, var(--nx-accent) var(--level), var(--nx-bg-elevated));
   }
 }

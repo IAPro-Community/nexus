@@ -52,6 +52,8 @@ interface Props {
   /** Declared amounts and renewal dates. Hiding them never erases them. */
   showCosts?: boolean;
   onAssignmentSaved?: () => void;
+  /** Changes when the person asks for a new reading. */
+  refresh?: number;
 }
 
 type Edit = {
@@ -135,6 +137,7 @@ export function ManagerAccountsPanel({
   portal = false,
   showCosts = true,
   onAssignmentSaved,
+  refresh,
 }: Props) {
   const { t, i18n } = useTranslation();
   const [focusedAccountId, setFocusedAccountId] = useState(initialFocusedAccountId);
@@ -202,7 +205,7 @@ export function ManagerAccountsPanel({
   useEffect(() => {
     if (!active) return;
     void reload();
-  }, [active, reload]);
+  }, [active, refresh, reload]);
 
   useEffect(() => {
     if (!active || busy) return;
@@ -681,15 +684,17 @@ export function ManagerAccountsPanel({
             }))}
           />
         ) : null}
-        <Button
-          disabled={busy}
-          onClick={() => {
-            onRefreshAccounts?.();
-            void reload();
-          }}
-        >
-          {t('usage.managerReload')}
-        </Button>
+        {portal ? null : (
+          <Button
+            disabled={busy}
+            onClick={() => {
+              onRefreshAccounts?.();
+              void reload();
+            }}
+          >
+            {t('usage.managerReload')}
+          </Button>
+        )}
         {portal ? null : (
           <Button data-tour="usage-manager-reports" onClick={() => setShowReports(true)}>
             {t('usage.managerReports')}
@@ -880,7 +885,9 @@ export function ManagerAccountsPanel({
                     <Badge
                       tone={
                         tone === 'risk'
-                          ? 'danger'
+                          ? verdict && verdict.reason !== 'limited'
+                            ? 'warning'
+                            : 'danger'
                           : tone === 'warning'
                             ? 'warning'
                             : tone === 'unknown'

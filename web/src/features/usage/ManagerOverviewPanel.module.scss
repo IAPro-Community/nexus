@@ -149,7 +149,11 @@
 }
 
 :global([data-density='compact']) .pace button {
-  padding-block: 4px;
+  padding-block: var(--nx-space-1);
+}
+
+.unassigned p {
+  margin: 0 0 var(--nx-space-3);
 }
 
 .attention {

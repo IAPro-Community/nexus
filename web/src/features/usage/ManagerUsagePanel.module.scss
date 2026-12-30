@@ -20,14 +20,6 @@
   }
 }
 
-.header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--nx-space-3);
-}
-
 .hint {
   color: var(--nx-muted);
   font-size: var(--nx-font-size-sm);

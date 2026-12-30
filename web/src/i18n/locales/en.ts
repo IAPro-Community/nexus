@@ -2974,6 +2974,8 @@ export const en = {
     portal: {
       teamsNav: 'Teams',
       valuesNav: 'Costs',
+      refresh: 'Refresh',
+      followSystemHint: 'Choosing a theme below turns this off.',
       readAt: 'Read at {{time}}',
       appearance: 'Appearance',
       appearanceHint: 'Applies to this browser only.',
@@ -2991,7 +2993,7 @@ export const en = {
       },
       kpi: {
         ok: 'accounts with room',
-        attention: 'need attention',
+        attention: 'needing attention',
         unknown: 'without a current reading',
         of: '{{value}} of {{total}}',
         free: '{{provider}} accounts free, adding up the quota',

@@ -81,12 +81,13 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const render = (trends: ReturnType<typeof managerTrendSeries> = []) =>
+const render = (trends: ReturnType<typeof managerTrendSeries> = [], refresh = 0) =>
   act(async () => {
     root.render(
       <ManagerUsagePanel
         accounts={[]}
         active
+        refresh={refresh}
         search={window.location.search}
         pace={[]}
         forecasts={[]}
@@ -151,10 +152,7 @@ describe('ManagerUsagePanel', () => {
   it('keeps the last charts when a refresh fails', async () => {
     await render();
     mocks.getManagerUsage.mockRejectedValue(new Error('offline'));
-    const refresh = [...container.querySelectorAll('button')].find((button) =>
-      /Atualizar/.test(button.textContent ?? ''),
-    );
-    await act(async () => refresh!.click());
+    await render([], 1);
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('offline');
     expect(container.querySelector('figure')).toBeTruthy();
   });

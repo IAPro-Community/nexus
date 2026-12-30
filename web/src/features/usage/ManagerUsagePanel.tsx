@@ -46,6 +46,8 @@ interface Props {
   active: boolean;
   /** Changes when the address was edited outside, such as with "back". */
   search: string;
+  /** Changes when the person asks for a new reading. */
+  refresh?: number;
   pace: PaceAccount[];
   forecasts: ManagerOverviewForecastItem[];
   forecastState: 'loading' | 'ready' | 'error';
@@ -58,6 +60,7 @@ export function ManagerUsagePanel({
   accounts,
   active,
   search,
+  refresh,
   pace,
   forecasts,
   forecastState,
@@ -103,7 +106,7 @@ export function ManagerUsagePanel({
       if (!document.hidden) void load();
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [active, load]);
+  }, [active, load, refresh]);
 
   const names = useMemo(
     () => new Map(accounts.map((item) => [accountKey(item), item.display_name || item.profile])),
@@ -141,13 +144,6 @@ export function ManagerUsagePanel({
       aria-label={t('manager.usage.title')}
       aria-busy={busy}
     >
-      <header className={styles.header}>
-        <p className={styles.hint}>{t('manager.usage.subtitle')}</p>
-        <Button onClick={() => void load()} disabled={busy}>
-          {t('manager.overviewRefresh')}
-        </Button>
-      </header>
-
       <PaceScatterCard accounts={pace.filter(matches)} onOpenAccount={onOpenAccount} />
 
       <div className={styles.filters} role="search">
