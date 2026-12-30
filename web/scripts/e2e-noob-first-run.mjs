@@ -1,9 +1,12 @@
 #!/usr/bin/env node
-// Real local first-run screen, isolated fixture data, responsive screenshots.
+// A first run as a new person sees it: empty computer, choose a folder, install
+// the AI, sign in and land in a terminal with it. Nothing reaches the network or
+// the real user: the home folder is temporary, PATH holds no AI tool and the
+// vendor installer and login are stand-ins.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
@@ -27,138 +30,177 @@ const viewports = [
   [1440, 900],
 ];
 
+// The official installer is fetched with curl. This one only writes a tool that
+// answers like Claude Code: version, sign-in and a prompt that stays open.
+const FAKE_CURL = `#!/bin/sh
+case "$*" in
+  *claude.ai/install.sh*) ;;
+  *) echo "no network in this test: $*" >&2; exit 7 ;;
+esac
+cat <<'INSTALLER'
+mkdir -p "$HOME/.local/bin"
+cat > "$HOME/.local/bin/claude" <<'TOOL'
+#!/bin/sh
+case "$*" in
+  *--version*) echo "1.0.0 (Claude Code)" ;;
+  *login*)
+    mkdir -p "$HOME/.claude"
+    echo '{"claudeAiOauth":{"accessToken":"fixture","refreshToken":"fixture","expiresAt":4102444800000}}' > "$HOME/.claude/.credentials.json"
+    echo "Login concluido (teste)" ;;
+  *) echo "Claude de teste pronto"; exec cat ;;
+esac
+TOOL
+chmod +x "$HOME/.local/bin/claude"
+echo "Instalado (teste)"
+INSTALLER
+`;
+
+function isolateComputer() {
+  const sandbox = mkdtempSync(path.join(tmpdir(), 'nexus-first-run-'));
+  const home = path.join(sandbox, 'home');
+  const tools = path.join(sandbox, 'bin');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(tools, { recursive: true });
+  writeFileSync(path.join(tools, 'curl'), FAKE_CURL, { mode: 0o755 });
+  // Only node: the folder that holds it may also hold real AI tools.
+  symlinkSync(process.execPath, path.join(tools, 'node'));
+  for (const name of Object.keys(process.env)) {
+    if (/^(CLAUDE|ANTHROPIC|CODEX|OPENAI|OPENCODE|GEMINI|AI_|XDG_(CONFIG|DATA|STATE)_)/.test(name))
+      delete process.env[name];
+  }
+  Object.assign(process.env, {
+    HOME: home,
+    NEXUS_REAL_HOME: home,
+    AI_REAL_HOME: home,
+    SHELL: '/bin/bash',
+    PATH: [tools, '/usr/bin', '/bin'].join(path.delimiter),
+  });
+  return sandbox;
+}
+
+assert.equal(process.platform, 'linux', 'the stand-in installer is a POSIX shell script');
+// Playwright keeps its browsers under the real home.
+process.env.PLAYWRIGHT_BROWSERS_PATH ||= path.join(process.env.HOME, '.cache', 'ms-playwright');
 rmSync(output, { recursive: true, force: true });
 mkdirSync(output, { recursive: true });
-const { server, bootstrapUrl, isolatedDataDir } = await startFixtureServer();
+const sandbox = isolateComputer();
+const { server, bootstrapUrl, isolatedDataDir, isolatedProjectPath } = await startFixtureServer();
 let browser;
 try {
   const session = await launchFixtureBrowser(bootstrapUrl, {
     blockServiceWorkers: true,
-    clearStorage: true,
+    clearStorage: false,
     showWelcome: true,
   });
   browser = session.browser;
   const { page, collectors } = session;
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.addInitScript(() => {
-    window.__nexusCopiedText = '';
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: {
-        writeText: async (value) => {
-          window.__nexusCopiedText = value;
-        },
-      },
-    });
-  });
-  await page.goto(bootstrapUrl, { waitUntil: 'domcontentloaded' });
-  const dialog = page.getByRole('dialog');
-  await dialog.waitFor({ state: 'visible' });
-  assert.equal(await page.getByRole('tab').nth(1).getAttribute('aria-selected'), 'true');
-  // Without any provider CLI the guide starts from a local folder instead of the
-  // provider list. Both are valid first runs: CI hosts have none installed.
-  await dialog
-    .getByRole('heading', { name: /^(Provedores nesta máquina|Comece com uma pasta local)$/ })
-    .waitFor({ state: 'visible' });
-  const localLink = page.getByRole('link', { name: /nexus\.localhost/i });
-  await localLink.waitFor({ state: 'visible' });
-  const localAddress = await localLink.getAttribute('href');
-  assert.match(localAddress, /^http:\/\/nexus\.localhost(?::\d+)?\/?$/);
-  await page.getByRole('button', { name: 'Copiar' }).click();
-  await page.getByRole('button', { name: 'Copiado' }).waitFor({ state: 'visible' });
-  assert.equal(await page.evaluate(() => window.__nexusCopiedText), localAddress);
-  const localAddressResponse = await page.request.get(localAddress);
-  assert.equal(localAddressResponse.status(), 200, 'nexus.localhost must reach the local server');
-
   const captures = [];
-  for (const [width, height] of viewports) {
-    await page.setViewportSize({ width, height });
-    await localLink.scrollIntoViewIfNeeded();
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    });
-    const imagePath = path.join(output, `welcome-quickstart-${width}x${height}.png`);
-    const image = await page.screenshot({ path: imagePath, animations: 'disabled' });
-    const layout = await page.evaluate(() => {
-      const dialogElement = document.querySelector('[role="dialog"]');
-      const link = dialogElement?.querySelector('a[href*="nexus.localhost"]');
-      const dialogRect = dialogElement?.getBoundingClientRect();
-      const linkRect = link?.getBoundingClientRect();
-      const copy = dialogElement?.querySelector('[data-tour="welcome-local-setup"] button');
-      const copyRect = copy?.getBoundingClientRect();
-      return {
-        viewport: [innerWidth, innerHeight],
-        theme: document.documentElement.dataset.theme,
-        documentWidth: document.documentElement.scrollWidth,
-        dialog: dialogRect && [dialogRect.x, dialogRect.y, dialogRect.width, dialogRect.height],
-        localLink: linkRect && [linkRect.x, linkRect.y, linkRect.width, linkRect.height],
-        copyButton: copyRect && [copyRect.x, copyRect.y, copyRect.width, copyRect.height],
-      };
-    });
-    const axe = await new AxeBuilder({ page }).analyze();
-    const serious = axe.violations
-      .filter((violation) => ['critical', 'serious'].includes(violation.impact))
-      .map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }));
-    assert.equal(layout.documentWidth, width, `document horizontal overflow at ${width}px`);
-    assert.ok(
-      layout.dialog && layout.dialog[0] >= 0 && layout.dialog[0] + layout.dialog[2] <= width + 1,
-      `dialog extends beyond viewport at ${width}px: ${JSON.stringify(layout.dialog)}`,
-    );
-    assert.ok(
-      layout.localLink &&
-        layout.localLink[0] >= 0 &&
-        layout.localLink[0] + layout.localLink[2] <= width + 1,
-      `local address extends beyond viewport at ${width}px: ${JSON.stringify(layout.localLink)}`,
-    );
-    assert.ok(
-      layout.copyButton &&
-        layout.copyButton[0] >= 0 &&
-        layout.copyButton[0] + layout.copyButton[2] <= width + 1 &&
-        layout.copyButton[3] >= 44,
-      `copy button is clipped or below the touch target at ${width}px: ${JSON.stringify(layout.copyButton)}`,
-    );
-    assert.equal(
-      serious.length,
-      0,
-      `critical/serious accessibility findings at ${width}px: ${JSON.stringify(serious)} layout=${JSON.stringify(layout)}`,
-    );
-    captures.push({
-      file: path.basename(imagePath),
-      sha256: createHash('sha256').update(image).digest('hex'),
-      layout,
-      axe: serious,
-    });
-    console.log(path.basename(imagePath), JSON.stringify(layout));
-  }
+  const dialog = page.getByRole('dialog');
 
-  const report = {
-    sourceSha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
-    runtime: {
-      pageErrors: collectors.pageErrors.length,
-      // The native Wails shell injects this optional bridge; web fixtures do not.
-      consoleErrors: collectors.consoleErrors.filter(
-        (message) => !message.includes('/wails/custom.js'),
-      ),
-      requestFailures: meaningfulFixtureRequestFailures(collectors.requestFailures),
-    },
-    captures,
+  // Each step of the guide, at every size: nothing cut off, nothing serious.
+  const checkStep = async (step) => {
+    for (const [width, height] of viewports) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      const file = `${step}-${width}x${height}.png`;
+      await page.screenshot({ path: path.join(output, file), animations: 'disabled' });
+      const layout = await page.evaluate(() => {
+        const box = document.querySelector('[role="dialog"]')?.getBoundingClientRect();
+        return {
+          documentWidth: document.documentElement.scrollWidth,
+          dialog: box && [box.x, box.width],
+        };
+      });
+      assert.ok(layout.documentWidth <= width, `${step}: horizontal overflow at ${width}px`);
+      assert.ok(
+        layout.dialog && layout.dialog[0] >= 0 && layout.dialog[0] + layout.dialog[1] <= width + 1,
+        `${step}: the guide is cut at ${width}px: ${JSON.stringify(layout.dialog)}`,
+      );
+      const serious = (
+        await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
+      ).violations
+        .filter((violation) => ['critical', 'serious'].includes(violation.impact))
+        .map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }));
+      assert.equal(serious.length, 0, `${step} at ${width}px: ${JSON.stringify(serious)}`);
+      captures.push(file);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    console.log('step ok:', step);
   };
-  assert.equal(report.runtime.pageErrors, 0);
-  assert.equal(
-    report.runtime.consoleErrors.length,
-    0,
-    `browser console errors: ${JSON.stringify(report.runtime.consoleErrors)}`,
+  // The keyboard alone presses every button of the guide.
+  const press = async (name) => {
+    // With several AIs listed, the first is Claude.
+    const button = dialog.getByRole('button', { name, exact: true }).first();
+    await button.waitFor({ state: 'visible' });
+    await button.focus();
+    await page.keyboard.press('Enter');
+  };
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(bootstrapUrl, { waitUntil: 'domcontentloaded' });
+  await dialog.getByRole('heading', { name: 'Escolha a pasta' }).waitFor();
+  await checkStep('1-folder');
+
+  await press('Procurar pasta');
+  const picker = page.getByRole('dialog').filter({ hasText: 'Pasta atual' });
+  const address = picker.getByPlaceholder('Digite um caminho e pressione Enter…');
+  // Typing before the first folder arrives would be overwritten by it.
+  await picker.locator('code').first().waitFor();
+  await address.fill(isolatedProjectPath);
+  await address.press('Enter');
+  // The footer names the folder being chosen once it has been read.
+  await picker.locator('code', { hasText: isolatedProjectPath }).waitFor();
+  await picker.getByRole('button', { name: 'Selecionar Esta Pasta' }).click();
+
+  await dialog.getByRole('heading', { name: 'Escolha a IA' }).waitFor({ timeout: 30000 });
+  await dialog.getByText('Não instalada').first().waitFor();
+  await checkStep('2-ai-missing');
+  await press('Instalar');
+  await dialog.getByText('https://claude.ai/install.sh').first().waitFor();
+  await checkStep('2-ai-confirm');
+  await press('Instalar agora');
+
+  // The installer runs in a visible terminal and the guide returns by itself.
+  await dialog.getByText('Falta entrar').waitFor({ timeout: 60000 });
+  await checkStep('2-ai-installed');
+  await press('Entrar');
+  await dialog.getByRole('heading', { name: 'Tudo pronto' }).waitFor({ timeout: 60000 });
+  await checkStep('3-ready');
+  await press('Abrir Claude Code no terminal');
+
+  await dialog.waitFor({ state: 'hidden' });
+  await page.getByText('Claude de teste pronto').first().waitFor({ timeout: 60000 });
+  await page.screenshot({ path: path.join(output, '4-terminal-1280x800.png') });
+  console.log('step ok: terminal with the AI open');
+
+  const runtime = {
+    pageErrors: collectors.pageErrors.length,
+    // The native Wails shell injects this optional bridge; web fixtures do not.
+    consoleErrors: collectors.consoleErrors.filter(
+      (message) => !message.includes('/wails/custom.js'),
+    ),
+    requestFailures: meaningfulFixtureRequestFailures(collectors.requestFailures),
+  };
+  assert.equal(runtime.pageErrors, 0);
+  assert.equal(runtime.consoleErrors.length, 0, JSON.stringify(runtime.consoleErrors));
+  assert.equal(runtime.requestFailures.length, 0, JSON.stringify(runtime.requestFailures));
+  const sourceSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
+  writeFileSync(
+    path.join(output, 'report.json'),
+    JSON.stringify({ sourceSha: sourceSha.trim(), runtime, captures }, null, 2) + '\n',
   );
-  assert.equal(
-    report.runtime.requestFailures.length,
-    0,
-    `browser request failures: ${JSON.stringify(report.runtime.requestFailures)}`,
-  );
-  writeFileSync(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
-  console.log(output, JSON.stringify(report.runtime));
+  console.log(output, JSON.stringify(runtime));
+} catch (error) {
+  const page = browser?.contexts()[0]?.pages()[0];
+  await page?.screenshot({ path: path.join(output, 'failure.png') }).catch(() => {});
+  throw error;
 } finally {
   await browser?.close().catch(() => {});
   await terminateProcess(server);
   rmSync(isolatedDataDir, { recursive: true, force: true });
+  rmSync(sandbox, { recursive: true, force: true });
 }
