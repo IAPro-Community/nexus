@@ -1,0 +1,36 @@
+# Painel de contas de IA (modo Manager) num servidor da rede interna.
+# Não confundir com o docker-compose.yaml da raiz (host-parity, estação pessoal).
+# Instruções: README.md desta pasta.
+
+name: nexus-manager
+
+services:
+  nexus:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      target: manager
+    image: iapro/nexus-manager:${NEXUS_TAG:?defina NEXUS_TAG no .env}
+    container_name: nexus-manager
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    # O servidor é compartilhado: o painel não pode sufocar os vizinhos.
+    mem_limit: ${MANAGER_MEMORY:-3g}
+    cpus: ${MANAGER_CPUS:-2}
+    pids_limit: 1024
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      MANAGER_HOST: ${MANAGER_HOST:?defina MANAGER_HOST no .env}
+      MANAGER_PORT: ${MANAGER_PORT:-13000}
+      MANAGER_TLS: ${MANAGER_TLS:-internal}
+    ports:
+      - "${MANAGER_BIND:?defina MANAGER_BIND no .env}:${MANAGER_PORT:-13000}:${MANAGER_PORT:-13000}"
+    volumes:
+      - ${NEXUS_DATA_HOST:-/srv/nexus/data}:/data
+      - ${NEXUS_CONFIG_HOST:-/srv/nexus/config}:/config:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"

@@ -50,6 +50,9 @@ jobs:
         with:
           go-version: '1.26.12'
           cache: false
+      - name: Dockerfile Go version matches go.mod
+        if: steps.scope.outputs.source_changed == 'true'
+        run: bash scripts/verify-docker-go-version.sh
       - name: Install Bun
         if: steps.scope.outputs.source_changed == 'true'
         uses: oven-sh/setup-bun@v2
