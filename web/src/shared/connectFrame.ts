@@ -6,6 +6,7 @@ export type FrameMessage =
   | { type: 'remoteconnect:ready' }
   | { type: 'remoteconnect:blocked' }
   | { type: 'remoteconnect:reconnect' }
+  | { type: 'remoteconnect:leave' }
   | { type: 'remoteconnect:notifications' }
   | { type: 'remoteconnect:route'; route: string };
 

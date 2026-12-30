@@ -384,6 +384,26 @@ describe('api request layer', () => {
     expect(postMessage).toHaveBeenCalledWith({ type: note }, 'https://connect.nexus.iapro.club');
   });
 
+  it('asks the Connect frame to close on sign out instead of signing in again', async () => {
+    const postMessage = vi.fn();
+    vi.stubGlobal('window', {
+      parent: { postMessage },
+      sessionStorage: { getItem: () => '1' },
+      localStorage: { length: 0, key: () => null, getItem: () => null, removeItem: vi.fn() },
+      dispatchEvent: vi.fn(),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, status: 204, json: () => Promise.resolve({}) }),
+    );
+
+    await logoutSession();
+
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual([
+      { type: 'remoteconnect:leave' },
+    ]);
+  });
+
   it('never blocks Wails bootstrap when the embedded window has no hostname', async () => {
     const bridge: PlatformBridge = {
       kind: 'desktop',

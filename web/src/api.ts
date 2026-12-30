@@ -146,9 +146,10 @@ function consumeBrowserBootstrapToken(): string {
   return token;
 }
 
-function notifySessionExpired() {
-  // Framed by Connect: it can open a new session by itself.
-  tellConnect({ type: 'remoteconnect:reconnect' });
+// Framed by Connect, it opens a new session for one that ran out and closes the
+// frame for one the person ended; reopening that one would undo the sign out.
+function notifySessionExpired(framed: 'reconnect' | 'leave' = 'reconnect') {
+  tellConnect({ type: `remoteconnect:${framed}` });
   clearDesktopAuth();
   clearLocalStorageNamespace(MOBILE_TERMINAL_DRAFT_STORAGE_PREFIX);
   clearLocalStorageNamespace(DIFF_ASK_DRAFT_STORAGE_PREFIX);
@@ -491,7 +492,7 @@ export async function logoutSession(): Promise<boolean> {
     confirmed = false;
   }
   csrfToken = '';
-  notifySessionExpired();
+  notifySessionExpired('leave');
   return confirmed;
 }
 
