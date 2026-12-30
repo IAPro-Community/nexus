@@ -303,63 +303,26 @@ async function main() {
       fullPage: true,
     });
 
-    // Grouped rail.
-    for (const group of ['Trabalho do dia', 'Registros', 'Sistema']) {
-      await page.getByRole('list', { name: group, exact: true }).first().waitFor({
-        state: 'visible',
-        timeout: 5000,
-      });
-    }
+    // The short menu: the daily places are visible, the rest sits under "Mais".
+    const more = page.getByRole('button', { name: 'Mais', exact: true }).first();
+    assert.equal(await more.getAttribute('aria-expanded'), 'false');
+    await more.click();
+    assert.equal(await more.getAttribute('aria-expanded'), 'true');
 
-    // Guided onboarding.
+    // The guide lists each AI with what it still needs.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('nexus:open-welcome')));
     const dialog = page.getByRole('dialog');
-    await dialog.waitFor({ state: 'visible', timeout: 5000 });
-    // The step list and the section title use the Portuguese term: "Providers"
-    // in English inside a pt-BR wizard was a real leak caught by the desktop
-    // screenshot review.
-    await dialog.getByText('Provedores nesta máquina').waitFor({ state: 'visible', timeout: 5000 });
-    // The step chip renders the number and the label in separate spans, so match
-    // the list item instead of a concatenated string.
-    await dialog
-      .getByRole('listitem')
-      .filter({ hasText: 'Provedores' })
-      .first()
-      .waitFor({ state: 'visible', timeout: 5000 });
-    await dialog.getByText('Etapa 1 de 5').waitFor({ state: 'visible', timeout: 5000 });
-    await dialog.getByText('precisa de login').waitFor({ state: 'visible', timeout: 5000 });
-    await page.screenshot({ path: path.join(screenshotDir, 'onboarding-step-1.png') });
-
+    await dialog.getByRole('heading', { name: 'Escolha a IA' }).waitFor({ timeout: 5000 });
+    await dialog.getByText('Pronta', { exact: true }).waitFor({ timeout: 5000 });
+    await dialog.getByText('Falta entrar', { exact: true }).waitFor({ timeout: 5000 });
+    await dialog.getByRole('button', { name: 'Entrar', exact: true }).waitFor({ timeout: 5000 });
+    await page.screenshot({ path: path.join(screenshotDir, 'onboarding-ai.png') });
     await dialog.getByRole('button', { name: 'Avançar' }).click();
-    await dialog.getByText('Conecte suas contas').waitFor({ state: 'visible', timeout: 5000 });
-    await dialog.getByRole('button', { name: 'Importar logins existentes' }).waitFor({
-      state: 'visible',
+    await dialog.getByRole('button', { name: 'Abrir Codex no terminal' }).waitFor({
       timeout: 5000,
     });
-
-    await dialog.getByRole('button', { name: 'Avançar' }).click();
-    const choices = dialog.getByRole('radiogroup');
-    await choices.waitFor({ state: 'visible', timeout: 5000 });
-    await dialog.getByRole('radio', { name: /Pelo terminal/ }).click();
-    assert.equal(
-      await dialog.getByRole('radio', { name: /Pelo terminal/ }).getAttribute('aria-checked'),
-      'true',
-    );
-    await page.screenshot({ path: path.join(screenshotDir, 'onboarding-step-3.png') });
-
-    await dialog.getByRole('button', { name: 'Avançar' }).click();
-    await dialog.getByRole('switch', { name: /Troca automática de conta/ }).waitFor({
-      state: 'visible',
-      timeout: 5000,
-    });
-
-    await dialog.getByRole('button', { name: 'Avançar' }).click();
-    await dialog.getByText('nexus explain codex').waitFor({ state: 'visible', timeout: 5000 });
-    await dialog.getByRole('button', { name: 'Abrir Contas' }).waitFor({
-      state: 'visible',
-      timeout: 5000,
-    });
-    await page.screenshot({ path: path.join(screenshotDir, 'onboarding-done.png') });
+    await page.screenshot({ path: path.join(screenshotDir, 'onboarding-ready.png') });
+    await dialog.getByRole('button', { name: 'Avançar' }).waitFor({ state: 'detached' });
 
     console.log('Accounts balancing + onboarding E2E: PASS');
   } catch (error) {
