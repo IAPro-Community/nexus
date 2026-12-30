@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -96,7 +97,15 @@ func TestCoreLifecycle(t *testing.T) {
 // Desktop and HUD start from the menu with a bare PATH and build their Core
 // here, so the user's CLI folders must be added at this point.
 func TestNewCoreCompletesCLIPath(t *testing.T) {
-	home := t.TempDir()
+	if runtime.GOOS == "windows" {
+		t.Skip("the menu-launch PATH problem is Unix only")
+	}
+	// Outside t.TempDir: under a CLI profile, a temp dir resolves to the real home.
+	home, err := os.MkdirTemp("/tmp", "nexus-home-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
 	bin := filepath.Join(home, ".local", "bin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
