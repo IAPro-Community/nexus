@@ -3,10 +3,13 @@ package nexus
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -104,7 +107,8 @@ const readOnlyTurnNotice = "Este turno é somente leitura: você pode ler o proj
 
 // runSandboxedConsult answers a message in a single read-only turn: the
 // provider's native read-only agent (OpenCode permissions) inside the OS
-// sandbox (read-only workspace, loopback-only network). Nothing is persisted
+// sandbox (read-only workspace, loopback-only network) or, for Codex, its own
+// read-only command sandbox. Nothing is persisted
 // as an Agent/Generation; the provider's own session is not resumable by Nexus.
 func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateRequest, providerID, profileName string) (string, error) {
 	providerID = strings.ToLower(strings.TrimSpace(providerID))
@@ -142,7 +146,20 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 			return "", fmt.Errorf("apply model override for %s: %w", providerID, err)
 		}
 	}
-	kickoff = append(kickoff, providerSpec.ReviewMode...)
+	profileHome, _ := launcher.ProviderProfileHome(providerID, profileName)
+	answerFile, gatewayURL := "", ""
+	if providerID == "codex" {
+		if gatewayURL, err = codexConfigGateway(profileHome); err != nil {
+			return "", err
+		}
+		answerDir, err := os.MkdirTemp("", "nexus-consult-*")
+		if err != nil {
+			return "", fmt.Errorf("prepare the answer file: %w", err)
+		}
+		defer func() { _ = os.RemoveAll(answerDir) }()
+		answerFile = filepath.Join(answerDir, "answer")
+	}
+	kickoff = consultArgs(providerID, kickoff, providerSpec.ReviewMode, answerFile, gatewayURL)
 	kickoff = append(kickoff, attachmentArgs(providerID, req.AttachmentDir, req.Attachments)...)
 	workspace := ""
 	if st, openErr := n.OpenProject(); openErr == nil {
@@ -153,15 +170,14 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 	if strings.TrimSpace(workspace) == "" {
 		return "", fmt.Errorf("project workspace is required for a sandboxed consult")
 	}
-	profileHome, _ := launcher.ProviderProfileHome(providerID, profileName)
-	result, cleanup, runErr := launcher.RunSandboxedProvider(ctx, driver, profile, kickoff, workspace, sandbox.SandboxReadOnly, gatewayForwardPorts(profileHome), attachmentMounts(req.AttachmentDir)...)
+	result, cleanup, runErr := launcher.RunSandboxedProvider(ctx, driver, profile, kickoff, workspace, consultSandboxMode(providerID), gatewayForwardPorts(profileHome), attachmentMounts(req.AttachmentDir)...)
 	if cleanup != nil {
 		defer cleanup()
 	}
 	if runErr != nil {
 		return "", runErr
 	}
-	output := strings.TrimSpace(result.Output)
+	output := consultAnswer(result.Output, answerFile)
 	if output == "" {
 		return "", fmt.Errorf("provider %s:%s returned an empty answer", providerID, profileName)
 	}
@@ -280,4 +296,81 @@ func (n *Nexus) PrepareSandboxedProvider(ctx context.Context, providerID, profil
 		return SandboxEnforcement{Provider: providerID, Mechanism: sandboxBinaryName(), ReadOnlyWrite: true, WorkspaceWrite: true, NetworkLocked: true}, nil
 	}
 	return n.ProbeSandboxEnforcement(ctx, providerID, profileName)
+}
+
+// consultSandboxMode is the OS sandbox wrapped around the provider process.
+// Codex has its own read-only, no-network sandbox for the commands it runs,
+// which cannot start inside ours, and the process itself must reach the model.
+func consultSandboxMode(providerID string) sandbox.SandboxMode {
+	if providerID == "codex" {
+		return sandbox.SandboxNone
+	}
+	return sandbox.SandboxReadOnly
+}
+
+// consultArgs adds the provider's read-only flags where its CLI accepts them.
+// For Codex, what runs outside its command sandbox (MCP servers, hooks, apps,
+// plugins, browser) is switched off, the user config that declares them is
+// ignored, and the turn is ephemeral.
+func consultArgs(providerID string, args, review []string, answerFile, gatewayURL string) []string {
+	if providerID != "codex" || len(args) == 0 || args[0] != "exec" {
+		return append(args, review...)
+	}
+	out := append(append([]string(nil), review...), "exec", "--ephemeral",
+		"--ignore-user-config", "--ignore-rules", "-c", `approval_policy="never"`)
+	for _, feature := range []string{"apps", "hooks", "plugins", "remote_plugin", "browser_use", "computer_use", "image_generation"} {
+		out = append(out, "--disable", feature)
+	}
+	if gatewayURL != "" {
+		out = append(out, "-c", "openai_base_url="+strconv.Quote(gatewayURL))
+	}
+	if answerFile != "" {
+		out = append(out, "--output-last-message", answerFile)
+	}
+	return append(out, args[1:]...)
+}
+
+var (
+	codexBaseURLLine       = regexp.MustCompile(`^openai_base_url\s*=\s*"([^"]*)"`)
+	codexModelProviderLine = regexp.MustCompile(`^model_provider\s*=\s*"([^"]*)"`)
+)
+
+// codexConfigGateway reads the model endpoint of a profile whose config the turn
+// ignores. Only the top-level table counts. A custom model provider cannot be
+// carried over, so it is refused instead of falling back to another endpoint.
+func codexConfigGateway(profileHome string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(profileHome, "config.toml"))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	baseURL := ""
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			break
+		}
+		if m := codexBaseURLLine.FindStringSubmatch(line); m != nil {
+			baseURL = m[1]
+		}
+		if m := codexModelProviderLine.FindStringSubmatch(line); m != nil && m[1] != "openai" {
+			return "", fmt.Errorf("o perfil usa o provedor de modelo %q, que o Chat somente leitura não carrega; use o modo Autônomo", m[1])
+		}
+	}
+	return baseURL, nil
+}
+
+// consultAnswer is the reply to show: the final message file when the provider
+// writes one, otherwise everything it printed.
+func consultAnswer(output, answerFile string) string {
+	if answerFile == "" {
+		return strings.TrimSpace(output)
+	}
+	data, err := os.ReadFile(answerFile)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
 }
