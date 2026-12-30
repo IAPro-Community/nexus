@@ -53,7 +53,7 @@ describe('ManagerReportGroups', () => {
     expect(html).not.toContain('US$\u00a024,00');
     expect(html).not.toContain('R$\u00a0100,00');
     expect(html).toContain('Sem dados de custo medido pelo provedor');
-    expect(html).toContain('codex · primary · 5h');
+    expect(html).toContain('codex · Limite 5 horas');
     expect(html).toContain('Pelo menos uma conta teve uso abaixo de 30% em 5 ciclos completos');
     expect(html).toContain('Sinal baseado em amostras observadas');
   });

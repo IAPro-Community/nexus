@@ -15,7 +15,7 @@ import { ManagerOverviewForecastCard } from './ManagerOverviewForecastCard';
 import type { ManagerOverviewForecastItem } from './managerOverviewModel';
 import { ManagerTrendChart } from './ManagerTrendChart';
 import type { ManagerTrendSeries } from './managerReportModel';
-import type { PaceAccount } from './managerPaceModel';
+import { limitGroup, type PaceAccount } from './managerPaceModel';
 import { ManagerCollectionNotice } from './ManagerCollectionNotice';
 import { ManagerFleetCard } from './ManagerFleetCard';
 import { ManagerTokensCard } from './ManagerTokensCard';
@@ -124,7 +124,15 @@ export function ManagerUsagePanel({
   );
   const visibleTokens = filterTokens(tokens, filters);
   const seriesLabel = (item: ManagerUsageSeries) =>
-    [accountName(accountKey(item)), item.group].filter(Boolean).join(' · ');
+    [
+      accountName(accountKey(item)),
+      limitGroup(
+        item.group,
+        series.filter((other) => accountKey(other) === accountKey(item)),
+      ),
+    ]
+      .filter(Boolean)
+      .join(' · ');
 
   const matches = (item: PaceAccount) =>
     (!filters.provider || item.provider === filters.provider) &&
@@ -262,9 +270,19 @@ export function ManagerUsagePanel({
               <h2 id="manager-trend-title">{t('manager.overviewTrendTitle')}</h2>
               <p className={styles.hint}>{t('manager.overviewTrendHint')}</p>
               {trends.length ? (
-                trends
-                  .slice(0, VISIBLE_TRENDS)
-                  .map((item) => <ManagerTrendChart key={item.key} series={item} />)
+                trends.slice(0, VISIBLE_TRENDS).map((item) => (
+                  <ManagerTrendChart
+                    key={item.key}
+                    series={item}
+                    group={limitGroup(
+                      item.group,
+                      trends.filter(
+                        (other) =>
+                          other.account === item.account && other.provider === item.provider,
+                      ),
+                    )}
+                  />
+                ))
               ) : (
                 <p className={styles.hint}>{t('manager.overviewTrendEmpty')}</p>
               )}

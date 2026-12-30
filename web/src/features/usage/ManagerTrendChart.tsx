@@ -22,7 +22,14 @@ function yFor(value: number): number {
  * Trend of retained complete cycles. Missing cycles stay explicit gaps: the
  * line breaks instead of interpolating a value that was never observed.
  */
-export function ManagerTrendChart({ series }: { series: ManagerTrendSeries }) {
+export function ManagerTrendChart({
+  series,
+  group = series.group,
+}: {
+  series: ManagerTrendSeries;
+  /** Family of limits to show; empty when it tells nothing apart. */
+  group?: string;
+}) {
   const { t, i18n } = useTranslation();
   const { cycles } = series;
   const kindKey = windowKindLabelKey(series.kind);
@@ -32,9 +39,7 @@ export function ManagerTrendChart({ series }: { series: ManagerTrendSeries }) {
     : minutes !== null
       ? t('usage.window.minutes', { count: minutes })
       : series.kind;
-  const identity = [series.account, series.provider, series.group, kind]
-    .filter(Boolean)
-    .join(' · ');
+  const identity = [series.account, series.provider, group, kind].filter(Boolean).join(' · ');
   const date = (value: string) => {
     const parsed = Date.parse(value);
     return Number.isFinite(parsed)

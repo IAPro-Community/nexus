@@ -32,6 +32,7 @@ import { PaceTrack, useManagerFormat } from './ManagerCharts';
 import { ManagerPaceLegend } from './ManagerPaceLegend';
 import {
   filterAccounts,
+  limitGroup,
   paceAccounts,
   sortAccounts,
   windowAttention,
@@ -1023,7 +1024,13 @@ export function ManagerAccountsPanel({
                   return (
                     <div className={styles.drawerWindow} key={window.key}>
                       <div className={styles.drawerWindowTop}>
-                        <span>{windowLabel(window)}</span>
+                        <span>
+                          {portal
+                            ? [limitGroup(window.group, edit.windows), kindLabel(window.kind)]
+                                .filter(Boolean)
+                                .join(' · ')
+                            : windowLabel(window)}
+                        </span>
                         <strong>
                           {portal
                             ? t('manager.portal.barUsed', {

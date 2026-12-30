@@ -5,11 +5,14 @@ import {
   type ManagerAccountRow,
   type ManagerObservedWindow,
 } from './managerAccountsModel';
+import { limitGroup } from './managerPaceModel';
 import type { ManagerReportAccount } from './managerReportModel';
 
 export interface ManagerOverviewForecastItem {
   account: ManagerProviderResource;
   window: ManagerObservedWindow;
+  /** Family of limits, only when the account has more than one. */
+  group: string;
   metric: ManagerWindowMetric;
   projected: number;
 }
@@ -40,7 +43,7 @@ export function managerForecasts(
         );
         const projected = metric?.forecast?.projected_used_at_reset;
         return metric && projected != null && Number.isFinite(projected)
-          ? [{ account, window, metric, projected }]
+          ? [{ account, window, group: limitGroup(window.group, windows), metric, projected }]
           : [];
       }),
     )

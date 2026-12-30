@@ -6,6 +6,7 @@ import type { ManagerUsageReport, ManagerUsageSeries } from '../../typeDefs/usag
 import { accountKey, seriesKey } from './managerUsageModel';
 import { managerReadOnce } from './managerReadRequests';
 import { UsageTimelineChart } from './UsageTimelineChart';
+import { limitGroup } from './managerPaceModel';
 import { useWindowKindLabel } from './useWindowKindLabel';
 
 const DAYS = 30;
@@ -40,7 +41,9 @@ export function AccountUsageHistory({ provider, profile }: { provider: string; p
         <UsageTimelineChart
           key={seriesKey(item)}
           series={item}
-          title={[item.group, windowLabel(item.kind)].filter(Boolean).join(' · ')}
+          title={[limitGroup(item.group, series), windowLabel(item.kind)]
+            .filter(Boolean)
+            .join(' · ')}
           since={Date.parse(report.since)}
           until={Date.parse(report.generated_at)}
           days={report.days}

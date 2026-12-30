@@ -4,6 +4,7 @@ import { Info } from 'lucide-react';
 import { Tooltip } from '../../design-system';
 import { PaceBar, useManagerFormat } from './ManagerCharts';
 import {
+  limitGroup,
   windowAttention,
   windowMinutes,
   windowPace,
@@ -37,7 +38,9 @@ export function PaceHint({
   const { percent, time, when, within } = useManagerFormat();
   const kindLabel = useWindowKindLabel();
   const [open, setOpen] = useState(false);
-  const name = [window.group, kindLabel(window.kind)].filter(Boolean).join(' · ');
+  const name = [limitGroup(window.group, account.windows), kindLabel(window.kind)]
+    .filter(Boolean)
+    .join(' · ');
   const state = windowPace(window);
   const attention = windowAttention(account, window);
   const read = Date.parse(quotaReadAt(account.row.account.quota_view) ?? '');

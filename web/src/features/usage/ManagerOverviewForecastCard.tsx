@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { ManagerOverviewForecastItem } from './managerOverviewModel';
-import { windowDurationMinutes, windowKindLabelKey } from './usageModel';
+import { useWindowKindLabel } from './useWindowKindLabel';
 import styles from './ManagerOverviewPanel.module.scss';
 
 export function ManagerOverviewForecastCard({
@@ -19,17 +19,7 @@ export function ManagerOverviewForecastCard({
   unavailableLabel?: string;
 }) {
   const { t } = useTranslation();
-  const windowLabel = (label: string, kind: string) => {
-    const localizedKey = windowKindLabelKey(kind);
-    const minutes = windowDurationMinutes(kind);
-    const localizedKind = localizedKey
-      ? t(localizedKey)
-      : minutes !== null
-        ? t('usage.window.minutes', { count: minutes })
-        : kind;
-    const group = label.endsWith(kind) ? label.slice(0, -kind.length).replace(/ · $/, '') : '';
-    return [group, localizedKind].filter(Boolean).join(' · ');
-  };
+  const kindLabel = useWindowKindLabel();
   return (
     <section className={styles.card} aria-labelledby="manager-forecast-title">
       <header>
@@ -45,14 +35,15 @@ export function ManagerOverviewForecastCard({
         <p className={styles.empty}>{unavailableLabel}</p>
       ) : forecasts.length ? (
         <ol className={styles.bars}>
-          {forecasts.slice(0, 6).map(({ account, window, metric, projected }) => (
+          {forecasts.slice(0, 6).map(({ account, window, group, metric, projected }) => (
             <li key={`${account.id}:${window.key}`}>
               <div>
                 <strong>{account.display_name || account.profile}</strong>
                 <small>
                   {[
                     account.provider,
-                    windowLabel(window.label, window.kind),
+                    group,
+                    kindLabel(window.kind),
                     t(`manager.confidence.${metric.forecast?.confidence?.toLowerCase() ?? 'low'}`),
                   ]
                     .filter(Boolean)
@@ -64,7 +55,7 @@ export function ManagerOverviewForecastCard({
                 max={100}
                 value={Math.min(100, projected)}
                 data-risk={projected >= 100 ? 'true' : undefined}
-                aria-label={`${account.provider} ${window.kind}: ${percent(projected)}`}
+                aria-label={`${account.provider} ${kindLabel(window.kind)}: ${percent(projected)}`}
               />
             </li>
           ))}

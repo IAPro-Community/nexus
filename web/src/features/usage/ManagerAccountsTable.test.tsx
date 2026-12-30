@@ -217,4 +217,27 @@ describe('accounts of the Manager page', () => {
     expect(dialog.textContent).toContain('Restam 63%. Já passaram 97% do período.');
     expect(document.body.textContent).not.toMatch(/reset/i);
   });
+
+  it('hides the provider code of a limit unless it tells two apart', async () => {
+    const coded = structuredClone(accounts[1]);
+    for (const window of coded.insight!.windows!) window.group = 'claude_gpt';
+    for (const group of coded.quota_view!.model_groups!) {
+      group.key = 'claude_gpt';
+      group.name = 'claude_gpt';
+    }
+    const mixed = structuredClone(coded);
+    Object.assign(mixed, { id: 'mixed', profile: 'mixed', display_name: 'mixed' });
+    Object.assign(mixed.account_scope!, { profile_id: 'mixed', account_id: 'mixed' });
+    mixed.insight!.windows![0].group = 'gemini';
+    await act(async () => {
+      root.render(<ManagerAccountsPanel portal accounts={[coded, mixed]} now={now} />);
+    });
+    expect(rows()[0].textContent).toContain('Limite semanal');
+    expect(rows()[0].textContent).not.toContain('claude_gpt');
+    expect(rows()[1].textContent).toContain('claude_gpt · Limite semanal');
+    await click(rows()[0]);
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('Limite semanal');
+    expect(dialog.textContent).not.toContain('claude_gpt');
+  });
 });

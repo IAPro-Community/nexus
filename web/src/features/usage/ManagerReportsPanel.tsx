@@ -22,6 +22,8 @@ import { ManagerCycleHeatmap } from './ManagerCycleHeatmap';
 import { ManagerReportGroups } from './ManagerReportGroups';
 import { ManagerCostEvidence } from './ManagerCostEvidence';
 import { managerReadOnce } from './managerReadRequests';
+import { limitGroup } from './managerPaceModel';
+import { useWindowKindLabel } from './useWindowKindLabel';
 import styles from './ManagerReportsPanel.module.scss';
 
 export function ManagerReportsPanel({
@@ -32,6 +34,7 @@ export function ManagerReportsPanel({
   showCosts?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const kindLabel = useWindowKindLabel();
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [report, setReport] = useState<ManagerReport>();
   const [query, setQuery] = useState('');
@@ -449,7 +452,11 @@ export function ManagerReportsPanel({
                       className={styles.window}
                       key={JSON.stringify([w.provider, w.group, w.kind])}
                     >
-                      <strong>{[w.provider, w.group, w.kind].filter(Boolean).join(' · ')}</strong>
+                      <strong>
+                        {[w.provider, limitGroup(w.group, a.windows), kindLabel(w.kind)]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </strong>
                       {w.mean_peak === null || w.mean_peak === undefined ? (
                         <p>{t('usage.managerReportCoverageInsufficient')}</p>
                       ) : (

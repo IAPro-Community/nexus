@@ -34,6 +34,13 @@ export interface PaceAccount {
   reason?: PaceReason;
 }
 
+/**
+ * The provider's own code for a family of limits, such as "claude_gpt". It only
+ * helps when the same account has more than one family to tell apart.
+ */
+export const limitGroup = (group: string, siblings: Array<{ group: string }>): string =>
+  siblings.some((item) => item.group !== group) ? group : '';
+
 /** Length of a limit in minutes; 0 when its name does not tell. */
 export const windowMinutes = (kind: string): number => {
   const known = windowDurationMinutes(kind);

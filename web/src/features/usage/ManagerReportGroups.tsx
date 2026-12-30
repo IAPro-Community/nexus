@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { ManagerReportAggregate } from './managerReportModel';
+import { limitGroup } from './managerPaceModel';
+import { useWindowKindLabel } from './useWindowKindLabel';
 import styles from './ManagerReportGroups.module.scss';
 
 export function ManagerReportGroups({
@@ -10,6 +12,7 @@ export function ManagerReportGroups({
   showCosts?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const kindLabel = useWindowKindLabel();
   const currency = (minor: number, code: string) =>
     new Intl.NumberFormat(i18n.language, { style: 'currency', currency: code }).format(minor / 100);
   const percent = (value: number) =>
@@ -80,7 +83,16 @@ export function ManagerReportGroups({
               key={`${window.provider ?? ''}:${window.group}:${window.kind}`}
             >
               <strong>
-                {[window.provider, window.group, window.kind].filter(Boolean).join(' · ')}
+                {[
+                  window.provider,
+                  limitGroup(
+                    window.group,
+                    group.windows.filter((item) => item.provider === window.provider),
+                  ),
+                  kindLabel(window.kind),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </strong>
               <p>
                 {t('usage.managerReportMean')}:{' '}

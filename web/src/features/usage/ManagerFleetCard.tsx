@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { ManagerFleetUsage } from '../../typeDefs/usage';
+import { limitGroup } from './managerPaceModel';
 import { useWindowKindLabel } from './useWindowKindLabel';
 import styles from './ManagerUsagePanel.module.scss';
 
@@ -21,7 +22,16 @@ export function ManagerFleetCard({ fleet }: { fleet: ManagerFleetUsage[] }) {
         {fleet.map((item) => (
           <li key={[item.provider, item.group, item.kind].join('/')}>
             <strong>
-              {[item.provider, item.group, windowLabel(item.kind)].filter(Boolean).join(' · ')}
+              {[
+                item.provider,
+                limitGroup(
+                  item.group,
+                  fleet.filter((other) => other.provider === item.provider),
+                ),
+                windowLabel(item.kind),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </strong>
             <span>
               {t('manager.usage.fleetPeak', {
