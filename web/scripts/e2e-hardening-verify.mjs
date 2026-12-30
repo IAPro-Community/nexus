@@ -349,12 +349,23 @@ async function main() {
         'Project Hub must allow retrying real provider detection',
       );
       const readinessPanel = page.getByTestId('project-hub-readiness');
-      await readinessPanel.scrollIntoViewIfNeeded();
-      const readinessBounds = await readinessPanel.boundingBox();
-      assert.ok(
-        readinessBounds &&
+      // The panel grows when provider detection finishes, which can happen between
+      // the scroll and the measurement. Scroll again until it fits or time runs out.
+      const readinessDeadline = Date.now() + 10000;
+      let readinessBounds;
+      let readinessReachable = false;
+      do {
+        await readinessPanel.scrollIntoViewIfNeeded();
+        readinessBounds = await readinessPanel.boundingBox();
+        readinessReachable = Boolean(
+          readinessBounds &&
           readinessBounds.y >= 0 &&
           readinessBounds.y + readinessBounds.height <= 484,
+        );
+        if (!readinessReachable) await page.waitForTimeout(100);
+      } while (!readinessReachable && Date.now() < readinessDeadline);
+      assert.ok(
+        readinessReachable,
         'Environment readiness must be reachable in the scrollable Project Hub: ' +
           JSON.stringify(readinessBounds),
       );
