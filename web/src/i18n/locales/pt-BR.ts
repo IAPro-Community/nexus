@@ -2332,7 +2332,7 @@ export const ptBR = {
     helpHint: 'Tour interativo para conhecer os controles desta área',
     remoteSdkTitle: 'Nexus completo no celular',
     remoteSdkSummary:
-      'O cartão mostra o caminho entre o computador e o celular, e há quanto tempo o endereço está sendo preparado. Para adicionar um dispositivo, siga os passos na janela.',
+      'O cartão mostra o caminho entre o computador e o celular, e há quanto tempo o endereço está sendo preparado. Para adicionar um dispositivo, siga os passos na janela. Enquanto o acesso estiver ligado, o computador não dorme sozinho; dá para desligar isso aqui.',
     showLocation: 'Mostrar no componente',
     markAllRead: 'Marcar todas como lidas',
     dismiss: 'Dispensar',

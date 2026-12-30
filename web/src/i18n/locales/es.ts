@@ -2339,7 +2339,7 @@ export const es = {
     helpHint: 'Recorrido interactivo de esta área',
     remoteSdkTitle: 'El Nexus completo en el móvil',
     remoteSdkSummary:
-      'La tarjeta muestra el camino entre el ordenador y el móvil, y cuánto tiempo lleva preparándose la dirección. Para añadir un dispositivo, sigue los pasos de la ventana.',
+      'La tarjeta muestra el camino entre el ordenador y el móvil, y cuánto tiempo lleva preparándose la dirección. Para añadir un dispositivo, sigue los pasos de la ventana. Mientras el acceso está activo, el equipo no se suspende solo; puedes desactivarlo aquí.',
     showLocation: 'Mostrar en el componente',
     markAllRead: 'Marcar todas como leídas',
     dismiss: 'Descartar',

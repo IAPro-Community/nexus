@@ -2317,7 +2317,7 @@ export const en = {
     helpHint: 'Interactive walkthrough for this area',
     remoteSdkTitle: 'The full Nexus on your phone',
     remoteSdkSummary:
-      'The card shows the path between the computer and the phone, and for how long the address has been in preparation. To add a device, follow the steps in the window.',
+      'The card shows the path between the computer and the phone, and for how long the address has been in preparation. To add a device, follow the steps in the window. While access is on, the computer does not go to sleep by itself; you can turn that off here.',
     showLocation: 'Show in context',
     markAllRead: 'Mark all as read',
     dismiss: 'Dismiss',

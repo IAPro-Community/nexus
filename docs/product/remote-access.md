@@ -41,6 +41,16 @@ Nas próximas vezes, basta tocar em **Abrir**.
 - **Revogar** o aparelho encerra também as sessões abertas por ele.
 - **Conectar automaticamente** vem desligado, porque torna o computador
   acessível pela internet. **Desativar conexão** vale até o próximo início.
+- **Manter o computador acordado** vem ligado: enquanto houver túnel, o Nexus
+  pede ao sistema que não suspenda por ociosidade, para o celular não perder o
+  acesso. Fechar a tampa continua suspendendo. Em Linux sem GNOME, o pedido ao
+  systemd também faz uma suspensão manual pedir confirmação.
+- **Computador dentro do Connect:** quando o app do Connect pedir, o Nexus pode
+  ser mostrado num quadro dentro dele, sem trocar de site. Só
+  `https://connect.nexus.iapro.club` pode emoldurar, e só o endereço do túnel
+  ativo; `localhost` nunca. A sessão no quadro usa cookie particionado
+  (`SameSite=None; Secure; Partitioned`); se o navegador recusar, o app abre a
+  página inteira. **Depende de uma versão do app Connect ainda não publicada.**
 - **No próprio computador**, abrir o Nexus com a conexão ativa mantém as
   permissões do dono, inclusive para adicionar projetos. Pedidos vindos de
   proxy ou túnel nunca contam como locais, e aparelhos pareados não adicionam
