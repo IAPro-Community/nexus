@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -14,6 +15,8 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 )
+
+var errRealTunnelInTests = errors.New("tests must not launch cloudflared")
 
 func TestMain(m *testing.M) {
 	testDir := os.Getenv("NEXUS_TEST_DATA_DIR")
@@ -29,8 +32,17 @@ func TestMain(m *testing.M) {
 		_ = os.Setenv("NEXUS_DATA_DIR", testDir)
 		_ = os.Setenv("AI_MANAGER_DATA_DIR", testDir)
 		_ = os.Setenv("AI_CLI_DATA_DIR", testDir)
+		// The owner's configuration opts into remote auto-connect on some
+		// machines; a test reading it would publish a real port.
+		_ = os.Setenv("NEXUS_CONFIG_DIR", testDir)
+		_ = os.Setenv("AI_MANAGER_CONFIG_DIR", testDir)
+		_ = os.Setenv("AI_CLI_CONFIG_DIR", testDir)
 	}
 	_ = os.Setenv("NEXUS_DISABLE_HOSTS_FILE", "1")
+	_ = os.Unsetenv(tunnelTokenEnv)
+	_ = os.Unsetenv(tunnelHostnameEnv)
+	// Tests that need a Quick Tunnel replace this with their own stub.
+	startQuickTunnel = func(context.Context, int) (*Tunnel, error) { return nil, errRealTunnelInTests }
 	// The diagnostic cancellation test launches only the opt-in fixture driver.
 	_ = os.Setenv("NEXUS_ENABLE_FAKE_DRIVER", "1")
 
