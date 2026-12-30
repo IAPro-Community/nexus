@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/IAPro-Community/nexus/internal/browsercontrol"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -11,9 +10,13 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/app"
 	"github.com/IAPro-Community/nexus/internal/browser"
+	"github.com/IAPro-Community/nexus/internal/browsercontrol"
+	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
 )
 
 func main() {
+	nexusruntime.EnsureCLIPath()
+
 	// Enable debug logging when NEXUS_DEBUG=1 or NEXUS_AGY_DEBUG=1
 	if os.Getenv("NEXUS_DEBUG") == "1" || os.Getenv("NEXUS_AGY_DEBUG") == "1" {
 		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{

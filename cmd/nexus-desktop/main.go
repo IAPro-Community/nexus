@@ -7,17 +7,21 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+
 	"github.com/IAPro-Community/nexus/internal/app"
 	"github.com/IAPro-Community/nexus/internal/desktop"
 	"github.com/IAPro-Community/nexus/internal/desktopcmd"
 	"github.com/IAPro-Community/nexus/internal/hudlink"
-	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/events"
+	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
 )
 
 var desktopSingleInstanceID = "com.iapro.nexus.desktop"
 
 func main() {
+	nexusruntime.EnsureCLIPath()
+
 	// Detached SessionHost workers reuse the current executable. Dispatch the
 	// internal host command before Wails startup so the Desktop binary can
 	// supervise providers without opening a second native window.
