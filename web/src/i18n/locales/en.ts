@@ -457,6 +457,14 @@ export const en = {
     ptyCount: '{{count}} active terminals',
   },
   settings: {
+    shortcuts: {
+      title: 'Shortcuts and commands',
+      palette: 'Find any screen or action',
+      projects: 'Switch project',
+      help: 'Nexus help inside an AI conversation',
+      handoff: 'Continue on another account of the same AI',
+      continue: 'Continue with another AI',
+    },
     checkSkipped: 'Not checked',
     checkFail: 'Failed',
     checkWarn: 'Warning',
@@ -2658,82 +2666,53 @@ export const en = {
     switchingProject: 'Loading project…',
   },
   onboarding: {
-    progressLabel: 'Setup steps',
-    stepOf: 'Step {{n}} of {{total}}',
-    steps: {
-      providers: 'Providers',
-      accounts: 'Accounts',
-      mode: 'Your use',
-      balancing: 'Balancing',
-      done: 'Ready',
+    progressLabel: 'Steps to get started',
+    steps: { folder: 'Folder', ai: 'AI', open: 'Ready' },
+    folder: {
+      title: 'Pick a folder',
+      body: 'Nexus works inside a folder on your computer. Pick your project folder or create a new one.',
+      choose: 'Browse for a folder',
+      chosen: 'Folder picked: {{name}}',
     },
-    providers: {
-      continueLocal: 'Continue locally',
-      localTitle: 'Start with a local folder',
-      localIntro:
-        'Add a folder as a project and open the Project Terminal. You can work without an AI account.',
-      localEmpty:
-        'No provider CLI found. To use AI, install one of the tools below and check again.',
-      title: 'Providers on this machine',
-      body: 'Nexus uses the AI CLIs already installed here. Installed does not mean signed in; the next step connects accounts.',
-      signedIn: 'signed in',
-      needsLogin: 'needs login',
-      checking: 'Checking providers…',
-      none: 'No provider CLI found. Install at least one, then press Next.',
-    },
-    accounts: {
-      title: 'Connect your accounts',
-      body: 'Reuse the logins you already have on this machine or sign in from Accounts. Nothing is uploaded and nothing runs until you press a button.',
-      import: 'Import existing logins',
-      manage: 'Open Accounts',
-    },
-    mode: {
-      title: 'How will you use Nexus?',
-      body: 'This only changes what the last step suggests. You can use both at any time.',
-      terminal: {
-        title: 'From the terminal',
-        body: 'Run nexus <provider> and let Nexus pick the best account. Those sessions stay out of your projects.',
+    ai: {
+      title: 'Pick an AI',
+      body: 'This is who will write code with you. One is enough.',
+      checking: 'Looking for AIs on this computer…',
+      state: {
+        ready: 'Ready',
+        signIn: 'Sign-in needed',
+        install: 'Not installed',
+        manual: 'Not installed',
       },
-      projects: {
-        title: 'With projects',
-        body: 'Open projects, agents and tasks in the Web workspace.',
-      },
+      signIn: 'Sign in',
+      install: 'Install',
+      howTo: 'How to install',
+      confirmTitle: 'Install {{name}}?',
+      confirmBody:
+        'Nexus will open a terminal in your folder and run this command, published by the vendor:',
+      source: 'See the official page',
+      confirm: 'Install now',
+      cancel: 'Cancel',
+      moreAccounts: 'Other AIs and accounts',
     },
+    open: {
+      title: 'All set',
+      body: 'The AI opens in a terminal, inside your folder. Type what you want in plain words.',
+      openWith: 'Open {{name}} in the terminal',
+      none: 'No AI is ready yet. Go back one step and install or sign in to one.',
+      noAccount: 'This AI is not ready yet. Sign in and try again.',
+    },
+    terminal: { install: 'Installation', signIn: 'AI sign-in' },
+    installStarted: 'Follow the installation in the terminal. The guide comes back when it ends.',
+    signInStarted:
+      'Sign in using the terminal that opened. The guide comes back when you are done.',
+    hubNoAi: 'Pick a folder to start. You can install the AI in the next step.',
+    continueWithoutAi: 'Continue without AI',
     resetsSoon: 'Resets in under 1 h',
-    balancing: {
-      title: 'Automatic account switching',
-      body: 'When an account is busy or out of quota, Nexus can start the next eligible account and tell you. Only accounts with recent, verified quota are used.',
-      unavailable: 'Could not load this setting. You can change it later in Accounts.',
-    },
-    done: {
-      title: 'You are ready',
-      body: 'Useful commands for the terminal:',
-      openAccounts: 'Open Accounts',
-      startTour: 'Start the tour',
-      close: 'Close',
-      commands: {
-        codex: {
-          cmd: 'nexus codex',
-          desc: 'launch with automatic account choice',
-        },
-        accounts: {
-          cmd: 'nexus accounts',
-          desc: 'accounts, quota and health',
-        },
-        explain: {
-          cmd: 'nexus explain codex',
-          desc: 'why an account was chosen',
-        },
-        setup: {
-          cmd: 'nexus setup',
-          desc: 'guided setup in the terminal',
-        },
-      },
-    },
     back: 'Back',
     next: 'Next',
     recheck: 'Check again',
-    guideCta: 'First steps guide',
+    guideCta: 'Getting started guide',
   },
   rail: {
     places: 'Places in Nexus',
@@ -4569,36 +4548,9 @@ export const en = {
     UNAVAILABLE: 'Unavailable',
   },
   welcome: {
-    updates: 'Updates',
     title: 'Welcome to IAPro Nexus',
-    subtitle: 'Local-first terminal organizer for AI coding agents',
-    tabOverview: 'Overview',
-    tabQuickstart: 'Quick Start',
-    tabShortcuts: 'Shortcuts & Commands',
-    tabSystem: 'System & Versions',
-    overviewTitle: 'What is IAPro Nexus?',
-    overviewP1:
-      'IAPro Nexus organizes Agent terminals and Project Terminals by Project, with a global attention radar when an Agent waits for you.',
-    overviewP2:
-      'Composer and Flow are optional. Maestro remains the engineering method/community layer — not a second product gateway.',
-    honestyModel:
-      'Honesty Model: Intent is never displayed as fact. Attention notifications require a real prompt context; Yes/No only appears for true y/n waits.',
-    quickstartTitle: 'Get Started in 3 Simple Steps',
-    step1Title: '1. Select or Add a Project',
-    step1Desc:
-      'Each Project anchors your working directory, persistent agents, Git branch, and layout.',
-    step2Title: '2. Open New AI Session or Project Terminal',
-    step2Desc:
-      'Terminals are the primary loop. Keep Agents durable across restarts and provider changes.',
-    step3Title: '3. Watch the radar and answer when called',
-    step3Desc:
-      'If an Agent asks a real question, the radar focuses that terminal — even from another Project, while nexus web keeps running.',
-    shortcutsTitle: 'Keyboard Shortcuts & Slash Commands',
-    cmdPalette: 'Open Command Palette',
-    projManager: 'Open Project Manager',
-    slashHelp: 'Nexus terminal control inside any agent session',
-    slashHandoff: 'Transactionally switch accounts on same provider',
-    slashContinue: 'Handoff context across different AI providers',
+    subtitle: 'Three steps and the AI is working in your folder.',
+    browserDetails: 'Use from the browser and start with the computer',
     localAddressTitle: 'Local access on this computer',
     localAddressDescription:
       'Use this link in a browser on this computer. No hosts file changes needed.',
@@ -4609,15 +4561,8 @@ export const en = {
     autoStartLabel: 'Start when I sign in',
     autoStartDescription: 'Nexus will be available when you sign in to this computer.',
     autoStartError: 'Could not change the startup setting. Try again.',
-    systemTitle: 'Installed System Versions',
-    nexusVer: 'Nexus Core Version',
-    maestroVer: 'Orquestrador Maestro Version',
-    maestroStatus: 'Maestro Integration Status',
-    updateAvailable: 'Update available!',
-    upToDate: 'All systems up to date',
     startTour: 'Start Interactive Tour',
     close: 'Close Guide',
-    updateUnknown: 'Update status unavailable',
   },
   projectManager: {
     open: 'Open',

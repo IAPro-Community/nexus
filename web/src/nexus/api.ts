@@ -531,6 +531,12 @@ export const nexus = {
       signal,
     }),
   listProviderInstallations: () => request<ProviderInfo[]>('/api/v1/providers'),
+  /** Runs the vendor's installer in a project terminal; the command is fixed server-side. */
+  installProvider: (provider: string, projectId: string) =>
+    request<{ runtime: RuntimeSession }>(
+      `/api/v1/providers/${encodeURIComponent(provider)}/install`,
+      { method: 'POST', body: JSON.stringify({ project_id: projectId, confirm: true }) },
+    ),
   registerProvider: (provider: string, profile?: string) =>
     request<{
       profile: RegisteredProfile;

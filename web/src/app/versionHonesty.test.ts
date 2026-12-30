@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const shell = readFileSync(new URL('./NexusShell.tsx', import.meta.url), 'utf8');
-const welcome = readFileSync(new URL('./modals/WelcomeModal.tsx', import.meta.url), 'utf8');
 const splash = readFileSync(new URL('./NexusSplashScreen.tsx', import.meta.url), 'utf8');
 const settings = ['VersionsCard.tsx', 'useSystemUpdates.ts']
   .map((file) => readFileSync(new URL(`../features/settings/${file}`, import.meta.url), 'utf8'))
@@ -10,12 +9,9 @@ const settings = ['VersionsCard.tsx', 'useSystemUpdates.ts']
 
 describe('Nexus UI version honesty', () => {
   it('does not claim a release version before the backend reports it', () => {
-    for (const source of [shell, welcome]) {
-      expect(source).not.toContain("|| '0.4.1'");
-      // "unknown" must never be rendered as a version ("Nexus vunknown").
-      expect(source).not.toContain("nexus_version || 'unknown'");
-    }
-    expect(welcome).toContain("version && version !== 'unknown'");
+    expect(shell).not.toContain("|| '0.4.1'");
+    // "unknown" must never be rendered as a version ("Nexus vunknown").
+    expect(shell).not.toContain("nexus_version || 'unknown'");
   });
 
   it('surfaces signed Nexus update availability separately from Maestro updates', () => {

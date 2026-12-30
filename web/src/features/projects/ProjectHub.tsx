@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FolderGit2,
   Plus,
@@ -150,12 +150,32 @@ export const ProjectHub: React.FC<{
       return;
     }
     if (selection.path) {
-      handleDirectorySelected(
+      pickDirectory(
         selection.path,
         selection.path.split(/[/\\]/).filter(Boolean).pop() || 'Project',
       );
     }
   };
+
+  // The guide asks for a folder and opens it at once; the button on this screen
+  // only fills the field.
+  const createOnPick = useRef(false);
+  const pickDirectory = (selectedPath: string, suggestedName?: string) => {
+    handleDirectorySelected(selectedPath, suggestedName);
+    if (!createOnPick.current) return;
+    createOnPick.current = false;
+    void create(selectedPath, suggestedName);
+  };
+  const browseFromGuide = useRef(handleBrowseDirectory);
+  browseFromGuide.current = handleBrowseDirectory;
+  useEffect(() => {
+    const choose = () => {
+      createOnPick.current = true;
+      void browseFromGuide.current();
+    };
+    window.addEventListener('nexus:choose-project-folder', choose);
+    return () => window.removeEventListener('nexus:choose-project-folder', choose);
+  }, []);
 
   return (
     <>
@@ -167,9 +187,7 @@ export const ProjectHub: React.FC<{
           <span className="nx-eyebrow">{t('projects.brandEyebrow')}</span>
           <h1>{t('projects.headline')}</h1>
           <p>
-            {readiness.status === 'needs-provider'
-              ? t('onboarding.providers.localIntro')
-              : t('projects.intro')}
+            {readiness.status === 'needs-provider' ? t('onboarding.hubNoAi') : t('projects.intro')}
           </p>
         </div>
 
@@ -352,9 +370,12 @@ export const ProjectHub: React.FC<{
 
       <DirectoryBrowserModal
         open={dirPickerOpen}
-        onClose={() => setDirPickerOpen(false)}
+        onClose={() => {
+          createOnPick.current = false;
+          setDirPickerOpen(false);
+        }}
         initialPath={path || undefined}
-        onSelectPath={handleDirectorySelected}
+        onSelectPath={pickDirectory}
       />
 
       <ProjectScanModal

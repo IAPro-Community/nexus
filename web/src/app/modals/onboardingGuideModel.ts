@@ -1,12 +1,9 @@
-// Steps of the opt-in first-run guide. The guide never runs commands, spends
-// quota or changes the plan; each action is a button the person presses.
-export const ONBOARDING_STEPS = ['providers', 'accounts', 'mode', 'balancing', 'done'] as const;
-export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+// The three steps of the first-run guide: a folder, an AI, a terminal with it.
+// Nothing here runs a command; every action is a button the person presses.
+import type { ProviderInfo } from '../../types';
 
-// How the person intends to use Nexus. It only decides the call to action on
-// the last step; nothing is enabled or disabled because of it.
-export type OnboardingMode = 'terminal' | 'projects';
-export const ONBOARDING_MODE_STORAGE_KEY = 'nexus.onboarding.mode';
+export const ONBOARDING_STEPS = ['folder', 'ai', 'open'] as const;
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
 export const stepIndex = (step: OnboardingStep): number => ONBOARDING_STEPS.indexOf(step);
 
@@ -16,39 +13,57 @@ export const nextStep = (step: OnboardingStep): OnboardingStep =>
 export const previousStep = (step: OnboardingStep): OnboardingStep =>
   ONBOARDING_STEPS[Math.max(stepIndex(step) - 1, 0)];
 
-type ReadableStorage = Pick<Storage, 'getItem'>;
-type WritableStorage = Pick<Storage, 'setItem'>;
+const STATE_ORDER = ['ready', 'signIn', 'install', 'manual'] as const;
+export type AiState = (typeof STATE_ORDER)[number];
 
-const defaultStorage = (): Storage | null => {
+export interface AiChoice {
+  id: string;
+  name: string;
+  state: AiState;
+  installer?: ProviderInfo['installer'];
+  guideUrl?: string;
+}
+
+// Offered even when missing: the tools a new person is most likely to want.
+const SUGGESTED = ['claude', 'codex', 'opencode'];
+
+export function aiChoices(providers: ProviderInfo[], canInstall: boolean): AiChoice[] {
+  return providers
+    .filter((provider) => provider.installed || SUGGESTED.includes(provider.id))
+    .map((provider): AiChoice => {
+      const base = { id: provider.id, name: provider.display_name || provider.id };
+      if (provider.installed) {
+        const ready = provider.registration_state === 'REGISTERED_AUTHENTICATED';
+        return { ...base, state: ready ? 'ready' : 'signIn' };
+      }
+      return {
+        ...base,
+        state: canInstall && provider.installer ? 'install' : 'manual',
+        installer: provider.installer,
+        guideUrl: provider.install_guide_url,
+      };
+    })
+    .sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state));
+}
+
+// Choosing a folder on the start screen opens the workspace, which is another
+// screen: this note asks it to bring the guide back.
+const RESUME_KEY = 'nexus.onboarding.resume';
+
+export function rememberGuideResume(): void {
   try {
-    return typeof window === 'undefined' ? null : window.localStorage;
+    window.sessionStorage.setItem(RESUME_KEY, '1');
   } catch {
-    return null;
-  }
-};
-
-const isMode = (value: string | null): value is OnboardingMode =>
-  value === 'terminal' || value === 'projects';
-
-/** Remembered preference; storage can be blocked or empty, so every read is guarded. */
-export function readOnboardingMode(
-  storage: ReadableStorage | null = defaultStorage(),
-): OnboardingMode | null {
-  try {
-    const value = storage?.getItem(ONBOARDING_MODE_STORAGE_KEY) ?? null;
-    return isMode(value) ? value : null;
-  } catch {
-    return null;
+    // Storage blocked: the guide is still one click away on the Home screen.
   }
 }
 
-export function writeOnboardingMode(
-  mode: OnboardingMode,
-  storage: WritableStorage | null = defaultStorage(),
-): void {
+export function takeGuideResume(): boolean {
   try {
-    storage?.setItem(ONBOARDING_MODE_STORAGE_KEY, mode);
+    const wanted = window.sessionStorage.getItem(RESUME_KEY) === '1';
+    window.sessionStorage.removeItem(RESUME_KEY);
+    return wanted;
   } catch {
-    // The choice still applies for this session; it is just not remembered.
+    return false;
   }
 }

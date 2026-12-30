@@ -2,49 +2,22 @@
 @use '../../styles/typography';
 @use '../../styles/mixins';
 
-.updateStatus {
-  font-size: var(--nx-font-size-sm);
-}
-
-.updateWarning {
-  color: var(--nx-warning);
-  font-weight: 600;
-}
-
-.updateSuccess {
-  color: var(--nx-success);
-}
-
-.tabs[role='tablist'] {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-
-  button {
-    justify-content: center;
-    padding-inline: var(--nx-space-1);
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-}
-
-.tabs button:focus-visible,
-.panel:focus-visible {
-  outline: 2px solid var(--nx-accent);
-  outline-offset: -2px;
-}
-
-.panel {
-  overflow-wrap: anywhere;
-
-  h3 {
-    margin: 0;
-    font-size: var(--nx-font-size-md);
-    color: var(--nx-text);
-  }
-}
-
-.statusBadge[data-tone='success'] {
+.browserDetails {
   color: var(--nx-text);
+  font-size: var(--nx-font-size-sm);
+
+  summary {
+    min-height: var(--nx-touch-min, 44px);
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    color: var(--nx-muted);
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-accent);
+      outline-offset: -2px;
+    }
+  }
 }
 
 .localSetup {

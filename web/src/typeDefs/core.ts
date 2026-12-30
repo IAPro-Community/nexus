@@ -100,6 +100,8 @@ export interface ProviderInfo {
     auth_type?: string;
     account_id?: string;
   };
+  /** The vendor's installer, offered only when the program is missing here. */
+  installer?: { command: string; source_url: string };
 }
 
 export interface ProfileInfo {

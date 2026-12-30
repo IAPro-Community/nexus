@@ -83,6 +83,9 @@ const ProductTour = React.lazy(() =>
 const WelcomeModal = React.lazy(() =>
   import('./modals/WelcomeModal').then((m) => ({ default: m.WelcomeModal })),
 );
+const WorkspaceWelcome = React.lazy(() =>
+  import('./modals/WorkspaceWelcome').then((m) => ({ default: m.WorkspaceWelcome })),
+);
 const MaestroControlModal = React.lazy(() =>
   import('./modals/MaestroControlModal').then((m) => ({ default: m.MaestroControlModal })),
 );
@@ -147,6 +150,7 @@ import { useNexusData } from './useNexusData';
 import type { Agent, AttentionItem, ExecutionRole, MissionRun, Project } from '../types';
 import { currentRuntimeForAgent } from './runtimeAgentMapping';
 import { opensWelcomeByItself, rememberWelcomeSeen } from './welcomeGuide';
+import { rememberGuideResume, takeGuideResume } from './modals/onboardingGuideModel';
 import { useTranslation } from 'react-i18next';
 import { shouldMarkUnread, surfaceTitleFromAgent } from '../workspace/surfaceAttention';
 import { KeyboardShortcutRegistry } from '../keyboard/KeyboardShortcutRegistry';
@@ -346,7 +350,7 @@ export const NexusWorkspaceSession: React.FC<{
  * same `nexus:open-welcome` event the workspace uses and stores the global
  * dismissal, so the guide can be opened once per installation or on demand.
  */
-const HubWelcomeMount: React.FC<{ onOpenAccounts: () => void }> = ({ onOpenAccounts }) => {
+const HubWelcomeMount: React.FC = () => {
   const [open, setOpen] = useState(opensWelcomeByItself);
   useEffect(() => {
     const openGuide = () => setOpen(true);
@@ -368,9 +372,11 @@ const HubWelcomeMount: React.FC<{ onOpenAccounts: () => void }> = ({ onOpenAccou
           // Let the dialog release its focus trap before focusing the folder.
           requestAnimationFrame(() => document.getElementById('nexus-hub-project-path')?.focus());
         }}
-        onOpenAccounts={() => {
+        onChooseFolder={() => {
           setOpen(false);
-          onOpenAccounts();
+          // The folder opens the workspace; ask it to bring the guide back.
+          rememberGuideResume();
+          window.dispatchEvent(new CustomEvent('nexus:choose-project-folder'));
         }}
       />
     </React.Suspense>
@@ -541,21 +547,7 @@ const NexusWorkspaceSessionBody: React.FC<{
           navigate(buildProjectRoute(project.id, 'overview'));
         }}
       >
-        <HubWelcomeMount
-          onOpenAccounts={() => {
-            if (selected) {
-              navigate('/settings');
-              return;
-            }
-            // The settings route returns to the Hub until a project exists.
-            requestAnimationFrame(() => {
-              const action = document.querySelector<HTMLElement>(
-                '[data-hub-account]:not(:disabled)',
-              );
-              (action ?? document.getElementById('nexus-hub-readiness'))?.focus();
-            });
-          }}
-        />
+        <HubWelcomeMount />
       </ProjectHub>
     );
   }
@@ -648,6 +640,14 @@ const WorkspaceCoordinator: React.FC<{
     });
   }, []);
   const [welcomeOpen, setWelcomeOpen] = useState(opensWelcomeByItself);
+  // Once shown, the guide stays mounted so it can return after a terminal step.
+  const [welcomeUsed, setWelcomeUsed] = useState(false);
+  useEffect(() => {
+    if (welcomeOpen) setWelcomeUsed(true);
+  }, [welcomeOpen]);
+  useEffect(() => {
+    if (takeGuideResume()) setWelcomeOpen(true);
+  }, []);
 
   // Surfaces deep in the tree (readiness banner) ask for the first-steps guide
   // with a window event instead of threading a callback through every layer.
@@ -2081,6 +2081,15 @@ const WorkspaceCoordinator: React.FC<{
           .find((item) => item.runtime.runtime_id === reviewId)
       : undefined;
   const reviewedProject = data.projects.find((entry) => entry.id === reviewed?.projectId);
+  const openStartedAgent = (agent: Agent, prompt = '') => {
+    if (compact) {
+      terminal(agent, prompt);
+      return;
+    }
+    open(agentTerminalSurface(agent.id, agent.name, prompt));
+    openTerminals();
+  };
+
   const openStartedPhoneAgent = async (agent: Agent, projectId: string, prompt: string) => {
     // The terminal opens by its live runtime: a poll that began before the
     // start does not list it yet.
@@ -2352,16 +2361,19 @@ const WorkspaceCoordinator: React.FC<{
         </React.Suspense>
       )}
 
-      {welcomeOpen && (
+      {(welcomeOpen || welcomeUsed) && (
         <React.Suspense fallback={null}>
-          <WelcomeModal
+          <WorkspaceWelcome
             open={welcomeOpen}
-            onClose={() => setWelcomeOpen(false)}
-            onStartTour={() => {
-              setWelcomeOpen(false);
-              setTour(true);
-            }}
+            onOpenChange={setWelcomeOpen}
+            project={project}
+            refreshAgents={() => data.refreshAgents(project.id)}
+            onStartTour={() => setTour(true)}
             onOpenAccounts={() => openKind('resources')}
+            onTerminal={(runtimeId, title) =>
+              open(projectShellSurface(project.id, runtimeId, title))
+            }
+            onAgent={openStartedAgent}
           />
         </React.Suspense>
       )}
@@ -2429,14 +2441,7 @@ const WorkspaceCoordinator: React.FC<{
             request={directSession}
             onClose={() => setDirectSession(null)}
             refreshAgents={() => data.refreshAgents(project.id)}
-            onStarted={(created, prompt) => {
-              if (compact) {
-                terminal(created, prompt);
-                return;
-              }
-              open(agentTerminalSurface(created.id, created.name, prompt));
-              openTerminals();
-            }}
+            onStarted={openStartedAgent}
           />
         </React.Suspense>
       )}

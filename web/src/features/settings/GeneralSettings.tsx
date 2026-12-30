@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Button, ConfirmDialog, Switch } from '../../design-system';
 import { SettingsCard } from '../../shared/SettingsCard';
 import { SettingsRow } from '../../shared/SettingsRow';
+import { ShortcutsCard } from './ShortcutsCard';
 import { useWorkspace } from '../../workspace/WorkspaceProvider';
 import {
   isWorkspaceAutoRestoreEnabled,
@@ -46,6 +47,7 @@ export const GeneralSettings: React.FC<{
           <Button onClick={() => setConfirming(true)}>{t('settings.reset')}</Button>
         </SettingsRow>
       </SettingsCard>
+      <ShortcutsCard />
       <ConfirmDialog
         open={confirming}
         title={t('settings.resetTitle')}

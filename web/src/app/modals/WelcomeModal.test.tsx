@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import '../../i18n';
 import { nexus } from '../../nexus/api';
-import { OnboardingGuide } from './OnboardingGuide';
-import { deriveFirstRunReadiness } from '../../shared/firstRunReadiness';
 import { WelcomeModal } from './WelcomeModal';
 import { ProjectHub } from '../../features/projects/ProjectHub';
 import { DirectSessionLauncher } from '../../features/work/DirectSessionLauncher';
+import { setPlatformBridge, WebBridge } from '../../platform';
 import { setWailsV3InvokerForTests } from '../../platform/wailsV3';
 
 let container: HTMLDivElement;
@@ -45,68 +44,28 @@ afterEach(async () => {
 });
 
 describe('local first run', () => {
-  it('navigates linked tabs by keyboard and skips provider setup even if updates are pending', async () => {
+  it('leads with the three-step guide and can be left without an AI', async () => {
     const close = vi.fn();
-    const openAccounts = vi.fn();
+    const chooseFolder = vi.fn();
     const importSessions = vi.spyOn(nexus, 'importHostSessions');
     await act(async () =>
-      root.render(<WelcomeModal open onClose={close} onOpenAccounts={openAccounts} />),
+      root.render(<WelcomeModal open onClose={close} onChooseFolder={chooseFolder} />),
     );
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(0);
     expect(document.body.textContent).not.toContain('Iniciar Tour Interativo');
-    const tabs = document.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    expect(tabs).toHaveLength(4);
-    expect(tabs[1].tabIndex).toBe(0);
-    tabs[1].focus();
-    for (const [key, index] of [
-      ['End', 3],
-      ['ArrowRight', 0],
-      ['ArrowLeft', 3],
-      ['Home', 0],
-      ['ArrowRight', 1],
-    ] as const) {
-      await act(async () => {
-        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-      });
-      expect(document.activeElement).toBe(tabs[index]);
-      expect(tabs[index].getAttribute('aria-selected')).toBe('true');
-      const panel = document.getElementById(tabs[index].getAttribute('aria-controls') || '');
-      expect(panel?.hidden).toBe(false);
-      expect(panel?.getAttribute('aria-labelledby')).toBe(tabs[index].id);
-      expect(document.querySelectorAll('[role="tabpanel"]:not([hidden])')).toHaveLength(1);
-      expect(panel?.querySelector('h3')).toBeTruthy();
-    }
-    await act(async () => button('Verificar novamente').click());
-    expect(nexus.listProviderInstallations).toHaveBeenCalledTimes(2);
-    expect(nexus.getSystemUpdates).toHaveBeenCalledTimes(1);
-    await act(async () => button('Continuar localmente').click());
+    expect(button('Avançar').disabled).toBe(true);
+    await act(async () => button('Procurar pasta').click());
+    expect(chooseFolder).toHaveBeenCalledOnce();
+    await act(async () => button('Continuar sem IA').click());
     expect(close).toHaveBeenCalledOnce();
-    expect(openAccounts).not.toHaveBeenCalled();
     expect(importSessions).not.toHaveBeenCalled();
   });
 
   it('offers the workspace tour only when a project supports it', async () => {
     const tour = vi.fn();
-    await act(async () =>
-      root.render(
-        <WelcomeModal open onClose={vi.fn()} onOpenAccounts={vi.fn()} onStartTour={tour} />,
-      ),
-    );
+    await act(async () => root.render(<WelcomeModal open onClose={vi.fn()} onStartTour={tour} />));
     await act(async () => button('Iniciar Tour Interativo').click());
     expect(tour).toHaveBeenCalledOnce();
-    await act(async () =>
-      root.render(
-        <OnboardingGuide
-          providers={[]}
-          readiness={deriveFirstRunReadiness([], 'loaded')}
-          onOpenAccounts={vi.fn()}
-          onClose={vi.fn()}
-          onRetry={vi.fn()}
-          initialStep="done"
-        />,
-      ),
-    );
-    expect(container.textContent).not.toContain('Iniciar o tour');
-    expect(button('Fechar').disabled).toBe(false);
   });
 
   it('shows the friendly local address and lets Desktop opt into login startup', async () => {
@@ -126,9 +85,7 @@ describe('local first run', () => {
       return undefined;
     });
 
-    await act(async () =>
-      root.render(<WelcomeModal open onClose={vi.fn()} onOpenAccounts={vi.fn()} />),
-    );
+    await act(async () => root.render(<WelcomeModal open onClose={vi.fn()} />));
     expect(
       document.querySelector<HTMLAnchorElement>('[data-tour="welcome-local-address"] a')?.href,
     ).toBe('http://nexus.localhost:13000/');
@@ -157,9 +114,7 @@ describe('local first run', () => {
       return undefined;
     });
 
-    await act(async () =>
-      root.render(<WelcomeModal open onClose={vi.fn()} onOpenAccounts={vi.fn()} />),
-    );
+    await act(async () => root.render(<WelcomeModal open onClose={vi.fn()} />));
     await act(async () => button('Copiar').click());
 
     expect(document.body.textContent).toContain('nexus.localhost:13000');
@@ -168,48 +123,13 @@ describe('local first run', () => {
     );
   });
 
-  it('keeps provider setup opt-in and navigable after an import is refused', async () => {
-    const providers = [{ id: 'demo', installed: true, registration_state: 'PENDING_AUTH' }];
-    const imports = vi.spyOn(nexus, 'importHostSessions').mockRejectedValue(new Error('declined'));
-    const openAccounts = vi.fn();
-    await act(async () =>
-      root.render(
-        <OnboardingGuide
-          providers={providers}
-          readiness={deriveFirstRunReadiness(providers, 'loaded')}
-          onOpenAccounts={openAccounts}
-          onClose={vi.fn()}
-          onRetry={vi.fn()}
-          onStartTour={vi.fn()}
-        />,
-      ),
-    );
-    expect(container.textContent).toContain('precisa de login');
-    await act(async () => button('Avançar').click());
-    expect(imports).not.toHaveBeenCalled();
-    await act(async () => button('Importar logins existentes').click());
-    expect(imports).toHaveBeenCalledOnce();
-    expect(button('Importar logins existentes').disabled).toBe(false);
-    expect(openAccounts).not.toHaveBeenCalled();
-    await act(async () => button('Avançar').click());
-    const options = container.querySelectorAll<HTMLButtonElement>('[role="radio"]');
-    expect(options[0].tabIndex).toBe(0);
-    await act(async () => {
-      options[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    });
-    expect(document.activeElement).toBe(options[1]);
-    expect(options[1].getAttribute('aria-checked')).toBe('true');
-    expect(options[0].tabIndex).toBe(-1);
-    expect(imports).toHaveBeenCalledOnce();
-  });
-
   it('shares a single detection and propagates guide retries to the Hub independently of doctor', async () => {
     vi.spyOn(nexus, 'getSystemDoctor').mockImplementation(() => new Promise(() => {}));
     vi.mocked(nexus.listProviderInstallations).mockRejectedValueOnce(new Error('offline'));
     await act(async () =>
       root.render(
         <ProjectHub onCreated={vi.fn()}>
-          <WelcomeModal open onClose={vi.fn()} onOpenAccounts={vi.fn()} />
+          <WelcomeModal open onClose={vi.fn()} project={{ name: 'Demo', path: '/demo' }} />
         </ProjectHub>,
       ),
     );
@@ -224,6 +144,26 @@ describe('local first run', () => {
     expect(nexus.listProviderInstallations).toHaveBeenCalledTimes(2);
     expect(hub?.textContent).toContain('Nenhum provedor de IA detectado');
     expect(nexus.getSystemDoctor).toHaveBeenCalledOnce();
+  });
+
+  it('opens the folder picked from the guide as a project right away', async () => {
+    vi.spyOn(nexus, 'getSystemDoctor').mockRejectedValue(new Error('offline'));
+    const create = vi
+      .spyOn(nexus, 'createProject')
+      .mockResolvedValue({ id: 'p1' } as Awaited<ReturnType<typeof nexus.createProject>>);
+    const bridge = new WebBridge();
+    const picker = new WebBridge();
+    picker.getCapabilities = () => ({ ...bridge.getCapabilities(), folderPicker: true });
+    picker.selectDirectory = async () => '/home/ana/loja';
+    setPlatformBridge(picker);
+    onTestFinished(() => setPlatformBridge(bridge));
+    const created = vi.fn();
+    await act(async () => root.render(<ProjectHub onCreated={created} />));
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('nexus:choose-project-folder'));
+    });
+    expect(create).toHaveBeenCalledWith('/home/ana/loja', 'loja');
+    expect(created).toHaveBeenCalledOnce();
   });
 
   it('retains the invalid folder, announces a localised correction, and lets the user edit', async () => {

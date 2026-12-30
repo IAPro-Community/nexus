@@ -1,53 +1,59 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ProviderInfo } from '../../types';
 import {
-  ONBOARDING_MODE_STORAGE_KEY,
+  ONBOARDING_STEPS,
+  aiChoices,
   nextStep,
   previousStep,
-  readOnboardingMode,
-  stepIndex,
-  writeOnboardingMode,
+  rememberGuideResume,
+  takeGuideResume,
 } from './onboardingGuideModel';
 
+const provider = (id: string, extra: Partial<ProviderInfo> = {}) =>
+  ({ id, installed: false, ...extra }) as ProviderInfo;
+const installer = { command: 'curl … | bash', source_url: 'https://example.test' };
+
 describe('onboarding guide steps', () => {
-  it('walks forward and back without leaving the ends', () => {
-    expect(nextStep('providers')).toBe('accounts');
-    expect(nextStep('balancing')).toBe('done');
-    expect(nextStep('done')).toBe('done');
-    expect(previousStep('done')).toBe('balancing');
-    expect(previousStep('providers')).toBe('providers');
-    expect(stepIndex('mode')).toBe(2);
+  it('has three steps and never leaves the ends', () => {
+    expect(ONBOARDING_STEPS).toEqual(['folder', 'ai', 'open']);
+    expect(nextStep('folder')).toBe('ai');
+    expect(nextStep('open')).toBe('open');
+    expect(previousStep('open')).toBe('ai');
+    expect(previousStep('folder')).toBe('folder');
   });
 });
 
-describe('onboarding mode preference', () => {
-  it('round-trips a valid mode', () => {
-    const store = new Map<string, string>();
-    const storage = {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => void store.set(key, value),
-    };
-    expect(readOnboardingMode(storage)).toBeNull();
-    writeOnboardingMode('terminal', storage);
-    expect(store.get(ONBOARDING_MODE_STORAGE_KEY)).toBe('terminal');
-    expect(readOnboardingMode(storage)).toBe('terminal');
+describe('AI choices', () => {
+  const providers = [
+    provider('opencode', { install_guide_url: 'https://opencode.ai/docs/' }),
+    provider('cursor'),
+    provider('claude', { installer }),
+    provider('agy', { installed: true, registration_state: 'PENDING_AUTH' }),
+    provider('codex', { installed: true, registration_state: 'REGISTERED_AUTHENTICATED' }),
+  ];
+
+  it('puts what is ready first and hides unknown tools that are not installed', () => {
+    expect(aiChoices(providers, true).map((c) => [c.id, c.state])).toEqual([
+      ['codex', 'ready'],
+      ['agy', 'signIn'],
+      ['claude', 'install'],
+      ['opencode', 'manual'],
+    ]);
   });
 
-  it('ignores unknown values and blocked storage', () => {
-    expect(readOnboardingMode({ getItem: () => 'something-else' })).toBeNull();
-    expect(
-      readOnboardingMode({
-        getItem: () => {
-          throw new Error('blocked');
-        },
-      }),
-    ).toBeNull();
-    expect(() =>
-      writeOnboardingMode('projects', {
-        setItem: () => {
-          throw new Error('blocked');
-        },
-      }),
-    ).not.toThrow();
-    expect(readOnboardingMode(null)).toBeNull();
+  it('offers only the official page when this screen cannot install', () => {
+    expect(aiChoices(providers, false).find((c) => c.id === 'claude')?.state).toBe('manual');
+  });
+});
+
+describe('resuming the guide', () => {
+  beforeEach(() => window.sessionStorage.clear());
+
+  it('is asked for once', () => {
+    expect(takeGuideResume()).toBe(false);
+    rememberGuideResume();
+    expect(takeGuideResume()).toBe(true);
+    expect(takeGuideResume()).toBe(false);
   });
 });

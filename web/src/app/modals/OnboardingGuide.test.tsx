@@ -1,104 +1,132 @@
-import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { deriveFirstRunReadiness } from '../../shared/firstRunReadiness';
 import type { ProviderInfo } from '../../types';
-import { OnboardingGuide } from './OnboardingGuide';
-import { ONBOARDING_STEPS, type OnboardingStep } from './onboardingGuideModel';
+import { OnboardingGuide, type OnboardingGuideProps } from './OnboardingGuide';
 
+const installer = {
+  command: 'curl -fsSL https://claude.ai/install.sh | bash',
+  source_url: 'https://code.claude.com/docs/en/setup',
+};
 const providers = [
+  { id: 'claude', display_name: 'Claude Code', installed: false, installer },
   {
     id: 'codex',
-    display_name: 'Codex',
+    display_name: 'Codex CLI',
     installed: true,
     registration_state: 'REGISTERED_AUTHENTICATED',
   },
   { id: 'agy', display_name: 'AGY', installed: true, registration_state: 'PENDING_AUTH' },
 ] as ProviderInfo[];
+const project = { name: 'loja', path: '/home/ana/loja' };
 
-const render = (
-  initialStep: OnboardingStep,
-  list: ProviderInfo[] = providers,
-  state: 'loaded' | 'checking' | 'unavailable' = 'loaded',
-) =>
-  renderToStaticMarkup(
-    React.createElement(OnboardingGuide, {
-      providers: list,
-      readiness: deriveFirstRunReadiness(list, state),
-      onRetry: () => undefined,
-      onOpenAccounts: () => undefined,
-      onStartTour: () => undefined,
-      onClose: () => undefined,
-      initialStep,
-    }),
+let root: Root;
+let host: HTMLDivElement;
+
+const render = async (props: Partial<OnboardingGuideProps> = {}) => {
+  await act(async () =>
+    root.render(
+      <OnboardingGuide
+        providers={providers}
+        readiness={deriveFirstRunReadiness(props.providers ?? providers, 'loaded')}
+        onRetry={vi.fn()}
+        onClose={vi.fn()}
+        {...props}
+      />,
+    ),
   );
+};
+const button = (name: string) => {
+  const found = [...host.querySelectorAll('button')].find(
+    (item) => item.textContent?.trim() === name,
+  );
+  if (!found) throw new Error(`Missing button: ${name}`);
+  return found;
+};
+const click = (element: Element) =>
+  act(async () => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});
 
 describe('OnboardingGuide', () => {
-  it('shows the five steps and marks the current one for assistive tech', () => {
-    const html = render('mode');
-    expect(html).toContain('data-tour="onboarding-guide"');
-    expect(html).toContain('data-feature-tour-scope="onboarding"');
-    expect(html.match(/aria-current="step"/g)).toHaveLength(1);
-    expect(html).toContain('Etapa 3 de 5');
-    expect(ONBOARDING_STEPS).toHaveLength(5);
-    expect(html.match(/<li/g)?.length).toBeGreaterThanOrEqual(5);
+  it('starts at the folder and waits for one before moving on', async () => {
+    const choose = vi.fn();
+    await render({ onChooseFolder: choose });
+    expect(host.querySelectorAll('ol li')).toHaveLength(3);
+    expect(host.querySelector('[aria-current="step"]')?.textContent).toContain('Pasta');
+    expect(button('Avançar').disabled).toBe(true);
+    expect(button('Voltar').disabled).toBe(true);
+    await click(button('Procurar pasta'));
+    expect(choose).toHaveBeenCalledOnce();
   });
 
-  it('lists installed providers with their sign-in state and explains the gap', () => {
-    const html = render('providers');
-    expect(html).toContain('Codex');
-    expect(html).toContain('AGY');
-    expect(html).toContain('logado');
-    expect(html).toContain('precisa de login');
+  it('asks before installing and shows exactly what will run', async () => {
+    const install = vi.fn().mockResolvedValue(undefined);
+    await render({ project, onInstall: install });
+    expect(host.textContent).toContain('Não instalada');
+    expect(host.textContent).not.toContain(installer.command);
+
+    await click(button('Instalar'));
+    expect(install).not.toHaveBeenCalled();
+    expect(host.textContent).toContain(installer.command);
+    expect(host.querySelector(`a[href="${installer.source_url}"]`)).not.toBeNull();
+
+    await click(button('Cancelar'));
+    expect(host.textContent).not.toContain(installer.command);
+    await click(button('Instalar'));
+    await click(button('Instalar agora'));
+    expect(install).toHaveBeenCalledWith('claude');
   });
 
-  it('guides installation when no provider CLI is present', () => {
-    const html = render('providers', []);
-    // Portuguese term: "provider" in English was a leak in a pt-BR wizard.
-    expect(html).toContain('Nenhuma CLI de provedor encontrada');
-    expect(html).toContain('https://github.com/openai/codex');
-    expect(html).toContain('Verificar novamente');
-    expect(html).toContain('Continuar localmente');
-    expect(html).toContain('Terminal do Projeto');
-    expect(html).not.toContain('Avançar');
-    expect(html).not.toContain('Balanceamento');
+  it('offers the official page instead where this screen cannot install', async () => {
+    await render({
+      project,
+      providers: [{ ...providers[0]!, install_guide_url: installer.source_url }],
+    });
+    expect(host.textContent).not.toContain('Instalar agora');
+    expect(host.querySelector('a')?.textContent).toBe('Como instalar');
   });
 
-  it('distinguishes missing providers from loading and failed detection', () => {
-    const pending = render('providers', [], 'checking');
-    expect(pending).toContain('Verificando provedores');
-    expect(pending).toContain('Continuar localmente');
-    const unavailable = render('providers', [], 'unavailable');
-    expect(unavailable).toContain('Não foi possível verificar os provedores');
-    expect(unavailable).toContain('Verificar novamente');
-    expect(unavailable).not.toContain('Nenhuma CLI');
-    expect(unavailable).not.toContain('https://github.com/openai/codex');
+  it('signs in, then opens the ready AI in the terminal', async () => {
+    const signIn = vi.fn().mockResolvedValue(undefined);
+    const openAI = vi.fn().mockResolvedValue(undefined);
+    await render({ project, onSignIn: signIn, onOpenAI: openAI });
+    await click(button('Entrar'));
+    expect(signIn).toHaveBeenCalledWith('agy');
+    await click(button('Avançar'));
+    await click(button('Abrir Codex CLI no terminal'));
+    expect(openAI).toHaveBeenCalledWith('codex');
+    expect(host.textContent).not.toContain('Continuar sem IA');
   });
 
-  it('offers import and account management without running anything by itself', () => {
-    const html = render('accounts');
-    expect(html).toContain('Importar logins existentes');
-    expect(html).toContain('Abrir Contas');
+  it('cannot reach the last step without a ready AI', async () => {
+    await render({ project, providers: [providers[2]!] });
+    expect(button('Avançar').disabled).toBe(true);
+    expect(button('Continuar sem IA').disabled).toBe(false);
   });
 
-  it('presents the usage choice as an accessible radio group', () => {
-    const html = render('mode');
-    expect(html).toContain('role="radiogroup"');
-    expect(html.match(/role="radio"/g)).toHaveLength(2);
-    expect(html).toContain('Pelo terminal');
-    expect(html).toContain('Com projetos');
-    expect(html).toContain('nexus codex');
-  });
-
-  it('ends with the terminal commands and a close action', () => {
-    const html = render('done');
-    expect(html).toContain('nexus accounts');
-    expect(html).toContain('nexus explain codex');
-    expect(html).toContain('Fechar');
-  });
-
-  it('disables going back on the first step', () => {
-    expect(render('providers')).toMatch(/<button[^>]*disabled[^>]*>.*Voltar/s);
+  it('tells loading and failed detection apart from a missing AI', async () => {
+    await render({ project, providers: [], readiness: deriveFirstRunReadiness([], 'checking') });
+    expect(host.textContent).toContain('Procurando IAs neste computador');
+    await render({
+      project,
+      providers: [],
+      readiness: deriveFirstRunReadiness([], 'unavailable'),
+    });
+    expect(host.textContent).toContain('Não foi possível verificar os provedores');
+    expect(button('Verificar novamente')).toBeTruthy();
   });
 });
