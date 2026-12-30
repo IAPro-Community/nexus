@@ -54,6 +54,11 @@ const readView = (search: string): ManagerView => {
   return areas.find((area) => area.id === view)?.id ?? 'overview';
 };
 
+const readFilter = (value: string | null): ManagerAccountsFilter =>
+  value === 'ok' || value === 'risk' || value === 'unassigned' || value === 'unknown'
+    ? value
+    : 'all';
+
 /**
  * Standalone manager panel.
  *
@@ -86,7 +91,7 @@ const ManagerPanel: React.FC = () => {
   const [search, setSearch] = useState(() => window.location.search);
   const [accountsFilter, setAccountsFilter] = useState<ManagerAccountsFilter>(() => {
     const filter = new URLSearchParams(window.location.search).get('filter');
-    return filter === 'risk' || filter === 'unassigned' || filter === 'unknown' ? filter : 'all';
+    return readFilter(filter);
   });
   const [focusedAccount, setFocusedAccount] = useState(
     () => new URLSearchParams(window.location.search).get('account') ?? '',
@@ -116,12 +121,7 @@ const ManagerPanel: React.FC = () => {
       const filter = params.get('filter');
       setSearch(window.location.search);
       setView(next);
-      setAccountsFilter(
-        next === 'accounts' &&
-          (filter === 'risk' || filter === 'unassigned' || filter === 'unknown')
-          ? filter
-          : 'all',
-      );
+      setAccountsFilter(next === 'accounts' ? readFilter(filter) : 'all');
       setFocusedAccount(next === 'accounts' ? (params.get('account') ?? '') : '');
     };
     window.addEventListener('popstate', restoreRoute);

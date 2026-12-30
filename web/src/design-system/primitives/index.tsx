@@ -494,14 +494,22 @@ export const Tooltip: React.FC<{
   children: React.ReactElement;
   side?: 'top' | 'right' | 'bottom' | 'left';
   delayDuration?: number;
-}> = ({ content, children, side = 'top', delayDuration = 300 }) => {
+  /** Controlled state, for a trigger that must also open by touch. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}> = ({ content, children, side = 'top', delayDuration = 300, open, onOpenChange }) => {
   if (!content) return children;
   return (
     <RadixTooltip.Provider delayDuration={delayDuration}>
-      <RadixTooltip.Root delayDuration={delayDuration}>
+      <RadixTooltip.Root delayDuration={delayDuration} open={open} onOpenChange={onOpenChange}>
         <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
         <RadixTooltip.Portal>
-          <RadixTooltip.Content side={side} className="nx-tooltip-content" sideOffset={5}>
+          <RadixTooltip.Content
+            side={side}
+            className="nx-tooltip-content"
+            sideOffset={5}
+            collisionPadding={8}
+          >
             {content}
             <RadixTooltip.Arrow className="nx-tooltip-arrow" />
           </RadixTooltip.Content>

@@ -1,0 +1,116 @@
+.trigger {
+  display: grid;
+  grid-template-columns: minmax(84px, 104px) minmax(60px, 1fr) 11ch 13px;
+  align-items: center;
+  gap: var(--nx-space-3);
+  width: 100%;
+  min-height: 28px;
+  padding: 0 var(--nx-space-1);
+  border: 0;
+  border-radius: var(--nx-radius-sm);
+  background: none;
+  color: var(--nx-text);
+  cursor: help;
+  font: inherit;
+  font-size: var(--nx-font-size-sm);
+  text-align: start;
+
+  > span:first-child,
+  > svg {
+    color: var(--nx-text-soft);
+  }
+
+  b {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  &:hover {
+    background: var(--nx-surface-2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-accent);
+    outline-offset: 1px;
+  }
+
+  @media (pointer: coarse) {
+    min-height: var(--nx-touch-min);
+  }
+}
+
+.hint {
+  display: grid;
+  gap: var(--nx-space-2);
+  max-width: min(320px, calc(100vw - 48px));
+  padding: var(--nx-space-2);
+  font-size: var(--nx-font-size-sm);
+  line-height: 1.45;
+
+  > strong {
+    font-size: var(--nx-font-size-md);
+  }
+
+  p,
+  ul {
+    margin: 0;
+  }
+
+  ul {
+    display: grid;
+    gap: var(--nx-space-1);
+    padding: var(--nx-space-2) 0;
+    border-block: 1px solid var(--nx-border-strong);
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: 14px 1fr;
+    align-items: center;
+    gap: var(--nx-space-2);
+  }
+
+  li > span {
+    justify-self: center;
+    width: 12px;
+    height: 12px;
+    border-radius: var(--nx-radius-sm);
+    background: var(--nx-accent);
+  }
+
+  [data-sample='attention'] {
+    background: var(--nx-warning);
+  }
+
+  [data-sample='elapsed'] {
+    width: 2px;
+    height: 16px;
+    border-radius: 0;
+    background: var(--nx-text);
+  }
+
+  [data-verdict] {
+    padding-inline-start: var(--nx-space-2);
+    border-inline-start: 3px solid var(--nx-accent);
+    font-weight: 600;
+  }
+
+  [data-verdict='attention'] {
+    border-color: var(--nx-warning);
+  }
+
+  [data-verdict='unmeasured'] {
+    border-color: var(--nx-border-strong);
+  }
+}
+
+:global(.nx-tooltip-content):has(.hint) {
+  border-radius: var(--nx-radius);
+  background: var(--nx-bg-elevated);
+
+  :global(.nx-tooltip-arrow) {
+    fill: var(--nx-border-strong);
+  }
+}

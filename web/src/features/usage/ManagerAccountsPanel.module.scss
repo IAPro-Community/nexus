@@ -137,27 +137,8 @@
   font-size: var(--nx-font-size-sm);
 }
 
-.paceWindows {
-  display: grid;
-  gap: var(--nx-space-2);
-  min-width: 220px;
-
-  > div {
-    display: grid;
-    grid-template-columns: minmax(64px, 96px) minmax(60px, 1fr) minmax(72px, auto);
-    align-items: center;
-    gap: var(--nx-space-3);
-  }
-
-  span {
-    color: var(--nx-text-soft);
-    font-size: var(--nx-font-size-sm);
-  }
-
-  strong {
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-  }
+.drawerTrack {
+  padding-block: 5px;
 }
 
 /* ---------- Table ---------- */

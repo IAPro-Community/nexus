@@ -2,16 +2,21 @@ import { describe, expect, it } from 'vitest';
 import type { AccountInsight, ManagerProviderResource } from '../../typeDefs/usage';
 import type { ManagerAssignment } from '../../types';
 import {
+  accountAdvice,
   byPace,
   freeCapacity,
+  filterAccounts,
   groupAccounts,
   mainProvider,
   paceAccounts,
   paceExhaustsAt,
   resetsWithin,
+  sortAccounts,
   usageBands,
   usageShare,
   weekCalendar,
+  windowAttention,
+  windowPace,
 } from './managerPaceModel';
 
 const now = new Date(2026, 11, 30, 14, 34).getTime();
@@ -170,6 +175,97 @@ describe('manager pace model', () => {
       { key: 'Dev', accounts: 1, attention: 0, used: 20 },
       { key: 'Suporte', accounts: 1, attention: 1, used: 60 },
       { key: '', accounts: 1, attention: 0, used: 10 },
+    ]);
+  });
+});
+
+const pace = (...args: Parameters<typeof row>) => paceAccounts([row(...args)], now)[0];
+
+describe('what the manager should do', () => {
+  it('gives one advice per situation', () => {
+    const kind = (...args: Parameters<typeof row>) => accountAdvice(pace(...args), now).kind;
+    expect(kind('a', 17, 30, { resetIn: 100 })).toBe('use');
+    expect(kind('b', 60, 47)).toBe('slow');
+    expect(kind('c', 85, 90, { state: 'attention' })).toBe('slow');
+    expect(kind('d', 40, 80, { target: 40 })).toBe('target');
+    expect(kind('e', 100, 50, { state: 'exhausted' })).toBe('wait');
+    expect(kind('f', 5, 50, { state: 'stale' })).toBe('refresh');
+    expect(kind('g', 5, 50, { state: 'login_required' })).toBe('login');
+  });
+
+  it('points at quota about to be lost only within 48 hours and from 30% free', () => {
+    const kind = (used: number, resetIn: number) =>
+      accountAdvice(pace('a', used, 90, { resetIn }), now).kind;
+    expect(kind(70, 48)).toBe('opportunity');
+    expect(kind(71, 48)).toBe('use');
+    expect(kind(70, 48.1)).toBe('use');
+    expect(accountAdvice(pace('a', 37, 97, { resetIn: 4 }), now)).toMatchObject({
+      free: 63,
+      reset: now + 4 * HOUR,
+    });
+  });
+
+  it('forecasts the end only when there is a basis for it', () => {
+    expect(accountAdvice(pace('a', 60, 50), now).endsAt).toBeGreaterThan(now);
+    expect(accountAdvice(pace('b', 85, null, { state: 'attention' }), now).endsAt).toBeNull();
+  });
+
+  it('waits for the exhausted window, not for a later one', () => {
+    const limited = row('a', 20, 50, { state: 'limited' });
+    const [short] = limited.account.insight!.windows!;
+    Object.assign(short, { remaining: 0, reset_at: new Date(now + HOUR).toISOString() });
+    expect(accountAdvice(paceAccounts([limited], now)[0], now).reset).toBe(now + HOUR);
+  });
+
+  it('explains each window by itself', () => {
+    const state = (used: number, elapsed: number | null) =>
+      windowPace(pace('a', used, elapsed).windows[1]);
+    expect(state(17, 79)).toBe('slack');
+    expect(state(52, 47)).toBe('steady');
+    expect(state(60, 47)).toBe('fast');
+    expect(state(100, 50)).toBe('empty');
+    expect(state(20, null)).toBe('unmeasured');
+    const fast = pace('b', 60, 47);
+    expect(fast.windows.map((window) => windowAttention(fast, window))).toEqual([false, true]);
+    const calm = pace('c', 17, 79);
+    expect(calm.windows.some((window) => windowAttention(calm, window))).toBe(false);
+  });
+});
+
+describe('organizing the accounts', () => {
+  const list = paceAccounts(
+    [
+      row('ia10', 60, 47, { team: 'Vendas' }),
+      row('ia2', 17, 79, { resetIn: 4 }),
+      row('ia1', 30, 40, { team: 'Suporte', provider: 'codex' }),
+      row('ia3', 5, 50, { state: 'stale' }),
+    ],
+    now,
+  );
+  list[3].windows = [];
+  list[3].main = null;
+  const names = (...args: [Parameters<typeof sortAccounts>[1], 'asc' | 'desc']) =>
+    sortAccounts(list, ...args).map((item) => item.name);
+
+  it('sorts both ways and keeps accounts without data last', () => {
+    expect(names('name', 'asc')).toEqual(['ia1', 'ia2', 'ia3', 'ia10']);
+    expect(names('name', 'desc')).toEqual(['ia10', 'ia3', 'ia2', 'ia1']);
+    expect(names('used', 'desc')).toEqual(['ia10', 'ia1', 'ia2', 'ia3']);
+    expect(names('used', 'asc')).toEqual(['ia2', 'ia1', 'ia10', 'ia3']);
+    expect(names('pace', 'desc')).toEqual(['ia10', 'ia1', 'ia2', 'ia3']);
+    expect(names('reset', 'asc')[0]).toBe('ia2');
+    expect(names('team', 'asc')).toEqual(['ia1', 'ia10', 'ia2', 'ia3']);
+    expect(names('team', 'desc')).toEqual(['ia10', 'ia1', 'ia2', 'ia3']);
+    expect(names('status', 'asc')).toEqual(['ia10', 'ia3', 'ia1', 'ia2']);
+  });
+
+  it('filters by situation, by missing owner, and never overlaps situations', () => {
+    const count = (filter: Parameters<typeof filterAccounts>[1]) =>
+      filterAccounts(list, filter).length;
+    expect(count('all')).toBe(4);
+    expect(count('ok') + count('risk') + count('unknown')).toBe(4);
+    expect([count('ok'), count('risk'), count('unknown'), count('unassigned')]).toEqual([
+      2, 1, 1, 4,
     ]);
   });
 });

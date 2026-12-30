@@ -34,7 +34,8 @@ export interface PaceAccount {
   reason?: PaceReason;
 }
 
-const minutesOf = (kind: string): number => {
+/** Length of a limit in minutes; 0 when its name does not tell. */
+export const windowMinutes = (kind: string): number => {
   const known = windowDurationMinutes(kind);
   if (known !== null) return known;
   if (/weekly$/i.test(kind)) return 7 * 24 * 60;
@@ -95,7 +96,8 @@ export function paceAccounts(rows: ManagerAccountRow[], now: number): PaceAccoun
     const windows = insightWindows(account.insight?.windows, now);
     const main =
       [...windows].sort(
-        (a, b) => minutesOf(b.kind) - minutesOf(a.kind) || (b.pace ?? -101) - (a.pace ?? -101),
+        (a, b) =>
+          windowMinutes(b.kind) - windowMinutes(a.kind) || (b.pace ?? -101) - (a.pace ?? -101),
       )[0] ?? null;
     return {
       id: account.id,
@@ -245,4 +247,138 @@ export function groupAccounts(
       };
     })
     .sort((a, b) => Number(!a.key) - Number(!b.key) || a.key.localeCompare(b.key));
+}
+
+export type WindowPace = 'empty' | 'fast' | 'steady' | 'slack' | 'unmeasured';
+
+/** What one limit says by itself, in the words the manager reads. */
+export function windowPace(window: PaceWindow): WindowPace {
+  if (window.used >= 100) return 'empty';
+  if (window.pace === null || window.elapsed === null) return 'unmeasured';
+  if (window.pace >= PACE_AHEAD) return 'fast';
+  return window.pace < 0 ? 'slack' : 'steady';
+}
+
+/** Whether this limit is the one behind the account's warning. */
+export function windowAttention(account: PaceAccount, window: PaceWindow): boolean {
+  if (account.status !== 'attention') return false;
+  const target = account.row.assignment?.target_percent;
+  const cause = (item: PaceWindow) =>
+    account.reason === 'target' && target != null
+      ? item.used >= target
+      : (item.pace ?? 0) >= PACE_AHEAD || 100 - item.used <= LOW_REMAINING;
+  return cause(window) || (window === account.main && !account.windows.some(cause));
+}
+
+const OPPORTUNITY_FREE = 30;
+const OPPORTUNITY_DAYS = 2;
+
+export interface AccountAdvice {
+  kind: 'use' | 'opportunity' | 'slow' | 'target' | 'wait' | 'refresh' | 'login';
+  /** When the quota ends at the mean pace; null without a basis for it. */
+  endsAt: number | null;
+  reset: number | null;
+  free: number | null;
+}
+
+/** The next step for one account. It follows the verdict and never replaces it. */
+export function accountAdvice(account: PaceAccount, now: number): AccountAdvice {
+  const { status, reason, main, windows } = account;
+  const reset = main?.reset ?? null;
+  const base = { endsAt: null, reset, free: main ? 100 - main.used : null };
+  if (status === 'unknown') return { ...base, kind: reason === 'login' ? 'login' : 'refresh' };
+  if (reason === 'limited') {
+    const blocked = windows.flatMap((item) =>
+      item.used >= 100 && item.reset !== null ? [item.reset] : [],
+    );
+    return { ...base, kind: 'wait', reset: blocked.length ? Math.max(...blocked) : null };
+  }
+  if (status === 'attention') {
+    const endsAt = main ? paceExhaustsAt(main, now) : null;
+    return { ...base, kind: reason === 'target' ? 'target' : 'slow', endsAt };
+  }
+  const soon = reset !== null && reset > now && reset <= now + OPPORTUNITY_DAYS * DAY;
+  return { ...base, kind: soon && (base.free ?? 0) >= OPPORTUNITY_FREE ? 'opportunity' : 'use' };
+}
+
+export type AccountsFilter = 'all' | 'ok' | 'risk' | 'unassigned' | 'unknown';
+
+export const filterAccounts = (accounts: PaceAccount[], filter: AccountsFilter): PaceAccount[] =>
+  accounts.filter((item) => {
+    if (filter === 'unassigned') return !item.row.assignment?.assigned_to;
+    if (filter === 'risk') return item.status === 'attention';
+    return filter === 'all' || item.status === filter;
+  });
+
+export const ACCOUNT_SORTS = ['name', 'status', 'used', 'pace', 'reset', 'person', 'team'] as const;
+export type AccountSort = (typeof ACCOUNT_SORTS)[number];
+export type SortDirection = 'asc' | 'desc';
+
+const STATUS_ORDER: Record<PaceStatus, number> = { attention: 0, unknown: 1, ok: 2 };
+
+function sortValue(account: PaceAccount, key: AccountSort): string | number | null {
+  // An outdated reading must not compete with the current ones.
+  const main = account.status === 'unknown' ? null : account.main;
+  switch (key) {
+    case 'status':
+      return STATUS_ORDER[account.status];
+    case 'used':
+      return main?.used ?? null;
+    case 'pace':
+      return main?.pace ?? null;
+    case 'reset':
+      return main?.reset ?? null;
+    case 'person':
+      return account.row.assignment?.assigned_to.trim() || null;
+    case 'team':
+      return account.row.assignment?.team.trim() || null;
+    default:
+      return account.name;
+  }
+}
+
+const byText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+
+/** Accounts without the sorted value stay last in both directions. */
+export function sortAccounts(
+  accounts: PaceAccount[],
+  key: AccountSort,
+  direction: SortDirection,
+): PaceAccount[] {
+  const sign = direction === 'asc' ? 1 : -1;
+  return [...accounts].sort((a, b) => {
+    const left = sortValue(a, key);
+    const right = sortValue(b, key);
+    if (left === null || right === null) {
+      return Number(left === null) - Number(right === null) || byText(a.name, b.name);
+    }
+    const order =
+      typeof left === 'number' && typeof right === 'number'
+        ? left - right
+        : byText(String(left), String(right));
+    return order * sign || byText(a.name, b.name);
+  });
+}
+
+export const ACCOUNT_GROUPS = ['none', 'team', 'person', 'provider', 'status'] as const;
+export type AccountGroup = (typeof ACCOUNT_GROUPS)[number];
+
+export function accountGroupKey(account: PaceAccount, group: AccountGroup): string {
+  if (group === 'team') return account.row.assignment?.team.trim() ?? '';
+  if (group === 'person') return account.row.assignment?.assigned_to.trim() ?? '';
+  if (group === 'provider') return account.provider;
+  return group === 'status' ? account.status : '';
+}
+
+/** Groups in reading order; the accounts inside keep the order they came in. */
+export function accountSections(
+  accounts: PaceAccount[],
+  group: AccountGroup,
+): Array<PaceGroup & { items: PaceAccount[] }> {
+  const sections = groupAccounts(accounts, (item) => accountGroupKey(item, group)).map((meta) => ({
+    ...meta,
+    items: accounts.filter((item) => accountGroupKey(item, group) === meta.key),
+  }));
+  if (group !== 'status') return sections;
+  return sections.sort((a, b) => STATUS_ORDER[a.items[0].status] - STATUS_ORDER[b.items[0].status]);
 }

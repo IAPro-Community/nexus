@@ -9,17 +9,19 @@ import {
   useProviderName,
 } from './ManagerCharts';
 import { ManagerOverviewAttentionCard } from './ManagerOverviewAttentionCard';
+import { ManagerPaceLegend } from './ManagerPaceLegend';
 import { ManagerOverviewUsageCard } from './ManagerOverviewUsageCard';
 import {
   freeCapacity,
   groupAccounts,
   mainProvider,
   resetsWithin,
+  type AccountsFilter,
   type PaceAccount,
 } from './managerPaceModel';
 import styles from './ManagerOverviewPanel.module.scss';
 
-export type ManagerAccountsFilter = 'all' | 'risk' | 'unassigned' | 'unknown';
+export type ManagerAccountsFilter = AccountsFilter;
 
 interface Props {
   accounts: PaceAccount[];
@@ -67,7 +69,7 @@ export function ManagerOverviewPanel({
       id: 'ok',
       value: String(count('ok')),
       label: t('manager.portal.kpi.ok'),
-      onOpen: () => onOpenAccounts('all'),
+      onOpen: () => onOpenAccounts('ok'),
     },
     {
       id: 'attention',
@@ -129,6 +131,7 @@ export function ManagerOverviewPanel({
           </button>
         ))}
       </div>
+      <ManagerPaceLegend />
       <div className={styles.main}>
         <ManagerOverviewUsageCard
           accounts={accounts}

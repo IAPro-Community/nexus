@@ -26,12 +26,21 @@ import {
 import { isRateLimitedStatus, quotaReadAt } from './usageModel';
 import { useWindowKindLabel } from './useWindowKindLabel';
 import { managerReadOnce } from './managerReadRequests';
-import { byPace, paceAccounts, type PaceAccount } from './managerPaceModel';
-import { PaceBar } from './ManagerCharts';
+import { ManagerAccountsTable } from './ManagerAccountsTable';
+import { ManagerAccountsToolbar } from './ManagerAccountsToolbar';
+import { PaceTrack, useManagerFormat } from './ManagerCharts';
+import { ManagerPaceLegend } from './ManagerPaceLegend';
+import {
+  filterAccounts,
+  paceAccounts,
+  sortAccounts,
+  windowAttention,
+  type AccountsFilter,
+} from './managerPaceModel';
+import { useAccountsView } from './managerPreferences';
 import styles from './ManagerAccountsPanel.module.scss';
 
-type ManagerAccountFilter = 'all' | 'unassigned' | 'risk' | 'unknown';
-type ManagerAccountSort = 'name' | 'pace' | 'free' | 'reset';
+type ManagerAccountFilter = AccountsFilter;
 
 interface Props {
   accounts: ManagerProviderResource[];
@@ -156,7 +165,9 @@ export function ManagerAccountsPanel({
   const [renewalDate, setRenewalDate] = useState('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ManagerAccountFilter>(initialFilter);
-  const [sort, setSort] = useState<ManagerAccountSort>('name');
+  const [view, setView] = useAccountsView();
+  const [provider, setProvider] = useState('');
+  const [team, setTeam] = useState('');
   const [edit, setEdit] = useState<Edit>();
   const reloadInFlight = useRef(false);
   const [conflict, setConflict] = useState<ManagerAssignment>();
@@ -294,10 +305,8 @@ export function ManagerAccountsPanel({
   }, [metricsRecovered]);
 
   const rows = useMemo(() => managerRows(accounts, assignments, now), [accounts, assignments, now]);
-  const verdicts = useMemo(
-    () => new Map(portal ? paceAccounts(rows, now).map((item) => [item.id, item]) : []),
-    [now, portal, rows],
-  );
+  const paced = useMemo(() => (portal ? paceAccounts(rows, now) : []), [now, portal, rows]);
+  const verdicts = useMemo(() => new Map(paced.map((item) => [item.id, item])), [paced]);
   const assigned = rows.filter((row) => row.assignment?.assigned_to).length;
   const people = new Set(rows.map((row) => row.assignment?.assigned_to).filter(Boolean)).size;
   const accountLimited = (account: ManagerProviderResource) =>
@@ -307,8 +316,6 @@ export function ManagerAccountsPanel({
     assignment: ManagerAssignment | undefined,
     windows = managerWindows(account, now),
   ) => {
-    const verdict = verdicts.get(account.id);
-    if (verdict) return verdict.status === 'attention';
     return (
       accountLimited(account) ||
       windows.some((window) => {
@@ -330,8 +337,6 @@ export function ManagerAccountsPanel({
     );
   };
   const isUnknown = (account: ManagerProviderResource, windows: ManagerObservedWindow[]) => {
-    const verdict = verdicts.get(account.id);
-    if (verdict) return verdict.status === 'unknown';
     return !windows.some((window) => window.unlimited || window.remaining !== null);
   };
   const riskCount = rows.filter(({ account, assignment, windows }) =>
@@ -351,43 +356,55 @@ export function ManagerAccountsPanel({
       )?.account
     : undefined;
 
-  const matching = rows.filter(
-    ({ account, assignment, windows }) =>
-      (!focusedAccount || account.id === focusedAccount.id) &&
-      (filter !== 'unassigned' || !assignment?.assigned_to) &&
-      (filter !== 'risk' || atRisk(account, assignment, windows)) &&
-      (filter !== 'unknown' || isUnknown(account, windows)) &&
-      normalizeManagerSearch(
-        [
-          account.display_name,
-          account.provider,
-          account.profile,
-          assignment?.assigned_to,
-          assignment?.team,
-          assignment?.plan_label,
-        ]
-          .filter(Boolean)
-          .join(' '),
-      ).includes(normalizeManagerSearch(query)),
+  const search = normalizeManagerSearch(query);
+  const matchesSearch = ({ account, assignment }: (typeof rows)[number]) =>
+    normalizeManagerSearch(
+      [
+        account.display_name,
+        account.provider,
+        account.profile,
+        assignment?.assigned_to,
+        assignment?.team,
+        assignment?.plan_label,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    ).includes(search);
+  const visible = rows.filter(
+    (row) =>
+      (!focusedAccount || row.account.id === focusedAccount.id) &&
+      (filter !== 'unassigned' || !row.assignment?.assigned_to) &&
+      (filter !== 'risk' || atRisk(row.account, row.assignment, row.windows)) &&
+      (filter !== 'unknown' || isUnknown(row.account, row.windows)) &&
+      matchesSearch(row),
   );
 
-  const ordered = (): typeof matching => {
-    if (!portal) return matching;
-    const known = matching.flatMap(({ account }) => verdicts.get(account.id) ?? []);
-    const free = (item: PaceAccount) => (item.main ? 100 - item.main.used : -1);
-    const reset = (item: PaceAccount) => item.main?.reset ?? Number.POSITIVE_INFINITY;
-    const sorted =
-      sort === 'pace'
-        ? byPace(known)
-        : known.sort(
-            (a, b) =>
-              (sort === 'free' ? free(b) - free(a) : 0) ||
-              (sort === 'reset' && reset(a) !== reset(b) ? reset(a) - reset(b) : 0) ||
-              a.name.localeCompare(b.name, undefined, { numeric: true }),
-          );
-    return sorted.map((item) => item.row);
+  // Manager page only: the counters show what each situation would list, so
+  // they follow the search and the two lists but not the situation itself.
+  const unique = (values: string[]) =>
+    [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const teamOf = (item: (typeof paced)[number]) => item.row.assignment?.team.trim() ?? '';
+  const providers = unique(paced.map((item) => item.provider));
+  const teams = unique(paced.map(teamOf));
+  const searched = paced.filter(
+    (item) =>
+      (!providers.includes(provider) || item.provider === provider) &&
+      (!teams.includes(team) || teamOf(item) === team) &&
+      matchesSearch(item.row),
+  );
+  const listed = sortAccounts(
+    filterAccounts(searched, filter).filter(
+      (item) => !focusedAccount || item.id === focusedAccount.id,
+    ),
+    view.sort,
+    view.direction,
+  );
+  const chooseFilter = (next: ManagerAccountFilter) => {
+    setFilter(next);
+    setFocusedAccountId('');
+    onFilterChange?.(next);
   };
-  const visible = ordered();
+  const { when, within } = useManagerFormat();
 
   const formatter = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'short',
@@ -588,23 +605,6 @@ export function ManagerAccountsPanel({
     );
   };
 
-  const renderPace = (verdict: PaceAccount) => {
-    if (!verdict.windows.length) {
-      return <span className={styles.noData}>{t('usage.managerMissingQuota')}</span>;
-    }
-    return (
-      <div className={styles.paceWindows}>
-        {verdict.windows.map((window) => (
-          <div key={`${window.group}/${window.kind}`}>
-            <span>{[window.group, kindLabel(window.kind)].filter(Boolean).join(' · ')}</span>
-            <PaceBar window={window} attention={verdict.status === 'attention'} />
-            <strong>{t('manager.readiness.left', { percent: percent(100 - window.used) })}</strong>
-          </div>
-        ))}
-      </div>
-    );
-  };
-
   if (showReports) return <ManagerReportsPanel onBack={() => setShowReports(false)} />;
   if (showHistory)
     return <ManagerHistoryPanel accounts={accounts} onBack={() => setShowHistory(false)} />;
@@ -651,40 +651,49 @@ export function ManagerAccountsPanel({
         </div>
       )}
 
-      <div className={styles.toolbar} role="search">
-        <Input
-          aria-label={t('usage.managerSearch')}
-          placeholder={t('usage.managerSearch')}
-          value={query}
-          onChange={setQuery}
-        />
-        <Select
-          aria-label={t('usage.managerAll')}
-          value={filter}
-          onChange={(value) => {
-            const next = value as ManagerAccountFilter;
-            setFilter(next);
-            onFilterChange?.(next);
-          }}
-          options={[
-            { value: 'all', label: t('usage.managerAll') },
-            { value: 'unassigned', label: t('usage.managerUnallocatedFilter') },
-            { value: 'risk', label: t('usage.managerAtRisk') },
-            { value: 'unknown', label: t('usage.managerWithoutQuota') },
-          ]}
-        />
-        {portal ? (
-          <Select
-            aria-label={t('manager.portal.sortLabel')}
-            value={sort}
-            onChange={(value) => setSort(value as ManagerAccountSort)}
-            options={(['name', 'pace', 'free', 'reset'] as const).map((value) => ({
-              value,
-              label: t(`manager.portal.sort.${value}`),
-            }))}
+      {portal ? (
+        <>
+          <ManagerAccountsToolbar
+            accounts={searched}
+            assignmentsKnown={loaded}
+            filter={filter}
+            onFilter={chooseFilter}
+            query={query}
+            onQuery={setQuery}
+            providers={providers}
+            provider={providers.includes(provider) ? provider : ''}
+            onProvider={setProvider}
+            teams={teams}
+            team={teams.includes(team) ? team : ''}
+            onTeam={setTeam}
+            view={view}
+            onView={setView}
           />
-        ) : null}
-        {portal ? null : (
+          <ManagerPaceLegend columns />
+        </>
+      ) : (
+        <div className={styles.toolbar} role="search">
+          <Input
+            aria-label={t('usage.managerSearch')}
+            placeholder={t('usage.managerSearch')}
+            value={query}
+            onChange={setQuery}
+          />
+          <Select
+            aria-label={t('usage.managerAll')}
+            value={filter}
+            onChange={(value) => {
+              const next = value as ManagerAccountFilter;
+              setFilter(next);
+              onFilterChange?.(next);
+            }}
+            options={[
+              { value: 'all', label: t('usage.managerAll') },
+              { value: 'unassigned', label: t('usage.managerUnallocatedFilter') },
+              { value: 'risk', label: t('usage.managerAtRisk') },
+              { value: 'unknown', label: t('usage.managerWithoutQuota') },
+            ]}
+          />
           <Button
             disabled={busy}
             onClick={() => {
@@ -694,46 +703,40 @@ export function ManagerAccountsPanel({
           >
             {t('usage.managerReload')}
           </Button>
-        )}
-        {portal ? null : (
           <Button data-tour="usage-manager-reports" onClick={() => setShowReports(true)}>
             {t('usage.managerReports')}
           </Button>
-        )}
-        {executivePortalHref ? (
-          <a
-            className={styles.managerPortalLink}
-            data-tour="manager-executive-overview"
-            href={executivePortalHref}
-          >
-            {t('manager.openExecutivePortal')}
-          </a>
-        ) : null}
-        {executivePortalHref ? (
-          <a
-            className={styles.managerPortalLink}
-            data-tour="manager-usage"
-            href={`${executivePortalHref}?view=usage`}
-          >
-            {t('manager.usage.openUsage')}
-          </a>
-        ) : null}
-        {portal ? null : (
-          <>
-            <Button data-tour="usage-manager-history" onClick={() => setShowHistory(true)}>
-              {t('usage.managerHistory')}
-            </Button>
-            <Button data-tour="usage-manager-manual" onClick={() => setShowManual(true)}>
-              {t('usage.managerManualTitle')}
-            </Button>
-          </>
-        )}
-        {onRegister ? (
-          <Button tone="brand" onClick={onRegister}>
-            {t('usage.managerRegister')}
+          {executivePortalHref ? (
+            <a
+              className={styles.managerPortalLink}
+              data-tour="manager-executive-overview"
+              href={executivePortalHref}
+            >
+              {t('manager.openExecutivePortal')}
+            </a>
+          ) : null}
+          {executivePortalHref ? (
+            <a
+              className={styles.managerPortalLink}
+              data-tour="manager-usage"
+              href={`${executivePortalHref}?view=usage`}
+            >
+              {t('manager.usage.openUsage')}
+            </a>
+          ) : null}
+          <Button data-tour="usage-manager-history" onClick={() => setShowHistory(true)}>
+            {t('usage.managerHistory')}
           </Button>
-        ) : null}
-      </div>
+          <Button data-tour="usage-manager-manual" onClick={() => setShowManual(true)}>
+            {t('usage.managerManualTitle')}
+          </Button>
+          {onRegister ? (
+            <Button tone="brand" onClick={onRegister}>
+              {t('usage.managerRegister')}
+            </Button>
+          ) : null}
+        </div>
+      )}
 
       {error ? (
         <p role="alert" className={styles.alert}>
@@ -780,151 +783,159 @@ export function ManagerAccountsPanel({
         </p>
       ) : null}
 
-      <div className={styles.tableWrap}>
-        <table className={styles.table}>
-          <caption className="nx-sr-only">{t('usage.managerTableCaption')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('usage.managerAccount')}</th>
-              <th scope="col">{t('usage.managerPerson')}</th>
-              <th scope="col">{t('usage.managerQuota')}</th>
-              <th scope="col" className={styles.colReset}>
-                {t('usage.managerResetColumn')}
-              </th>
-              <th scope="col">{t('usage.managerStatus')}</th>
-              <th scope="col">
-                <span className="nx-sr-only">{t('usage.managerEdit')}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {!visible.length ? (
+      {portal ? (
+        <ManagerAccountsTable
+          accounts={listed}
+          now={now}
+          view={view}
+          onView={setView}
+          assignmentsKnown={loaded}
+          busy={busy}
+          showCosts={showCosts}
+          onEdit={({ row }) => openEditor(row.account, row.assignment, row.windows)}
+          onClear={() => {
+            setQuery('');
+            setProvider('');
+            setTeam('');
+            chooseFilter('all');
+          }}
+        />
+      ) : (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <caption className="nx-sr-only">{t('usage.managerTableCaption')}</caption>
+            <thead>
               <tr>
-                <td colSpan={6} className={styles.emptyRow}>
-                  {t('usage.managerEmpty')}
-                </td>
+                <th scope="col">{t('usage.managerAccount')}</th>
+                <th scope="col">{t('usage.managerPerson')}</th>
+                <th scope="col">{t('usage.managerQuota')}</th>
+                <th scope="col" className={styles.colReset}>
+                  {t('usage.managerResetColumn')}
+                </th>
+                <th scope="col">{t('usage.managerStatus')}</th>
+                <th scope="col">
+                  <span className="nx-sr-only">{t('usage.managerEdit')}</span>
+                </th>
               </tr>
-            ) : null}
-            {visible.map(({ account, assignment, windows }) => {
-              const canEdit = loaded && account.authenticated && !!managerScope(account);
-              const worst = windows.reduce(
-                (max, window) =>
-                  window.remaining === null ? max : Math.max(max, 100 - window.remaining),
-                0,
-              );
-              const verdict = verdicts.get(account.id);
-              const tone: Tone = atRisk(account, assignment, windows)
-                ? 'risk'
-                : isUnknown(account, windows)
-                  ? 'unknown'
-                  : verdict
-                    ? 'ok'
+            </thead>
+            <tbody>
+              {!visible.length ? (
+                <tr>
+                  <td colSpan={6} className={styles.emptyRow}>
+                    {t('usage.managerEmpty')}
+                  </td>
+                </tr>
+              ) : null}
+              {visible.map(({ account, assignment, windows }) => {
+                const canEdit = loaded && account.authenticated && !!managerScope(account);
+                const worst = windows.reduce(
+                  (max, window) =>
+                    window.remaining === null ? max : Math.max(max, 100 - window.remaining),
+                  0,
+                );
+                const tone: Tone = atRisk(account, assignment, windows)
+                  ? 'risk'
+                  : isUnknown(account, windows)
+                    ? 'unknown'
                     : toneFor(worst, assignment?.target_percent);
-              const resets = windows.flatMap((window) =>
-                window.reset == null ? [] : [window.reset],
-              );
-              const firstReset = verdict
-                ? (verdict.main?.reset ?? undefined)
-                : resets.length
-                  ? Math.min(...resets)
-                  : undefined;
-              return (
-                <tr
-                  key={account.id}
-                  data-tone={tone}
-                  onClick={() => {
-                    if (canEdit) openEditor(account, assignment, windows);
-                  }}
-                  className={canEdit ? styles.clickableRow : undefined}
-                >
-                  <td className={styles.cellAccount} data-label={t('usage.managerAccount')}>
-                    <strong>{account.display_name || account.profile}</strong>
-                    <small>
-                      {account.provider} ·{' '}
-                      {assignment?.plan_label || account.quota_view?.plan || '—'}
-                    </small>
-                    {showCosts && formatMonthlyCost(assignment?.subscription, i18n.language) ? (
+                const resets = windows.flatMap((window) =>
+                  window.reset == null ? [] : [window.reset],
+                );
+                const firstReset = resets.length ? Math.min(...resets) : undefined;
+                return (
+                  <tr
+                    key={account.id}
+                    data-tone={tone}
+                    onClick={() => {
+                      if (canEdit) openEditor(account, assignment, windows);
+                    }}
+                    className={canEdit ? styles.clickableRow : undefined}
+                  >
+                    <td className={styles.cellAccount} data-label={t('usage.managerAccount')}>
+                      <strong>{account.display_name || account.profile}</strong>
                       <small>
-                        {t('usage.managerMonthlyCost')}:{' '}
-                        {formatMonthlyCost(assignment?.subscription, i18n.language)}
+                        {account.provider} ·{' '}
+                        {assignment?.plan_label || account.quota_view?.plan || '—'}
                       </small>
-                    ) : null}
-                  </td>
-                  <td className={styles.cellPerson} data-label={t('usage.managerPerson')}>
-                    {loaded ? (
-                      assignment?.assigned_to ? (
-                        <>
-                          <strong>{assignment.assigned_to}</strong>
-                          <small>
-                            {[
-                              assignment.team,
-                              assignment.ownership === 'company'
-                                ? t('usage.managerCompany')
-                                : assignment.ownership === 'personal'
-                                  ? t('usage.managerPersonal')
-                                  : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ') || '—'}
-                          </small>
-                        </>
+                      {showCosts && formatMonthlyCost(assignment?.subscription, i18n.language) ? (
+                        <small>
+                          {t('usage.managerMonthlyCost')}:{' '}
+                          {formatMonthlyCost(assignment?.subscription, i18n.language)}
+                        </small>
+                      ) : null}
+                    </td>
+                    <td className={styles.cellPerson} data-label={t('usage.managerPerson')}>
+                      {loaded ? (
+                        assignment?.assigned_to ? (
+                          <>
+                            <strong>{assignment.assigned_to}</strong>
+                            <small>
+                              {[
+                                assignment.team,
+                                assignment.ownership === 'company'
+                                  ? t('usage.managerCompany')
+                                  : assignment.ownership === 'personal'
+                                    ? t('usage.managerPersonal')
+                                    : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ') || '—'}
+                            </small>
+                          </>
+                        ) : (
+                          <span className={styles.muted}>{t('usage.managerUnassigned')}</span>
+                        )
                       ) : (
-                        <span className={styles.muted}>{t('usage.managerUnassigned')}</span>
-                      )
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className={styles.cellQuota} data-label={t('usage.managerQuota')}>
-                    {verdict ? renderPace(verdict) : renderWindows(account, assignment, windows)}
-                  </td>
-                  <td className={styles.colReset}>
-                    <span className={styles.reset}>{formatReset(firstReset)}</span>
-                  </td>
-                  <td className={styles.cellStatus} data-label={t('usage.managerStatus')}>
-                    <Badge
-                      tone={
-                        tone === 'risk'
-                          ? verdict && verdict.reason !== 'limited'
-                            ? 'warning'
-                            : 'danger'
-                          : tone === 'warning'
-                            ? 'warning'
-                            : tone === 'unknown'
-                              ? 'default'
-                              : 'info'
-                      }
-                    >
-                      {verdict
-                        ? t(`manager.portal.status.${verdict.reason ?? 'ok'}`)
-                        : tone === 'risk'
+                        '—'
+                      )}
+                    </td>
+                    <td className={styles.cellQuota} data-label={t('usage.managerQuota')}>
+                      {renderWindows(account, assignment, windows)}
+                    </td>
+                    <td className={styles.colReset}>
+                      <span className={styles.reset}>{formatReset(firstReset)}</span>
+                    </td>
+                    <td className={styles.cellStatus} data-label={t('usage.managerStatus')}>
+                      <Badge
+                        tone={
+                          tone === 'risk'
+                            ? 'danger'
+                            : tone === 'warning'
+                              ? 'warning'
+                              : tone === 'unknown'
+                                ? 'default'
+                                : 'info'
+                        }
+                      >
+                        {tone === 'risk'
                           ? t('usage.managerStatusRisk')
                           : tone === 'warning'
                             ? t('usage.managerStatusWarning')
                             : tone === 'unknown'
                               ? t('usage.managerStatusUnknown')
                               : t('usage.managerStatusOk')}
-                    </Badge>
-                  </td>
-                  <td className={styles.cellAction}>
-                    <Button
-                      size="sm"
-                      disabled={!canEdit || busy}
-                      title={!canEdit ? t('usage.managerIdentity') : undefined}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        if (canEdit) openEditor(account, assignment, windows);
-                      }}
-                    >
-                      {t('usage.managerEdit')}
-                    </Button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                      </Badge>
+                    </td>
+                    <td className={styles.cellAction}>
+                      <Button
+                        size="sm"
+                        disabled={!canEdit || busy}
+                        title={!canEdit ? t('usage.managerIdentity') : undefined}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (canEdit) openEditor(account, assignment, windows);
+                        }}
+                      >
+                        {t('usage.managerEdit')}
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <ContextDrawer
         open={!!edit}
@@ -973,7 +984,9 @@ export function ManagerAccountsPanel({
               </div>
             ) : null}
             <div className={styles.drawerSection}>
-              <span className={styles.drawerCaption}>{t('usage.managerQuota')}</span>
+              <span className={styles.drawerCaption}>
+                {t(portal ? 'manager.portal.guide.columns.usage.name' : 'usage.managerQuota')}
+              </span>
               {edit.windows.length === 0 ? (
                 <span className={styles.noData}>
                   {t(
@@ -1002,27 +1015,65 @@ export function ManagerAccountsPanel({
                     now,
                     edit.assignment?.assigned_at,
                   );
+                  const verdict = verdicts.get(edit.account.id);
+                  const measured =
+                    verdict?.windows.find(
+                      (item) => item.kind === window.kind && item.group === window.group,
+                    ) ?? verdict?.windows.find((item) => item.kind === window.kind);
                   return (
                     <div className={styles.drawerWindow} key={window.key}>
                       <div className={styles.drawerWindowTop}>
                         <span>{windowLabel(window)}</span>
                         <strong>
-                          {percent(window.remaining)}
+                          {portal
+                            ? t('manager.portal.barUsed', {
+                                used: percent(100 - window.remaining),
+                              })
+                            : percent(window.remaining)}
                           {window.limited ? ` · ${t('resources.rateLimited')}` : ''}
                         </strong>
                       </div>
-                      <Progress
-                        value={window.remaining}
-                        label={`${t('usage.managerQuota')}: ${percent(window.remaining)}`}
-                      />
+                      {portal ? (
+                        <div aria-hidden="true" className={styles.drawerTrack}>
+                          <PaceTrack
+                            used={100 - window.remaining}
+                            elapsed={measured?.elapsed ?? null}
+                            attention={
+                              !!verdict && !!measured && windowAttention(verdict, measured)
+                            }
+                          />
+                        </div>
+                      ) : (
+                        <Progress
+                          value={window.remaining}
+                          label={`${t('usage.managerQuota')}: ${percent(window.remaining)}`}
+                        />
+                      )}
+                      {portal ? (
+                        <small>
+                          {measured?.elapsed == null
+                            ? t('manager.portal.calendarFree', {
+                                percent: percent(window.remaining),
+                              })
+                            : t('manager.portal.drawerWindow', {
+                                free: percent(window.remaining),
+                                elapsed: percent(measured.elapsed),
+                              })}
+                        </small>
+                      ) : null}
                       {window.reset ? (
                         <small>
-                          {t('usage.managerResetAt', { time: formatReset(window.reset) })}
+                          {portal
+                            ? t('manager.portal.hint.renews', {
+                                when: when(window.reset, now),
+                                within: within(window.reset, now),
+                              })
+                            : t('usage.managerResetAt', { time: formatReset(window.reset) })}
                         </small>
                       ) : null}
                       {metric?.forecast?.projected_used_at_reset != null ? (
                         <small>
-                          {t('usage.managerProjected', {
+                          {t(portal ? 'manager.portal.projected' : 'usage.managerProjected', {
                             percent: percent(metric.forecast.projected_used_at_reset),
                           })}
                         </small>

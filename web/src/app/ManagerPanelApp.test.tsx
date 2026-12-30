@@ -109,10 +109,10 @@ describe('Manager panel session control', () => {
     await render();
 
     expect(container.querySelector('button[aria-current="page"]')?.textContent).toContain('Contas');
-    const filter = Array.from(container.querySelectorAll('select')).find((select) =>
-      Array.from(select.options).some((option) => option.value === 'risk'),
+    expect(container.querySelector('[data-filter][aria-pressed="true"]')).toHaveProperty(
+      'dataset.filter',
+      'risk',
     );
-    expect(filter?.value).toBe('risk');
   });
 
   it('keeps the last account panel mounted when a refresh fails', async () => {
@@ -201,13 +201,15 @@ describe('Manager panel areas', () => {
     const attention = container.querySelector('[aria-labelledby="manager-attention-title"]');
     expect(attention?.textContent).toContain('fast');
     expect(attention?.textContent).not.toContain('calm');
+    const use = container.querySelector('[aria-labelledby="manager-observed-title"]');
+    expect(use?.textContent).toContain('old—Sem dados agora');
 
     await click(container.querySelector('[data-indicator="attention"]'));
     expect(window.location.search).toBe('?view=accounts&filter=risk');
     const rows = Array.from(container.querySelectorAll('tbody tr')).map((row) => row.textContent);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toContain('fast');
-    expect(rows[0]).toContain('Acima do ritmo');
+    expect(rows[0]).toContain('Gastando rápido');
   });
 
   it('keeps the values area closed until the person shows the costs', async () => {

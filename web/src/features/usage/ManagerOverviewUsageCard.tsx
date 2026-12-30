@@ -39,12 +39,14 @@ export function ManagerOverviewUsageCard({
             <li key={account.id}>
               <button type="button" onClick={() => onOpenAccount(account.id)}>
                 <strong>{account.name}</strong>
-                {account.main ? (
+                {account.status !== 'unknown' && account.main ? (
                   <PaceBar window={account.main} attention={account.status === 'attention'} />
                 ) : (
                   <span />
                 )}
-                <b>{account.main ? percent(account.main.used) : '—'}</b>
+                <b>
+                  {account.status !== 'unknown' && account.main ? percent(account.main.used) : '—'}
+                </b>
                 <small>{detail(account)}</small>
               </button>
             </li>

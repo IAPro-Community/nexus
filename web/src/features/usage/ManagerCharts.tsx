@@ -18,6 +18,9 @@ export function useManagerFormat() {
   const { i18n } = useTranslation();
   const date = (options: Intl.DateTimeFormatOptions) => (value: number) =>
     new Intl.DateTimeFormat(i18n.language, options).format(value);
+  const relative = new Intl.RelativeTimeFormat(i18n.language, { numeric: 'auto' });
+  const time = date({ hour: '2-digit', minute: '2-digit' });
+  const moment = date({ day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   return {
     percent: (value: number) =>
       new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 }).format(
@@ -26,8 +29,26 @@ export function useManagerFormat() {
     number: (value: number) =>
       new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(value),
     day: date({ weekday: 'short', day: '2-digit', month: '2-digit' }),
-    time: date({ hour: '2-digit', minute: '2-digit' }),
-    moment: date({ day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }),
+    time,
+    moment,
+    /** "today, 19:00" while the day has a name; the plain date after that. */
+    when: (value: number, now: number) => {
+      const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+      const days = Math.round((midnight(value) - midnight(now)) / 86_400_000);
+      return days === 0 || days === 1
+        ? `${relative.format(days, 'day')}, ${time(value)}`
+        : moment(value);
+    },
+    /** "in 3 hours", rounded down so that it never promises extra time. */
+    within: (value: number, now: number) => {
+      const minutes = Math.max(0, Math.floor((value - now) / 60_000));
+      if (minutes < 60) return relative.format(minutes, 'minute');
+      if (minutes < 24 * 60) return relative.format(Math.floor(minutes / 60), 'hour');
+      return new Intl.RelativeTimeFormat(i18n.language).format(
+        Math.floor(minutes / (24 * 60)),
+        'day',
+      );
+    },
   };
 }
 
@@ -67,6 +88,27 @@ export function ManagerCard({
 }
 
 /** Used quota as the bar and elapsed time as the mark. */
+export function PaceTrack({
+  used,
+  elapsed,
+  attention,
+}: {
+  used: number;
+  elapsed: number | null;
+  attention?: boolean;
+}) {
+  return (
+    <span
+      className={styles.track}
+      data-tone={attention ? 'attention' : undefined}
+      style={vars({ '--used': `${used}%`, '--elapsed': `${Math.min(99.5, elapsed ?? 0)}%` })}
+    >
+      <span className={styles.fill} />
+      {elapsed === null ? null : <span className={styles.mark} />}
+    </span>
+  );
+}
+
 export function PaceBar({ window, attention }: { window: PaceWindow; attention?: boolean }) {
   const { t } = useTranslation();
   const { percent } = useManagerFormat();
@@ -78,19 +120,8 @@ export function PaceBar({ window, attention }: { window: PaceWindow; attention?:
           elapsed: percent(window.elapsed),
         });
   return (
-    <span
-      className={styles.track}
-      role="img"
-      aria-label={label}
-      title={label}
-      data-tone={attention ? 'attention' : undefined}
-      style={vars({
-        '--used': `${window.used}%`,
-        '--elapsed': `${Math.min(99.5, window.elapsed ?? 0)}%`,
-      })}
-    >
-      <span className={styles.fill} />
-      {window.elapsed === null ? null : <span className={styles.mark} />}
+    <span role="img" aria-label={label}>
+      <PaceTrack used={window.used} elapsed={window.elapsed} attention={attention} />
     </span>
   );
 }
