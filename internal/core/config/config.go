@@ -80,6 +80,9 @@ type Config struct {
 	// RemoteAutoConnect starts the Remote Connect tunnel together with Nexus.
 	// It publishes this computer, so it stays off until the owner opts in.
 	RemoteAutoConnect bool `json:"remote_auto_connect,omitempty"`
+	// RemoteAllowSleep lets the computer sleep while remote access is on.
+	// The zero value keeps it awake: a sleeping computer cannot be reached.
+	RemoteAllowSleep bool `json:"remote_allow_sleep,omitempty"`
 	// NamedTunnelHostname stores the non-secret hostname for a Cloudflare Named
 	// Tunnel. The token itself lives exclusively in the 0600 token store.
 	NamedTunnelHostname string `json:"named_tunnel_hostname,omitempty"`

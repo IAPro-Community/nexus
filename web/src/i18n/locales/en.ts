@@ -776,7 +776,10 @@ export const en = {
           'No camera? Copy the link and paste it on the other device. Do not share it with anyone.',
         autoConnect: 'Connect automatically',
         autoConnectHint: 'Turns the connection on whenever Nexus opens.',
-        autoConnectError: 'The preference could not be saved.',
+        keepAwake: 'Keep the computer awake',
+        keepAwakeHint:
+          'Stops the computer from going to sleep by itself while remote access is on. Closing the lid still suspends it.',
+        preferenceError: 'The preference could not be saved.',
         scope: {
           viewer: {
             name: 'Read only',

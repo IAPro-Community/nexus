@@ -136,6 +136,8 @@ type remoteInvitation struct {
 }
 
 type AuthManager struct {
+	// onTunnelChange, set once before serving, follows SetTunnelActive.
+	onTunnelChange     func(active bool)
 	mu                 sync.RWMutex
 	bootstrapToken     string
 	bootstrapCreatedAt time.Time
@@ -734,6 +736,9 @@ func (a *AuthManager) RotateSession(oldSessionID string) (*Session, error) {
 // PUBLIC_REMOTE: bootstrap is one-time, cookies must be Secure, and sessions
 // must not be persisted for later local restore.
 func (a *AuthManager) SetTunnelActive(active bool) {
+	if a.onTunnelChange != nil {
+		defer a.onTunnelChange(active) // runs after the unlock below
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.tunnelActive != active {

@@ -781,7 +781,10 @@ export const ptBR = {
           'Sem câmera? Copie o link e cole no outro dispositivo. Não compartilhe com ninguém.',
         autoConnect: 'Conectar automaticamente',
         autoConnectHint: 'Ativa a conexão sempre que o Nexus abrir.',
-        autoConnectError: 'Não foi possível salvar a preferência.',
+        keepAwake: 'Manter o computador acordado',
+        keepAwakeHint:
+          'Não deixa o computador suspender sozinho enquanto o acesso remoto estiver ligado. Fechar a tampa ainda suspende.',
+        preferenceError: 'Não foi possível salvar a preferência.',
         scope: {
           viewer: {
             name: 'Somente leitura',

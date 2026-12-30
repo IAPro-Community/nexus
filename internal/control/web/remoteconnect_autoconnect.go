@@ -36,6 +36,11 @@ func remoteAutoConnectEnabled() bool {
 	return err == nil && cfg.RemoteAutoConnect
 }
 
+func remoteKeepAwakeEnabled() bool {
+	cfg, err := config.LoadConfig()
+	return err == nil && !cfg.RemoteAllowSleep
+}
+
 // startAutoConnect starts the loop when the owner opted in. It is safe to
 // call repeatedly and never blocks the caller.
 func (s *Server) startAutoConnect() {
@@ -125,7 +130,7 @@ func (s *Server) autoConnectStep(ctx context.Context) error {
 }
 
 // handleTunnelPreferences serves PUT /api/v1/tunnel/preferences. The current
-// value is part of the tunnel status.
+// values are part of the tunnel status; only the ones sent are changed.
 func (s *Server) handleTunnelPreferences(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPut {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -133,9 +138,11 @@ func (s *Server) handleTunnelPreferences(w http.ResponseWriter, r *http.Request)
 	}
 	var body struct {
 		AutoConnect *bool `json:"auto_connect"`
+		KeepAwake   *bool `json:"keep_awake"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil || body.AutoConnect == nil {
-		writeError(w, http.StatusBadRequest, "auto_connect is required")
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil ||
+		(body.AutoConnect == nil && body.KeepAwake == nil) {
+		writeError(w, http.StatusBadRequest, "auto_connect or keep_awake is required")
 		return
 	}
 	cfg, err := config.LoadConfig()
@@ -143,17 +150,29 @@ func (s *Server) handleTunnelPreferences(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	cfg.RemoteAutoConnect = *body.AutoConnect
+	if body.AutoConnect != nil {
+		cfg.RemoteAutoConnect = *body.AutoConnect
+	}
+	if body.KeepAwake != nil {
+		cfg.RemoteAllowSleep = !*body.KeepAwake
+	}
 	if err := config.SaveConfig(cfg); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if *body.AutoConnect {
-		s.resumeAutoConnect()
-	} else {
-		// Turning the preference off only stops future automatic starts; the
-		// owner ends the current connection explicitly.
-		s.pauseAutoConnect()
+	if body.AutoConnect != nil {
+		if *body.AutoConnect {
+			s.resumeAutoConnect()
+		} else {
+			// Turning the preference off only stops future automatic starts;
+			// the owner ends the current connection explicitly.
+			s.pauseAutoConnect()
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"auto_connect": *body.AutoConnect})
+	if body.KeepAwake != nil {
+		s.awake.Set(*body.KeepAwake && s.auth != nil && s.auth.IsTunnelActive())
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{
+		"auto_connect": cfg.RemoteAutoConnect, "keep_awake": !cfg.RemoteAllowSleep,
+	})
 }

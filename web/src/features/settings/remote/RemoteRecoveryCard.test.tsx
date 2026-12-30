@@ -40,7 +40,7 @@ function makeConnection(overrides: Partial<TunnelConnection['status']> = {}): Tu
     refresh: vi.fn().mockResolvedValue(undefined),
     start: vi.fn().mockResolvedValue(undefined),
     stop: vi.fn().mockResolvedValue(undefined),
-    setAutoConnect: vi.fn(),
+    setPreference: vi.fn(),
   };
 }
 

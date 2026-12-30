@@ -26,6 +26,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/control/originpolicy"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/core/extensions"
+	"github.com/IAPro-Community/nexus/internal/keepawake"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
@@ -60,6 +61,8 @@ type ServerOptions struct {
 }
 
 type Server struct {
+	// awake is nil on servers built without NewServer, as in tests.
+	awake              *keepawake.Holder
 	httpServer         *http.Server
 	listener           net.Listener
 	auth               *AuthManager
@@ -308,6 +311,12 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		} else {
 			s.hostname = nexusHostname
 		}
+	}
+
+	// Keep the computer reachable while a tunnel exposes it.
+	s.awake = keepawake.New()
+	s.auth.onTunnelChange = func(active bool) {
+		s.awake.Set(active && remoteKeepAwakeEnabled())
 	}
 
 	// Register Cloudflare tunnel host for origin validation and arm tunnel

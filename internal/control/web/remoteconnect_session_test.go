@@ -276,6 +276,12 @@ func TestTunnelPreferenceIsPersistedAndOffByDefault(t *testing.T) {
 	if put(`{"auto_connect":true}`) != http.StatusOK || !remoteAutoConnectEnabled() {
 		t.Fatal("preference was not saved")
 	}
+	if !remoteKeepAwakeEnabled() {
+		t.Fatal("remote access must keep the computer awake by default")
+	}
+	if put(`{"keep_awake":false}`) != http.StatusOK || remoteKeepAwakeEnabled() || !remoteAutoConnectEnabled() {
+		t.Fatal("keep awake was not saved on its own")
+	}
 	if srv.autoConnect.cancel != nil {
 		t.Fatal("loop started without a Remote Connect host")
 	}

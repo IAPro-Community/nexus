@@ -68,6 +68,16 @@ describe('RemoteAccessTab connection', () => {
     expect(container.querySelector('[data-state="on"]')).not.toBeNull();
   });
 
+  it('lets the owner allow the computer to sleep', async () => {
+    await render(status({ keep_awake: true }));
+    const awake = () => container.querySelectorAll<HTMLElement>('[role="switch"]')[1]!;
+    expect(awake().getAttribute('aria-checked')).toBe('true');
+    mocks.setTunnelPreferences.mockResolvedValue({ auto_connect: false, keep_awake: false });
+    await act(async () => awake().click());
+    expect(mocks.setTunnelPreferences).toHaveBeenCalledWith({ keep_awake: false });
+    expect(awake().getAttribute('aria-checked')).toBe('false');
+  });
+
   it('notices a connection that dropped later', async () => {
     await render(status({ active: true }));
     mocks.getTunnelStatus.mockResolvedValue(status());

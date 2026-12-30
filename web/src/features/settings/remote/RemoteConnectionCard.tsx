@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Globe } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, ConfirmDialog, InlineAlert } from '../../../design-system';
-import { RemoteAutoConnectSwitch } from '../RemoteAutoConnectSwitch';
+import { RemotePreferenceSwitch } from '../RemotePreferenceSwitch';
 import { CopyButton } from './CopyButton';
 import { RemoteRoute, type RouteState } from './RemoteRoute';
 import { nowSeconds } from './useRemoteOwner';
@@ -114,11 +114,20 @@ export const RemoteConnectionCard: React.FC<RemoteConnectionCardProps> = ({
             <CopyButton value={origin} label={t('settings.remote.sdk.copyAddress')} />
           </div>
           {status && (
-            <RemoteAutoConnectSwitch
-              checked={status.auto_connect === true}
-              onSaved={connection.setAutoConnect}
-              onError={setPreferenceError}
-            />
+            <>
+              <RemotePreferenceSwitch
+                preference="auto_connect"
+                checked={status.auto_connect === true}
+                onSaved={connection.setPreference}
+                onError={setPreferenceError}
+              />
+              <RemotePreferenceSwitch
+                preference="keep_awake"
+                checked={status.keep_awake === true}
+                onSaved={connection.setPreference}
+                onError={setPreferenceError}
+              />
+            </>
           )}
           {preferenceError && <InlineAlert tone="danger">{preferenceError}</InlineAlert>}
         </>

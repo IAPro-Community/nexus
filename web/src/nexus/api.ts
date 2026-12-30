@@ -1857,8 +1857,8 @@ export const nexus = {
     request<import('../types').TunnelStatus>('/api/v1/tunnel/start', { method: 'POST' }),
   stopTunnel: () =>
     request<import('../types').TunnelStatus>('/api/v1/tunnel/stop', { method: 'POST' }),
-  setTunnelPreferences: (preferences: { auto_connect: boolean }) =>
-    request<{ auto_connect: boolean }>('/api/v1/tunnel/preferences', {
+  setTunnelPreferences: (preferences: { auto_connect?: boolean; keep_awake?: boolean }) =>
+    request<{ auto_connect: boolean; keep_awake: boolean }>('/api/v1/tunnel/preferences', {
       method: 'PUT',
       body: JSON.stringify(preferences),
     }),

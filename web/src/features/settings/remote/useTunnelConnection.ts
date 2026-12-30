@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { nexus } from '../../../nexus/api';
 import type { TunnelStatus } from '../../../types';
+import type { RemotePreference } from '../RemotePreferenceSwitch';
 
 const PENDING_POLL_MS = 5000;
 const IDLE_POLL_MS = 15000;
@@ -81,8 +82,8 @@ export function useTunnelConnection() {
     }
   }, []);
 
-  const setAutoConnect = useCallback((enabled: boolean) => {
-    setStatus((prev) => (prev ? { ...prev, auto_connect: enabled } : prev));
+  const setPreference = useCallback((preference: RemotePreference, enabled: boolean) => {
+    setStatus((prev) => (prev ? { ...prev, [preference]: enabled } : prev));
   }, []);
 
   return {
@@ -94,7 +95,7 @@ export function useTunnelConnection() {
     refresh,
     start,
     stop,
-    setAutoConnect,
+    setPreference,
   };
 }
 

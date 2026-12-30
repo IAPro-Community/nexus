@@ -785,7 +785,10 @@ export const es = {
           '¿Sin cámara? Copia el enlace y pégalo en el otro dispositivo. No lo compartas con nadie.',
         autoConnect: 'Conectar automáticamente',
         autoConnectHint: 'Activa la conexión cada vez que se abre Nexus.',
-        autoConnectError: 'No se pudo guardar la preferencia.',
+        keepAwake: 'Mantener el equipo despierto',
+        keepAwakeHint:
+          'Evita que el equipo se suspenda solo mientras el acceso remoto está activo. Cerrar la tapa aún lo suspende.',
+        preferenceError: 'No se pudo guardar la preferencia.',
         scope: {
           viewer: {
             name: 'Solo lectura',

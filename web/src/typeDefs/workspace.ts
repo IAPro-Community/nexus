@@ -334,6 +334,8 @@ export interface TunnelStatus {
   remote_origin?: string;
   /** Owner preference: connect whenever Nexus starts. */
   auto_connect?: boolean;
+  /** Owner preference: do not let the computer sleep while connected. */
+  keep_awake?: boolean;
   error?: string;
 }
 

@@ -50,8 +50,11 @@ type TunnelStatusResponse struct {
 	RemoteOrigin string `json:"remote_origin,omitempty"`
 	// AutoConnect is the owner preference to start the connection together
 	// with Nexus.
-	AutoConnect bool   `json:"auto_connect"`
-	Error       string `json:"error,omitempty"`
+	AutoConnect bool `json:"auto_connect"`
+	// KeepAwake is the owner preference to stop the computer from sleeping
+	// while remote access is on.
+	KeepAwake bool   `json:"keep_awake"`
+	Error     string `json:"error,omitempty"`
 }
 
 // tunnelManager holds the runtime state for the Cloudflare Quick Tunnel.
@@ -228,6 +231,7 @@ func (s *Server) handleTunnelStatus(w http.ResponseWriter, r *http.Request) {
 		NamedTunnelSource:     namedSource,
 		RemoteOrigin:          remoteOrigin,
 		AutoConnect:           remoteAutoConnectEnabled(),
+		KeepAwake:             remoteKeepAwakeEnabled(),
 		StartingSince:         startingSince,
 		Error:                 startError,
 	})
