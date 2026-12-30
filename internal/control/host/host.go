@@ -372,11 +372,9 @@ func (sh *SessionHost) Start() error {
 	// so machine restarts restore terminal context seamlessly.
 	if sh.isSlottedShell() {
 		go sh.runShellSnapshotLoop()
-		if sh.session.Labels[registry.LabelRunStartupCommand] == "1" {
-			if startupCmd := strings.TrimSpace(sh.session.Labels[registry.LabelStartupCommand]); startupCmd != "" {
-				go sh.runShellStartupCommand(startupCmd)
-			}
-		}
+	}
+	if startupCmd := sh.startupCommand(); startupCmd != "" {
+		go sh.runShellStartupCommand(startupCmd)
 	}
 
 	// Session continuity discovery (PTY runtimes). Structured backends learn
@@ -770,6 +768,15 @@ func (sh *SessionHost) isSlottedShell() bool {
 	return strings.EqualFold(strings.TrimSpace(sh.session.ProviderID), "shell") &&
 		sh.session.Labels != nil &&
 		strings.TrimSpace(sh.session.Labels[registry.LabelShellSlot]) != ""
+}
+
+// startupCommand is what a new shell types for the person, if anything.
+func (sh *SessionHost) startupCommand() string {
+	if !strings.EqualFold(strings.TrimSpace(sh.session.ProviderID), "shell") ||
+		sh.session.Labels[registry.LabelRunStartupCommand] != "1" {
+		return ""
+	}
+	return strings.TrimSpace(sh.session.Labels[registry.LabelStartupCommand])
 }
 
 func (sh *SessionHost) saveShellSnapshot() {
