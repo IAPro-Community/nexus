@@ -16,8 +16,6 @@ import (
 	"time"
 	"unicode/utf16"
 	"unsafe"
-
-	"github.com/IAPro-Community/IAPro-SDK/ospty"
 )
 
 // Windows Console Pseudoterminal (ConPTY) backend.
@@ -112,7 +110,6 @@ type windowsBackend struct {
 	mu         sync.Mutex
 	providerID string
 	cmd        *exec.Cmd
-	session    ospty.Session
 	inPipe     io.WriteCloser
 	rPipe      io.ReadCloser
 	hProcess   uintptr
@@ -187,40 +184,7 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		initialCols = 80
 	}
 
-	// 2. Honor provider-specific defaults while preserving the global opt-in
-	// policy for other runtimes and the explicit compatibility override.
-	conPTYEnabled := shouldUseConPTY(b.providerID)
-	conPTYUnavailable := false
-	if conPTYEnabled && !isWindowsShellShim(cmd.Path) {
-		var args []string
-		if len(cmd.Args) > 1 {
-			args = cmd.Args[1:]
-		}
-		session, err := ospty.Start(context.Background(), cmd.Path, ospty.Options{
-			Args: args,
-			Env:  cmd.Environ(),
-			Dir:  cmd.Dir,
-			Cols: uint16(initialCols),
-			Rows: uint16(initialRows),
-		})
-		if err == nil {
-			b.session = session
-			b.pid = session.PID()
-			b.isConPTY = true
-			b.mechanism = "ConPTY (IAPro-SDK/ospty)"
-			cmd.Stdin = nil
-			cmd.Stdout = nil
-			cmd.Stderr = nil
-			cmd.Process = &os.Process{Pid: b.pid}
-			return nil
-		}
-		if !errors.Is(err, ospty.ErrUnavailable) {
-			return err
-		}
-		conPTYUnavailable = true
-	}
-
-	// 1. Create anonymous pipes used as the ConPTY transport or pipe fallback.
+	// 1. Create anonymous pipes used as the ConPTY transport.
 	var hInRead, hInWrite uintptr
 	r, _, e := procCreatePipe.Call(
 		uintptr(unsafe.Pointer(&hInRead)),
@@ -240,16 +204,19 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		return fmt.Errorf("CreatePipe failed (output): %v", e)
 	}
 
+	// 2. Honor provider-specific defaults while preserving the global opt-in
+	// policy for other runtimes and the explicit compatibility override.
+	conPTYEnabled := shouldUseConPTY(b.providerID)
 	sizeVal := *(*uint32)(unsafe.Pointer(&coord{X: int16(initialCols), Y: int16(initialRows)}))
 	var hPC uintptr
-	if conPTYEnabled && !conPTYUnavailable {
+	if conPTYEnabled {
 		r, _, _ = procCreatePseudoConsole.Call(
 			uintptr(sizeVal), hInRead, hOutWrite, 0, uintptr(unsafe.Pointer(&hPC)))
 	}
-	if !conPTYEnabled || conPTYUnavailable || r != 0 {
+	if !conPTYEnabled || r != 0 {
 		// CreatePseudoConsole returns HRESULT S_OK (0) on success. If ConPTY was
 		// requested but is unavailable, fall back to standard pipes truthfully.
-		if conPTYEnabled && !conPTYUnavailable && r == 0 && hPC != 0 {
+		if conPTYEnabled && r == 0 && hPC != 0 {
 			closePseudoConsole(hPC)
 			hPC = 0
 		}
@@ -262,7 +229,7 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		b.pid = 0
 		b.isConPTY = false
 		b.mechanism = "standard pipes (ConPTY opt-in disabled)"
-		if conPTYUnavailable || (conPTYEnabled && r != 0) {
+		if conPTYEnabled && r != 0 {
 			b.mechanism = "standard pipes (ConPTY unavailable)"
 		} else if os.Getenv("AI_CLI_DISABLE_CONPTY") == "1" {
 			b.mechanism = "standard pipes (ConPTY explicitly disabled)"
@@ -448,12 +415,8 @@ func (b *windowsBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 
 func (b *windowsBackend) Read(p []byte) (int, error) {
 	b.mu.Lock()
-	session := b.session
 	rPipe := b.rPipe
 	b.mu.Unlock()
-	if session != nil {
-		return session.Read(p)
-	}
 	if rPipe != nil {
 		return rPipe.Read(p)
 	}
@@ -462,12 +425,8 @@ func (b *windowsBackend) Read(p []byte) (int, error) {
 
 func (b *windowsBackend) Write(p []byte) (int, error) {
 	b.mu.Lock()
-	session := b.session
 	inPipe := b.inPipe
 	b.mu.Unlock()
-	if session != nil {
-		return session.Write(p)
-	}
 	if inPipe != nil {
 		return inPipe.Write(p)
 	}
@@ -477,13 +436,7 @@ func (b *windowsBackend) Write(p []byte) (int, error) {
 func (b *windowsBackend) Resize(rows, cols int) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !b.isConPTY || rows <= 0 || cols <= 0 {
-		return nil
-	}
-	if b.session != nil {
-		return b.session.Resize(uint16(cols), uint16(rows))
-	}
-	if b.hPC == 0 {
+	if !b.isConPTY || b.hPC == 0 || rows <= 0 || cols <= 0 {
 		return nil
 	}
 	sizeVal := *(*uint32)(unsafe.Pointer(&coord{X: int16(cols), Y: int16(rows)}))
@@ -493,12 +446,6 @@ func (b *windowsBackend) Resize(rows, cols int) error {
 
 func (b *windowsBackend) Close() error {
 	b.mu.Lock()
-	if b.session != nil {
-		session := b.session
-		b.session = nil
-		b.mu.Unlock()
-		return session.Close()
-	}
 	defer b.mu.Unlock()
 	if b.inPipe != nil {
 		_ = b.inPipe.Close()
@@ -609,18 +556,10 @@ func (b *windowsBackend) PID() int {
 
 func (b *windowsBackend) Wait() error {
 	b.mu.Lock()
-	session := b.session
 	h := b.hProcess
 	cmd := b.cmd
 	isConPTY := b.isConPTY
 	b.mu.Unlock()
-	if session != nil {
-		exitCode, err := session.Wait()
-		if err == nil && exitCode != 0 {
-			return fmt.Errorf("process exited with status %d", exitCode)
-		}
-		return err
-	}
 	if !isConPTY {
 		if cmd != nil {
 			return cmd.Wait()
@@ -684,16 +623,6 @@ func (b *windowsBackend) WaitContext(ctx context.Context) error {
 
 func (b *windowsBackend) Signal(sig os.Signal) error {
 	b.mu.Lock()
-	session := b.session
-	b.mu.Unlock()
-	if session != nil {
-		signaler, ok := session.(ospty.Signaler)
-		if !ok {
-			return errors.ErrUnsupported
-		}
-		return signaler.Signal(sig)
-	}
-	b.mu.Lock()
 	defer b.mu.Unlock()
 
 	// Windows does not provide Unix-style SIGINT delivery through os.Process.Signal
@@ -718,15 +647,11 @@ func (b *windowsBackend) Signal(sig os.Signal) error {
 
 func (b *windowsBackend) Kill() error {
 	b.mu.Lock()
-	session := b.session
 	hJob := b.hJob
 	h := b.hProcess
 	cmd := b.cmd
 	isConPTY := b.isConPTY
 	b.mu.Unlock()
-	if session != nil {
-		return session.KillTree()
-	}
 
 	// Once the backend is supervised, the Job Object is the process-tree
 	// authority. Killing only the root process can leave a child holding the
