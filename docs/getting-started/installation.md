@@ -35,6 +35,23 @@ Para o DEB, na pasta do download, confira primeiro o resultado de
 o gerenciador de pacotes da sua distribuição. Em um sistema compatível com APT, execute
 `sudo apt install ./nexus_1.0.1_linux_amd64.deb`.
 
+### Pacote DEB completo (próximas versões)
+
+O DEB da v1.0.1 contém só a CLI. A partir da próxima versão publicada **com os
+artefatos de Desktop e HUD liberados**, um único `nexus_<versão>_linux_amd64.deb`
+traz CLI, Desktop, HUD e os atalhos no menu. Não é preciso instalar Go, Node nem
+pacotes de desenvolvimento.
+
+- Requisitos: Ubuntu 24.04 ou Debian 13, ou mais novos, em `x86_64`.
+- Abra o arquivo com a Central de Aplicativos, ou rode, na pasta do download,
+  `sudo apt install ./nexus_<versão>_linux_amd64.deb`. O gerenciador baixa as
+  bibliotecas necessárias.
+- Se você já usava uma instalação em `~/.local/bin`, remova os `nexus*` antigos
+  de lá: eles têm prioridade sobre os do pacote.
+- Para remover: `sudo apt remove nexus`. Seus projetos e dados ficam.
+- Em servidor sem interface gráfica, prefira a CLI independente: o DEB completo
+  instala também o GTK e o WebKitGTK.
+
 Para a CLI independente, confira `sha256sum nexus_Linux_x86_64.tar.gz`,
 extraia o arquivo em uma pasta vazia e use `./nexus` a partir do diretório do binário.
 Confira `nexus version --json` e inicie `nexus web`. Adicione uma pasta e abra
