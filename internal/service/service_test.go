@@ -82,3 +82,13 @@ func TestStripProfileSuffix(t *testing.T) {
 		t.Fatalf("got %q, want /home/dev", got)
 	}
 }
+
+// After the package is removed the unit stays enabled; systemd must skip it
+// instead of restarting a missing binary forever.
+func TestRenderSystemdUserUnitSkipsWithoutBinary(t *testing.T) {
+	unit := RenderSystemdUserUnit(Config{BinaryPath: "/usr/local/bin/nexus"})
+	section, _, found := strings.Cut(unit, "[Service]")
+	if !found || !strings.Contains(section, "ConditionFileIsExecutable=/usr/local/bin/nexus\n") {
+		t.Fatalf("[Unit] has no executable condition:\n%s", unit)
+	}
+}
