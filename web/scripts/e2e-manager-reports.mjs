@@ -326,20 +326,24 @@ try {
     name: /Navegação do Manager|Manager navigation|Navegación del Manager/,
   });
   await managerNavigation.waitFor();
+  const AREAS = {
+    accounts: /^(Contas|Accounts|Cuentas)/,
+    teams: /^(Equipes|Teams|Equipos)/,
+    values: /^(Valores|Costs)/,
+  };
+  const openArea = (name) => managerNavigation.getByRole('button', { name }).click();
+  // Amounts are hidden until this browser asks for them.
+  assert.equal(await managerNavigation.getByRole('button', { name: AREAS.values }).count(), 0);
+  await page.getByRole('button', { name: /^(Aparência|Appearance|Apariencia)$/ }).click();
+  await page.getByRole('switch', { name: /Mostrar valores|Show costs/ }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
   assert.ok(await page.getByText('Rede interna', { exact: true }).count());
   assert.equal(
     await page.getByRole('button', { name: /Encerrar sessão|End session|Cerrar sesión/ }).count(),
     0,
   );
-  await managerNavigation
-    .getByRole('button', {
-      name: /Contas e alocações|Accounts and allocations|Cuentas y asignaciones/,
-    })
-    .click();
-  await page
-    .getByRole('button', { name: /Relatórios|Reports|Informes/ })
-    .first()
-    .waitFor();
+  await openArea(AREAS.accounts);
 
   // An external controller write can land while the drawer is open. Keep the
   // local draft intact, rebase it to the new revision, then save both edits.
@@ -386,11 +390,7 @@ try {
   assert.equal(assignmentAfterRace?.team, DECLARED_TEAM);
   assert.equal(assignmentAfterRace?.revision, 3);
 
-  await page
-    .getByRole('button', {
-      name: /Assinaturas manuais|Manual subscriptions|Suscripciones manuales/,
-    })
-    .click();
+  await openArea(AREAS.values);
   await page
     .getByRole('button', { name: /Adicionar assinatura|Add subscription|Añadir suscripción/ })
     .click();
@@ -416,22 +416,15 @@ try {
   assert.equal((await listHistory()).length, 1);
   await assertReportTotal(DECLARED_CURRENCY, DECLARED_MINOR, 'active declaration');
 
+  const REPORTS = /^(Relatórios|Reports|Informes)$/;
   const openReports = async () => {
+    await openArea(AREAS.teams);
     await page
-      .getByRole('navigation', {
-        name: /Navegação do Manager|Manager navigation|Navegación del Manager/,
-      })
-      .getByRole('button', {
-        name: /Contas e alocações|Accounts and allocations|Cuentas y asignaciones/,
-      })
+      .getByRole('radio', { name: REPORTS })
+      .or(page.getByRole('button', { name: REPORTS }))
+      .or(page.getByRole('tab', { name: REPORTS }))
+      .first()
       .click();
-    // The inventory view has no back button; panels do. Return to the
-    // inventory first so the Relatórios entry is always reachable.
-    const back = page.getByRole('button', {
-      name: /Inventário de contas|Account inventory|Inventario de cuentas/,
-    });
-    if (await back.count()) await back.first().click();
-    await page.getByRole('button', { name: /Relatórios|Reports|Informes/ }).click();
     const totals = page.getByRole('region', {
       name: /Custos mensais conhecidos|Known monthly|Costos mensuales conocidos/,
     });
@@ -466,14 +459,7 @@ try {
   assert.ok(!subscriptionCSV.includes(MONEY_DOUBLE));
 
   // Edit and stale revision: the rejected draft reloads the stored record.
-  await page
-    .getByRole('button', { name: /Inventário de contas|Account inventory|Inventario de cuentas/ })
-    .click();
-  await page
-    .getByRole('button', {
-      name: /Assinaturas manuais|Manual subscriptions|Suscripciones manuales/,
-    })
-    .click();
+  await openArea(AREAS.values);
   const row = () => page.locator('article').filter({ hasText: 'Plano editado' });
   await page
     .getByRole('button', { name: /Editar assinatura|Edit subscription|Editar suscripción/ })
@@ -517,14 +503,7 @@ try {
   assert.doesNotMatch(await totalsRegion.innerText(), money(DECLARED_MINOR * 2));
 
   // Reactivate: USD 12 returns.
-  await page
-    .getByRole('button', { name: /Inventário de contas|Account inventory|Inventario de cuentas/ })
-    .click();
-  await page
-    .getByRole('button', {
-      name: /Assinaturas manuais|Manual subscriptions|Suscripciones manuales/,
-    })
-    .click();
+  await openArea(AREAS.values);
   await currentRow()
     .getByRole('button', { name: /Reativar|Restore|Restaurar/ })
     .click();
@@ -574,19 +553,7 @@ try {
 
   // Reload: the linked state survives a full page reload.
   await page.reload();
-  await page
-    .getByRole('navigation', {
-      name: /Navegação do Manager|Manager navigation|Navegación del Manager/,
-    })
-    .getByRole('button', {
-      name: /Contas e alocações|Accounts and allocations|Cuentas y asignaciones/,
-    })
-    .click();
-  await page
-    .getByRole('button', {
-      name: /Assinaturas manuais|Manual subscriptions|Suscripciones manuales/,
-    })
-    .click();
+  await openArea(AREAS.values);
   await page.getByText(/Vinculada|Linked|Vinculada/).waitFor();
   await assertReportTotal(DECLARED_CURRENCY, DECLARED_MINOR, 'after reload');
 
@@ -677,19 +644,7 @@ try {
     })
   ).json();
   await page.reload();
-  await page
-    .getByRole('navigation', {
-      name: /Navegação do Manager|Manager navigation|Navegación del Manager/,
-    })
-    .getByRole('button', {
-      name: /Contas e alocações|Accounts and allocations|Cuentas y asignaciones/,
-    })
-    .click();
-  await page
-    .getByRole('button', {
-      name: /Assinaturas manuais|Manual subscriptions|Suscripciones manuales/,
-    })
-    .click();
+  await openArea(AREAS.values);
   const pricedRow = page.locator('article').filter({ hasText: 'Plano preço existente' });
   await pricedRow.waitFor();
   const pricedTarget = pricedRow.getByRole('combobox', {
@@ -881,8 +836,7 @@ try {
     } while (Date.now() < deadline);
     throw new Error(`report condition did not become true: ${label}`);
   };
-  const reportAccount = (body, name) =>
-    (body.accounts ?? []).find((entry) => entry.name === name);
+  const reportAccount = (body, name) => (body.accounts ?? []).find((entry) => entry.name === name);
   const syntheticAuth = path.join(dataDir, 'profiles', 'codex', 'synthetic', 'home', 'auth.json');
   renameSync(syntheticAuth, `${syntheticAuth}.offline`);
   reportBody = await waitForReport(
@@ -989,10 +943,6 @@ try {
     1,
   );
 
-  const inventoryButton = page.getByRole('button', {
-    name: /Inventário de contas|Account inventory|Inventario de cuentas/,
-  });
-  if (await inventoryButton.count()) await inventoryButton.first().click();
   const localeStorageKey = 'iapro:nexus:language:v1';
   const managerDocumentTitles = {
     'pt-BR': 'Manager Nexus',
@@ -1000,11 +950,11 @@ try {
     es: 'Manager Nexus',
   };
   const overviewHeadings = {
-    'pt-BR': 'Visão do gestor',
-    en: 'Manager overview',
-    es: 'Vista del gestor',
+    'pt-BR': 'Visão geral',
+    en: 'Overview',
+    es: 'Vista general',
   };
-  const overviewRefreshPattern = /Atualizar visão|Refresh overview|Actualizar vista/;
+  const overviewRefreshPattern = /^(Atualizar|Refresh|Actualizar)$/;
   for (const locale of ['pt-BR', 'en', 'es']) {
     await page.evaluate(
       ({ key, language }) => {
@@ -1023,15 +973,15 @@ try {
     await refreshOverview.click();
     await page.waitForFunction(() => {
       const refresh = Array.from(document.querySelectorAll('button')).find((button) =>
-        /Atualizar visão|Refresh overview|Actualizar vista/.test(button.textContent ?? ''),
+        /^(Atualizar|Refresh|Actualizar)$/.test(button.textContent?.trim() ?? ''),
       );
       return refresh instanceof HTMLButtonElement && !refresh.disabled;
     });
     for (const title of [
-      /Uso observado agora|Observed usage now|Uso observado ahora/,
-      /Projeção até a redefinição|Projected at reset|Proyección al restablecimiento/,
-      /Fila de atenção|Attention queue|Cola de atención/,
-      /Compromissos e renovações|Commitments and renewals|Compromisos y renovaciones/,
+      /Cota usada por conta|Quota used by account|Cuota usada por cuenta/,
+      /Onde o uso se concentra|Where usage concentrates|Dónde se concentra el uso/,
+      /Precisa de atenção|Needs attention|Requiere atención/,
+      /Cota que volta nos próximos 7 dias|Quota returning in the next 7 days|Cuota que vuelve en los próximos 7 días/,
     ]) {
       await page.getByRole('heading', { level: 2, name: title }).waitFor();
     }

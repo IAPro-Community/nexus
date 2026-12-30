@@ -162,9 +162,8 @@ try {
   await page.getByRole('heading', { level: 1 }).first().waitFor();
   assert.equal(await page.locator(PORTAL).count(), 0);
   await page
-    .getByRole('region', { name: 'Fila de atenção' })
-    .getByRole('button', { name: /contas/i })
-    .last()
+    .getByRole('group', { name: 'Resumo do estado das contas' })
+    .getByRole('button', { name: /renovam/ })
     .click();
   assert.equal(new URL(page.url()).search, '?view=accounts', 'the click event is not a filter');
 
