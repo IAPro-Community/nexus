@@ -29,12 +29,33 @@ func TestRoutingGoldenCapacityGrid(t *testing.T) {
 		}
 	}
 }
-func TestRankingKeepsExplicitHostPolicyOnDivergence(t *testing.T) {
+func TestRankingPreservesHostPolicyWithRankWithScoreParity(t *testing.T) {
 	f := newOrderFixture(t, func(cfg *config.Config) { cfg.Priorities = map[string]map[string]int{"agy": {"preferred": 1}} })
 	f.add(t, "roomy", 90, nil)
 	f.add(t, "preferred", 30, nil)
 	got, err := f.selector.SelectBestProfile(context.Background(), "agy", "/tmp/order-ws", f.candidates, f.accounts, nil)
-	if err != nil || got.SelectedProfile.Name != "preferred" || got.routingParity {
-		t.Fatal("host priority must be preserved and divergence observed")
+	if err != nil || got.SelectedProfile.Name != "preferred" || !got.routingParity {
+		t.Fatalf("host priority must be preserved with SDK RankWithScore parity: got=%+v err=%v", got, err)
+	}
+}
+
+func TestRankingSessionLoadParity(t *testing.T) {
+	f := newOrderFixture(t, nil)
+	f.add(t, "busy", 90, nil)
+	f.add(t, "idle", 50, nil)
+	f.selector.SetSessionLoad(map[string]int{"agy:busy": 3})
+	got, err := f.selector.SelectBestProfile(context.Background(), "agy", "/tmp/order-ws", f.candidates, f.accounts, nil)
+	if err != nil || got.SelectedProfile.Name != "idle" || !got.routingParity {
+		t.Fatalf("session load must steer to idle account with SDK parity: got=%+v err=%v", got, err)
+	}
+}
+
+func TestRankingExcludedProfileParity(t *testing.T) {
+	f := newOrderFixture(t, nil)
+	f.add(t, "excluded", 95, nil)
+	f.add(t, "available", 40, nil)
+	got, err := f.selector.SelectBestProfile(context.Background(), "agy", "/tmp/order-ws", f.candidates, f.accounts, []string{"excluded"})
+	if err != nil || got.SelectedProfile.Name != "available" || !got.routingParity {
+		t.Fatalf("excluded account must be rejected with SDK parity: got=%+v err=%v", got, err)
 	}
 }

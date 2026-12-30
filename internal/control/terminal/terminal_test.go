@@ -3,6 +3,8 @@
 package terminal
 
 import (
+	"context"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -101,4 +103,50 @@ func TestTerminalBackendStdin(t *testing.T) {
 
 	// A terminal may deliver the echo in pieces, so one read is not enough.
 	readBackendUntil(t, backend, "streaming test line", 5*time.Second)
+}
+
+func TestTerminalBackendReportsOSPTYMechanism(t *testing.T) {
+	if got := BackendMechanism(); !strings.Contains(got, "ospty") {
+		t.Fatalf("BackendMechanism() = %q, want ospty", got)
+	}
+	backend := NewBackend()
+	if got := backend.Mechanism(); !strings.Contains(got, "ospty") {
+		t.Fatalf("backend.Mechanism() = %q, want ospty", got)
+	}
+}
+
+func TestTerminalBackendMissingExecutableFailsWithoutPipeFallback(t *testing.T) {
+	backend := NewBackend()
+	cmd := exec.Command("/nonexistent-nexus-ospty-binary-check")
+	if err := backend.Start(cmd, 24, 80); err == nil {
+		_ = backend.Close()
+		t.Fatal("expected Start to fail for missing executable")
+	}
+	if backend.PID() != 0 {
+		t.Fatalf("expected PID 0 after failed Start, got %d", backend.PID())
+	}
+}
+
+func TestTerminalBackendWaitPropagatesNonZeroExitAndSupportsCancel(t *testing.T) {
+	backend := NewBackend()
+	cmd := exec.Command("/bin/sh", "-c", "exit 7")
+	if err := backend.Start(cmd, 24, 80); err != nil {
+		t.Fatalf("Start failed: %v", err)
+	}
+	defer backend.Close()
+	if err := backend.Wait(); err == nil {
+		t.Fatal("expected non-zero exit code error from Wait")
+	}
+
+	sleepBackend := NewBackend()
+	sleepCmd := exec.Command("/bin/sh", "-c", "sleep 30")
+	if err := sleepBackend.Start(sleepCmd, 24, 80); err != nil {
+		t.Fatalf("Start sleep failed: %v", err)
+	}
+	defer sleepBackend.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := sleepBackend.WaitContext(ctx); err != context.DeadlineExceeded {
+		t.Fatalf("WaitContext = %v, want DeadlineExceeded", err)
+	}
 }

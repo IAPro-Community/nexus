@@ -74,6 +74,8 @@ type CandidateEvaluation struct {
 	// RemainingPercent is nil when the account exposes no measured capacity.
 	OpenSessions     int      `json:"open_sessions"`
 	RemainingPercent *float64 `json:"remaining_percent,omitempty"`
+	excluded         bool
+	inCooldown       bool
 }
 
 // SelectionResult represents the outcome of the smart account selection algorithm.
@@ -230,23 +232,49 @@ func (s *Selector) SelectBestProfile(ctx context.Context, provider string, works
 	})
 
 	best := eligible[0]
-	// The SDK is advisory. Compare both the winner and every eligibility
-	// decision before accepting it. Load, binding and priority are host rules.
+	order := make([]string, len(eligible))
+	for i, ev := range eligible {
+		order[i] = ev.Profile.Name
+	}
+	// RankWithScore delegates tiering, eligibility and ordering to the SDK
+	// while keeping the host's priority, binding and session-load score inside
+	// the winning quota tier.
 	decision := s.rankObserved(provider, requestedModel(requirements), evals)
-	parity := decision.Selected != nil && decision.Selected.ProfileID == best.Profile.Name && len(decision.Evaluations) == len(evals)
+	parity := decision.Selected != nil && len(decision.Evaluations) == len(evals)
 	for i, outcome := range decision.Evaluations {
 		if i >= len(evals) || outcome.ProfileID != evals[i].Profile.Name || outcome.Eligible != evals[i].Eligible {
 			parity = false
 			break
 		}
 	}
+	if parity {
+		byName := make(map[string]CandidateEvaluation, len(eligible))
+		for _, ev := range eligible {
+			byName[ev.Profile.Name] = ev
+		}
+		if chosen, ok := byName[decision.Selected.ProfileID]; ok {
+			best = chosen
+		} else {
+			parity = false
+		}
+		if parity {
+			rankedOrder := make([]string, 0, len(eligible))
+			for _, outcome := range decision.Evaluations {
+				if outcome.Eligible {
+					rankedOrder = append(rankedOrder, outcome.ProfileID)
+				}
+			}
+			if len(rankedOrder) == len(eligible) {
+				sort.Slice(rankedOrder, func(i, j int) bool {
+					return byName[rankedOrder[i]].Score > byName[rankedOrder[j]].Score ||
+						(byName[rankedOrder[i]].Score == byName[rankedOrder[j]].Score && rankedOrder[i] < rankedOrder[j])
+				})
+				order = rankedOrder
+			}
+		}
+	}
 	if !parity {
 		slog.Debug("routing policy differs from SDK", "provider", provider, "policy", "automatic", "reason", decision.ReasonCode)
-	}
-
-	order := make([]string, len(eligible))
-	for i, ev := range eligible {
-		order[i] = ev.Profile.Name
 	}
 
 	reason := strings.Join(best.ScoreBreakdown, ", ")
@@ -275,11 +303,15 @@ func (s *Selector) rankObserved(provider, target string, evals []CandidateEvalua
 		candidates = append(candidates, sdkrouting.SelectionCandidate{
 			ProviderID: provider, ProfileID: p.Name, Scope: refreshScopeOf(provider, e),
 			Account: a.Email, Plan: a.Plan, Authenticated: a.Authenticated, Health: string(a.Health),
-			Disabled:  p.Disabled || p.MonitoringOnly || s.cfg.Disabled[provider][p.Name],
-			IsDefault: e.IsDefault, IsBound: e.Bound, Priority: priority, Snapshot: e.Usage,
+			Disabled:   p.Disabled || p.MonitoringOnly || s.cfg.Disabled[provider][p.Name],
+			Excluded:   e.excluded,
+			InCooldown: e.inCooldown,
+			IsDefault:  e.IsDefault, IsBound: e.Bound, Priority: priority, Snapshot: e.Usage,
 		})
 	}
-	return sdkrouting.RankAndSelect(rankRequest(provider, target, false, time.Now()), candidates)
+	return sdkrouting.RankWithScore(rankRequest(provider, target, false, time.Now()), candidates, func(index int, _, _ float64) float64 {
+		return evals[index].Score
+	})
 }
 
 // EvaluateAll scores all candidate profiles for a provider.
@@ -397,6 +429,7 @@ func (s *Selector) evaluateAll(provider string, candidates []model.Profile, acco
 
 		// 1. Check Hard Filters
 		if isExcluded {
+			ev.excluded = true
 			ev.Eligible = false
 			ev.RejectReason = "excluded in current fallback cycle"
 			evals = append(evals, ev)
@@ -429,6 +462,7 @@ func (s *Selector) evaluateAll(provider string, candidates []model.Profile, acco
 		} else {
 			isLimited, rec = s.cooldown.IsRateLimited(provider, p.Name)
 		}
+		ev.inCooldown = isLimited
 		qv := quota.BuildQuotaView(snap, acc.Email, acc.Plan)
 		proj := qv.ProjectionAt(time.Now(), quota.DefaultTTL, acc.Authenticated, string(acc.Health))
 		ev.Projection = proj

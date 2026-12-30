@@ -1439,7 +1439,7 @@ func controlDoctorCmd(args []string) error {
 		ipcMechanism = "Windows Named Pipe"
 	}
 
-	termMechanism := "Unix PTY (creack/pty)"
+	termMechanism := controlterminal.BackendMechanism()
 	if runtime.GOOS == "windows" {
 		termMechanism = "Windows ConPTY / Standard Pipes"
 	}
