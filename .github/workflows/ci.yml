@@ -378,6 +378,22 @@ jobs:
         run: |
           set -o pipefail
           bun run test:e2e:agent-terminal-follow 2>&1 | tee "$RUNNER_TEMP/nexus-browser-agent-terminal-follow.log"
+      - id: nex-p2-presence-e2e
+        if: always()
+        working-directory: web
+        env:
+          NEXUS_E2E_ARTIFACTS_DIR: ${{ runner.temp }}/nex-p2-presence-${{ github.sha }}-${{ github.run_id }}
+        run: |
+          set -o pipefail
+          node scripts/e2e-nex-v2-presence.mjs 2>&1 | tee "$RUNNER_TEMP/nexus-browser-nex-p2-presence.log"
+      - id: nex-p3-guardian-e2e
+        if: always()
+        working-directory: web
+        env:
+          NEXUS_E2E_ARTIFACTS_DIR: ${{ runner.temp }}/nex-p3-guardian-${{ github.sha }}-${{ github.run_id }}
+        run: |
+          set -o pipefail
+          node scripts/e2e-nex-v2-guardian.mjs 2>&1 | tee "$RUNNER_TEMP/nexus-browser-nex-p3-guardian.log"
       # browser-e2e runs Axe and visual assertions in e2e-hardening-verify.mjs.
       # Do not execute the same expensive browser suite three times.
       - name: Upload browser diagnostics
@@ -406,6 +422,18 @@ jobs:
             ${{ runner.temp }}/nexus-browser-hud.log
           if-no-files-found: error
           retention-days: 14
+      - name: Upload NEX P2/P3 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nex-p2-p3-${{ github.sha }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/nex-p2-presence-${{ github.sha }}-${{ github.run_id }}/
+            ${{ runner.temp }}/nex-p3-guardian-${{ github.sha }}-${{ github.run_id }}/
+            ${{ runner.temp }}/nexus-browser-nex-p2-presence.log
+            ${{ runner.temp }}/nexus-browser-nex-p3-guardian.log
+          if-no-files-found: warn
+          retention-days: 14
       - if: always()
         run: |
           test '${{ steps.browser-e2e.outcome }}' = success
@@ -419,6 +447,8 @@ jobs:
           test '${{ steps.mobile-flow-e2e.outcome }}' = success
           test '${{ steps.pwa-lifecycle-e2e.outcome }}' = success
           test '${{ steps.agent-terminal-follow-e2e.outcome }}' = success
+          test '${{ steps.nex-p2-presence-e2e.outcome }}' = success
+          test '${{ steps.nex-p3-guardian-e2e.outcome }}' = success
 
   test-linux:
     needs: workspace-sanitize

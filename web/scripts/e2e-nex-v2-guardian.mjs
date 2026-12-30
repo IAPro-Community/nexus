@@ -307,6 +307,8 @@ async function main() {
     assert.equal(requestFailures.length, 0, `Request failures: ${requestFailures.join('; ')}`);
 
     const summary = {
+      unauthEventsStatus: unauthEvents.status(),
+      unauthWatchStatus: unauthWatch.status(),
       authEventsStatus: authEventsRes.status(),
       authWatchStatus: authWatchRes.status(),
       privacyMode: metrics.privacyMode,
