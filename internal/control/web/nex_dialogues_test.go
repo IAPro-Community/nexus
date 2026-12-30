@@ -150,8 +150,7 @@ func askNexDialogue(t *testing.T, h *NexusHandler, project, message, language, z
 
 func nexDialogueFixture(t *testing.T) (*NexusHandler, string, string) {
 	t.Helper()
-	registry.ResetDefaultRegistryForTest()
-	t.Cleanup(registry.ResetDefaultRegistryForTest)
+	resetProcessSingletons(t)
 	h, state := nexAgentPageFixture(t)
 	st := h.nexus.Store()
 	other, err := st.CreateProject(store.Project{Name: "other", CanonicalPath: t.TempDir()})

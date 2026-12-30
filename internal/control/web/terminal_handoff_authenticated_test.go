@@ -229,13 +229,13 @@ func TestTerminalHandoffAuthenticatedClientsShareProcessAndPersistIdentity(t *te
 	t.Setenv("NEXUS_DATA_DIR", root)
 	t.Setenv("AI_MANAGER_DATA_DIR", root)
 	t.Setenv("AI_CLI_DATA_DIR", root)
+	resetProcessSingletons(t)
 
 	srv, err := NewServer(ServerOptions{Host: "127.0.0.1", Port: 0, NoOpen: true})
 	if err != nil {
 		t.Fatalf("create server: %v", err)
 	}
-	go func() { _ = srv.Start() }()
-	defer srv.Shutdown(context.Background())
+	serveForTest(t, srv)
 
 	service := nexus.Default()
 	st := service.Store()

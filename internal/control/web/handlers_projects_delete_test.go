@@ -20,8 +20,7 @@ func openTestWebProjectHarness(t *testing.T) (*nexus.Nexus, *NexusHandler, store
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("NEXUS_REAL_HOME", "")
 
-	registry.ResetDefaultRegistryForTest()
-	t.Cleanup(registry.ResetDefaultRegistryForTest)
+	resetProcessSingletons(t)
 
 	st, err := nexus.OpenStore()
 	if err != nil {

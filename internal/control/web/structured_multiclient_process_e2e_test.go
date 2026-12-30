@@ -131,8 +131,7 @@ func TestTwoSupervisedACPProcessesAndTwoAuthenticatedHTTPClients(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = srv.Start() }()
-	defer srv.Shutdown(context.Background())
+	serveForTest(t, srv)
 
 	client := func() *http.Client {
 		t.Helper()
@@ -268,8 +267,7 @@ func TestACPAttentionRadarBrowserIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create web server: %v", err)
 	}
-	go func() { _ = srv.Start() }()
-	defer srv.Shutdown(context.Background())
+	serveForTest(t, srv)
 
 	jar, err := cookiejar.New(nil)
 	if err != nil {
