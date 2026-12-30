@@ -46,7 +46,7 @@ func (m InstallationMethod) AllowsSelfUpdate() bool {
 func (m InstallationMethod) UpgradeInstruction() string {
 	switch m {
 	case MethodDEB:
-		return "sudo apt-get update && sudo apt-get --only-upgrade install nexus"
+		return "Download the latest nexus_*_linux_amd64.deb from https://github.com/IAPro-Community/nexus/releases and run: sudo apt install ./nexus_*_linux_amd64.deb"
 	case MethodRPM:
 		return "sudo dnf upgrade nexus || sudo yum upgrade nexus"
 	case MethodHomebrew:

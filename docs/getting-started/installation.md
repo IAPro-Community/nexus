@@ -46,8 +46,15 @@ pacotes de desenvolvimento.
 - Abra o arquivo com a Central de Aplicativos, ou rode, na pasta do download,
   `sudo apt install ./nexus_<versão>_linux_amd64.deb`. O gerenciador baixa as
   bibliotecas necessárias.
-- Se você já usava uma instalação em `~/.local/bin`, remova os `nexus*` antigos
-  de lá: eles têm prioridade sobre os do pacote.
+- Se você já usava uma instalação em `~/.local/bin`, rode antes o `uninstall.sh`
+  dela, sem `--purge-data` para manter os dados. Não apague só os binários: os
+  atalhos antigos têm prioridade sobre os do pacote e deixariam o menu quebrado.
+  Se você usava o serviço ou a abertura automática do HUD, ative-os de novo
+  depois de instalar o pacote (`nexus service install` para o serviço).
+- Para atualizar, baixe o `.deb` da versão nova e instale da mesma forma: não há
+  repositório APT, então `apt upgrade` não encontra versões novas.
+- Quem usa o DEB da CLI no Ubuntu 22.04 ou Debian 12 deve passar para a CLI
+  independente (`.tar.gz`): o DEB completo não instala nessas versões.
 - Para remover: `sudo apt remove nexus`. Seus projetos e dados ficam.
 - Em servidor sem interface gráfica, prefira a CLI independente: o DEB completo
   instala também o GTK e o WebKitGTK.

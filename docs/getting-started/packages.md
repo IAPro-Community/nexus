@@ -12,14 +12,14 @@ O GoReleaser gera DEB via [`.goreleaser.yaml`](../../.goreleaser.yaml).
 - binário: `/usr/local/bin/nexus`;
 - CI instala o DEB em Ubuntu, executa `nexus version`, remove o pacote e
   verifica que o comando desapareceu;
-- Desktop Wails não faz parte do DEB CLI.
+- o DEB da v1.0.1 contém só a CLI. Nas próximas versões com Desktop e HUD
+  liberados, o mesmo DEB traz os três e exige Ubuntu 24.04 / Debian 13 ou mais
+  novo; veja [Instalação](installation.md).
 
 ### Debian / Ubuntu
 
 ```bash
-sudo dpkg -i nexus_*_linux_amd64.deb
-# se faltar dependência:
-sudo apt-get install -f -y
+sudo apt install ./nexus_*_linux_amd64.deb
 nexus version
 ```
 

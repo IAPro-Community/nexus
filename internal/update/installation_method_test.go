@@ -77,3 +77,12 @@ func TestPackagedNativeSurfacesDoNotSelfUpdate(t *testing.T) {
 		}
 	}
 }
+
+// The releases publish a .deb file, not an APT repository: telling the user to
+// apt-get upgrade would find nothing newer.
+func TestDebUpgradeInstructionPointsToTheReleaseFile(t *testing.T) {
+	got := MethodDEB.UpgradeInstruction()
+	if !strings.Contains(got, "github.com/IAPro-Community/nexus/releases") || strings.Contains(got, "--only-upgrade") {
+		t.Fatalf("instruction = %q", got)
+	}
+}
