@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "platform": "linux-wayland",
+  "sha": "2d384108d6e06afb7ffefdf6a8a3f843fdf3fcd6",
+  "presentation": "unobserved",
+  "cycles_requested": 20,
+  "cycles_completed": 0,
+  "binary_sha256": "fd6f3c59c3d6518ddaf96402ddb37358757e505df9fa4017fbcab0c43f856b7d",
+  "verdict": "BLOCKED",
+  "reason": "background client did not receive calibration click",
+  "visual_shadow_review": "NOT_TESTED",
+  "transparent_click_through": "NOT_TESTED",
+  "click_through_receipt": "NOT_TESTED",
+  "hud_app_id": "NOT_OBSERVED",
+  "note": "GNOME 50 headless Wayland functional probe. Manual visual review and exact-SHA build attestation are still required.",
+  "click_through_points": []
+}

@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "platform": "linux-wayland",
+  "candidate_sha": "2d384108d6e06afb7ffefdf6a8a3f843fdf3fcd6",
+  "host": {
+    "os": "Ubuntu 26.04.1 LTS",
+    "session_type": "wayland",
+    "wayland_display": "wayland-0",
+    "gnome_shell": "50.1",
+    "display_size": [
+      2560,
+      927
+    ]
+  },
+  "binary_sha256": "fd6f3c59c3d6518ddaf96402ddb37358757e505df9fa4017fbcab0c43f856b7d",
+  "smoke": {
+    "method": "candidate HUD launched with private D-Bus and isolated HOME/data paths on the current Wayland compositor",
+    "duration_seconds": 8,
+    "termination": "timeout sent SIGTERM after the 8-second observation window (exit 124)",
+    "wayland_debug_log_sha256": "2d9ac906218f95d9387a62c814eb636f987992d227531d0e777ada59ff99d022",
+    "protocol_counts": {
+      "wl_registry_get_registry": 6,
+      "wl_surface_create": 5,
+      "xdg_toplevel": 1,
+      "xdg_configure": 2,
+      "xdg_ack_configure": 2,
+      "wl_surface_attach": 113,
+      "wl_surface_commit": 114,
+      "protocol_errors": 0
+    }
+  },
+  "visual_review": "NOT_TESTED",
+  "window_screenshot": "BLOCKED: GNOME Shell ScreenshotWindow returned AccessDenied; no screenshot was saved",
+  "click_through": "NOT_TESTED",
+  "popup_cycles": 0,
+  "official_headless_probe": {
+    "verdict": "BLOCKED",
+    "cycles_completed": 0,
+    "reason": "background client did not receive calibration click before HUD launch",
+    "result_file": "HUD_NATIVE_RESULTS.json"
+  },
+  "verdict": "PARTIAL_RUNTIME_STARTUP_ONLY",
+  "release_effect": "Does not satisfy native visual, click-through, popup-cycle, build-attestation, or cross-platform gates."
+}

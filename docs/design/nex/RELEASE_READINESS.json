@@ -109,6 +109,7 @@
         "Lab E2E renderiza o DesktopHudApp real (capsula nativa, appearance MASCOT default) com o companion e capturas por comportamento",
         "e2e-hud.mjs PASS: HUD sobrevive a navegacao sem remount, popover acessivel, snooze persistido, reduced-motion, Axe desktop/mobile sem violacoes serious/critical",
         "E2E P2/P3 no SHA 3c94036fc1f6e376a58285032b00dba68a0d0fc8: painel lazy e 100 ciclos/204 toggles, offline e zero erros; Guardian/Model Watch autenticados, Privacy Mode, revisão 1 e freshness FRESH. Raw results em DEV/validation/nex-2/8d1f1592/p2-presence/summary.json e p3-guardian/summary.json.",
+        "Reexecução local P2/P3 no SHA exato 2d384108d6e06afb7ffefdf6a8a3f843fdf3fcd6: 100 ciclos/204 toggles, offline e zero erros; Guardian registra 401/401 sem autenticação, 200/200 autenticado, Privacy Mode e freshness FRESH. Raw results e capturas Web em DEV/validation/nex-2/2d384108/; isto não certifica o HUD nativo.",
         "Owner waiver formal (2026-12-09): docs/design/nex/approval-records/NEX-RELEASE-20261209-WAIVER.md — decisão de risco assumida pelo owner, homologação nativa segue como trabalho futuro"
       ],
       "notes": "Validado no shell web. Faltam BAR/MASCOT/TRAY reais, drag nativo e hit regions na janela Wails (requires runtime_qa Linux/Windows/macOS) - BLOCKED ate la. Owner waiver registrado em 2026-12-08 (docs/design/nex/approval-records/NEX-RELEASE-20261208.md); a evidência técnica própria deste gate segue pendente e o gate permanece BLOCKED — waiver não substitui evidência."
@@ -134,9 +135,10 @@
       "status": "WAIVED_BY_OWNER",
       "evidence": [
         "Smoke Linux GTK3/Xvfb parcial no candidato exato 3c94036fc1f6e376a58285032b00dba68a0d0fc8: processo/Core iniciados, capsule 160x160, painel 440x620 após clique, NEX visível, stop controlado. Resultado, SHA do binário e limites em DEV/validation/nex-2/8d1f1592/native-linux-xvfb/summary.json e capturas adjacentes.",
+        "Smoke Wayland real parcial no SHA local exato 2d384108d6e06afb7ffefdf6a8a3f843fdf3fcd6: processo vivo por 8s, xdg_toplevel configurado, 114 commits de superfície, zero erros de protocolo. A sonda headless falhou antes de iniciar o HUD na calibração do clique; captura e revisão visual, hit regions, popup cycles, click-through e build attestation seguem pendentes. DEV/validation/nex-2/2d384108/native-linux-wayland/.",
         "Owner waiver formal (2026-12-09): docs/design/nex/approval-records/NEX-RELEASE-20261209-WAIVER.md — decisão de risco assumida pelo owner, homologação nativa segue como trabalho futuro"
       ],
-      "notes": "Linux GTK3/Xvfb tem smoke funcional parcial; não certifica transparência, foco, oclusão, hotplug nem comportamento Wayland real. Windows/macOS exigem máquinas físicas. O gate permanece WAIVED_BY_OWNER/BLOCKED; o waiver não substitui homologação."
+      "notes": "Linux GTK3/Xvfb e a inicialização Wayland real têm somente smoke parcial; nenhum deles certifica transparência, foco, oclusão, hotplug, click-through ou interação completa. Windows/macOS exigem máquinas físicas. O gate permanece WAIVED_BY_OWNER/BLOCKED; o waiver não substitui homologação."
     },
     {
       "id": "site_qa",
