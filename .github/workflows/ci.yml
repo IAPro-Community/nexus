@@ -501,6 +501,9 @@ jobs:
         with:
           version: v2.12.2
           args: --timeout=5m
+          # A reused analysis cache makes staticcheck report false SA5011 in
+          # unchanged tests, as if t.Fatal returned. Always analyze from scratch.
+          skip-cache: true
       # Ubuntu 24.04 blocks unprivileged user namespaces, which bubblewrap needs.
       # Lift that on this disposable runner so the sandbox tests really enforce.
       - name: Allow unprivileged user namespaces for sandbox tests
