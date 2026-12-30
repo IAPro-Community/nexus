@@ -48,23 +48,18 @@ func (b *unixPTYBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		initialCols = 80
 	}
 
-	var session ospty.Session
-	var err error
-	if len(cmd.ExtraFiles) > 0 {
-		session, err = startInheritingSession(cmd, initialRows, initialCols)
-	} else {
-		var args []string
-		if len(cmd.Args) > 1 {
-			args = cmd.Args[1:]
-		}
-		session, err = ospty.Start(context.Background(), cmd.Path, ospty.Options{
-			Args: args,
-			Env:  cmd.Env,
-			Dir:  cmd.Dir,
-			Cols: uint16(initialCols),
-			Rows: uint16(initialRows),
-		})
+	var args []string
+	if len(cmd.Args) > 1 {
+		args = cmd.Args[1:]
 	}
+	session, err := ospty.Start(context.Background(), cmd.Path, ospty.Options{
+		Args:       args,
+		Env:        cmd.Env,
+		Dir:        cmd.Dir,
+		ExtraFiles: cmd.ExtraFiles,
+		Cols:       uint16(initialCols),
+		Rows:       uint16(initialRows),
+	})
 	if err != nil {
 		if !errors.Is(err, ospty.ErrUnavailable) {
 			return fmt.Errorf("failed to start process: %w", err)

@@ -30,7 +30,7 @@ proveniência, assets e obrigações de licença exigida antes de distribuir.
 
 | Módulo | Versão |
 | --- | --- |
-| `github.com/IAPro-Community/IAPro-SDK` | `v0.3.0` |
+| `github.com/IAPro-Community/IAPro-SDK` | `v0.4.0` |
 | `github.com/Microsoft/go-winio` | `v0.6.2` |
 | `github.com/Xuanwo/go-locale` | `v1.1.3` |
 | `github.com/charmbracelet/bubbles` | `v0.21.1` |
@@ -48,7 +48,7 @@ proveniência, assets e obrigações de licença exigida antes de distribuir.
 | `golang.org/x/text` | `v0.44.0` |
 | `modernc.org/sqlite` | `v1.57.0` |
 
-O **IAPro-SDK** em `v0.3.0` (`c5ff7e05b3ae772c7be856673f6dc11221f5717a`) declara MIT.
+O **IAPro-SDK** em `v0.4.0` (`572e74da87dc2e921d04c138f682da4d9d055e02`) declara MIT.
 A evidência histórica de licença e avisos da revisão `aa2c954657a2853a3ca7cfc0c7ff64d29b5c9f18` permanece registrada.
 O módulo Go e o pacote React incluem `LICENSE` e `NOTICE`. Os avisos devem
 acompanhar os artefatos distribuídos. A revisão jurídica independente segue pendente.
