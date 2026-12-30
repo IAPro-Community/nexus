@@ -7,9 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/events"
-
 	"github.com/IAPro-Community/nexus/internal/app"
 	"github.com/IAPro-Community/nexus/internal/control/web"
 	"github.com/IAPro-Community/nexus/internal/core/config"
@@ -18,14 +15,13 @@ import (
 	"github.com/IAPro-Community/nexus/internal/localization"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
-	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 var hudSingleInstanceID = "com.iapro.nexus.hud"
 
 func main() {
-	nexusruntime.EnsureCLIPath()
-
 	// HUD can also be the binary that spawned a detached SessionHost. Handle
 	// the internal worker command before creating the Wails surface.
 	if len(os.Args) > 1 && os.Args[1] == "__control-host" {

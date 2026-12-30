@@ -17,6 +17,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
+	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
 )
 
 // CoreConfig encapsulates runtime options for the reusable Nexus Core.
@@ -51,6 +52,8 @@ type Core struct {
 
 // NewCore initializes the Nexus Core instance without starting background listeners.
 func NewCore(cfg CoreConfig) (*Core, error) {
+	// Desktop and HUD are opened from the menu, with no shell profile on PATH.
+	nexusruntime.EnsureCLIPath()
 	initRegistry()
 	appCfg, _ := config.LoadConfig()
 	lang := cfg.Language

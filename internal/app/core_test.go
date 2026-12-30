@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -87,5 +90,26 @@ func TestCoreLifecycle(t *testing.T) {
 	defer stopCancel()
 	if err := core.Stop(stopCtx); err != nil {
 		t.Fatalf("Stop failed: %v", err)
+	}
+}
+
+// Desktop and HUD start from the menu with a bare PATH and build their Core
+// here, so the user's CLI folders must be added at this point.
+func TestNewCoreCompletesCLIPath(t *testing.T) {
+	home := t.TempDir()
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NEXUS_REAL_HOME", home)
+	t.Setenv("NEXUS_CONFIG_DIR", t.TempDir())
+	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	t.Setenv("PATH", "/usr/bin")
+
+	if _, err := NewCore(CoreConfig{NoOpen: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(filepath.SplitList(os.Getenv("PATH")), bin) {
+		t.Fatalf("PATH = %q, want it to include %s", os.Getenv("PATH"), bin)
 	}
 }
