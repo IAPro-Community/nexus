@@ -1,26 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  BrainCircuit,
-  CheckCircle2,
-  AlertTriangle,
-  RefreshCw,
-  Layers,
-  ArrowUpCircle,
-} from 'lucide-react';
+import { BrainCircuit, CheckCircle2, AlertTriangle, RefreshCw, Layers } from 'lucide-react';
 import { Dialog, Button, Badge, InlineAlert } from '../../design-system';
 import { nexus } from '../../nexus/api';
+import { MaestroInstallAction } from '../../features/settings/MaestroInstallAction';
+import { MaestroUpdateNotice } from '../../features/settings/MaestroUpdateNotice';
+import type { MaestroUpdateResult, SystemUpdates } from '../../features/settings/useSystemUpdates';
 
 type MaestroSkill = { id: string; name?: string; description?: string };
-
-type UpdateInfo = {
-  nexus_version: string;
-  maestro_version: string;
-  maestro_version_status?: 'detected' | 'missing';
-  maestro_latest_version?: string;
-  maestro_available: boolean;
-  update_available: boolean;
-};
 
 export const MaestroControlModal: React.FC<{
   open: boolean;
@@ -35,17 +22,11 @@ export const MaestroControlModal: React.FC<{
       skills?: MaestroSkill[];
     };
   } | null>(null);
-  const [updates, setUpdates] = useState<UpdateInfo | null>(null);
+  const [updates, setUpdates] = useState<SystemUpdates | null>(null);
   const [loading, setLoading] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [updateError, setUpdateError] = useState('');
-  const [updateResult, setUpdateResult] = useState<{
-    maestro_updated: boolean;
-    maestro_version: string;
-    nexus_version: string;
-    nexus_updated: boolean;
-    error?: string;
-  } | null>(null);
+  const [updateResult, setUpdateResult] = useState<MaestroUpdateResult | null>(null);
 
   const fetchStatus = async () => {
     setLoading(true);
@@ -141,19 +122,7 @@ export const MaestroControlModal: React.FC<{
           )}
         </div>
 
-        {updateResult && (
-          <InlineAlert
-            tone={updateResult.maestro_updated ? 'success' : 'info'}
-            title={t('maestroControl.updateResult')}
-          >
-            {updateResult.maestro_updated
-              ? t('maestroControl.updateMaestroDone', { version: updateResult.maestro_version })
-              : t('maestroControl.updateMaestroSame', {
-                  version: updateResult.maestro_version,
-                })}{' '}
-            {t('maestroControl.nexusBinaryNote', { version: updateResult.nexus_version })}
-          </InlineAlert>
-        )}
+        {updateResult && <MaestroUpdateNotice result={updateResult} />}
         {updateError && (
           <InlineAlert tone="danger" title={t('maestroControl.updateMaestroFailed')}>
             {updateError}
@@ -182,10 +151,14 @@ export const MaestroControlModal: React.FC<{
         </div>
 
         <div className="nx-maestro-footer">
-          <Button tone="brand" onClick={() => void handleUpdate()} disabled={updating}>
-            <ArrowUpCircle size={14} className={updating ? 'nx-spin' : ''} />
-            <span>{updating ? t('maestroControl.updating') : t('maestroControl.updateNow')}</span>
-          </Button>
+          {updates && (
+            <MaestroInstallAction
+              info={updates}
+              busy={loading || updating}
+              updating={updating}
+              onRun={() => void handleUpdate()}
+            />
+          )}
           <Button onClick={onClose}>{t('common.closeDialog')}</Button>
         </div>
       </div>

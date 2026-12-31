@@ -4,7 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { Button, InlineAlert } from '../../design-system';
 import { SettingsCard } from '../../shared/SettingsCard';
 import { SettingsRow } from '../../shared/SettingsRow';
-import type { useSystemUpdates } from './useSystemUpdates';
+import { MaestroInstallAction } from './MaestroInstallAction';
+import { MaestroUpdateNotice } from './MaestroUpdateNotice';
+import type { SystemUpdates, useSystemUpdates } from './useSystemUpdates';
 
 /** Nexus is downloaded; Maestro is updated in place. The two never share a button. */
 export const VersionsCard: React.FC<{ updates: ReturnType<typeof useSystemUpdates> }> = ({
@@ -29,7 +31,21 @@ export const VersionsCard: React.FC<{ updates: ReturnType<typeof useSystemUpdate
         return t('settings.versions.unknown');
     }
   };
-  const maestroMissing = !info?.maestro_available || info.maestro_version_status === 'missing';
+  const maestroHint = (current: SystemUpdates) => {
+    if (!current.maestro_available) {
+      const found =
+        current.maestro_version_status === 'incompatible'
+          ? t('settings.versions.maestroOutdated', { version: current.maestro_minimum_version })
+          : t('settings.versions.maestroMissing');
+      return current.maestro_installable
+        ? found
+        : `${found}. ${t('settings.versions.maestroNeedsNpm')}`;
+    }
+    if (current.maestro_version_status === 'missing') return t('settings.maestroVersionUnknown');
+    return current.update_available && current.maestro_latest_version
+      ? t('settings.versions.available', { version: current.maestro_latest_version })
+      : undefined;
+  };
   const hasRelease =
     info?.nexus_update_available || info?.nexus_update_status === 'channel_not_published';
 
@@ -62,24 +78,23 @@ export const VersionsCard: React.FC<{ updates: ReturnType<typeof useSystemUpdate
         ) : null}
       </SettingsRow>
       {info ? (
-        <SettingsRow
-          label={maestroMissing ? 'Maestro' : `Maestro ${info.maestro_version}`}
-          hint={
-            maestroMissing
-              ? info.maestro_available
-                ? t('settings.maestroVersionUnknown')
-                : t('settings.versions.maestroMissing')
-              : info.update_available && info.maestro_latest_version
-                ? t('settings.versions.available', { version: info.maestro_latest_version })
-                : undefined
-          }
-        >
-          {info.maestro_available ? (
-            <Button onClick={() => void updates.updateMaestro()} disabled={busy}>
-              {updating ? t('settings.updating') : t('settings.versions.updateMaestro')}
-            </Button>
-          ) : null}
-        </SettingsRow>
+        <div data-tour="maestro-version">
+          <SettingsRow
+            label={
+              info.maestro_version_status === 'missing' || info.maestro_version === 'unknown'
+                ? 'Maestro'
+                : `Maestro ${info.maestro_version}`
+            }
+            hint={maestroHint(info)}
+          >
+            <MaestroInstallAction
+              info={info}
+              busy={busy}
+              updating={updating}
+              onRun={() => void updates.updateMaestro()}
+            />
+          </SettingsRow>
+        </div>
       ) : null}
       <SettingsRow
         label={t('settings.versions.lookup')}
@@ -107,15 +122,7 @@ export const VersionsCard: React.FC<{ updates: ReturnType<typeof useSystemUpdate
       ) : null}
       {result ? (
         <div>
-          <InlineAlert tone={result.maestro_updated ? 'success' : 'info'}>
-            {t(
-              result.maestro_updated
-                ? 'maestroControl.updateMaestroDone'
-                : 'maestroControl.updateMaestroSame',
-              { version: result.maestro_version },
-            )}{' '}
-            {t('maestroControl.nexusBinaryNote', { version: result.nexus_version })}
-          </InlineAlert>
+          <MaestroUpdateNotice result={result} />
         </div>
       ) : null}
     </SettingsCard>

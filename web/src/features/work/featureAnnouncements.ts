@@ -28,6 +28,16 @@ export interface FeatureAnnouncement {
 
 export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   {
+    id: 'maestro-install',
+    revision: 1,
+    surfaces: ['settings'],
+    openSurface: 'settings-general',
+    target: '[data-tour="maestro-version"]',
+    title: 'discovery.maestroInstallTitle',
+    summary: 'discovery.maestroInstallBody',
+    tourStep: 'maestro-version',
+  },
+  {
     id: 'workspace-auto-restore',
     revision: 2,
     surfaces: ['settings'],

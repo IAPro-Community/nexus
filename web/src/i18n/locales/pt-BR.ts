@@ -282,6 +282,13 @@ export const ptBR = {
       download: 'Baixar instalador oficial',
       viewRelease: 'Ver versão oficial',
       maestroMissing: 'Não encontrado neste computador',
+      maestroOutdated: 'Versão antiga: este Nexus precisa da {{version}} ou mais nova',
+      maestroNeedsNpm: 'Instale o Node.js, que traz o npm, para instalar o Maestro por aqui.',
+      installMaestro: 'Instalar Maestro',
+      installing: 'Instalando…',
+      installMaestroTitle: 'Instalar o Maestro?',
+      installMaestroBody:
+        'O Nexus vai instalar o pacote @iapro/orquestrador-maestro-cli {{version}} pelo npm. Precisa de internet e pode levar alguns minutos. Seus arquivos pessoais CLAUDE.md e AGENTS.md não mudam.',
       updateMaestro: 'Atualizar Maestro',
       lookup: 'Procurar versões novas',
       install: 'Canal {{channel}}, instalação {{method}}',
@@ -1984,6 +1991,9 @@ export const ptBR = {
     seven_day_mythos: 'Mythos semanal',
   },
   discovery: {
+    maestroInstallTitle: 'Instale o Maestro pelo Nexus',
+    maestroInstallBody:
+      'O Nexus escolhe uma versão compatível do Maestro e instala com a sua confirmação, sem mudar seus arquivos pessoais.',
     workspaceAutoRestoreTitle: 'Restauração automática após reinício',
     workspaceAutoRestoreBody:
       'Ative esta opção para o Nexus reabrir shells no último diretório, retomar agentes salvos em modo ocioso sem enviar prompts e restaurar abas do navegador após um reinício. Ela vem desativada por padrão.',
@@ -2200,6 +2210,9 @@ export const ptBR = {
     settingsSectionsBody:
       'Escolha a seção ao lado. Aparência, avisos, limites, orçamento e acesso remoto têm cada um o seu lugar.',
     settingsSectionsTitle: 'Configurações em seções',
+    maestroInstallTitle: 'Instale o Maestro pelo Nexus',
+    maestroInstallBody:
+      'O Nexus escolhe uma versão compatível do Maestro e instala com a sua confirmação, sem mudar seus arquivos pessoais.',
     workspaceAutoRestoreTitle: 'Restauração automática após reinício',
     workspaceAutoRestoreBody:
       'Ative esta opção para restaurar terminais, agentes ociosos (sem enviar prompts) e abas do navegador ao reabrir o Nexus. Ela vem desativada por padrão.',
@@ -4520,28 +4533,34 @@ export const ptBR = {
   },
   maestroControl: {
     title: 'Orquestrador Maestro',
-    subtitle:
-      'Lib complementar de skills e portões de qualidade. O Nexus instala e atualiza junto com este workspace.',
+    subtitle: 'Biblioteca opcional de skills e portões de qualidade. O Nexus funciona sem ela.',
     status: 'Status da biblioteca',
     available: 'Instalado',
     degraded: 'Não instalado',
     version: 'Versão instalada',
-    latest: 'Mais recente no npm',
+    latest: 'Mais recente compatível',
     nexusVersion: 'Versão do Nexus',
     skillsTitle: 'Skills integradas',
     noSkills: 'Nenhuma skill reportada pela biblioteca instalada.',
-    updateNow: 'Atualizar agora',
-    updating: 'Atualizando…',
-    updateResult: 'Resultado da atualização',
-    updateMaestroDone: 'Biblioteca Maestro atualizada para v{{version}}.',
-    updateMaestroSame: 'Biblioteca Maestro está em v{{version}}.',
-    updateMaestroFailed: 'Falha ao atualizar a biblioteca Maestro.',
+    updateMaestroDone: 'Maestro v{{version}} instalado.',
+    updateMaestroSame: 'O Maestro já está na v{{version}}, a mais recente que este Nexus aceita.',
+    updateMaestroFailed: 'O Maestro não foi instalado',
     nexusBinaryNote: 'Este botão não troca o binário do Nexus. Versão atual: v{{version}}.',
     badgeOk: 'Maestro v{{version}}',
     badgeUpdate: 'Maestro · atualizar',
     badgeMissing: 'Maestro ausente',
     legacySurface:
       'O Maestro fica no badge da barra. É uma lib complementar (skills e gates), não um modo de trabalho.',
+    failure: {
+      npm_missing: 'O npm não foi encontrado. Instale o Node.js e tente de novo.',
+      registry_unavailable:
+        'Não foi possível consultar o npm. Verifique a internet e tente de novo.',
+      no_compatible_version: 'O npm não tem uma versão do Maestro que este Nexus aceite.',
+      install_failed: 'O npm não conseguiu instalar o pacote.',
+      not_detected:
+        'O npm terminou, mas o Maestro não respondeu ao Nexus. Pode haver outra instalação antiga na frente.',
+      details: 'Ver detalhes',
+    },
   },
   statusBar: {
     local: 'Local',

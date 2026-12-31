@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 const shell = readFileSync(new URL('./NexusShell.tsx', import.meta.url), 'utf8');
 const splash = readFileSync(new URL('./NexusSplashScreen.tsx', import.meta.url), 'utf8');
-const settings = ['VersionsCard.tsx', 'useSystemUpdates.ts']
+const settings = ['VersionsCard.tsx', 'MaestroInstallAction.tsx', 'useSystemUpdates.ts']
   .map((file) => readFileSync(new URL(`../features/settings/${file}`, import.meta.url), 'utf8'))
   .join('\n');
 

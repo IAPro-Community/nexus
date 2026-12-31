@@ -70,6 +70,7 @@ const sourcePaths = [
   '../settings/extensions/ExtensionSettings.tsx',
   '../settings/GeneralSettings.tsx',
   '../../workspace/WorkspaceSnapshotsControl.tsx',
+  '../settings/VersionsCard.tsx',
 ];
 const uiSources = sourcePaths.map((path) => readFileSync(join(folder, path), 'utf8')).join('\n');
 

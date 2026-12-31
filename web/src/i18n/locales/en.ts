@@ -280,6 +280,13 @@ export const en = {
       download: 'Download official installer',
       viewRelease: 'View official release',
       maestroMissing: 'Not found on this computer',
+      maestroOutdated: 'Old version: this Nexus needs {{version}} or newer',
+      maestroNeedsNpm: 'Install Node.js, which includes npm, to install Maestro from here.',
+      installMaestro: 'Install Maestro',
+      installing: 'Installing…',
+      installMaestroTitle: 'Install Maestro?',
+      installMaestroBody:
+        'Nexus will install the @iapro/orquestrador-maestro-cli {{version}} package with npm. It needs internet access and may take a few minutes. Your personal CLAUDE.md and AGENTS.md files do not change.',
       updateMaestro: 'Update Maestro',
       lookup: 'Look for new versions',
       install: '{{channel}} channel, {{method}} install',
@@ -1971,6 +1978,9 @@ export const en = {
     seven_day_mythos: 'Weekly Mythos',
   },
   discovery: {
+    maestroInstallTitle: 'Install Maestro from Nexus',
+    maestroInstallBody:
+      'Nexus picks a compatible Maestro version and installs it after you confirm, without changing your personal files.',
     workspaceAutoRestoreTitle: 'Automatic restore after restart',
     workspaceAutoRestoreBody:
       'Turn this on to let Nexus reopen shells in their last directory, resume saved agents idle without sending prompts, and restore browser tabs after a restart. It is off by default.',
@@ -2184,6 +2194,9 @@ export const en = {
     settingsSectionsBody:
       'Choose the section on the side. Appearance, alerts, limits, budget and remote access each have their own place.',
     settingsSectionsTitle: 'Settings in sections',
+    maestroInstallTitle: 'Install Maestro from Nexus',
+    maestroInstallBody:
+      'Nexus picks a compatible Maestro version and installs it after you confirm, without changing your personal files.',
     workspaceAutoRestoreTitle: 'Automatic restore after restart',
     workspaceAutoRestoreBody:
       'Turn this on to restore shells, idle agents (without sending prompts), and browser tabs when Nexus reopens. It is off by default.',
@@ -4479,22 +4492,18 @@ export const en = {
   },
   maestroControl: {
     title: 'Orquestrador Maestro',
-    subtitle:
-      'Complementary library for skills and quality gates. Nexus installs and updates it alongside this workspace.',
+    subtitle: 'Optional library of skills and quality gates. Nexus works without it.',
     status: 'Library status',
     available: 'Installed',
     degraded: 'Not installed',
     version: 'Installed version',
-    latest: 'Latest on npm',
+    latest: 'Newest compatible',
     nexusVersion: 'Nexus version',
     skillsTitle: 'Integrated skills',
     noSkills: 'No skills reported by the installed library.',
-    updateNow: 'Update now',
-    updating: 'Updating…',
-    updateResult: 'Update result',
-    updateMaestroDone: 'Maestro library updated to v{{version}}.',
-    updateMaestroSame: 'Maestro library is at v{{version}}.',
-    updateMaestroFailed: 'Maestro library update failed.',
+    updateMaestroDone: 'Maestro v{{version}} installed.',
+    updateMaestroSame: 'Maestro is already at v{{version}}, the newest this Nexus supports.',
+    updateMaestroFailed: 'Maestro was not installed',
     nexusBinaryNote:
       'This button does not replace the Nexus binary. Current version: v{{version}}.',
     badgeOk: 'Maestro v{{version}}',
@@ -4502,6 +4511,16 @@ export const en = {
     badgeMissing: 'Maestro missing',
     legacySurface:
       'Maestro lives in the top-bar badge. It is a complementary library (skills and gates), not a workspace mode.',
+    failure: {
+      npm_missing: 'npm was not found. Install Node.js and try again.',
+      registry_unavailable:
+        'npm could not be reached. Check your internet connection and try again.',
+      no_compatible_version: 'npm has no Maestro version that this Nexus supports.',
+      install_failed: 'npm could not install the package.',
+      not_detected:
+        'npm finished, but Maestro did not answer Nexus. An older installation may be found first.',
+      details: 'Show details',
+    },
   },
   statusBar: {
     local: 'Local',

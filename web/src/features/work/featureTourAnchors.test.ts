@@ -47,6 +47,7 @@ const sourceFiles = [
   '../../notifications/FocusQueueSection.tsx',
   '../projects/ProjectManagerSurface.tsx',
   '../projects/ProjectsTable.tsx',
+  '../settings/VersionsCard.tsx',
   '../settings/remote/RemoteConnectionCard.tsx',
   '../settings/remote/RemoteDevicesCard.tsx',
   '../settings/remote/RemotePushCard.tsx',

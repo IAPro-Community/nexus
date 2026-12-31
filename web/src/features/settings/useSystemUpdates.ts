@@ -3,9 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { nexus } from '../../nexus/api';
 import { getPlatformBridge } from '../../platform';
 
-export type SystemUpdates = Awaited<ReturnType<typeof nexus.getSystemUpdates>> & {
-  maestro_version_status?: 'detected' | 'missing';
-};
+export type SystemUpdates = Awaited<ReturnType<typeof nexus.getSystemUpdates>>;
 export type MaestroUpdateResult = Awaited<ReturnType<typeof nexus.performSystemUpdate>>;
 
 const OFFICIAL_RELEASES = 'https://github.com/IAPro-Community/nexus/releases/';

@@ -434,6 +434,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
   ],
   settings: [
     {
+      id: 'maestro-version',
+      target: '[data-tour="maestro-version"]',
+      title: 'tour.maestroInstallTitle',
+      body: 'tour.maestroInstallBody',
+    },
+    {
       id: 'workspace-auto-restore',
       target: '[data-tour="workspace-auto-restore"]',
       title: 'tour.workspaceAutoRestoreTitle',

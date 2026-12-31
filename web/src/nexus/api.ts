@@ -1093,7 +1093,12 @@ export const nexus = {
       installation_method?: string;
       allows_self_update?: boolean;
       maestro_version: string;
+      maestro_version_status?: 'detected' | 'missing' | 'incompatible';
+      /** Newest release this Nexus supports, not always the newest published. */
       maestro_latest_version?: string;
+      maestro_minimum_version?: string;
+      /** npm, which carries Maestro, exists on this computer. */
+      maestro_installable?: boolean;
       maestro_available: boolean;
       update_available: boolean;
     }>(`/api/v1/system/updates${options?.refresh ? '?refresh=1' : ''}`),
@@ -1103,10 +1108,12 @@ export const nexus = {
       nexus_version: string;
       maestro_updated: boolean;
       maestro_version: string;
+      maestro_error?: string;
+      maestro_error_detail?: string;
       error?: string;
     }>('/api/v1/maestro/update', {
       method: 'POST',
-      body: JSON.stringify({ product: 'maestro', target_version: 'latest', confirmed: true }),
+      body: JSON.stringify({ product: 'maestro', target_version: 'compatible', confirmed: true }),
     }),
 
   // OS Filesystem & Desktop Launchers

@@ -126,6 +126,13 @@ describe('contextual tour target resolution', () => {
     expect(findTourTarget(scope(), selector)).toBeNull();
   });
 
+  it('keeps the Maestro install discovery inside the Settings surface scope', () => {
+    const selector = '[data-tour="maestro-version"]';
+    const row = target(true);
+    expect(findTourTarget(scope(row), selector)).toBe(row);
+    expect(findTourTarget(scope(), selector)).toBeNull();
+  });
+
   it('keeps workspace auto-restore toggle discovery inside the Settings surface scope', () => {
     const selector = '[data-tour="workspace-auto-restore"]';
     const toggle = target(true);

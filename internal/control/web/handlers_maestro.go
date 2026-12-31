@@ -8,12 +8,10 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"os/exec"
 	"strings"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/buildinfo"
-	"github.com/IAPro-Community/nexus/internal/executil"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/update"
 )
@@ -166,19 +164,16 @@ func (h *NexusHandler) handleSystemUpdates(w http.ResponseWriter, r *http.Reques
 			maestroVer = installed
 			maestroVersionStatus = "detected"
 		}
+	} else if outdated := client.OutdatedVersion(); outdated != "" {
+		maestroVer = outdated
+		maestroVersionStatus = "incompatible"
 	}
 
-	// Check npm registry for latest maestro version if available
-	latestMaestroVer := ""
-	if npmPath, err := exec.LookPath("npm"); err == nil {
-		npmCtx, cancelNpm := context.WithTimeout(r.Context(), 4*time.Second)
-		defer cancelNpm()
-		cmd := exec.CommandContext(npmCtx, npmPath, "view", "@iapro/orquestrador-maestro-cli", "version")
-		executil.HideConsoleWindow(cmd)
-		if out, err := cmd.Output(); err == nil {
-			latestMaestroVer = nexus.NormalizeMaestroVersion(string(out))
-		}
-	}
+	// The offered release is the newest one this Nexus supports, which is not
+	// always the newest one published.
+	maestroCtx, cancelMaestro := context.WithTimeout(r.Context(), 4*time.Second)
+	defer cancelMaestro()
+	latestMaestroVer := publishedMaestroVersion(maestroCtx)
 	updateAvailable := maestroUpdateAvailable(maestroVer, maestroVersionStatus, latestMaestroVer)
 
 	nexusUpdateCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -264,6 +259,8 @@ func (h *NexusHandler) handleSystemUpdates(w http.ResponseWriter, r *http.Reques
 		"maestro_version_status":    maestroVersionStatus,
 		"maestro_latest_version":    latestMaestroVer,
 		"maestro_available":         mStatus.Available,
+		"maestro_minimum_version":   nexus.MinMaestroVersion,
+		"maestro_installable":       maestroInstallerAvailable(),
 		"update_available":          updateAvailable,
 	}
 
@@ -287,12 +284,17 @@ func isOfficialNexusInstallerURL(raw string) bool {
 		!strings.HasSuffix(u.Path, "/")
 }
 
-// performSystemUpdate is the explicit Maestro library updater. Tests stub this
-// to avoid npm.
-var performSystemUpdate = nexus.PerformSystemUpdate
+// Explicit Maestro maintenance. Tests stub these to avoid npm.
+var (
+	performSystemUpdate       = nexus.PerformSystemUpdate
+	publishedMaestroVersion   = nexus.PublishedMaestroVersion
+	maestroInstallerAvailable = nexus.MaestroInstallerAvailable
+)
 
-// handleMaestroUpdate POST /api/v1/maestro/update — updates Maestro only after
-// an explicit product, target and confirmation contract.
+// handleMaestroUpdate POST /api/v1/maestro/update — installs or updates Maestro
+// only after an explicit product, target and confirmation contract. Both
+// accepted targets mean the newest release this Nexus supports; "latest" is
+// what clients released before 1.1.0 send.
 func (h *NexusHandler) handleMaestroUpdate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -304,11 +306,17 @@ func (h *NexusHandler) handleMaestroUpdate(w http.ResponseWriter, r *http.Reques
 		Confirmed     bool   `json:"confirmed"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&request); err != nil ||
-		request.Product != "maestro" || request.TargetVersion != "latest" || !request.Confirmed {
-		writeError(w, http.StatusBadRequest, "explicit Maestro update requires product=maestro, target_version=latest, and confirmed=true")
+		request.Product != "maestro" || !request.Confirmed ||
+		(request.TargetVersion != "compatible" && request.TargetVersion != "latest") {
+		writeError(w, http.StatusBadRequest, "explicit Maestro update requires product=maestro, target_version=compatible, and confirmed=true")
 		return
 	}
-	writeJSON(w, http.StatusOK, performSystemUpdate())
+	result := performSystemUpdate()
+	// The cached status describes the computer before this change.
+	h.systemUpdatesMu.Lock()
+	h.systemUpdatesCache = nil
+	h.systemUpdatesMu.Unlock()
+	writeJSON(w, http.StatusOK, result)
 }
 
 // maestroUpdateAvailable reports an update only when the installed release is

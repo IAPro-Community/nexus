@@ -1166,6 +1166,49 @@ func TestSystemUpdateReturnsJSONNot501(t *testing.T) {
 	}
 }
 
+func TestMaestroInstallIsReflectedInTheNextStatus(t *testing.T) {
+	prevPublished, prevUpdate := publishedMaestroVersion, performSystemUpdate
+	published := "1.3.0"
+	publishedMaestroVersion = func(context.Context) string { return published }
+	performSystemUpdate = func() nexus.UpdateResult {
+		published = "1.3.1"
+		return nexus.UpdateResult{MaestroUpdated: true, MaestroVersion: published}
+	}
+	t.Cleanup(func() { publishedMaestroVersion, performSystemUpdate = prevPublished, prevUpdate })
+
+	client, srv, csrf := csrfClient(t)
+	status := func() map[string]any {
+		t.Helper()
+		resp, err := client.Get(srv.URL() + "/api/v1/system/updates")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var payload map[string]any
+		if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+			t.Fatal(err)
+		}
+		return payload
+	}
+	before := status()
+	if before["maestro_latest_version"] != "1.3.0" || before["maestro_minimum_version"] != nexus.MinMaestroVersion {
+		t.Fatalf("unexpected status before the install: %v", before)
+	}
+	req, _ := http.NewRequest(http.MethodPost, srv.URL()+"/api/v1/maestro/update", bytes.NewBufferString(`{"product":"maestro","target_version":"compatible","confirmed":true}`))
+	req.Header.Set("X-CSRF-Token", csrf)
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("install returned %d", resp.StatusCode)
+	}
+	if after := status(); after["maestro_latest_version"] != "1.3.1" {
+		t.Fatalf("the status before the install was served from cache: %v", after["maestro_latest_version"])
+	}
+}
+
 func TestMaestroUpdateRequiresExplicitContract(t *testing.T) {
 	client, srv, csrf := csrfClient(t)
 	for _, body := range []string{`{}`, `{"product":"nexus","target_version":"latest","confirmed":true}`, `{"product":"maestro","target_version":"latest","confirmed":false}`} {

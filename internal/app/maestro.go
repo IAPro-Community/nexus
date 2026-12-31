@@ -41,6 +41,15 @@ func maestroCmd(args []string) error {
 				return err
 			}
 			fmt.Println(string(encoded))
+			return nil
+		}
+		switch {
+		case result.MaestroError != "":
+			return fmt.Errorf("maestro update failed (%s): %s", result.MaestroError, result.MaestroErrorDetail)
+		case result.MaestroUpdated:
+			fmt.Printf("Maestro %s installed. Personal CLAUDE.md, AGENTS.md and skills were not changed.\n", result.MaestroVersion)
+		default:
+			fmt.Printf("Maestro %s is already the newest release this Nexus supports.\n", result.MaestroVersion)
 		}
 		return nil
 	}

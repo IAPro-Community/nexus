@@ -6,6 +6,7 @@ import type { SystemUpdates, useSystemUpdates } from './useSystemUpdates';
 
 vi.mock('../../nexus/api', () => ({ nexus: {} }));
 
+import { MaestroUpdateNotice } from './MaestroUpdateNotice';
 import { VersionsCard } from './VersionsCard';
 
 const show = (info: Partial<SystemUpdates> | null, error = '') =>
@@ -51,10 +52,51 @@ describe('VersionsCard', () => {
     expect(html).toContain('Nova compilação desta versão disponível (abcdef12)');
   });
 
-  it('does not offer to update a Maestro that is not installed', () => {
-    const html = show({ maestro_available: false, maestro_version: 'unknown' });
-    expect(html).toContain('Não encontrado neste computador');
-    expect(html).not.toContain('Atualizar Maestro');
-    expect(html).not.toContain('unknown');
+  it('offers to install Maestro only where npm can do it', () => {
+    const missing = {
+      maestro_available: false,
+      maestro_version: 'unknown',
+      maestro_version_status: 'missing' as const,
+    };
+    const installable = show({ ...missing, maestro_installable: true });
+    expect(installable).toContain('Não encontrado neste computador');
+    expect(installable).toContain('Instalar Maestro');
+    expect(installable).not.toContain('Atualizar Maestro');
+    expect(installable).not.toContain('unknown');
+
+    const withoutNpm = show({ ...missing, maestro_installable: false });
+    expect(withoutNpm).toContain('Instale o Node.js');
+    expect(withoutNpm).not.toContain('Instalar Maestro');
+  });
+
+  it('says which version an old Maestro needs to reach', () => {
+    const html = show({
+      maestro_available: false,
+      maestro_installable: true,
+      maestro_version: '1.1.1',
+      maestro_version_status: 'incompatible',
+      maestro_minimum_version: '1.2.0',
+    });
+    expect(html).toContain('Maestro 1.1.1');
+    expect(html).toContain('precisa da 1.2.0 ou mais nova');
+    expect(html).toContain('Atualizar Maestro');
+  });
+
+  it('shows a failed install as a failure, with its reason', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(MaestroUpdateNotice, {
+        result: {
+          nexus_updated: false,
+          nexus_version: '1.1.0',
+          maestro_updated: false,
+          maestro_version: '',
+          maestro_error: 'install_failed',
+          maestro_error_detail: 'npm error EACCES',
+        },
+      }),
+    );
+    expect(html).toContain('O Maestro não foi instalado');
+    expect(html).toContain('npm error EACCES');
+    expect(html).not.toContain('já está');
   });
 });
