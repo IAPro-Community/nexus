@@ -782,9 +782,17 @@ func TestRequiredNativeReleasePolicy(t *testing.T) {
 	}
 
 	// CI can certify one platform at a time. Publication requires both on
-	// the same SHA for every version, including prereleases.
-	if strings.Count(release, "native_policy=") != 1 || strings.Contains(release, "NATIVE_POLICY:") {
-		t.Error("release must not select or override native certification by version")
+	// the same SHA for every version, including prereleases. The only
+	// exception is the owner decision that v1.1.0 ships for Linux alone.
+	exception := "if [ \"$RELEASE_VERSION\" = \"v1.1.0\" ]; then\n            native_policy=linux-only-v1.1.0\n          fi"
+	if strings.Count(release, "native_policy=") != 2 || !strings.Contains(release, exception) {
+		t.Error("only v1.1.0 may skip native certification")
+	}
+	if strings.Contains(release, "NEXUS_NATIVE_CERT_POLICY") {
+		t.Error("a repository variable must not skip native certification")
+	}
+	if _, err := os.Stat(filepath.Join(root, "docs/release-approvals/LINUX-ONLY-V1.1.0-20261231.md")); err != nil {
+		t.Errorf("Linux-only exception has no owner record: %v", err)
 	}
 	for _, required := range []string{
 		"native_policy=all",

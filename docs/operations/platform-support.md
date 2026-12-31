@@ -44,6 +44,11 @@ exige evidência vinculada ao mesmo SHA para Linux, Windows e macOS arm64, e
 recusa manifesto sem os instaladores nativos. A publicação fica bloqueada até
 que as credenciais de assinatura/notarização e os gates nativos estejam prontos.
 
+A única exceção é a `v1.1.0`: por
+[decisão do owner em 31/12/2026](../release-approvals/LINUX-ONLY-V1.1.0-20261231.md),
+ela sai somente para Linux amd64. Windows e macOS continuam no canal de teste,
+sem assinatura. A versão seguinte volta a exigir as três plataformas.
+
 ## Homologação local quando GitHub Actions estiver indisponível
 
 O repositório contém um harness local que executa os gates automatizáveis e

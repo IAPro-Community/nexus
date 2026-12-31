@@ -5,6 +5,10 @@ import { dirname, relative, resolve } from "node:path";
 import process from "node:process";
 
 export const PRODUCER = "nexus-v1-agent-workspace-e2e";
+// Owner decision for exactly v1.1.0: Windows and macOS are not shipped, so the
+// one check that needs their signed certification is waived. Nothing else is.
+export const LINUX_ONLY_POLICY = "linux-only-v1.1.0";
+const CROSS_PLATFORM_ID = "cross-platform-exact-sha";
 export const PLATFORM_IDS = ["linux-amd64", "windows-amd64", "macos-arm64"];
 const SHA = /^[0-9a-f]{40}$/;
 const ACTION_URL = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/\d+$/;
@@ -325,7 +329,7 @@ export function assembleProof({
     throw new Error("at least one platform must remain certified");
   }
   if (waived.size > 0) {
-    if (waiverPolicy !== "waived-2026-12-08") {
+    if (!["waived-2026-12-08", LINUX_ONLY_POLICY].includes(waiverPolicy)) {
       throw new Error("unsupported native waiver policy");
     }
     if (waived.has("linux-amd64")) {
@@ -380,6 +384,8 @@ export function assembleProof({
       ? certification
       : null;
   };
+  const waivedFeature = (id) =>
+    waived.size > 0 && waiverPolicy === LINUX_ONLY_POLICY && id === CROSS_PLATFORM_ID;
   const features = ids.map((id) => {
     const perPlatform = activePlatforms.map((platform) => {
       const record = byPlatform.get(platform);
@@ -397,7 +403,9 @@ export function assembleProof({
       ? "failed"
       : coveredByPlatform || coveredByCertification
         ? "passed"
-        : "blocked";
+        : waivedFeature(id)
+          ? "waived"
+          : "blocked";
     const tests = [
       ...new Set([
         ...perPlatform.flatMap((feature) => feature?.tests || []),
@@ -428,7 +436,8 @@ export function assembleProof({
         const covered = record.features.every(
           (feature) =>
             feature?.status === "passed" ||
-            (feature?.status === "blocked" && validCertification(feature.id) !== null),
+            (feature?.status === "blocked" &&
+              (validCertification(feature.id) !== null || waivedFeature(feature.id))),
         );
         const failed = record.features.some(
           (feature) =>

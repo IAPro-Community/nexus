@@ -13,6 +13,9 @@ const expectedGroups = Object.freeze({
   experience: 7, organization: 6, execution: 6, multiagent: 6,
   browser: 6, remote: 6, differentiator: 4, foundation: 7,
 });
+// Exactly v1.1.0 ships for Linux only by owner decision; see
+// docs/release-approvals/LINUX-ONLY-V1.1.0-20261231.md.
+const linuxOnlyPolicy = 'linux-only-v1.1.0';
 const requiredPlatforms = ['linux-amd64', 'windows-amd64', 'macos-arm64'];
 const allowedOwners = new Set(['NEXUS', 'MAESTRO', 'INTEGRATION']);
 const allowedSourceStatuses = new Set(['present', 'partial', 'missing']);
@@ -119,7 +122,7 @@ function checkExternalProof(doc, features, expectedSha, expectedRunId, filename,
     }
   }
   if (waiverPolicy) {
-    check(waiverPolicy === 'waived-2026-12-08', 'Unknown native waiver policy');
+    check(['waived-2026-12-08', linuxOnlyPolicy].includes(waiverPolicy), 'Unknown native waiver policy');
     check(proof.nativeWaiver === waiverPolicy, 'Native waiver policy mismatch in evidence');
     check(waived.size < requiredPlatforms.length, 'At least one platform must remain certified');
     check(!waived.has('linux-amd64'), 'The Linux platform can never be waived');
@@ -154,6 +157,10 @@ function checkExternalProof(doc, features, expectedSha, expectedRunId, filename,
   }
   for (const f of features) {
     const item = byId.get(f.id) || {};
+    if (waiverPolicy === linuxOnlyPolicy && f.id === 'cross-platform-exact-sha') {
+      check(item.status === 'waived' && item.sourceSha === expectedSha, f.id + ': waiver not declared in evidence');
+      continue;
+    }
     check(f.sourceStatus === 'present' && f.verification === 'verified', f.id + ': source/integration not completed');
     check(item.status === 'passed' && item.sourceSha === expectedSha, f.id + ': exact-SHA proof missing');
     check(actionUrl(item.jobUrl) && Array.isArray(item.tests) && item.tests.length > 0, f.id + ': test provenance missing');

@@ -313,3 +313,51 @@ test('owner workspace waiver accepts a complete inventory without claiming certi
     assert.match(missing.stderr, /inventory every contract feature|missing feature/);
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
+
+test('the v1.1.0 Linux-only policy waives the cross-platform check and nothing else', () => {
+  const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+  const policy = 'linux-only-v1.1.0';
+  const jobUrl = 'https://github.com/IAPro-Community/nexus/actions/runs/123';
+  const doc = JSON.parse(readFileSync(manifest, 'utf8'));
+  for (const feature of doc.features) {
+    if (feature.id === 'cross-platform-exact-sha') continue;
+    feature.sourceStatus = 'present';
+    feature.verification = 'verified';
+  }
+  const proof = {
+    schemaVersion: 1, sourceSha: sha, ciRunId: 123, producer: 'nexus-v1-agent-workspace-e2e',
+    nativeWaiver: policy,
+    platforms: {
+      'linux-amd64': { status: 'passed', sourceSha: sha, jobUrl },
+      'windows-amd64': { status: 'waived', sourceSha: sha, waiver: policy },
+      'macos-arm64': { status: 'waived', sourceSha: sha, waiver: policy },
+    },
+    features: doc.features.map(({ id }) => ({
+      id, sourceSha: sha, jobUrl, tests: ['proof'], clients: 2,
+      status: id === 'cross-platform-exact-sha' ? 'waived' : 'passed',
+    })),
+  };
+  const temp = mkdtempSync(join(tmpdir(), 'nexus-v1-linux-only-'));
+  try {
+    const contract = join(temp, 'contract.json');
+    const evidence = join(temp, 'evidence.json');
+    writeFileSync(contract, JSON.stringify(doc));
+    const check = (value) => {
+      writeFileSync(evidence, JSON.stringify(value));
+      return run(['--manifest', contract, '--release', '--sha', sha, '--ci-run-id', '123',
+        '--evidence', evidence, '--native-waiver', policy]);
+    };
+    const accepted = check(proof);
+    assert.equal(accepted.status, 0, accepted.stderr);
+
+    const other = structuredClone(proof);
+    other.features.find((item) => item.id === 'terminal-studio').status = 'waived';
+    const refused = check(other);
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /terminal-studio: exact-SHA proof missing/);
+
+    const failed = structuredClone(proof);
+    failed.features.find((item) => item.id === 'cross-platform-exact-sha').status = 'failed';
+    assert.notEqual(check(failed).status, 0);
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});
