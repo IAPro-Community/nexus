@@ -63,7 +63,12 @@ jobs:
           test "${#NEXUS_UPDATE_PUBLIC_KEY}" -eq 64
           bun install --cwd web --frozen-lockfile
           bun run --cwd web quality:full
-          go test -tags gtk3 -count=1 -timeout=30m ./...
+          go test -tags gtk3 -count=1 -timeout=30m ./... 2>&1 | tee "$RUNNER_TEMP/go-test.log" || {
+            # Job logs need a sign-in; an annotation shows the failure to anyone.
+            summary="$(grep -E -B12 '^(FAIL|panic)|--- FAIL' "$RUNNER_TEMP/go-test.log" | grep -vE '^(ok|=== )' | tail -n 60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            echo "::error title=Go tests::$summary"
+            exit 1
+          }
           make build
           make build-desktop-wails
           make build-hud-wails
@@ -311,7 +316,12 @@ jobs:
           test "$(uname -m)" = "${{ matrix.machine }}"
           bun install --cwd web --frozen-lockfile
           bun run --cwd web quality:full
-          go test -count=1 ./...
+          go test -count=1 ./... 2>&1 | tee "$RUNNER_TEMP/go-test.log" || {
+            # Job logs need a sign-in; an annotation shows the failure to anyone.
+            summary="$(grep -E -B12 '^(FAIL|panic)|--- FAIL' "$RUNNER_TEMP/go-test.log" | grep -vE '^(ok|=== )' | tail -n 60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            echo "::error title=Go tests::$summary"
+            exit 1
+          }
           make build
           version="$(tr -d '\r\n' < VERSION)"
           commit="$(git rev-parse --short HEAD)"
