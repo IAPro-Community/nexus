@@ -56,6 +56,13 @@ INSTALLER
 `;
 
 function isolateComputer() {
+  // The test server is compiled with Go, which must survive the empty PATH and
+  // home without downloading everything again.
+  const go = JSON.parse(
+    execFileSync('go', ['env', '-json', 'GOROOT', 'GOPATH', 'GOCACHE', 'GOMODCACHE'], {
+      encoding: 'utf8',
+    }),
+  );
   const sandbox = mkdtempSync(path.join(tmpdir(), 'nexus-first-run-'));
   const home = path.join(sandbox, 'home');
   const tools = path.join(sandbox, 'bin');
@@ -64,6 +71,7 @@ function isolateComputer() {
   writeFileSync(path.join(tools, 'curl'), FAKE_CURL, { mode: 0o755 });
   // Only node: the folder that holds it may also hold real AI tools.
   symlinkSync(process.execPath, path.join(tools, 'node'));
+  symlinkSync(path.join(go.GOROOT, 'bin', 'go'), path.join(tools, 'go'));
   for (const name of Object.keys(process.env)) {
     if (/^(CLAUDE|ANTHROPIC|CODEX|OPENAI|OPENCODE|GEMINI|AI_|XDG_(CONFIG|DATA|STATE)_)/.test(name))
       delete process.env[name];
@@ -73,6 +81,9 @@ function isolateComputer() {
     NEXUS_REAL_HOME: home,
     AI_REAL_HOME: home,
     SHELL: '/bin/bash',
+    GOPATH: go.GOPATH,
+    GOCACHE: go.GOCACHE,
+    GOMODCACHE: go.GOMODCACHE,
     PATH: [tools, '/usr/bin', '/bin'].join(path.delimiter),
   });
   return sandbox;
@@ -185,7 +196,7 @@ try {
     ),
     requestFailures: meaningfulFixtureRequestFailures(collectors.requestFailures),
   };
-  assert.equal(runtime.pageErrors, 0);
+  assert.equal(runtime.pageErrors, 0, collectors.pageErrors.map(String).join('\n'));
   assert.equal(runtime.consoleErrors.length, 0, JSON.stringify(runtime.consoleErrors));
   assert.equal(runtime.requestFailures.length, 0, JSON.stringify(runtime.requestFailures));
   const sourceSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
