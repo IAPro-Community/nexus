@@ -240,3 +240,17 @@ func TestChangingSizeAsksForTheWindowBeforeTheLock(t *testing.T) {
 		t.Fatal("the window was asked with the lock held: Nex could freeze")
 	}
 }
+
+func TestNexSurfaceKeepsRoomForSpeechNextToTheCompactBar(t *testing.T) {
+	displays := []DisplayDescriptor{{ID: "0", Primary: true, ScaleFactor: 1, WorkArea: application.Rect{Y: 32, Width: 1920, Height: 1048}}}
+	state := DefaultNexV2PresenceState()
+	state.CompactBar = true
+	quiet := ResolveNexV2SurfaceRectForState(state, false, false, 0, displays, true)
+	talking := ResolveNexV2SurfaceRectForState(state, false, false, 124, displays, true)
+	if talking.Height != quiet.Height+124 {
+		t.Fatalf("speech is cut off: height %d while talking, %d in silence", talking.Height, quiet.Height)
+	}
+	if talking.Y+talking.Height != quiet.Y+quiet.Height {
+		t.Fatalf("Nex must not move when it talks: %+v, %+v", quiet, talking)
+	}
+}

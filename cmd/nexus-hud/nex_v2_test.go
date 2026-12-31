@@ -210,3 +210,23 @@ func TestNexV2HibernateResetsTransientSurfaceState(t *testing.T) {
 		t.Fatal("hibernation must close transient settings state before creating a new webview")
 	}
 }
+
+func TestNexScreensMovedFollowsAreaAndIgnoresAnEmptyDesktop(t *testing.T) {
+	screen := func(width, top int) []*application.Screen {
+		return []*application.Screen{{ID: "0", ScaleFactor: 1, IsPrimary: true, WorkArea: application.Rect{Y: top, Width: width, Height: 900 - top}}}
+	}
+	for name, tc := range map[string]struct {
+		before, after []*application.Screen
+		want          bool
+	}{
+		"first screen after starting with none": {nil, screen(1440, 0), true},
+		"desktop panel takes its strip":         {screen(1440, 0), screen(1440, 32), true},
+		"another resolution":                    {screen(1440, 32), screen(1920, 32), true},
+		"same screen again":                     {screen(1440, 32), screen(1440, 32), false},
+		"every screen gone":                     {screen(1440, 32), nil, false},
+	} {
+		if got := nexScreensMoved(tc.before, tc.after); got != tc.want {
+			t.Errorf("%s: got %v, want %v", name, got, tc.want)
+		}
+	}
+}

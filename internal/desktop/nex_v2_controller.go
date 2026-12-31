@@ -410,6 +410,9 @@ func ResolveNexV2SurfaceRectForState(
 		targetW = 360
 		if state.ShowAvatar {
 			targetH = baseRect.Height + 64
+			if hasOverlay {
+				targetH += overlayHeight
+			}
 		} else {
 			targetH = 56
 		}

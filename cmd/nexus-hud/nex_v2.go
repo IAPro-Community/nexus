@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -208,6 +209,30 @@ func reconcileNexV2Display(controller *desktop.NexV2Controller, displays []deskt
 	controller.HandleDisplayChange(displays)
 }
 
+// refreshScreens follows a screen that was plugged in, unplugged or resized.
+// With none left there is nowhere to go: Nex keeps its place for the next one.
+func (h *nexV2WindowHost) refreshScreens(screens []*application.Screen) {
+	if h.native == nil || !nexScreensMoved(h.native.Screen.GetAll(), screens) {
+		return
+	}
+	if err := h.native.Screen.LayoutScreens(screens); err != nil {
+		fmt.Fprintf(os.Stderr, "Nexus Nex could not read the screens: %v\n", err)
+		return
+	}
+	if h.Current() != nil {
+		h.reconcileDisplayLayout()
+		// The page may have to open the speech to the other side.
+		h.native.Event.Emit(desktop.NexV2ShellChangedEvent)
+	}
+}
+
+// nexScreensMoved tells whether the area available to Nex is another one.
+func nexScreensMoved(before, after []*application.Screen) bool {
+	return len(after) > 0 && !slices.EqualFunc(before, after, func(a, b *application.Screen) bool {
+		return a.ID == b.ID && a.WorkArea == b.WorkArea && a.ScaleFactor == b.ScaleFactor && a.IsPrimary == b.IsPrimary
+	})
+}
+
 func registerNexV2DisplayLifecycleHooks(native *application.App, host *nexV2WindowHost) {
 	if native == nil || host == nil {
 		return
@@ -218,8 +243,9 @@ func registerNexV2DisplayLifecycleHooks(native *application.App, host *nexV2Wind
 	// Wails v3 listeners for macOS display-topology events run concurrently
 	// with its internal screen-cache refresh, so there is no safe post-refresh
 	// callback here. WindowShow and per-window DPI changes remain safe refresh
-	// points; macOS/Linux topology changes without those lifecycle events cannot
-	// be observed through the public Wails API in this version.
+	// points; macOS topology changes without those lifecycle events cannot be
+	// observed through the public Wails API in this version. Linux uses
+	// watchNexScreens.
 }
 
 func (h *nexV2WindowHost) newWindowDirect() (application.Window, error) {
@@ -594,6 +620,12 @@ func runNexV2HUD(backend *desktop.SharedBackend, desktopApp *desktop.App, linked
 		}); err != nil {
 			fmt.Fprintf(os.Stderr, "Nexus Nex global hotkey unavailable; tray/window fallback remains active: %v\n", err)
 		}
+	}
+
+	if !labMode {
+		native.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(_ *application.ApplicationEvent) {
+			application.InvokeAsync(func() { watchNexScreens(host.refreshScreens) })
+		})
 	}
 
 	if labMode || desktop.NormalizeHudMemoryMode(presence.HudMemoryMode) == desktop.NexV2HudMemoryPersistent {
