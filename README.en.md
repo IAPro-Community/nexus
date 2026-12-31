@@ -6,9 +6,25 @@ Nexus groups local terminals and coding agents by project. Start without an AI a
 
 <p align="center"><a href="README.md">Português</a> · <strong>English</strong> · <a href="README.es.md">Español</a></p>
 
+## Download
+
+Test version `1.1.0-beta.1`, **not digitally signed**: Windows and macOS warn before opening it
+([how to allow it, in Portuguese](docs/getting-started/installation.md#versão-de-teste-para-windows-mac-e-linux)). It does not update itself.
+
+| Your computer | File |
+| --- | --- |
+| Windows 10 or 11 | [**Download for Windows**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-windows-amd64-setup.exe) |
+| Mac with Apple chip | [**Download for Mac**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-macos-arm64.pkg) |
+| Mac with Intel | [**Download for Intel Mac**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-macos-intel.pkg) |
+| Ubuntu 24.04+ or Debian 13+ | [**Download .deb**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-linux-amd64.deb) |
+| Fedora | [**Download .rpm**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-linux-amd64.rpm) |
+| Other x86_64 Linux | [**Download .tar.gz**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-linux-amd64.tar.gz) |
+
+On Windows choose **More info → Run anyway**. On a Mac open **System Settings → Privacy & Security → Open Anyway**.
+
 ## TL;DR
 
-[**Download v1.0.1 for Linux amd64**](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1)
+Prefer the previous stable release, Linux only? [**Download v1.0.1 for Linux amd64**](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1)
 or follow the [installation guide](docs/getting-started/installation.md) to verify the DEB or CLI archive.
 The December 11, 2026 release (`7e110c64`) shipped under a certification waiver.
 Windows and macOS were excluded. Certification of the 48 Agent Workspace v1 obligations

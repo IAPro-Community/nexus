@@ -20,9 +20,25 @@ Você pode começar sem conta de IA e conectar um provedor quando precisar.
   <a href="README.es.md">Español</a>
 </p>
 
+## Baixar
+
+Versão de teste `1.1.0-beta.1`, **sem assinatura digital**: o Windows e o Mac avisam antes de abrir
+([como liberar](docs/getting-started/installation.md#versão-de-teste-para-windows-mac-e-linux)). Não se atualiza sozinha.
+
+| Seu computador | Arquivo |
+| --- | --- |
+| Windows 10 ou 11 | [**Baixar para Windows**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-windows-amd64-setup.exe) |
+| Mac com chip Apple | [**Baixar para Mac**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-macos-arm64.pkg) |
+| Mac com Intel | [**Baixar para Mac Intel**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-macos-intel.pkg) |
+| Ubuntu 24.04+ ou Debian 13+ | [**Baixar .deb**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-linux-amd64.deb) |
+| Fedora | [**Baixar .rpm**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-linux-amd64.rpm) |
+| Outro Linux x86_64 | [**Baixar .tar.gz**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-linux-amd64.tar.gz) |
+
+Depois de instalar, abra o **IAPro Nexus**, escolha uma pasta, escolha a IA e use-a no terminal.
+
 ## TL;DR
 
-[**Baixe a v1.0.1 para Linux amd64**](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1)
+Prefere a versão estável anterior, só para Linux? [**Baixe a v1.0.1 para Linux amd64**](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1)
 ou siga o [guia de instalação](docs/getting-started/installation.md) para conferir o pacote DEB ou a CLI.
 A publicação de 11/12/2026 (`7e110c64`) teve uma exceção de certificação (waiver).
 Windows e macOS ficaram de fora. A certificação das 48 obrigações do Agent Workspace v1

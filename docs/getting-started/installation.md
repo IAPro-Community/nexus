@@ -14,6 +14,53 @@ continuam sem certificação.
 | Compilar o source como desenvolvedor | [Build](../../BUILD.md) |
 | Ver a matriz de suporte | [Suporte de plataformas](../operations/platform-support.md) |
 
+## Versão de teste para Windows, Mac e Linux
+
+A `1.1.0-beta.1` sai no canal de teste, **sem assinatura digital** e sem certificação de plataforma.
+Ela não se atualiza sozinha: para atualizar, baixe e instale de novo. Seus projetos e dados ficam.
+
+| Seu computador | Arquivo |
+| --- | --- |
+| Windows 10 ou 11 (x64) | [**Baixar para Windows**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-windows-amd64-setup.exe) |
+| Mac com chip Apple | [**Baixar para Mac**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-macos-arm64.pkg) |
+| Mac com Intel | [**Baixar para Mac Intel**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-macos-intel.pkg) |
+| Ubuntu 24.04+ ou Debian 13+ | [**Baixar .deb**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-linux-amd64.deb) |
+| Fedora | [**Baixar .rpm**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-linux-amd64.rpm) |
+| Outro Linux x86_64 | [**Baixar .tar.gz**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-linux-amd64.tar.gz) |
+
+Os hashes estão em [SHA256SUMS.txt](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/SHA256SUMS.txt).
+
+### Windows
+
+1. Abra o arquivo baixado. Se o navegador segurar o download, escolha **Manter**.
+2. No aviso "O Windows protegeu o computador", clique em **Mais informações** e em **Executar assim mesmo**.
+3. Siga o instalador. Se faltar o WebView2, ele oferece o instalador oficial da Microsoft.
+4. Abra **IAPro Nexus** no Menu Iniciar.
+
+Para remover, use **Configurações → Aplicativos**.
+
+### Mac
+
+1. Abra o `.pkg`. O macOS recusa da primeira vez.
+2. Abra **Ajustes do Sistema → Privacidade e Segurança** e clique em **Abrir Assim Mesmo**.
+   Em versões mais antigas, clique no arquivo com a tecla Control e escolha **Abrir**.
+3. Siga o instalador e abra **IAPro Nexus** em **Aplicativos**.
+
+Para remover, rode `sudo nexus-uninstall` no Terminal.
+
+### Linux
+
+Abra o `.deb` ou o `.rpm` pela central de programas, ou rode na pasta do download:
+
+```bash
+sudo apt install ./nexus-preview-linux-amd64.deb    # Ubuntu e Debian
+sudo dnf install ./nexus-preview-linux-amd64.rpm    # Fedora
+```
+
+Depois abra **IAPro Nexus** no menu de aplicativos. Para remover: `sudo apt remove nexus` ou
+`sudo dnf remove nexus`. O `.tar.gz` traz os programas sem instalador: extraia numa pasta vazia e rode
+`./nexus web`.
+
 ## Instalação binária
 
 Na [página da versão](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1),

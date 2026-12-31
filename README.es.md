@@ -6,9 +6,25 @@ Nexus organiza terminales locales y agentes de programación por proyecto. Puede
 
 <p align="center"><a href="README.md">Português</a> · <a href="README.en.md">English</a> · <strong>Español</strong></p>
 
+## Descargar
+
+Versión de prueba `1.1.0-beta.1`, **sin firma digital**: Windows y macOS avisan antes de abrirla
+([cómo permitirla, en portugués](docs/getting-started/installation.md#versão-de-teste-para-windows-mac-e-linux)). No se actualiza sola.
+
+| Tu computadora | Archivo |
+| --- | --- |
+| Windows 10 u 11 | [**Descargar para Windows**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-windows-amd64-setup.exe) |
+| Mac con chip Apple | [**Descargar para Mac**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-macos-arm64.pkg) |
+| Mac con Intel | [**Descargar para Mac Intel**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-macos-intel.pkg) |
+| Ubuntu 24.04+ o Debian 13+ | [**Descargar .deb**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-linux-amd64.deb) |
+| Fedora | [**Descargar .rpm**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-linux-amd64.rpm) |
+| Otro Linux x86_64 | [**Descargar .tar.gz**](https://github.com/IAPro-Community/nexus/releases/download/channel-preview/nexus-preview-linux-amd64.tar.gz) |
+
+En Windows elige **Más información → Ejecutar de todas formas**. En Mac abre **Ajustes del Sistema → Privacidad y seguridad → Abrir de todos modos**.
+
 ## TL;DR
 
-[**Descarga la v1.0.1 para Linux amd64**](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1)
+¿Prefieres la versión estable anterior, solo para Linux? [**Descarga la v1.0.1 para Linux amd64**](https://github.com/IAPro-Community/nexus/releases/tag/v1.0.1)
 o consulta la [guía de instalación](docs/getting-started/installation.md) para verificar el DEB o el archivo de la CLI.
 La publicación del 11/12/2026 (`7e110c64`) tuvo una excepción de certificación (waiver).
 Windows y macOS quedaron fuera. Sigue pendiente la certificación de las 48 obligaciones
