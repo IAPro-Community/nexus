@@ -301,10 +301,15 @@ func (s *Store) AddGeneration(g RuntimeGeneration) (RuntimeGeneration, error) {
 	return g, err
 }
 
+// newestGenerationFirst compares the instants, not the stored text (RFC3339Nano
+// drops trailing zeros, so ".12Z" sorts before ".1Z"), and falls back to the
+// recording order when a coarse clock stamped two generations alike.
+const newestGenerationFirst = "julianday(started_at) DESC, rowid DESC"
+
 // ListGenerations returns an agent's runtime generations, newest first.
 func (s *Store) ListGenerations(agentID string) ([]RuntimeGeneration, error) {
 	rows, err := s.db.Query(`SELECT id,agent_id,revision_id,runtime_id,provider,profile,provider_session,continuity,started_at,stopped_at,state
-		FROM runtime_generations WHERE agent_id=? ORDER BY started_at DESC`, agentID)
+		FROM runtime_generations WHERE agent_id=? ORDER BY `+newestGenerationFirst, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -315,7 +320,7 @@ func (s *Store) ListGenerations(agentID string) ([]RuntimeGeneration, error) {
 // CurrentGeneration returns the latest RUNNING/active generation of an agent.
 func (s *Store) CurrentGeneration(agentID string) (RuntimeGeneration, error) {
 	rows, err := s.db.Query(`SELECT id,agent_id,revision_id,runtime_id,provider,profile,provider_session,continuity,started_at,stopped_at,state
-		FROM runtime_generations WHERE agent_id=? ORDER BY started_at DESC LIMIT 1`, agentID)
+		FROM runtime_generations WHERE agent_id=? ORDER BY `+newestGenerationFirst+` LIMIT 1`, agentID)
 	if err != nil {
 		return RuntimeGeneration{}, err
 	}
@@ -378,7 +383,7 @@ func (s *Store) AddLineage(l LineageEntry) error {
 // ListLineage returns an agent's lineage, newest first.
 func (s *Store) ListLineage(agentID string) ([]LineageEntry, error) {
 	rows, err := s.db.Query(`SELECT id,agent_id,relation,source_runtime,source_session,target_runtime,target_session,checkpoint_id,created_at
-		FROM lineage WHERE agent_id=? ORDER BY created_at DESC`, agentID)
+		FROM lineage WHERE agent_id=? ORDER BY julianday(created_at) DESC, rowid DESC`, agentID)
 	if err != nil {
 		return nil, err
 	}

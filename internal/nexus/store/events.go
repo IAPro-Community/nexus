@@ -49,8 +49,8 @@ func (s *Store) RecordEventMetadata(e EventMetadata) (EventMetadata, error) {
 // generation commit keep their original values and never receive a fabricated
 // identity.
 const (
-	timelineGenerationExpr = `IFNULL(COALESCE(NULLIF(e.runtime_generation_id,''), (SELECT g.id FROM runtime_generations g WHERE g.runtime_id = e.runtime_id ORDER BY g.started_at DESC, g.id DESC LIMIT 1)),'')`
-	timelineAgentExpr      = `IFNULL(COALESCE(NULLIF(e.agent_id,''), (SELECT g.agent_id FROM runtime_generations g WHERE g.runtime_id = e.runtime_id ORDER BY g.started_at DESC, g.id DESC LIMIT 1)),'')`
+	timelineGenerationExpr = `IFNULL(COALESCE(NULLIF(e.runtime_generation_id,''), (SELECT g.id FROM runtime_generations g WHERE g.runtime_id = e.runtime_id ORDER BY julianday(g.started_at) DESC, g.rowid DESC LIMIT 1)),'')`
+	timelineAgentExpr      = `IFNULL(COALESCE(NULLIF(e.agent_id,''), (SELECT g.agent_id FROM runtime_generations g WHERE g.runtime_id = e.runtime_id ORDER BY julianday(g.started_at) DESC, g.rowid DESC LIMIT 1)),'')`
 	timelineProjectExpr    = `IFNULL(COALESCE(NULLIF(e.project_id,''), (SELECT a.project_id FROM agents a WHERE a.id = ` + timelineAgentExpr + `)),'')`
 )
 
