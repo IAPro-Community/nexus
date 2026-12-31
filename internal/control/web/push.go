@@ -299,7 +299,12 @@ func (p *pushService) NotifyEach(build func(PushSubscription) []byte) PushResult
 		}
 		targets = append(targets, sub)
 	}
-	sort.Slice(targets, func(i, j int) bool { return targets[i].CreatedAt.Before(targets[j].CreatedAt) })
+	sort.Slice(targets, func(i, j int) bool {
+		if !targets[i].CreatedAt.Equal(targets[j].CreatedAt) {
+			return targets[i].CreatedAt.Before(targets[j].CreatedAt)
+		}
+		return targets[i].Endpoint < targets[j].Endpoint
+	})
 	p.mu.Unlock()
 
 	result := PushResult{}

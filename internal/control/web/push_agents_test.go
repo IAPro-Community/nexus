@@ -237,6 +237,13 @@ func TestPhoneRingsOnceAndRevocationEndsIt(t *testing.T) {
 	if err := srv.SubscribeConnectPush("other", testSubscription(t, "https://push.example/other")); err != nil {
 		t.Fatal(err)
 	}
+	// A coarse clock (Windows) can stamp two subscriptions alike.
+	srv.push.mu.Lock()
+	for key, sub := range srv.push.subs {
+		sub.CreatedAt = time.Unix(1, 0)
+		srv.push.subs[key] = sub
+	}
+	srv.push.mu.Unlock()
 	var reached []string
 	srv.push.NotifyEach(func(sub PushSubscription) []byte {
 		reached = append(reached, strings.TrimPrefix(sub.Endpoint, "https://push.example/"))
