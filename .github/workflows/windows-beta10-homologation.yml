@@ -139,6 +139,10 @@ jobs:
         shell: pwsh
         run: go test -count=1 ./internal/control/handoff ./internal/control/terminal
 
+      - name: Verify terminal handoff between two signed-in clients
+        shell: pwsh
+        run: go test -count=20 -timeout 15m ./internal/control/web -run '^TestTerminalHandoffAuthenticatedClientsShareProcessAndPersistIdentity$'
+
       - name: Verify account switching while files are briefly in use
         shell: pwsh
         run: |
