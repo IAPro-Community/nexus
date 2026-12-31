@@ -6,7 +6,7 @@ import (
 )
 
 // adoptPreviousHUDPlacement keeps the corner and the always-on-top choice of
-// the HUD that Nex 2.0 replaces. Centred and free positions have no equivalent,
+// the HUD that Nex 2.0 replaces. Centered and free positions have no equivalent,
 // so they fall back to the default corner.
 func adoptPreviousHUDPlacement(state *NexV2PresenceState, previousPath string) {
 	raw, err := os.ReadFile(previousPath)
