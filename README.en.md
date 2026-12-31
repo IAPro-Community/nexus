@@ -8,7 +8,7 @@ Nexus groups local terminals and coding agents by project. Start without an AI a
 
 ## Download
 
-Test version `1.1.0-beta.1`, **not digitally signed**: Windows and macOS warn before opening it
+Test version `1.1.0-beta.2`, **not digitally signed**: Windows and macOS warn before opening it
 ([how to allow it, in Portuguese](docs/getting-started/installation.md#versão-de-teste-para-windows-mac-e-linux)). It does not update itself.
 
 | Your computer | File |

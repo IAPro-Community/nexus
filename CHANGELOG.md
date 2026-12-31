@@ -3,7 +3,7 @@
 ## 1.1.0 — em preparação (ainda não publicada)
 
 Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
-continua sendo a `1.1.0-beta.1`.
+é a `1.1.0-beta.2`, sem assinatura digital.
 
 ### Novidades
 

@@ -16,7 +16,7 @@ continuam sem certificação.
 
 ## Versão de teste para Windows, Mac e Linux
 
-A `1.1.0-beta.1` sai no canal de teste, **sem assinatura digital** e sem certificação de plataforma.
+A `1.1.0-beta.2` sai no canal de teste, **sem assinatura digital** e sem certificação de plataforma.
 Ela não se atualiza sozinha: para atualizar, baixe e instale de novo. Seus projetos e dados ficam.
 
 | Seu computador | Arquivo |

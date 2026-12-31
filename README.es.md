@@ -8,7 +8,7 @@ Nexus organiza terminales locales y agentes de programación por proyecto. Puede
 
 ## Descargar
 
-Versión de prueba `1.1.0-beta.1`, **sin firma digital**: Windows y macOS avisan antes de abrirla
+Versión de prueba `1.1.0-beta.2`, **sin firma digital**: Windows y macOS avisan antes de abrirla
 ([cómo permitirla, en portugués](docs/getting-started/installation.md#versão-de-teste-para-windows-mac-e-linux)). No se actualiza sola.
 
 | Tu computadora | Archivo |

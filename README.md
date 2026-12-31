@@ -22,7 +22,7 @@ Você pode começar sem conta de IA e conectar um provedor quando precisar.
 
 ## Baixar
 
-Versão de teste `1.1.0-beta.1`, **sem assinatura digital**: o Windows e o Mac avisam antes de abrir
+Versão de teste `1.1.0-beta.2`, **sem assinatura digital**: o Windows e o Mac avisam antes de abrir
 ([como liberar](docs/getting-started/installation.md#versão-de-teste-para-windows-mac-e-linux)). Não se atualiza sozinha.
 
 | Seu computador | Arquivo |
