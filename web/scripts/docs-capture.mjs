@@ -1002,7 +1002,7 @@ try {
   }
   await capture('VIS-001', 'workspace-overview.png', 'web/workspace');
   const directButton = page
-    .locator('button:visible', { hasText: /nova sessão ia|new ai session/i })
+    .locator('button:visible', { hasText: /abrir ia no terminal|open ai in the terminal|nova sessão ia|new ai session/i })
     .first();
   if (!(await directButton.count())) {
     const headerButtons = await page.evaluate(() =>
