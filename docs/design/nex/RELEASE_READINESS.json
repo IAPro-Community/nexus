@@ -8,7 +8,7 @@
     "authorized_by": "kivervinicius (owner)",
     "authorized_at": "2026-12-30",
     "record": "docs/design/nex/approval-records/NEX-UNSIGNED-PREVIEW-20261230.md",
-    "candidate_commit": "4541ba58ef7124974428fa863ada890336d64607"
+    "candidate_commit": "157b8e742d00385112ce67e3823a39d83897d91e"
   },
   "publication_policy": "ATOMIC_HUD_AND_SITE",
   "status": "BLOCKED",
