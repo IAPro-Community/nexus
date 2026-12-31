@@ -13,7 +13,7 @@ vi.mock('../../nexus/api', () => ({
   nexus: { getProjectBranches: vi.fn(), listAgents: vi.fn(), getProjectGitDiff: vi.fn() },
 }));
 vi.mock('../../shared/useSessionRole', () => ({ useSessionRole: () => 'controller' }));
-vi.mock('./PhoneDiffCommit', () => ({ PhoneDiffCommit: () => null }));
+vi.mock('./PhoneDiffCommit', () => ({ PhoneDiffCommit: () => <span data-commit /> }));
 vi.mock('./PhoneDiffAsk', async () => {
   const ReactModule = await import('react');
   return {
@@ -151,4 +151,14 @@ it.each([
   if (verification.status === 'passed' || verification.status === 'failed') {
     expect(banner?.textContent).toContain(verification.command);
   }
+});
+
+it('keeps the commit hidden until the phone review is released for changes', async () => {
+  expect(document.querySelector('[data-commit]')).toBeNull();
+  const release = [...document.querySelectorAll('button')].find((item) =>
+    item.textContent?.includes('Liberar alterações'),
+  );
+  expect(release).toBeDefined();
+  await act(async () => release!.click());
+  expect(document.querySelector('[data-commit]')).not.toBeNull();
 });

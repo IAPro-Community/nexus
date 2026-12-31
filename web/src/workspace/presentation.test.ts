@@ -66,6 +66,16 @@ describe('workspace presentation', () => {
     expect(state.tiled).toBe(false);
   });
 
+  it('opens the review large enough to read a diff, inside the canvas', () => {
+    const open = (width: number, height: number) =>
+      syncDesktopWindows(
+        { ...createPresentationState('DESKTOP'), canvas: { x: 8, y: 8, width, height } },
+        [surface('a', 'review')],
+      ).windows['view:a'];
+    expect(open(1400, 900)).toMatchObject({ width: 960, height: 680 });
+    expect(open(700, 500)).toMatchObject({ width: 700, height: 500 });
+  });
+
   it('preserves existing geometry when syncing additional PTYs', () => {
     let state = syncDesktopWindows(
       { ...createPresentationState('DESKTOP'), canvas: { x: 8, y: 8, width: 1000, height: 600 } },

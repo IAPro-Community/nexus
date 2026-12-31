@@ -1978,6 +1978,9 @@ export const en = {
     seven_day_mythos: 'Weekly Mythos',
   },
   discovery: {
+    reviewWindowTitle: 'Review beside the terminal',
+    reviewWindowBody:
+      'The review brings changes, tests and proof into one window. It opens read only; staging and committing require you to allow changes.',
     maestroInstallTitle: 'Install Maestro from Nexus',
     maestroInstallBody:
       'Nexus picks a compatible Maestro version and installs it after you confirm, without changing your personal files.',
@@ -2194,6 +2197,9 @@ export const en = {
     settingsSectionsBody:
       'Choose the section on the side. Appearance, alerts, limits, budget and remote access each have their own place.',
     settingsSectionsTitle: 'Settings in sections',
+    reviewWindowTitle: 'Review beside the terminal',
+    reviewWindowBody:
+      'The Review window shows changes, tests and proof beside the terminals, read only until you allow changes.',
     maestroInstallTitle: 'Install Maestro from Nexus',
     maestroInstallBody:
       'Nexus picks a compatible Maestro version and installs it after you confirm, without changing your personal files.',
@@ -4489,6 +4495,30 @@ export const en = {
     worktreesUnavailable: 'Git worktrees could not be listed for this project.',
 
     branchUnknown: 'Unknown branch',
+  },
+  review: {
+    title: 'Review',
+    sections: 'Parts of the review',
+    changes: 'Changes',
+    tests: 'Tests',
+    proof: 'Proof',
+    readOnly: 'Read only',
+    unlocked: 'Changes allowed',
+    unlock: 'Allow changes',
+    lock: 'Back to read only',
+    noAgents: 'Create an agent to ask for adjustments here.',
+    noPatch: 'This file has no diff to show. It may be new or binary.',
+    noTests: 'No tests recorded',
+    noTestsHint:
+      'Commands that Flow ran in this folder appear here. What the AI writes does not count as a test.',
+    unnamedCheck: 'Check without a command',
+    exitCode: 'Exit code {{code}}',
+    output: 'Command output',
+    noProof: 'No proof recorded',
+    noProofHint: 'Proof comes from a Flow run made in this folder.',
+    proofFailed: 'The proof of this run could not be read.',
+    openTerminal: 'Open the terminal',
+    check: { passed: 'Passed', failed: 'Failed', skipped: 'Not run' },
   },
   maestroControl: {
     title: 'Orquestrador Maestro',

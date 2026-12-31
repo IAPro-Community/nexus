@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import styles from './ProjectDiffDialog.module.scss';
+import styles from './SideBySideDiff.module.scss';
 
 export interface DiffSideRow {
   kind: 'add' | 'del' | 'pair' | 'context' | 'hunk' | 'meta';

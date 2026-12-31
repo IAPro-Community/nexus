@@ -120,6 +120,7 @@ import {
   agentConfigSurface,
   agentTerminalSurface,
   browserSurface,
+  reviewSurface,
   flowRunSurface,
   isPtySurface,
   projectShellSurface,
@@ -813,7 +814,9 @@ const WorkspaceCoordinator: React.FC<{
     [workspace, popout, navigate, project.id, COMPOSER_FLOW_ENABLED],
   );
 
-  const requestCloseSurface = (surface: WorkspaceSurface) => setCloseTarget(surface);
+  // A review runs nothing, so closing it has nothing to ask about.
+  const requestCloseSurface = (surface: WorkspaceSurface) =>
+    surface.type === 'review' ? workspace.close(surface.id) : setCloseTarget(surface);
   const closeConfirmed = async (stopRuntime: boolean) => {
     if (!closeTarget) return;
     const target = closeTarget;
@@ -1705,6 +1708,10 @@ const WorkspaceCoordinator: React.FC<{
           open(browserSurface(project.id), false);
           openTerminals();
         },
+        onReview: () => {
+          open(reviewSurface(project.id, t('review.title')), false);
+          openTerminals();
+        },
         onProjectShell: () => {
           void shell();
         },
@@ -2400,6 +2407,7 @@ const WorkspaceCoordinator: React.FC<{
             workspace={reviewed.runtime.workspace}
             onClose={() => navigate(-1)}
             onSentToAgent={(agent) => openPhoneAgent(agent.id, reviewedProject.id)}
+            onTerminal={() => openPhoneTerminal(reviewed.runtime.runtime_id, reviewedProject.id)}
           />
         </React.Suspense>
       )}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Columns2, Globe, Plus, RefreshCw, RotateCcw, Rows2 } from 'lucide-react';
+import { Columns2, FileDiff, Globe, Plus, RefreshCw, RotateCcw, Rows2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, IconButton, Segmented } from '../../design-system';
 import { FeatureTour } from '../../features/work/FeatureTour';
@@ -94,6 +94,11 @@ export const TerminalsToolbar: React.FC<{
             {createActions.restoringWorkspace
               ? t('terminalsView.restoring')
               : t('terminalsView.restoreAll', { count: createActions.restorableCount ?? 0 })}
+          </Button>
+        ) : null}
+        {createActions?.onReview ? (
+          <Button size="sm" data-tour="terminals-review" onClick={createActions.onReview}>
+            <FileDiff size={15} aria-hidden="true" /> {t('review.title')}
           </Button>
         ) : null}
         {createActions?.onNewBrowser ? (

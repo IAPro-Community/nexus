@@ -173,7 +173,19 @@ export interface GitDiffFilePatch {
 
 export type GitDiffVerificationStatus = 'passed' | 'failed' | 'pending' | 'stale' | 'missing';
 
+/** One recorded command behind the verification of a diff. */
+export interface GitDiffCheck {
+  command: string;
+  passed: boolean;
+  skipped?: boolean;
+  exit_code: number;
+  output_snippet?: string;
+  duration_ms?: number;
+  verified_at?: string;
+}
+
 export interface GitDiffVerification {
+  results?: GitDiffCheck[] | null;
   status: GitDiffVerificationStatus;
   run_id?: string;
   command?: string;

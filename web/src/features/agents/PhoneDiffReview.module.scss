@@ -173,3 +173,10 @@
     @include mixins.focus-visible-ring;
   }
 }
+
+.lock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-2);
+}

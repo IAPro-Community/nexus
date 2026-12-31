@@ -19,6 +19,10 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   contas e troca de conta antes do limite, quando você autoriza.
 - **Manager:** painel separado para gerir contas, custos e renovações da equipe.
 - **Git:** preparar arquivos e fazer commit pelo app, com comparação lado a lado.
+- **Revisão:** janela ao lado do terminal (e tela própria no celular) com as
+  mudanças, os testes que o Flow executou e as provas. Começa só para leitura e
+  sugere enviar o ajuste ao agente que rodou por último naquela pasta.
+- **Maestro:** instalação e atualização pela própria tela de Configurações.
 - **Nex:** virou um companheiro no Desktop. Tem corpo novo em 3D, expressões e
   gestos; reage aos agentes, conversa e passeia de vez em quando. O aviso abre a
   sessão que espera resposta e não tira o foco do que você digita. Conversa,

@@ -28,6 +28,16 @@ export interface FeatureAnnouncement {
 
 export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   {
+    id: 'review-window',
+    revision: 1,
+    surfaces: ['terminals'],
+    openSurface: 'terminals',
+    target: '[data-tour="terminals-review"]',
+    title: 'discovery.reviewWindowTitle',
+    summary: 'discovery.reviewWindowBody',
+    tourStep: 'review',
+  },
+  {
     id: 'maestro-install',
     revision: 1,
     surfaces: ['settings'],

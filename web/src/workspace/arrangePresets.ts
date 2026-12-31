@@ -32,7 +32,7 @@ export function deriveArrangeActivity(viewIds: string[], activeViewId?: string):
   const active = activeViewId || '';
   if (active.includes(':browser:')) return 'browser';
   if (active.endsWith(':terminal') || active.includes(':shell:')) return 'terminal';
-  if (active.includes(':agent-config')) return 'review';
+  if (active.includes(':review:') || active.includes(':agent-config')) return 'review';
   return 'mixed';
 }
 

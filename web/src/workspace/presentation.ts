@@ -78,10 +78,12 @@ export interface WorkspacePresentationState {
 const DEFAULT_CANVAS: ArrangeBounds = { x: 8, y: 8, width: 1200, height: 720 };
 const DEFAULT_WINDOW_W = 640;
 const DEFAULT_WINDOW_H = 420;
+/** A diff with its file list does not fit in a terminal-sized window. */
+const REVIEW_WINDOW = { width: 960, height: 680 };
 const CASCADE_OFFSET = 28;
 const MIN_W = 280;
 const MIN_H = 220;
-const FLOATING_TYPES = new Set(['terminal', 'project-shell', 'browser']);
+const FLOATING_TYPES = new Set(['terminal', 'project-shell', 'browser', 'review']);
 export function isDesktopFloatingSurface(surface: WorkspaceSurface): boolean {
   return FLOATING_TYPES.has(surface.type);
 }
@@ -322,13 +324,13 @@ function createCascadedWindow(
   viewId: string,
   cascadeIndex: number,
   zIndex: number,
+  size = { width: DEFAULT_WINDOW_W, height: DEFAULT_WINDOW_H },
 ): DesktopWindowState {
   const origin = cascadeOrigin(state.canvas, cascadeIndex);
   const geometry = clampWindow(state.canvas, {
     x: origin.x,
     y: origin.y,
-    width: DEFAULT_WINDOW_W,
-    height: DEFAULT_WINDOW_H,
+    ...size,
   });
   return {
     viewId,
@@ -655,6 +657,7 @@ export function syncDesktopWindows(
       viewId,
       cascadeIndex >= 0 ? cascadeIndex : index,
       zIndex,
+      floating[nextIds.indexOf(viewId)].type === 'review' ? REVIEW_WINDOW : undefined,
     );
   });
 

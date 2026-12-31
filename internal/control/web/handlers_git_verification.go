@@ -26,6 +26,40 @@ type ProjectGitDiffVerification struct {
 	CommitSHA   string `json:"commit_sha,omitempty"`
 	CurrentHead string `json:"current_head,omitempty"`
 	UpdatedAt   string `json:"updated_at,omitempty"`
+	// Results are the checks behind Status, so a reviewer reads the same list
+	// the summary was computed from.
+	Results []ProjectGitDiffCheck `json:"results,omitempty"`
+}
+
+// ProjectGitDiffCheck is one recorded command. It comes from a process that
+// ran, never from what an agent wrote.
+type ProjectGitDiffCheck struct {
+	Command       string `json:"command"`
+	Passed        bool   `json:"passed"`
+	Skipped       bool   `json:"skipped,omitempty"`
+	ExitCode      int    `json:"exit_code"`
+	OutputSnippet string `json:"output_snippet,omitempty"`
+	DurationMs    int64  `json:"duration_ms,omitempty"`
+	VerifiedAt    string `json:"verified_at,omitempty"`
+}
+
+func projectGitDiffChecks(latest []runner.VerificationResult) []ProjectGitDiffCheck {
+	checks := make([]ProjectGitDiffCheck, 0, len(latest))
+	for _, v := range latest {
+		check := ProjectGitDiffCheck{
+			Command:       strings.TrimSpace(v.Command),
+			Passed:        v.Passed,
+			Skipped:       v.Skipped,
+			ExitCode:      v.ExitCode,
+			OutputSnippet: v.OutputSnippet,
+			DurationMs:    v.DurationMs,
+		}
+		if !v.VerifiedAt.IsZero() {
+			check.VerifiedAt = v.VerifiedAt.UTC().Format(time.RFC3339)
+		}
+		checks = append(checks, check)
+	}
+	return checks
 }
 
 func readGitHeadSHA(ctx context.Context, dir string) string {
@@ -80,6 +114,7 @@ func resolveProjectGitDiffVerification(
 				RunID:       run.ID,
 				CurrentHead: head,
 				UpdatedAt:   rec.UpdatedAt.UTC().Format(time.RFC3339),
+				Results:     projectGitDiffChecks(collectLatestVerifications(&run)),
 			}
 		}
 		summary, ok := summarizeMissionRunVerifications(&run, cleanTarget, head, rec.UpdatedAt)
@@ -272,6 +307,7 @@ func summarizeMissionRunVerifications(
 		CommitSHA:   commitSHA,
 		CurrentHead: currentHead,
 		UpdatedAt:   latestAt.UTC().Format(time.RFC3339),
+		Results:     projectGitDiffChecks(latest),
 	}, true
 }
 

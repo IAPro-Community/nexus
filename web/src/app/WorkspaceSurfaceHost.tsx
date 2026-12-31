@@ -84,6 +84,9 @@ const OutputsSurface = React.lazy(() =>
 const BrowserSurface = React.lazy(() =>
   import('../features/browser/BrowserSurface').then((m) => ({ default: m.BrowserSurface })),
 );
+const ReviewPanel = React.lazy(() =>
+  import('../features/agents/review/ReviewPanel').then((m) => ({ default: m.ReviewPanel })),
+);
 const ProjectShellSurface = React.lazy(() =>
   import('../features/shell/ProjectShellSurface').then((m) => ({ default: m.ProjectShellSurface })),
 );
@@ -389,6 +392,18 @@ export const WorkspaceSurfaceHost: React.FC<{
               updateSurfaceData((data) => ({ ...data, initialUrl: url }));
             }
           }}
+        />
+      );
+    }
+    if (surface.type === 'review') {
+      return (
+        <ReviewPanel
+          key={project.id}
+          project={project}
+          agents={agents}
+          workspace={surface.data?.workspace}
+          onWorkspaceChange={(workspace) => updateSurfaceData((data) => ({ ...data, workspace }))}
+          onSentToAgent={(sent) => terminal(sent)}
         />
       );
     }

@@ -1102,11 +1102,11 @@ export const es = {
     diffDialog: {
       diffScope: 'Alcance del diff',
       scopeAll: 'Todos los cambios',
-      scopeStaged: 'Cambios staged',
-      scopeUnstaged: 'Cambios unstaged',
+      scopeStaged: 'En el próximo commit',
+      scopeUnstaged: 'Fuera del próximo commit',
       scopeEmpty: 'Sin cambios en esta selección',
-      stagedLabel: 'Staged',
-      unstagedLabel: 'Unstaged',
+      stagedLabel: 'En el commit',
+      unstagedLabel: 'Fuera del commit',
       untrackedLabel: 'Sin seguimiento',
       stageFile: 'Añadir {{path}} al índice',
       unstageFile: 'Quitar {{path}} del índice',
@@ -1998,6 +1998,9 @@ export const es = {
     seven_day_mythos: 'Mythos semanal',
   },
   discovery: {
+    reviewWindowTitle: 'Revisa junto al terminal',
+    reviewWindowBody:
+      'La revisión reúne cambios, pruebas y evidencias en una ventana. Se abre solo para lectura; preparar archivos y hacer commit exige permitir los cambios.',
     maestroInstallTitle: 'Instala Maestro desde Nexus',
     maestroInstallBody:
       'Nexus elige una versión compatible de Maestro y la instala cuando lo confirmas, sin cambiar tus archivos personales.',
@@ -2216,6 +2219,9 @@ export const es = {
     settingsSectionsBody:
       'Elige la sección al lado. Apariencia, avisos, límites, presupuesto y acceso remoto tienen cada uno su lugar.',
     settingsSectionsTitle: 'Configuración en secciones',
+    reviewWindowTitle: 'Revisa junto al terminal',
+    reviewWindowBody:
+      'La ventana Revisión muestra cambios, pruebas y evidencias junto a los terminales, solo para lectura hasta que lo permitas.',
     maestroInstallTitle: 'Instala Maestro desde Nexus',
     maestroInstallBody:
       'Nexus elige una versión compatible de Maestro y la instala cuando lo confirmas, sin cambiar tus archivos personales.',
@@ -4550,6 +4556,30 @@ export const es = {
     worktreesUnavailable: 'No se pudieron consultar los worktrees de este proyecto.',
 
     branchUnknown: 'Rama desconocida',
+  },
+  review: {
+    title: 'Revisión',
+    sections: 'Partes de la revisión',
+    changes: 'Cambios',
+    tests: 'Pruebas',
+    proof: 'Evidencias',
+    readOnly: 'Solo lectura',
+    unlocked: 'Cambios permitidos',
+    unlock: 'Permitir cambios',
+    lock: 'Volver a solo lectura',
+    noAgents: 'Crea un agente para pedir ajustes desde aquí.',
+    noPatch: 'Este archivo no tiene diff para mostrar. Puede ser nuevo o binario.',
+    noTests: 'Ninguna prueba registrada',
+    noTestsHint:
+      'Aquí aparecen los comandos que Flow ejecutó en esta carpeta. Lo que escribe la IA no cuenta como prueba.',
+    unnamedCheck: 'Verificación sin comando',
+    exitCode: 'Código de salida {{code}}',
+    output: 'Salida del comando',
+    noProof: 'Ninguna evidencia registrada',
+    noProofHint: 'Las evidencias vienen de una ejecución de Flow hecha en esta carpeta.',
+    proofFailed: 'No se pudieron leer las evidencias de esta ejecución.',
+    openTerminal: 'Abrir el terminal',
+    check: { passed: 'Pasó', failed: 'Falló', skipped: 'No ejecutado' },
   },
   maestroControl: {
     title: 'Orquestador Maestro',

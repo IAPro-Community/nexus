@@ -184,7 +184,21 @@ export function browserSurface(projectId: string): WorkspaceSurface {
   };
 }
 
-/** Presentation-only predicate; a browser is never a PTY runtime. */
+/** One review per project, beside its terminals. Opening it again focuses it. */
+export function reviewSurface(projectId: string, title: string): WorkspaceSurface {
+  const logicalKey = `review:${projectId}:changes`;
+  return {
+    id: logicalKey,
+    viewId: `view:${logicalKey}`,
+    logicalKey,
+    type: 'review',
+    title,
+    data: { projectId },
+    closable: true,
+  };
+}
+
+/** Presentation-only predicate; a browser or a review is never a PTY runtime. */
 export function isWorkspaceWindowSurface(surface: WorkspaceSurface): boolean {
-  return isPtySurface(surface) || surface.type === 'browser';
+  return isPtySurface(surface) || surface.type === 'browser' || surface.type === 'review';
 }

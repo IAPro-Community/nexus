@@ -55,6 +55,7 @@ export type WorkspaceCreateActions = {
   onNewAgent?: () => void;
   onNewAISession?: () => void;
   onNewBrowser?: () => void;
+  onReview?: () => void;
   onProjectShell?: () => void;
   restorableCount?: number;
   restoringWorkspace?: boolean;

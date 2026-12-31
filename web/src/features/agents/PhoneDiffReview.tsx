@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw, SquareTerminal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -7,6 +7,7 @@ import {
   EmptyState,
   IconButton,
   InlineAlert,
+  Segmented,
   Select,
   Spinner,
 } from '../../design-system';
@@ -25,7 +26,13 @@ import type {
 import { PhoneDiffAsk } from './PhoneDiffAsk';
 import { PhoneDiffCommit } from './PhoneDiffCommit';
 import { PhoneDiffFile } from './PhoneDiffFile';
+import { checksCount } from './review/reviewModel';
+import { ReviewLock } from './review/ReviewLock';
+import { ReviewProof } from './review/ReviewProof';
+import { ReviewTests } from './review/ReviewTests';
+import { ReviewVerification } from './review/ReviewVerification';
 import styles from './PhoneDiffReview.module.scss';
+import { useLastAgentInFolder } from './review/useLastAgentInFolder';
 
 /** The changes of a project on a phone: the files, then one file at a time. */
 export const PhoneDiffReview: React.FC<{
@@ -35,7 +42,9 @@ export const PhoneDiffReview: React.FC<{
   workspace?: string;
   onClose: () => void;
   onSentToAgent?: (agent: Agent) => void;
-}> = ({ project, agentId, workspace, onClose, onSentToAgent }) => {
+  /** Opens the terminal whose work is being reviewed. */
+  onTerminal?: () => void;
+}> = ({ project, agentId, workspace, onClose, onSentToAgent, onTerminal }) => {
   const { t } = useTranslation();
   const origin = workspace && workspace !== project.canonical_path ? workspace : '';
   const canChange = useSessionRole() === 'controller';
@@ -43,8 +52,12 @@ export const PhoneDiffReview: React.FC<{
   const [worktrees, setWorktrees] = useState<GitWorktree[]>([]);
   // null until the folder of the agent is known.
   const [worktree, setWorktree] = useState<string | null>(null);
+  const author = useLastAgentInFolder(worktree || project.canonical_path);
   const [diff, setDiff] = useState<GitDiffResult | null>(null);
   const [path, setPath] = useState('');
+  const [tab, setTab] = useState('changes');
+  const [unlocked, setUnlocked] = useState(false);
+  const editable = canChange && unlocked;
   const [error, setError] = useState('');
   const request = useRef(0);
 
@@ -98,6 +111,7 @@ export const PhoneDiffReview: React.FC<{
   const totalDeletions = files.reduce((sum, entry) => sum + (entry.deletions || 0), 0);
   const index = files.findIndex((file) => file.path === path);
   const file = files[index];
+  const changes = tab === 'changes' ? diff : null;
   const patch = asArray<GitDiffFilePatch>(diff?.file_patches).find(
     (entry) => entry.path === path,
   )?.patch;
@@ -159,6 +173,11 @@ export const PhoneDiffReview: React.FC<{
                   })}`
                 : ''}
             </p>
+            {onTerminal ? (
+              <IconButton label={t('review.openTerminal')} onClick={onTerminal}>
+                <SquareTerminal size={18} />
+              </IconButton>
+            ) : null}
             <IconButton label={t('common.refresh')} onClick={() => void load()}>
               <RefreshCw size={18} />
             </IconButton>
@@ -183,52 +202,38 @@ export const PhoneDiffReview: React.FC<{
             ]}
           />
         ) : null}
+        {!file ? (
+          <Segmented
+            ariaLabel={t('review.sections')}
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'changes', label: t('review.changes') },
+              {
+                value: 'tests',
+                label: `${t('review.tests')} ${checksCount(diff?.verification)}`.trim(),
+              },
+              { value: 'proof', label: t('review.proof') },
+            ]}
+          />
+        ) : null}
         {error ? (
           <InlineAlert tone="danger">
             {error} <Button onClick={() => void load()}>{t('common.refresh')}</Button>
           </InlineAlert>
         ) : null}
         {!diff && !error ? <Spinner /> : null}
-        {diff?.verification ? (
-          <div data-verification-status={diff.verification.status}>
-            <InlineAlert
-              tone={
-                diff.verification.status === 'passed'
-                  ? 'success'
-                  : diff.verification.status === 'failed'
-                    ? 'danger'
-                    : diff.verification.status === 'stale'
-                      ? 'warning'
-                      : 'info'
-              }
-            >
-              {diff.verification.status === 'passed'
-                ? t('mobile.review.verificationPassed', {
-                    count: diff.verification.passed_count ?? 0,
-                    command: diff.verification.command || '',
-                  })
-                : diff.verification.status === 'failed'
-                  ? t('mobile.review.verificationFailed', {
-                      failed: diff.verification.failed_count ?? 0,
-                      total:
-                        (diff.verification.passed_count ?? 0) +
-                        (diff.verification.failed_count ?? 0),
-                      command: diff.verification.command || '',
-                    })
-                  : diff.verification.status === 'pending'
-                    ? t('mobile.review.verificationPending')
-                    : diff.verification.status === 'stale'
-                      ? t('mobile.review.verificationStale', {
-                          sha: (diff.verification.commit_sha ?? '').slice(0, 7),
-                        })
-                      : t('mobile.review.verificationMissing')}
-            </InlineAlert>
-          </div>
+        {diff?.verification && tab === 'changes' ? (
+          <ReviewVerification verification={diff.verification} />
         ) : null}
         {diff?.truncated ? (
           <InlineAlert tone="warning">{t('agents.diffDialog.truncated')}</InlineAlert>
         ) : null}
-        {diff && files.length === 0 ? (
+        {diff && !file && tab === 'tests' ? <ReviewTests verification={diff.verification} /> : null}
+        {diff && !file && tab === 'proof' ? (
+          <ReviewProof runId={diff.verification?.run_id} revision={diff.verification?.updated_at} />
+        ) : null}
+        {changes && files.length === 0 ? (
           <EmptyState
             title={t('mobile.review.emptyTitle')}
             hint={t('agents.diffDialog.cleanHint')}
@@ -236,7 +241,7 @@ export const PhoneDiffReview: React.FC<{
         ) : null}
         {file ? (
           <PhoneDiffFile patch={patch} />
-        ) : files.length > 0 ? (
+        ) : changes && files.length > 0 ? (
           <ul className={styles.files} aria-label={t('agents.diffDialog.filesLabel')}>
             {files.map((entry) => {
               const cut = entry.path.lastIndexOf('/') + 1;
@@ -261,24 +266,29 @@ export const PhoneDiffReview: React.FC<{
             })}
           </ul>
         ) : null}
-        {diff && files.length > 0 && canChange && (
+        {changes && files.length > 0 && canChange && (
           <PhoneDiffAsk
             key={`${worktree ?? ''}:${file?.path ?? ''}`}
-            diff={diff}
+            diff={changes}
             scope={`${project.id}:${worktree}`}
             stillCurrent={stillCurrent}
             file={file?.path}
             agents={agents}
-            agentId={worktree === origin ? agentId : undefined}
+            agentId={(worktree === origin ? agentId : undefined) ?? author}
             onSent={(agent) => {
               if (onSentToAgent) onSentToAgent(agent);
               else onClose();
             }}
           />
         )}
-        {diff && files.length > 0 && canChange && !file ? (
+        {changes && files.length > 0 && !file ? (
+          <div className={styles.lock}>
+            <ReviewLock canChange={canChange} unlocked={editable} onChange={setUnlocked} />
+          </div>
+        ) : null}
+        {changes && files.length > 0 && editable && !file ? (
           <PhoneDiffCommit
-            diff={diff}
+            diff={changes}
             files={files}
             projectId={project.id}
             worktree={worktree || undefined}

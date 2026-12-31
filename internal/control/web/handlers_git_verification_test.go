@@ -440,3 +440,33 @@ func TestProjectGitDiffVerification(t *testing.T) {
 		}
 	})
 }
+
+func TestProjectGitDiffVerificationListsTheChecksItCounted(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "nexus.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	const ws, head = "/tmp/worktree-list", "0123456789abcdef0123456789abcdef01234567"
+	at := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	retried := verificationEvidence("make test", false, ws, head, at)
+	fixed := verificationEvidence("make test", true, ws, head, at.Add(time.Minute))
+	lint := verificationEvidence("make lint", false, ws, head, at)
+	lint.ExitCode, lint.OutputSnippet, lint.DurationMs = 2, "main.go:3: unused", 1500
+	saveMissionRunFixture(t, st, runner.MissionRun{
+		ID: "run-list", ProjectID: "proj-list", Workspace: ws, State: runner.StateFailed,
+		PackageRuns: []runner.PackageRun{{ID: "pkg-1", Verifications: []runner.VerificationResult{retried, lint, fixed}}},
+	})
+
+	got := resolveProjectGitDiffVerification(st, "proj-list", ws, "main", head)
+	if len(got.Results) != got.PassedCount+got.FailedCount || len(got.Results) != 2 {
+		t.Fatalf("the list must match the counts: %+v", got)
+	}
+	if r := got.Results[0]; r.Command != "make test" || !r.Passed {
+		t.Fatalf("only the newest attempt of a command counts: %+v", r)
+	}
+	want := ProjectGitDiffCheck{Command: "make lint", ExitCode: 2, OutputSnippet: "main.go:3: unused", DurationMs: 1500, VerifiedAt: "2026-12-31T12:00:00Z"}
+	if got.Results[1] != want {
+		t.Fatalf("got %+v, want %+v", got.Results[1], want)
+	}
+}

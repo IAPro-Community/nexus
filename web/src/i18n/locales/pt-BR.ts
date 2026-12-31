@@ -1094,11 +1094,11 @@ export const ptBR = {
     diffDialog: {
       diffScope: 'Escopo do diff',
       scopeAll: 'Todas as alterações',
-      scopeStaged: 'Alterações staged',
-      scopeUnstaged: 'Alterações unstaged',
+      scopeStaged: 'No próximo commit',
+      scopeUnstaged: 'Fora do próximo commit',
       scopeEmpty: 'Nenhuma alteração nesta seleção',
-      stagedLabel: 'Staged',
-      unstagedLabel: 'Unstaged',
+      stagedLabel: 'No commit',
+      unstagedLabel: 'Fora do commit',
       untrackedLabel: 'Não rastreado',
       stageFile: 'Adicionar {{path}} ao índice',
       unstageFile: 'Remover {{path}} do índice',
@@ -1991,6 +1991,9 @@ export const ptBR = {
     seven_day_mythos: 'Mythos semanal',
   },
   discovery: {
+    reviewWindowTitle: 'Revise ao lado do terminal',
+    reviewWindowBody:
+      'A revisão reúne mudanças, testes e provas numa janela. Ela abre só para leitura; preparar arquivos e fazer commit exige liberar as alterações.',
     maestroInstallTitle: 'Instale o Maestro pelo Nexus',
     maestroInstallBody:
       'O Nexus escolhe uma versão compatível do Maestro e instala com a sua confirmação, sem mudar seus arquivos pessoais.',
@@ -2210,6 +2213,9 @@ export const ptBR = {
     settingsSectionsBody:
       'Escolha a seção ao lado. Aparência, avisos, limites, orçamento e acesso remoto têm cada um o seu lugar.',
     settingsSectionsTitle: 'Configurações em seções',
+    reviewWindowTitle: 'Revise ao lado do terminal',
+    reviewWindowBody:
+      'A janela Revisão mostra mudanças, testes e provas ao lado dos terminais, só para leitura até você liberar.',
     maestroInstallTitle: 'Instale o Maestro pelo Nexus',
     maestroInstallBody:
       'O Nexus escolhe uma versão compatível do Maestro e instala com a sua confirmação, sem mudar seus arquivos pessoais.',
@@ -4530,6 +4536,30 @@ export const ptBR = {
     worktreesUnavailable: 'Não foi possível consultar os worktrees deste projeto.',
 
     branchUnknown: 'Branch desconhecida',
+  },
+  review: {
+    title: 'Revisão',
+    sections: 'Partes da revisão',
+    changes: 'Mudanças',
+    tests: 'Testes',
+    proof: 'Provas',
+    readOnly: 'Só leitura',
+    unlocked: 'Alterações liberadas',
+    unlock: 'Liberar alterações',
+    lock: 'Voltar a só leitura',
+    noAgents: 'Crie um agente para pedir ajustes por aqui.',
+    noPatch: 'Este arquivo não tem diff para mostrar. Ele pode ser novo ou binário.',
+    noTests: 'Nenhum teste registrado',
+    noTestsHint:
+      'Aqui entram os comandos que o Flow executou nesta pasta. O que a IA escreve não conta como teste.',
+    unnamedCheck: 'Verificação sem comando',
+    exitCode: 'Código de saída {{code}}',
+    output: 'Saída do comando',
+    noProof: 'Nenhuma prova registrada',
+    noProofHint: 'As provas vêm de uma execução do Flow feita nesta pasta.',
+    proofFailed: 'Não foi possível ler as provas desta execução.',
+    openTerminal: 'Abrir o terminal',
+    check: { passed: 'Passou', failed: 'Falhou', skipped: 'Não executado' },
   },
   maestroControl: {
     title: 'Orquestrador Maestro',

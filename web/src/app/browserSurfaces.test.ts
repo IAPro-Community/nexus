@@ -4,6 +4,7 @@ import {
   isPtySurface,
   isWorkspaceWindowSurface,
   projectShellSurface,
+  reviewSurface,
 } from './surfaces';
 import { createPresentationState, syncDesktopWindows } from '../workspace/presentation';
 
@@ -22,6 +23,17 @@ describe('Browser inside terminal workspace', () => {
     const state = syncDesktopWindows(createPresentationState('DESKTOP'), [browser, shell]);
     expect(Object.keys(state.windows)).toHaveLength(2);
     expect(state.windows[browser.viewId!]).toBeDefined();
+    expect(state.windows[shell.viewId!]).toBeDefined();
+  });
+  it('keeps one review window per project beside the terminal', () => {
+    const review = reviewSurface('p1', 'Revisão');
+    const shell = projectShellSurface('p1', 'runtime-one');
+    expect(reviewSurface('p1', 'Review').id).toBe(review.id);
+    expect(reviewSurface('p2', 'Revisão').id).not.toBe(review.id);
+    expect(isPtySurface(review)).toBe(false);
+    expect(isWorkspaceWindowSurface(review)).toBe(true);
+    const state = syncDesktopWindows(createPresentationState('DESKTOP'), [review, shell]);
+    expect(state.windows[review.viewId!]).toBeDefined();
     expect(state.windows[shell.viewId!]).toBeDefined();
   });
 });
