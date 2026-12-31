@@ -25,7 +25,7 @@ require_file '-' usr/share/applications/iapro-nexus-hud.desktop
 require_file '-' usr/share/icons/hicolor/256x256/apps/iapro-nexus.png
 require_file '-' usr/share/icons/hicolor/256x256/apps/iapro-nexus-hud.png
 
-for dep in 'libc6 (>= 2.39)' 'libgtk-3-0t64 | libgtk-3-0' libwebkit2gtk-4.1-0 libsoup-3.0-0 libx11-6; do
+for dep in 'libc6 (>= 2.39)' 'libgtk-3-0t64 | libgtk-3-0' libwebkit2gtk-4.1-0 libsoup-3.0-0 libx11-6 curl; do
   if ! tr ',' '\n' <<<"$depends" | sed 's/^ *//' | grep -Fxq "$dep"; then
     echo "missing dependency: $dep" >&2
     status=1

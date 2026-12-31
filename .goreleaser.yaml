@@ -54,6 +54,7 @@ nfpms:
     license: Apache-2.0
     formats:
       - deb
+      - rpm
     bindir: /usr/local/bin
     # native-begin
     # Desktop/HUD are built on Ubuntu 24.04 against GTK 3 and WebKitGTK 4.1.
@@ -63,6 +64,19 @@ nfpms:
       - libwebkit2gtk-4.1-0
       - libsoup-3.0-0
       - libx11-6
+      # The "install the AI" button runs the vendor's own installer with curl,
+      # which a fresh Ubuntu does not ship.
+      - curl
+    # Fedora names the same libraries differently.
+    overrides:
+      rpm:
+        dependencies:
+          - glibc >= 2.39
+          - gtk3
+          - webkit2gtk4.1
+          - libsoup3
+          - libX11
+          - curl
     # native-end
     contents:
       - src: ./LICENSE
