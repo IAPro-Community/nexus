@@ -5,6 +5,7 @@ import styles from './FlowEditor.module.scss';
 import { MaestroComposePreview } from './MaestroComposePreview';
 import { draftFromMaestroComposition } from './maestroComposeFlow';
 import { MaestroMissionPanel } from './MaestroMissionPanel';
+import { updateMaestroRoutingAssignment } from './maestroRoutingDraft';
 import { MaestroRoutingPreview } from './MaestroRoutingPreview';
 import type { FlowDraftEditorController } from './useFlowDraftEditor';
 
@@ -32,7 +33,11 @@ export const FlowMaestroSection: React.FC<{
         project={project}
         plan={flow.plan}
         draft={flow.draft}
-        dirty={flow.dirty}
+        dirty={flow.planEdited}
+        onAssign={(stepId, assignment) => {
+          if (flow.busy) return;
+          flow.setDraft((current) => updateMaestroRoutingAssignment(current, stepId, assignment));
+        }}
       />
       <MaestroMissionPanel key={project.id} project={project} />
     </section>

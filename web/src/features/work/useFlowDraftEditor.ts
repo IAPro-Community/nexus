@@ -21,6 +21,7 @@ import {
   type FlowStepModel,
 } from './flowModel';
 import { numberedSteps } from './flowStepView';
+import { withoutMaestroRouting } from './maestroRoutingDraft';
 import { normalizeWorkPlan } from './planBuilderModel';
 import { useFlowReview } from './useFlowReview';
 
@@ -90,6 +91,8 @@ export function useFlowDraftEditor(options: {
 
   const saved = useMemo(() => flowFromWorkPlan(plan), [plan]);
   const dirty = !same(draft, saved);
+  /** Choosing who runs a step is not a change to the plan Maestro checks. */
+  const planEdited = !same(withoutMaestroRouting(draft), withoutMaestroRouting(saved));
   const problems = useMemo(() => validateFlow(draft), [draft]);
   const steps = useMemo(() => numberedSteps(draft), [draft]);
   const selected = steps.find(({ step }) => step.id === selectedStepId) ?? steps[0] ?? null;
@@ -250,6 +253,7 @@ export function useFlowDraftEditor(options: {
     setSelectedStepId,
     previousStep,
     dirty,
+    planEdited,
     problems,
     maestroReview,
     maestroOwned,

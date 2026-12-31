@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Card, ConfirmDialog, InlineAlert } from '../../design-system';
 import { nexusApi } from '../../nexus/api';
 import type { MaestroComposePreviewResult, Project, WorkPlan } from '../../types';
+import { compositionOriginProblem } from './maestroComposeFlow';
 
 // Composition is a paid, read-only external-model operation. Consent belongs
 // to this single request; review and draft replacement are independent steps.
@@ -27,6 +28,7 @@ export function MaestroComposePreview({
   useEffect(() => {
     requestId.current += 1;
     setConsent(false);
+    setLoading(false);
     setPreview(null);
     setError('');
     setConfirmOpen(false);
@@ -51,15 +53,16 @@ export function MaestroComposePreview({
         );
       }
     } finally {
-      setLoading(false);
+      // An answer for the previous plan must not release a newer request.
+      if (requestId.current === current) setLoading(false);
     }
   };
 
+  const wrongOrigin = Boolean(
+    preview && compositionOriginProblem(plan.structured_facts, preview.artifact),
+  );
   const canApply = Boolean(
-    preview?.artifact.id === artifactId &&
-    preview?.validation.valid &&
-    preview.tasks?.length &&
-    !preview.executable,
+    preview?.validation.valid && !wrongOrigin && preview.tasks?.length && !preview.executable,
   );
 
   return (
@@ -139,6 +142,13 @@ export function MaestroComposePreview({
                 {blocker.code || 'BLOCKED'}: {blocker.message}
               </p>
             ))}
+            {wrongOrigin && (
+              <div data-origin-mismatch>
+                <InlineAlert tone="warning" title={t('flow.maestroComposeOriginTitle')}>
+                  {t('flow.maestroComposeOriginHint')}
+                </InlineAlert>
+              </div>
+            )}
             <p className="nx-muted-copy">
               {t(
                 'flow.maestroComposeReviewOnly',

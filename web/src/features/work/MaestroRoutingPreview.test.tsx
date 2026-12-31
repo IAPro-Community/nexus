@@ -1,12 +1,36 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import '../../i18n';
 import { nexusApi } from '../../nexus/api';
 import type { Project, WorkPlan } from '../../types';
 import { flowFromWorkPlan } from './flowModel';
+import {
+  readMaestroRoutingAssignments,
+  updateMaestroRoutingAssignment,
+} from './maestroRoutingDraft';
 import { MaestroRoutingPreview } from './MaestroRoutingPreview';
+
+type Draft = ReturnType<typeof flowFromWorkPlan>;
+let latest: Draft;
+
+/** Stands in for the editor: every choice is kept in the draft and already saved. */
+function Saved({ project, plan, initial }: { project: Project; plan: WorkPlan; initial: Draft }) {
+  const [draft, setDraft] = useState(initial);
+  latest = draft;
+  return (
+    <MaestroRoutingPreview
+      project={project}
+      plan={plan}
+      draft={draft}
+      dirty={false}
+      onAssign={(id, choice) =>
+        setDraft((current) => updateMaestroRoutingAssignment(current, id, choice))
+      }
+    />
+  );
+}
 
 it('requires a fresh review and consent after changing the budget, and never retries a lost ACK', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -77,12 +101,14 @@ it('requires a fresh review and consent after changing the budget, and never ret
       container.querySelector<HTMLElement>(selector)!.click();
     });
   try {
-    await act(async () =>
-      root.render(
-        <MaestroRoutingPreview project={project} plan={plan} draft={draft} dirty={false} />,
-      ),
-    );
+    await act(async () => root.render(<Saved project={project} plan={plan} initial={draft} />));
     await change('input[autocomplete=off]', 'fixture');
+    expect(readMaestroRoutingAssignments(latest).task).toEqual({
+      providerId: 'codex',
+      model: '',
+      sandbox: 'read-only',
+      worktreePath: 'fixture',
+    });
     await change('input[type=number]', '1');
     await click('button');
     expect(preview).toHaveBeenCalledOnce();

@@ -95,4 +95,71 @@ describe('Maestro composition into Flow draft', () => {
       ),
     ).toThrow();
   });
+
+  it('rejects a preview for a different artifact, revision or digest', () => {
+    const reviewed = {
+      ...baseline,
+      structuredFacts: {
+        ...baseline.structuredFacts,
+        'nexus.source_artifact_revision': '1',
+        'composer.handoff.v1': JSON.stringify({
+          version: 1,
+          artifact_id: 'artifact-1',
+          artifact_version: 1,
+          artifact_hash: 'a'.repeat(64),
+        }),
+      },
+    };
+    const adopt = (result: MaestroComposePreviewResult) =>
+      draftFromMaestroComposition(reviewed, result, 'Review');
+    expect(() => adopt(preview)).not.toThrow();
+    const otherId = { ...preview, artifact: { ...preview.artifact, id: 'artifact-other' } };
+    const otherVersion = { ...preview, artifact: { ...preview.artifact, version: 2 } };
+    const otherHash = { ...preview, artifact: { ...preview.artifact, sha256: 'c'.repeat(64) } };
+    expect(() => adopt(otherId)).toThrow(/PromptArtifact/);
+    expect(() => adopt(otherVersion)).toThrow(/revision/);
+    expect(() => adopt(otherHash)).toThrow(/provenance/);
+  });
+
+  it('fails closed on damaged immutable Composer provenance', () => {
+    const damaged = {
+      ...baseline,
+      structuredFacts: {
+        ...baseline.structuredFacts,
+        'composer.handoff.v1': '{invalid-json',
+      },
+    };
+    expect(() => draftFromMaestroComposition(damaged, preview, 'Review')).toThrow(/handoff/);
+    const wrongSource = {
+      ...baseline,
+      structuredFacts: { 'nexus.source_artifact_id': 'wrong' },
+    };
+    expect(() => draftFromMaestroComposition(wrongSource, preview, 'Review')).toThrow(
+      /PromptArtifact/,
+    );
+  });
+
+  it('checks the frozen artifact hash even without a readable handoff', () => {
+    const frozen = {
+      ...baseline,
+      structuredFacts: {
+        'nexus.source_artifact_id': 'artifact-1',
+        'nexus.source_artifact_hash': 'c'.repeat(64),
+      },
+    };
+    expect(() => draftFromMaestroComposition(frozen, preview, 'Review')).toThrow(/provenance/);
+  });
+
+  it('drops agent choices made for the steps being replaced', () => {
+    const chosen = {
+      ...baseline,
+      structuredFacts: {
+        ...baseline.structuredFacts,
+        'nexus.maestro.route_assignments.v1': '{"schemaVersion":1,"assignments":[]}',
+      },
+    };
+    expect(
+      draftFromMaestroComposition(chosen, preview, 'Review').structuredFacts,
+    ).not.toHaveProperty(['nexus.maestro.route_assignments.v1']);
+  });
 });

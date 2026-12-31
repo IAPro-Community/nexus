@@ -4162,6 +4162,9 @@ export const es = {
     maestroComposeError: 'No se pudo pedir la propuesta a Maestro.',
     maestroComposeFailed: 'Propuesta no disponible',
     maestroComposeReady: 'Propuesta lista para que la revises',
+    maestroComposeOriginTitle: 'Propuesta hecha para otra versión del prompt',
+    maestroComposeOriginHint:
+      'El prompt del Composer cambió o es otro. Genera una nueva vista previa para usar estos pasos.',
     maestroComposeBlocked: 'Maestro rechazó esta propuesta',
     maestroComposeReviewOnly:
       'No se ejecutó nada. Usar la propuesta reemplaza los pasos actuales; revísala antes de guardar.',

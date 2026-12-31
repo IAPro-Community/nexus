@@ -4109,6 +4109,9 @@ export const en = {
     maestroComposeError: 'Could not ask Maestro for the proposal.',
     maestroComposeFailed: 'Proposal unavailable',
     maestroComposeReady: 'Proposal ready for your review',
+    maestroComposeOriginTitle: 'Proposal made for another version of the prompt',
+    maestroComposeOriginHint:
+      'The Composer prompt changed or is a different one. Generate a new preview to use these steps.',
     maestroComposeBlocked: 'Maestro rejected this proposal',
     maestroComposeReviewOnly:
       'Nothing ran. Using the proposal replaces the current steps; review it before saving.',

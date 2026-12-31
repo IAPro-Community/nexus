@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, InlineAlert } from '../../design-system';
 import { asArray } from '../../lib/safeArray';
@@ -12,15 +12,14 @@ import type {
   WorkPlan,
 } from '../../types';
 import type { FlowDraftModel, FlowStepModel } from './flowModel';
+import {
+  readMaestroRoutingAssignments,
+  type MaestroRouteAssignmentDraft,
+} from './maestroRoutingDraft';
 import styles from './MaestroRoutingPreview.module.scss';
 
 type SelectedProvider = MaestroRoutingProvider | '';
-type AssignmentDraft = {
-  providerId: SelectedProvider;
-  model: string;
-  sandbox: MaestroWorkAssignmentInput['sandbox'];
-  worktreePath: string;
-};
+type AssignmentDraft = MaestroRouteAssignmentDraft;
 
 const PROVIDERS: MaestroRoutingProvider[] = ['agy', 'opencode', 'codex', 'claude'];
 const LABELS: Record<MaestroRoutingProvider, string> = {
@@ -66,15 +65,18 @@ export function MaestroRoutingPreview({
   plan,
   draft,
   dirty,
+  onAssign,
 }: {
   project: Project;
   plan: WorkPlan;
   draft: FlowDraftModel;
   dirty: boolean;
+  /** Keeps the choice in the plan being edited; it is saved with the plan. */
+  onAssign: (stepId: string, assignment: MaestroRouteAssignmentDraft) => void;
 }) {
   const { t } = useTranslation();
   const artifactId = plan.structured_facts?.['nexus.source_artifact_id'] || '';
-  const [assignments, setAssignments] = useState<Record<string, AssignmentDraft>>({});
+  const assignments = useMemo(() => readMaestroRoutingAssignments(draft), [draft]);
   const [preview, setPreview] = useState<MaestroRoutePreviewResult | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -121,12 +123,6 @@ export function MaestroRoutingPreview({
     dirty,
   ]);
 
-  useEffect(() => {
-    requestVersion.current += 1;
-    setAssignments({});
-    setPreview(null);
-  }, [project.id, plan.id]);
-
   // Routing choices belong to this approval, never to the local runner's
   // resource policy. A persisted provider is only an initial suggestion.
   const selected = (step: FlowStepModel) => assignments[step.id] ?? suggested(step);
@@ -137,10 +133,7 @@ export function MaestroRoutingPreview({
     setSubmitConsent(false);
     setSubmitError('');
     setAck(null);
-    setAssignments((old) => ({
-      ...old,
-      [step.id]: { ...selected(step), ...patch },
-    }));
+    onAssign(step.id, { ...selected(step), ...patch });
   };
 
   const hasCriteria = draft.steps.every((step) =>
