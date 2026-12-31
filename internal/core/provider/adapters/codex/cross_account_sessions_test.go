@@ -128,7 +128,7 @@ func TestPrepareWithManyRolloutsStaysUnderBudget(t *testing.T) {
 	}
 	writeAuth(t, filepath.Join(omegaHome, "auth.json"), "acct-omega", "omega@example.com")
 	writeAuth(t, filepath.Join(gmailHome, "auth.json"), "acct-gmail", "gmail@example.com")
-	// Destination already has local sessions: Prepare must skip the sibling walk.
+	// Destination already has local sessions: the sibling walk stays bounded.
 	localSess := filepath.Join(gmailHome, "sessions", "2026", "09", "12")
 	if err := os.MkdirAll(localSess, 0700); err != nil {
 		t.Fatal(err)
@@ -140,12 +140,16 @@ func TestPrepareWithManyRolloutsStaysUnderBudget(t *testing.T) {
 		writeRollout(t, filepath.Join(omegaSess, fmt.Sprintf("rollout-2026-09-12T11-%02d-00-%s.jsonl", i%60, id)), 5, 15, now.Add(time.Hour).Unix(), now, "")
 	}
 
-	start := time.Now()
+	// An expired budget proves the bound on any machine; a stopwatch does not.
+	oldBudget := crossAccountSeedBudget
+	crossAccountSeedBudget = -time.Second
+	t.Cleanup(func() { crossAccountSeedBudget = oldBudget })
 	if err := New().Prepare(context.Background(), model.Profile{Provider: "codex", Name: "gmail"}); err != nil {
 		t.Fatal(err)
 	}
-	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Fatalf("Prepare took %s with hundreds of sibling rollouts; launch seed must stay under 500ms", elapsed)
+	rollouts, err := filepath.Glob(filepath.Join(localSess, "rollout-*.jsonl"))
+	if err != nil || len(rollouts) != 1 {
+		t.Fatalf("an expired budget must import nothing: %d rollouts, err=%v", len(rollouts), err)
 	}
 }
 
