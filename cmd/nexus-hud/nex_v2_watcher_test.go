@@ -46,9 +46,17 @@ func (f *fakeWindowHost) Close() error {
 
 func floatPtr(v float64) *float64 { return &v }
 
+// awakePresence is the default state without the nightly silence (equal times
+// turn it off), so no result depends on the hour or time zone of the machine.
+func awakePresence() desktop.NexV2PresenceState {
+	state := desktop.DefaultNexV2PresenceState()
+	state.QuietStart, state.QuietEnd = "00:00", "00:00"
+	return state
+}
+
 func TestNexV2AlertWatcherWakesOnQualifyingAlert(t *testing.T) {
 	host := &fakeWindowHost{}
-	state := desktop.DefaultNexV2PresenceState()
+	state := awakePresence()
 	state.NotificationLevel = desktop.NexV2NotifLevelImportant
 	state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
 
@@ -85,7 +93,7 @@ func TestNexV2AlertWatcherWakesOnQualifyingAlert(t *testing.T) {
 
 func TestNexV2AlertWatcherQuietAndCriticalKeepHubActiveWithoutOpeningWindow(t *testing.T) {
 	host := &fakeWindowHost{}
-	state := desktop.DefaultNexV2PresenceState()
+	state := awakePresence()
 	state.NotificationLevel = desktop.NexV2NotifLevelQuiet
 	state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
 
@@ -135,7 +143,7 @@ func TestNexV2AlertWatcherQuietAndCriticalKeepHubActiveWithoutOpeningWindow(t *t
 
 func TestNexV2AlertWatcherCooldownSuppressionAndCriticalBypass(t *testing.T) {
 	host := &fakeWindowHost{}
-	state := desktop.DefaultNexV2PresenceState()
+	state := awakePresence()
 	state.NotificationLevel = desktop.NexV2NotifLevelImportant
 	state.NotificationCooldownSec = 120
 
@@ -179,7 +187,7 @@ func TestNexV2AlertWatcherCooldownSuppressionAndCriticalBypass(t *testing.T) {
 
 func TestNexV2FinishedAlertDoesNotReopenAfterDismissal(t *testing.T) {
 	host := &fakeWindowHost{}
-	state := desktop.DefaultNexV2PresenceState()
+	state := awakePresence()
 	state.NotificationLevel = desktop.NexV2NotifLevelImportant
 	state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
 	state.NotificationCooldownSec = 30
@@ -209,7 +217,7 @@ func TestNexV2FinishedAlertDoesNotReopenAfterDismissal(t *testing.T) {
 
 func TestNexV2OnDemandWindowHibernatesWhileFinishedAlertRemains(t *testing.T) {
 	host := &fakeWindowHost{open: true}
-	state := desktop.DefaultNexV2PresenceState()
+	state := awakePresence()
 	state.NotificationLevel = desktop.NexV2NotifLevelImportant
 	state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
 	now := time.Unix(1000, 0)
@@ -235,7 +243,7 @@ func TestNexV2OnDemandWindowHibernatesWhileFinishedAlertRemains(t *testing.T) {
 
 func TestNexV2OnDemandWindowStaysOpenForUnresolvedRuntimeAttention(t *testing.T) {
 	host := &fakeWindowHost{}
-	state := desktop.DefaultNexV2PresenceState()
+	state := awakePresence()
 	state.NotificationLevel = desktop.NexV2NotifLevelImportant
 	state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
 	now := time.Unix(1100, 0)
@@ -293,7 +301,7 @@ func TestNexV2OnDemandWindowKeepsUnresolvedAttentionAtCriticalAndQuietLevels(t *
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			host := &fakeWindowHost{open: true}
-			state := desktop.DefaultNexV2PresenceState()
+			state := awakePresence()
 			state.NotificationLevel = test.level
 			state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
 			now := time.Unix(1200, 0)
@@ -312,6 +320,34 @@ func TestNexV2OnDemandWindowKeepsUnresolvedAttentionAtCriticalAndQuietLevels(t *
 				t.Fatalf("pending attention must keep the HUD available: open=%v closes=%d", host.IsOpen(), host.closeCalls)
 			}
 		})
+	}
+}
+
+func TestNexV2AlertWatcherStaysClosedDuringNexQuietHours(t *testing.T) {
+	host := &fakeWindowHost{}
+	state := desktop.DefaultNexV2PresenceState()
+	state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
+	clock := time.Date(2026, 12, 31, 23, 0, 0, 0, time.Local)
+	payload := &nexV2HudPayload{RuntimeFinished: []nexV2RuntimeAttention{{
+		RuntimeID: "rt-night", Reason: "TASK_COMPLETED", Fingerprint: "night-completion",
+	}}}
+	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
+		StateReader:          func() desktop.NexV2PresenceState { return state },
+		WindowHost:           host,
+		FetchHUD:             func(context.Context, string, string) (*nexV2HudPayload, error) { return payload, nil },
+		IdleHibernateTimeout: 30 * time.Second,
+		Now:                  func() time.Time { return clock },
+	})
+
+	watcher.step(context.Background())
+	if host.openCalls != 0 {
+		t.Fatalf("Nex must stay closed at night, got %d opens", host.openCalls)
+	}
+
+	clock = clock.Add(10 * time.Hour)
+	watcher.step(context.Background())
+	if host.openCalls != 1 {
+		t.Fatalf("the finish kept at night should show in the morning, got %d opens", host.openCalls)
 	}
 }
 
@@ -335,7 +371,7 @@ func TestNexV2QuietHoursKeepFinishedHUDItemsWithoutOpeningWindow(t *testing.T) {
 	})
 
 	host := &fakeWindowHost{}
-	state := desktop.DefaultNexV2PresenceState()
+	state := awakePresence()
 	state.NotificationLevel = desktop.NexV2NotifLevelImportant
 	state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
 	clock := now
@@ -370,7 +406,7 @@ func TestNexV2QuietHoursKeepFinishedHUDItemsWithoutOpeningWindow(t *testing.T) {
 
 func TestNexV2AlertWatcherFailSafeFallbackWhenOpenFails(t *testing.T) {
 	host := &fakeWindowHost{openErr: errors.New("wayland display unavailable")}
-	state := desktop.DefaultNexV2PresenceState()
+	state := awakePresence()
 	state.NotificationLevel = desktop.NexV2NotifLevelImportant
 
 	var hubCanNotify = true
@@ -414,7 +450,7 @@ func TestNexV2AlertWatcherFailSafeFallbackWhenOpenFails(t *testing.T) {
 
 func TestNexV2AlertWatcherRetriesFallbackAfterDeliveryFailure(t *testing.T) {
 	host := &fakeWindowHost{openErr: errors.New("wayland display unavailable")}
-	state := desktop.DefaultNexV2PresenceState()
+	state := awakePresence()
 	state.NotificationLevel = desktop.NexV2NotifLevelImportant
 	var fallbackAttempts int
 	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
@@ -443,7 +479,7 @@ func TestNexV2AlertWatcherRetriesFallbackAfterDeliveryFailure(t *testing.T) {
 
 func TestNexV2AlertWatcherFallbackDoesNotDiscardOtherEpisodes(t *testing.T) {
 	host := &fakeWindowHost{openErr: errors.New("wayland display unavailable")}
-	state := desktop.DefaultNexV2PresenceState()
+	state := awakePresence()
 	state.NotificationLevel = desktop.NexV2NotifLevelImportant
 	payload := &nexV2HudPayload{
 		RuntimeAttention: []nexV2RuntimeAttention{{
@@ -496,7 +532,7 @@ func TestNexV2AlertWatcherDoesNotConsumeDisabledFallbackCategory(t *testing.T) {
 	})
 
 	host := &fakeWindowHost{openErr: errors.New("wayland display unavailable")}
-	state := desktop.DefaultNexV2PresenceState()
+	state := awakePresence()
 	state.NotificationLevel = desktop.NexV2NotifLevelImportant
 	deliveries := 0
 	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
@@ -531,7 +567,7 @@ func TestNexV2AlertWatcherDoesNotConsumeDisabledFallbackCategory(t *testing.T) {
 
 func TestNexV2AlertWatcherRetriesWindowOpenAfterBackoff(t *testing.T) {
 	host := &fakeWindowHost{openErr: errors.New("window host unavailable")}
-	state := desktop.DefaultNexV2PresenceState()
+	state := awakePresence()
 	state.NotificationLevel = desktop.NexV2NotifLevelImportant
 	now := time.Unix(4000, 0)
 	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
@@ -560,7 +596,7 @@ func TestNexV2AlertWatcherRetriesWindowOpenAfterBackoff(t *testing.T) {
 
 func TestNexV2AlertWatcherIdleHibernateRespectsInteraction(t *testing.T) {
 	host := &fakeWindowHost{open: true}
-	state := desktop.DefaultNexV2PresenceState()
+	state := awakePresence()
 	state.HudMemoryMode = desktop.NexV2HudMemoryOnDemand
 	interactionOpen := true
 	now := time.Unix(2000, 0)
