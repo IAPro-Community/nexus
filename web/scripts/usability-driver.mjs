@@ -164,6 +164,8 @@ if (first !== 'serve') {
     },
   };
   const server = createServer((req, res) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     let body = '';
     req.on('data', (chunk) => (body += chunk));
     req.on('end', async () => {
@@ -196,7 +198,8 @@ if (first !== 'serve') {
         }
       } catch (error) {
         record({ verb, args, error: String(error.message).split('\n')[0] });
-        res.end(`that did not work: ${String(error.message).split('\n')[0]}\n${await look()}`);
+        res.statusCode = 400;
+        res.end(`that did not work (see driver log)\n${await look()}`);
       }
     });
   });

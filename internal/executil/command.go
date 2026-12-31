@@ -71,8 +71,7 @@ func hardenGitArgs(args []string) []string {
 		"-c", "commit.gpgsign=false",
 		"-c", "tag.gpgSign=false",
 	}
-	out := make([]string, 0, len(prefix)+len(args)+2)
-	out = append(out, prefix...)
+	out := append([]string(nil), prefix...)
 	insertedDiffFlags := false
 	for i := 0; i < len(args); i++ {
 		arg := args[i]

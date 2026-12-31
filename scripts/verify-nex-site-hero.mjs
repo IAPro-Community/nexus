@@ -23,7 +23,12 @@ test(new Set(ids).size===ids.length,'Duplicate SVG IDs cause broken gradients an
 for(const ref of [...svg.matchAll(/url\(#([^\)]+)\)/g)].map(x=>x[1])){
   test(ids.includes(ref),`Broken SVG gradient/clip-path reference: ${ref}`);
 }
-const markup=svg.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g,'').replace(/<!--[\s\S]*?-->/g,'');
+let markup = svg;
+let prev;
+do {
+  prev = markup;
+  markup = markup.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '').replace(/<!--[\s\S]*?-->/g, '');
+} while (markup !== prev);
 const stack=[];
 for(const token of markup.matchAll(/<\/?([A-Za-z][\w:-]*)\b[^>]*>/g)){
  const [raw,name]=token;

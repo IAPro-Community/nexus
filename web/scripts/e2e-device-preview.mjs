@@ -150,7 +150,7 @@ async function main() {
       const toggle = surface.locator('button[aria-label^="Alternar para"]').first();
       assert.match(
         await toggle.getAttribute('aria-label'),
-        new RegExp(expected.label.replace(/[()]/g, '\\$&'), 'i'),
+        new RegExp(expected.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
         `toggle announces ${expected.label} before the cycle step ${step}`,
       );
       await toggle.click();
