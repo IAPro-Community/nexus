@@ -46,6 +46,15 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 
 ### Segurança
 
+- **Aparelhos só de leitura:** as rotas que mudam alguma coisa passam a aceitar
+  apenas o método próprio, a lista de links de observação fica restrita a quem
+  controla o computador e a transmissão do navegador fecha quando o acesso é
+  revogado. Se você pareou um aparelho só de leitura em que não confia, atualize
+  e revise os links de observação do projeto.
+- Links de observação novos expiram em no máximo 7 dias; um link restrito a um
+  agente exige esse agente. Links antigos sem prazo continuam até serem revogados.
+- O leitor pode encerrar a própria sessão, e requisições e mensagens do terminal
+  têm tamanho máximo.
 - Nome de conta ou de runtime não sai mais da própria pasta. Antes, remover uma
   conta chamada `..` apagava as contas de todos os provedores.
 - A configuração automática do Nex não revela mais se um arquivo existe no

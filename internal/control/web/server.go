@@ -436,6 +436,11 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 			}
 		}
 
+		// Uploads are multipart and set their own, smaller limits.
+		if r.Body != nil && !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+			r.Body = http.MaxBytesReader(w, r.Body, maxRequestBody)
+		}
+
 		h := w.Header()
 		// Nexus Connect shows this computer inside its own page, but only on the
 		// tunnel address it handed out.
@@ -701,6 +706,10 @@ func enforceControl(sess *Session, w http.ResponseWriter, r *http.Request) bool 
 		return true
 	}
 	if sess.CanControl() || isReadOnlyMethod(r.Method) {
+		return true
+	}
+	// A device may always end or refresh its own session; rotation keeps the role.
+	if r.URL.Path == "/api/v1/session/logout" || r.URL.Path == "/api/v1/session/rotate" {
 		return true
 	}
 	writeError(w, http.StatusForbidden, "read-only session: this device cannot change the workspace")

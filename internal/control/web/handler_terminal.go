@@ -475,6 +475,8 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 		_ = client.Close()
 		return
 	}
+	// Pastes are large, but no client message may grow without bound.
+	ws.SetReadLimit(maxTerminalMessage)
 	defer ws.Close()
 	defer client.Close()
 	var sessionRevokedByServer atomic.Bool
