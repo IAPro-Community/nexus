@@ -72,6 +72,24 @@ describe('phone keyboard', () => {
     expect(sent).toEqual(['abc', 'x']);
   });
 
+  // Space and capitals: the terminal sends them on key down, and the browser
+  // still writes them into the field.
+  it('leaves the text of a real key to the terminal', () => {
+    for (const key of [' ', 'M']) {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      type(field.value + key, 'insertText');
+      field.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it('reads the field again once the real key is released', () => {
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', bubbles: true }));
+    type('b', 'insertText');
+    expect(sent).toEqual(['b']);
+  });
+
   it('starts over after a real key and lets the terminal handle it', () => {
     const terminal = vi.fn();
     field.addEventListener('keydown', terminal);
@@ -79,6 +97,7 @@ describe('phone keyboard', () => {
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', keyCode: 9, bubbles: true }));
     expect(terminal).toHaveBeenCalledOnce();
     expect(field.value).toBe('');
+    field.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab', keyCode: 9, bubbles: true }));
     type('c', 'insertText');
     expect(sent).toEqual(['ab', 'c']);
   });

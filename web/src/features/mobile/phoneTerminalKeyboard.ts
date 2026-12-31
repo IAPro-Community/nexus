@@ -20,6 +20,9 @@ export function connectPhoneKeyboard(
   reviewPaste: (text: string) => void,
 ) {
   let known = '';
+  // While a real key is down the terminal sends its text, even though the
+  // browser may also write it into the field.
+  let realKey = false;
   const forget = () => {
     known = '';
     field.value = '';
@@ -51,14 +54,19 @@ export function connectPhoneKeyboard(
   const listeners: Record<string, (event: Event) => void> = {
     keydown: (event) => {
       const key = event as KeyboardEvent;
+      realKey = key.keyCode !== COMPOSING_KEY && !MODIFIERS.has(key.key);
       if (key.keyCode === COMPOSING_KEY) event.stopPropagation();
       // A real key changes the line in ways the field cannot know.
-      else if (!MODIFIERS.has(key.key)) forget();
+      else if (realKey) forget();
     },
     keyup: (event) => {
+      realKey = false;
       if ((event as KeyboardEvent).keyCode === COMPOSING_KEY) event.stopPropagation();
     },
-    compositionstart: (event) => event.stopPropagation(),
+    compositionstart: (event) => {
+      realKey = false;
+      event.stopPropagation();
+    },
     compositionupdate: (event) => event.stopPropagation(),
     compositionend: (event) => event.stopPropagation(),
     beforeinput: (event) => {
@@ -78,12 +86,19 @@ export function connectPhoneKeyboard(
       send(sequence);
     },
     input: (event) => {
+      if (realKey) {
+        forget();
+        return;
+      }
       event.stopPropagation();
       const type = (event as InputEvent).inputType;
       if (type === 'insertFromPaste' || type === 'insertFromDrop') forget();
       else sync();
     },
-    focusout: forget,
+    focusout: () => {
+      realKey = false;
+      forget();
+    },
   };
   for (const [name, listener] of Object.entries(listeners))
     host.addEventListener(name, listener, true);
