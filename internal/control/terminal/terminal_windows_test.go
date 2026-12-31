@@ -8,10 +8,10 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf16"
 )
 
 // unsetenv unsets an environment variable and registers a cleanup to restore
@@ -32,85 +32,7 @@ func unsetenv(t *testing.T, key string) {
 	})
 }
 
-func TestUTF16EnvBlockIsDoubleNullTerminated(t *testing.T) {
-	block := utf16EnvBlock([]string{"NEXUS_A=one", "NEXUS_B=two"})
-	decoded := string(utf16.Decode(block))
-	if !strings.HasSuffix(decoded, "\x00\x00") {
-		t.Fatalf("environment block must end with two NULs: %q", decoded)
-	}
-	if strings.Contains(decoded[:len(decoded)-2], "\x00\x00") {
-		t.Fatalf("environment block contains an early double NUL: %q", decoded)
-	}
-	if !strings.Contains(decoded, "NEXUS_A=one\x00NEXUS_B=two\x00") {
-		t.Fatalf("environment entries were not encoded contiguously: %q", decoded)
-	}
-}
-
-func TestUTF16EnvBlockSeparatesEntriesAndTerminatesOnce(t *testing.T) {
-	block := utf16EnvBlock([]string{"FIRST=one", "SECOND=two"})
-	first := append(utf16.Encode([]rune("FIRST=one")), 0)
-	second := append(utf16.Encode([]rune("SECOND=two")), 0)
-	if len(block) != len(first)+len(second)+1 {
-		t.Fatalf("expected one terminator per entry plus final block terminator, got %d UTF-16 units", len(block))
-	}
-	for i, value := range first {
-		if block[i] != value {
-			t.Fatalf("first entry mismatch at %d: got %d, want %d", i, block[i], value)
-		}
-	}
-	for i, value := range second {
-		if block[len(first)+i] != value {
-			t.Fatalf("second entry mismatch at %d: got %d, want %d", i, block[len(first)+i], value)
-		}
-	}
-	if block[len(block)-1] != 0 {
-		t.Fatal("environment block must end with an additional NUL")
-	}
-}
-
-func TestUTF16EnvBlockEmptyIsDoubleNullTerminated(t *testing.T) {
-	block := utf16EnvBlock(nil)
-	if len(block) != 2 || block[0] != 0 || block[1] != 0 {
-		t.Fatalf("empty environment block = %#v, want two NULs", block)
-	}
-}
-
-func TestConPTYUsesOnlyPseudoConsoleProcessAttribute(t *testing.T) {
-	if numAttributesForConPTY != 1 {
-		t.Fatalf("ConPTY attribute count = %d, want 1; inherited pipe handles make CreateProcessW reject bInheritHandles=false", numAttributesForConPTY)
-	}
-}
-
-func TestCreateProcessSpecWrapsWindowsShellShim(t *testing.T) {
-	cmd := exec.Command(`C:\Users\fbolz\AppData\Roaming\npm\codex.cmd`, "--help")
-	app, line := createProcessSpec(cmd)
-
-	if app != os.Getenv("ComSpec") {
-		t.Fatalf("expected ComSpec application, got %q", app)
-	}
-	if !strings.Contains(line, " /d /s /c ") {
-		t.Fatalf("expected cmd.exe shell flags, got %q", line)
-	}
-	if !strings.Contains(line, `codex.cmd`) || !strings.Contains(line, `--help`) {
-		t.Fatalf("expected shim and arguments in command line, got %q", line)
-	}
-}
-
-func TestCreateProcessSpecLeavesRealExecutablesDirect(t *testing.T) {
-	cmd := exec.Command(`C:\Windows\System32\cmd.exe`, "/C", "echo ok")
-	app, line := createProcessSpec(cmd)
-	if app != cmd.Path {
-		t.Fatalf("expected direct application path, got %q", app)
-	}
-	if !strings.Contains(line, `cmd.exe`) || !strings.Contains(line, "echo ok") {
-		t.Fatalf("expected executable and args in command line, got %q", line)
-	}
-	if strings.Contains(line, " /d /s /c ") {
-		t.Fatalf("real executables must not be wrapped in ComSpec: %q", line)
-	}
-}
-
-// TestWindowsBackendEcho verifies the Windows backend end-to-end.
+// TestWindowsBackendInterruptWritesETXToProviderInput verifies Ctrl+C over pipes.
 func TestWindowsBackendInterruptWritesETXToProviderInput(t *testing.T) {
 	readPipe, writePipe, err := os.Pipe()
 	if err != nil {
@@ -408,5 +330,41 @@ func TestWindowsBackendKillUsesSupervisedJobObject(t *testing.T) {
 	defer cancel()
 	if err := backend.WaitContext(ctx); errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("provider did not terminate after Job Object kill: %v", err)
+	}
+}
+
+func TestWindowsBackendConPTYRunsCmdShim(t *testing.T) {
+	unsetenv(t, "AI_CLI_ENABLE_CONPTY")
+	unsetenv(t, "AI_CLI_DISABLE_CONPTY")
+	shim := filepath.Join(t.TempDir(), "hello-shim.cmd")
+	if err := os.WriteFile(shim, []byte("@echo off\r\necho NEXUS_SHIM_OK\r\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	backend := NewBackendForProvider("codex")
+	cmd := exec.Command(shim)
+	if err := backend.Start(cmd, 24, 80); err != nil {
+		t.Fatalf("failed to start .cmd shim via ConPTY: %v", err)
+	}
+	defer backend.Close()
+	if !strings.HasPrefix(backend.Mechanism(), "ConPTY") {
+		t.Fatalf("mechanism = %q, want ConPTY", backend.Mechanism())
+	}
+	buf := make([]byte, 4096)
+	var out strings.Builder
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) && !strings.Contains(out.String(), "NEXUS_SHIM_OK") {
+		n, err := backend.Read(buf)
+		if n > 0 {
+			out.Write(buf[:n])
+		}
+		if err != nil {
+			break
+		}
+	}
+	if !strings.Contains(out.String(), "NEXUS_SHIM_OK") {
+		t.Fatalf("expected NEXUS_SHIM_OK from .cmd shim, got %q", out.String())
+	}
+	if err := backend.Wait(); err != nil {
+		t.Fatalf("Wait failed for .cmd shim: %v", err)
 	}
 }

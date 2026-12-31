@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:0733a008-16b0-af11-4851-3de70a3d70f2",
+  "serialNumber": "urn:uuid:1de19cc5-be34-f23f-aaa8-73c796897507",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-30T23:52:09Z",
+    "timestamp": "2026-12-31T15:22:21Z",
     "component": {
       "type": "application",
       "name": "github.com/IAPro-Community/nexus",
@@ -63,8 +63,8 @@
     {
       "type": "library",
       "name": "github.com/IAPro-Community/IAPro-SDK",
-      "version": "v0.4.0",
-      "purl": "pkg:golang/github.com/IAPro-Community/IAPro-SDK@v0.4.0"
+      "version": "v0.5.0",
+      "purl": "pkg:golang/github.com/IAPro-Community/IAPro-SDK@v0.5.0"
     },
     {
       "type": "library",

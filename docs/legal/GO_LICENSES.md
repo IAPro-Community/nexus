@@ -11,7 +11,7 @@ Escopo: módulos efetivamente usados nos builds linux/amd64, darwin/arm64 e wind
 
 | Componente | Versão | Licença | Arquivo | Estado |
 | --- | --- | --- | --- | --- |
-| `github.com/IAPro-Community/IAPro-SDK` | `v0.4.0` | MIT | LICENSE | OK |
+| `github.com/IAPro-Community/IAPro-SDK` | `v0.5.0` | MIT | LICENSE | OK |
 | `github.com/Microsoft/go-winio` | `v0.6.2` | MIT | LICENSE | OK |
 | `github.com/Xuanwo/go-locale` | `v1.1.3` | Apache-2.0 | LICENSE | OK |
 | `github.com/adrg/xdg` | `v0.5.3` | MIT | LICENSE | OK |
