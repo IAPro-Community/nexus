@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/web"
+	"github.com/IAPro-Community/nexus/internal/nexus"
 )
 
 func startCore(t *testing.T) *web.Server {
@@ -19,6 +20,9 @@ func startCore(t *testing.T) *web.Server {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(ctx)
+		// The Core opened the database in the test folder, and Windows refuses
+		// to delete a file that is still open.
+		nexus.Default().Shutdown()
 	})
 	return srv
 }
