@@ -43,6 +43,11 @@ func TestSeedCrossAccountSessionsImportsAndUpdatesWhenDestHasRollouts(t *testing
 		t.Fatal(err)
 	}
 
+	// The launch budget is for people; a slow runner must not cut the walk here.
+	previousBudget := crossAccountSeedBudget
+	crossAccountSeedBudget = 5 * time.Second
+	t.Cleanup(func() { crossAccountSeedBudget = previousBudget })
+
 	if err := seedCrossAccountSessions("acc-b"); err != nil {
 		t.Fatalf("seedCrossAccountSessions failed: %v", err)
 	}
