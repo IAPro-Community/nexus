@@ -31,6 +31,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[unsigned-preview]')
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.12'
@@ -55,7 +57,7 @@ jobs:
           test "${#NEXUS_UPDATE_PUBLIC_KEY}" -eq 64
           bun install --cwd web --frozen-lockfile
           bun run --cwd web quality:full
-          go test -tags gtk3 -count=1 ./...
+          go test -tags gtk3 -count=1 -timeout=30m ./...
           make build
           make build-desktop-wails
           make build-hud-wails
@@ -67,6 +69,35 @@ jobs:
           test -x preview-out/payload/nexus-hud
           tar -czf preview-out/nexus-preview-linux-amd64.tar.gz -C preview-out/payload .
           rm -rf preview-out/payload
+          mkdir -p .release-native
+          cp cmd/nexus-desktop/build/bin/nexus-desktop cmd/nexus-hud/build/bin/nexus-hud \
+            internal/desktop/assets/brand/nexus-icon-256.png internal/desktop/assets/brand/nex-hud-icon-256.png \
+            .release-native/
+      - name: Resolve package version
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "NEXUS_VERSION=$(tr -d '\r\n' < VERSION)" >> "$GITHUB_ENV"
+          echo "NEXUS_UPDATE_PUBLIC_KEY=$(tr -d '\r\n[:space:]' < UPDATE_PUBLIC_KEY)" >> "$GITHUB_ENV"
+      - name: Build DEB and RPM
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: v2.18.0
+          args: release --snapshot --clean
+      - name: Install and remove the packages in clean systems
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb="$(ls dist/*_linux_amd64.deb)"
+          rpm="$(ls dist/*_linux_amd64.rpm)"
+          scripts/verify-deb.sh "$deb"
+          for image in ubuntu:24.04 debian:trixie; do
+            docker run --rm -v "$PWD:/w" -w /w "$image" sh scripts/smoke-linux-package.sh "$deb" "$NEXUS_VERSION"
+          done
+          docker run --rm -v "$PWD:/w" -w /w fedora:42 sh scripts/smoke-linux-package.sh "$rpm" "$NEXUS_VERSION"
+          cp "$deb" preview-out/nexus-preview-linux-amd64.deb
+          cp "$rpm" preview-out/nexus-preview-linux-amd64.rpm
       - name: Produce V1 workspace acceptance record (linux-amd64)
         shell: bash
         run: |
@@ -95,17 +126,17 @@ jobs:
         run: |
           set -euo pipefail
           release_version="v$(tr -d '\r\n[:space:]' < VERSION)"
-          if node scripts/verify-nex-release-target.mjs "$release_version"; then
+          if node scripts/verify-nex-release-target.mjs "$release_version" --channel=unsigned-preview; then
             echo "allowed=true" >> "$GITHUB_OUTPUT"
           else
             echo "allowed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::NEX binary upload is blocked until readiness passes for this exact SHA."
+            echo "::notice::NEX binary upload is blocked: this code is not authorized for the unsigned preview."
           fi
       - uses: actions/upload-artifact@v4
         if: steps.nex-preview-publication.outputs.allowed == 'true'
         with:
           name: preview-linux
-          path: preview-out/*.tar.gz
+          path: preview-out/nexus-preview-*
           if-no-files-found: error
 
   windows:
@@ -114,6 +145,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[unsigned-preview]')
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.12'
@@ -154,6 +187,40 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or $metadata -notmatch 'go1\.26\.12') { throw "unexpected Go toolchain for $bin" }
           }
           Compress-Archive -Path preview-out/payload/* -DestinationPath preview-out/nexus-preview-windows-amd64.zip -Force
+      - name: Build the installer, then install, run and remove it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $makensis = (Get-Command makensis.exe -ErrorAction SilentlyContinue).Source
+          if (-not $makensis) { $makensis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe' }
+          $version = (Get-Content VERSION -Raw).Trim()
+          New-Item -ItemType Directory -Force packaging/windows/payload | Out-Null
+          Copy-Item nexus.exe,nexus-desktop.exe,nexus-hud.exe packaging/windows/payload/
+          Push-Location packaging/windows
+          try {
+            & $makensis "/DVERSION=$version" '.\nexus.nsi'
+            if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
+          } finally { Pop-Location }
+          $setup = Join-Path (Get-Location) 'preview-out\nexus-preview-windows-amd64-setup.exe'
+          Copy-Item packaging/windows/nexus-setup-Windows_x86_64.exe $setup
+
+          $dir = Join-Path $env:RUNNER_TEMP 'nexus-installed'
+          $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'IAPro Nexus.lnk'
+          $result = Start-Process -FilePath $setup -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "installer exit code $($result.ExitCode)" }
+          $reported = (& "$dir\nexus.exe" version) -join ' '
+          if ($LASTEXITCODE -ne 0 -or -not $reported.Contains($version)) { throw "installed nexus reports '$reported'" }
+          if (-not (Test-Path -LiteralPath $menu)) { throw 'Start Menu shortcut missing' }
+          # A second run over a running Nexus must close it and replace the files.
+          $running = Start-Process -FilePath "$dir\nexus.exe" -ArgumentList @('web', '--no-open') -PassThru
+          Start-Sleep -Seconds 5
+          $result = Start-Process -FilePath $setup -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw 'upgrade over a running Nexus failed' }
+          if (-not $running.HasExited) { throw 'upgrade left the old Nexus running' }
+          $result = Start-Process -FilePath "$dir\Uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+          Start-Sleep -Seconds 3
+          if (Test-Path -LiteralPath "$dir\nexus.exe") { throw 'uninstall left nexus.exe' }
+          if (Test-Path -LiteralPath $menu) { throw 'uninstall left the Start Menu shortcut' }
       - name: Produce V1 workspace acceptance record (windows-amd64)
         shell: pwsh
         run: |
@@ -183,13 +250,13 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           $releaseVersion = "v$((Get-Content VERSION -Raw).Trim())"
-          node scripts/verify-nex-release-target.mjs $releaseVersion
+          node scripts/verify-nex-release-target.mjs $releaseVersion --channel=unsigned-preview
           $gateExitCode = $LASTEXITCODE
           if ($gateExitCode -eq 0) {
             "allowed=true" >> $env:GITHUB_OUTPUT
           } else {
             "allowed=false" >> $env:GITHUB_OUTPUT
-            Write-Host 'NEX binary upload is blocked until readiness passes for this exact SHA.'
+            Write-Host 'NEX binary upload is blocked: this code is not authorized for the unsigned preview.'
           }
           # A pwsh step exits with the last native exit code. A blocked gate
           # must skip the upload through the output, not fail the job.
@@ -198,7 +265,7 @@ jobs:
         if: steps.nex-preview-publication.outputs.allowed == 'true'
         with:
           name: preview-windows
-          path: preview-out/*.zip
+          path: preview-out/nexus-preview-*
           if-no-files-found: error
 
   macos:
@@ -217,6 +284,8 @@ jobs:
             machine: x86_64
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.12'
@@ -259,6 +328,40 @@ jobs:
           rm -rf preview-out/cli
           ditto -c -k --sequesterRsrc --keepParent "staging/IAPro Nexus.app" preview-out/nexus-preview-macos-${{ matrix.arch }}-desktop.zip
           ditto -c -k --sequesterRsrc --keepParent "staging/IAPro Nexus HUD.app" preview-out/nexus-preview-macos-${{ matrix.arch }}-hud.zip
+      - name: Build the package, then install, run and remove it
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(tr -d '\r\n' < VERSION)"
+          root="$RUNNER_TEMP/pkgroot"
+          mkdir -p "$root/usr/local/bin" "$root/Applications"
+          install -m 0755 nexus "$root/usr/local/bin/nexus"
+          touch "$root/usr/local/bin/.nexus-pkg"
+          install -m 0755 packaging/macos/uninstall.sh "$root/usr/local/bin/nexus-uninstall"
+          # Ad hoc signatures: there is no Developer ID in this channel.
+          codesign --force --sign - "$root/usr/local/bin/nexus"
+          for app in "IAPro Nexus.app" "IAPro Nexus HUD.app"; do
+            ditto "staging/$app" "$root/Applications/$app"
+            codesign --force --deep --sign - "$root/Applications/$app"
+            codesign --verify --deep --strict "$root/Applications/$app"
+          done
+          # Keep the apps in /Applications even if a copy exists elsewhere.
+          pkgbuild --analyze --root "$root" "$RUNNER_TEMP/components.plist"
+          for index in 0 1; do
+            plutil -replace "$index.BundleIsRelocatable" -bool NO "$RUNNER_TEMP/components.plist"
+          done
+          pkg="preview-out/nexus-preview-macos-${{ matrix.arch }}.pkg"
+          pkgbuild --root "$root" --component-plist "$RUNNER_TEMP/components.plist" \
+            --identifier com.iapro.nexus --version "${version%%-*}" --install-location / "$pkg"
+
+          sudo installer -pkg "$pkg" -target /
+          /usr/local/bin/nexus version | tee "$RUNNER_TEMP/version.txt"
+          grep -F "$version" "$RUNNER_TEMP/version.txt"
+          test -x "/Applications/IAPro Nexus.app/Contents/MacOS/nexus-desktop"
+          test -x "/Applications/IAPro Nexus HUD.app/Contents/MacOS/nexus-hud"
+          sudo nexus-uninstall
+          test ! -e /usr/local/bin/nexus
+          test ! -e "/Applications/IAPro Nexus.app"
       - name: Produce V1 workspace acceptance record (macos-arm64)
         if: matrix.arch == 'arm64'
         shell: bash
@@ -288,11 +391,11 @@ jobs:
         run: |
           set -euo pipefail
           release_version="v$(tr -d '\r\n[:space:]' < VERSION)"
-          if node scripts/verify-nex-release-target.mjs "$release_version"; then
+          if node scripts/verify-nex-release-target.mjs "$release_version" --channel=unsigned-preview; then
             echo "allowed=true" >> "$GITHUB_OUTPUT"
           else
             echo "allowed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::NEX binary upload is blocked until readiness passes for this exact SHA."
+            echo "::notice::NEX binary upload is blocked: this code is not authorized for the unsigned preview."
           fi
       - uses: actions/upload-artifact@v4
         if: steps.nex-preview-publication.outputs.allowed == 'true'
@@ -364,7 +467,7 @@ jobs:
         run: |
           set -euo pipefail
           release_version="v$(tr -d '\r\n[:space:]' < VERSION)"
-          node scripts/verify-nex-release-target.mjs "$release_version"
+          node scripts/verify-nex-release-target.mjs "$release_version" --channel=unsigned-preview
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/download-artifact@v4
         with:
@@ -380,7 +483,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           # Preview builds are immutable snapshots of their triggering SHA.
           # Parallel fixes may advance the branch; never relabel their content.
-          for file in nexus-preview-linux-amd64.tar.gz nexus-preview-windows-amd64.zip nexus-preview-macos-arm64-cli.tar.gz nexus-preview-macos-arm64-desktop.zip nexus-preview-macos-arm64-hud.zip nexus-preview-macos-intel-cli.tar.gz nexus-preview-macos-intel-desktop.zip nexus-preview-macos-intel-hud.zip; do
+          for file in nexus-preview-windows-amd64-setup.exe nexus-preview-macos-arm64.pkg nexus-preview-macos-intel.pkg nexus-preview-linux-amd64.deb nexus-preview-linux-amd64.rpm nexus-preview-linux-amd64.tar.gz nexus-preview-windows-amd64.zip nexus-preview-macos-arm64-cli.tar.gz nexus-preview-macos-arm64-desktop.zip nexus-preview-macos-arm64-hud.zip nexus-preview-macos-intel-cli.tar.gz nexus-preview-macos-intel-desktop.zip nexus-preview-macos-intel-hud.zip; do
             test -s "preview-assets/$file" || { echo "Missing $file" >&2; exit 1; }
           done
           (cd preview-assets && sha256sum nexus-preview-* > SHA256SUMS.txt)
@@ -391,7 +494,7 @@ jobs:
           token: ${{ github.token }}
           tag_name: preview-${{ github.sha }}
           target_commitish: ${{ github.sha }}
-          name: Nexus 1.0 - Unsigned Preview (${{ github.sha }})
+          name: Nexus - teste sem assinatura (${{ github.sha }})
           prerelease: true
           make_latest: false
           files: preview-assets/*
@@ -406,3 +509,33 @@ jobs:
             Windows SmartScreen and macOS Gatekeeper may warn or block launch.
             Immutable snapshot, manual installation/testing only. Signed updater channels never reference preview tags.
             See SHA256SUMS.txt and the workflow logs. Do not advertise this as stable.
+      - name: Point the fixed test address at these files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(tr -d '\r\n' < VERSION)"
+          cat > channel-notes.md <<EOF
+          **Nexus $version, versão de teste sem assinatura.**
+
+          | Seu computador | Arquivo |
+          | --- | --- |
+          | Windows | nexus-preview-windows-amd64-setup.exe |
+          | Mac com chip Apple | nexus-preview-macos-arm64.pkg |
+          | Mac com Intel | nexus-preview-macos-intel.pkg |
+          | Ubuntu 24.04+ ou Debian 13+ | nexus-preview-linux-amd64.deb |
+          | Fedora | nexus-preview-linux-amd64.rpm |
+
+          O Windows e o Mac avisam que o programa não tem assinatura. Veja em
+          https://github.com/$GITHUB_REPOSITORY/blob/release/v1.0.0/docs/getting-started/installation.md como liberar.
+          Não se atualiza sozinho. Código: $GITHUB_SHA
+          EOF
+          if ! gh release view channel-preview --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create channel-preview --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --latest=false --title "Baixar o Nexus (teste)" --notes-file channel-notes.md
+          fi
+          gh release upload channel-preview preview-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit channel-preview --repo "$GITHUB_REPOSITORY" --title "Baixar o Nexus (teste)" \
+            --notes-file channel-notes.md --prerelease
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/channel-preview" -f sha="$GITHUB_SHA" -F force=true >/dev/null

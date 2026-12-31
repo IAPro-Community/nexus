@@ -232,6 +232,10 @@ notRunning:
   WriteRegDWORD HKCU "${NEXUS_UNINSTALL_KEY}" "FileOwnershipVersion" 1
 
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "DisplayName" "IAPro Nexus"
+  WriteRegStr HKCU "${NEXUS_UNINSTALL_KEY}" "Publisher" "IAPro"
+  !ifdef VERSION
+    WriteRegStr HKCU "${NEXUS_UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
+  !endif
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\IAPro Nexus" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
