@@ -171,7 +171,6 @@ func TestRuntimeApplicationServiceControlRejectsCanceledContext(t *testing.T) {
 	}{
 		{name: "stop", call: func() error { return service.Stop(ctx, "runtime-1") }},
 		{name: "mark stopped", call: func() error { return service.MarkStopped(ctx, "runtime-1") }},
-		{name: "respond", call: func() error { return service.Respond(ctx, "runtime-1", "input") }},
 	}
 	for _, check := range checks {
 		t.Run(check.name, func(t *testing.T) {

@@ -523,22 +523,6 @@ func (h *APIHandler) handleRuntimeDetail(w http.ResponseWriter, r *http.Request)
 				})
 			}
 			return
-
-		case "respond":
-			var payload struct {
-				Input string `json:"input"`
-			}
-			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-				writeError(w, http.StatusBadRequest, "invalid payload")
-				return
-			}
-			err := h.runtimes.Respond(r.Context(), runtimeID, payload.Input)
-			if err != nil {
-				writeError(w, http.StatusInternalServerError, "failed to send response: "+err.Error())
-				return
-			}
-			writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "sent": payload.Input})
-			return
 		}
 	}
 

@@ -147,6 +147,30 @@ try {
     const running = await (await context.request.get(`${apiOrigin}/api/v1/runtimes`)).json();
     await Promise.all(running.map((item) => post(`/runtimes/${item.runtime_id}/stop`, {})));
   };
+  /** Types a line into a terminal the way the screen does: take control, then input. */
+  const typeLine = (runtimeId, line) =>
+    page.evaluate(
+      ([id, text]) =>
+        new Promise((resolve) => {
+          const socket = new WebSocket(
+            `${location.origin.replace(/^http/, 'ws')}/api/v1/runtimes/${id}/terminal`,
+          );
+          const done = (sent) => {
+            socket.close();
+            resolve(sent);
+          };
+          socket.onopen = () => socket.send(JSON.stringify({ type: 'lease_acquire' }));
+          socket.onerror = () => done(false);
+          socket.onmessage = (event) => {
+            const message = JSON.parse(event.data);
+            if (message.type !== 'lease' || message.role === 'VIEW_ONLY') return;
+            socket.send(JSON.stringify({ type: 'input', data: `${text}\r` }));
+            setTimeout(() => done(true), 500);
+          };
+          setTimeout(() => done(false), 5000);
+        }),
+      [runtimeId, line],
+    );
   const choose = async (answer) => {
     const response = await post('/push/subscribe', {
       endpoint,
@@ -170,12 +194,8 @@ try {
     assert.equal(started.status(), 201, 'shell');
     const shellId = (await started.json()).runtime.runtime_id;
     const from = received.length;
-    await until(`${name} terminal`, async () =>
-      (
-        await post(`/runtimes/${shellId}/respond`, {
-          input: `cd "${folder}" && "${nexusBin}" claude:${name}`,
-        })
-      ).ok(),
+    await until(`${name} terminal`, () =>
+      typeLine(shellId, `cd "${folder}" && "${nexusBin}" claude:${name}`),
     );
     const payload = await until(`${name} notice`, () => received[from]).catch(async (error) => {
       const response = await context.request.get(`${apiOrigin}/api/v1/runtimes`);

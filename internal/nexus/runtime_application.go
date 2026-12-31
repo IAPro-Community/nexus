@@ -439,23 +439,6 @@ func (s *RuntimeApplicationService) ChooseAttention(
 	return nil
 }
 
-// Respond sends interactive input through the existing runtime protocol.
-func (s *RuntimeApplicationService) Respond(ctx context.Context, runtimeID, input string) error {
-	if err := s.ready(ctx); err != nil {
-		return err
-	}
-	client, err := protocol.NewClient(runtimeID)
-	if err != nil {
-		return err
-	}
-	defer client.Close()
-	if input == "" || input[len(input)-1] != '\n' {
-		input += "\n"
-	}
-	_, err = client.SendContext(ctx, protocol.CmdInput, protocol.InputPayload{Data: input})
-	return err
-}
-
 func (s *RuntimeApplicationService) AccountHandoff(ctx context.Context, runtimeID, target string) (*registry.RuntimeSession, error) {
 	return s.AccountHandoffWithOptions(ctx, runtimeID, target, handoff.ContinuityOptions{Reason: "MANUAL"})
 }

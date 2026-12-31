@@ -659,11 +659,6 @@ export const api = {
         body: JSON.stringify({ ...response, ...guard }),
       },
     ),
-  respondRuntime: (id: string, input: string) =>
-    request<{ status: string; sent: string }>(`/api/v1/runtimes/${id}/respond`, {
-      method: 'POST',
-      body: JSON.stringify({ input }),
-    }),
   stopRuntime: (id: string) =>
     request<import('./types').RuntimeControlResponse>(`/api/v1/runtimes/${id}/stop`, {
       method: 'POST',
