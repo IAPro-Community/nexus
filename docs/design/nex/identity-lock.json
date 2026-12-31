@@ -2,19 +2,19 @@
   "schema_version": "1.0",
   "subject": "IAPro Nexus / NEX visual character",
   "status": "FROZEN",
-  "proposed_lock_version": "NEX-ID-v1",
-  "approved_by": "maestro",
-  "approved_at_utc": "2026-11-12T00:00:00Z",
+  "proposed_lock_version": "NEX-ID-v2",
+  "approved_by": "owner",
+  "approved_at_utc": "2026-12-31T00:00:00Z",
   "master": {
-    "file": "docs/design/nex/hybrid-v1/nex_hybrid_master.ora",
-    "sha256": "68a9b3b90722721bacd4067bac3e9d6560acf144898ae60c3d7968692c652f32",
-    "kind": "hero_raster_layered_openraster_1254",
-    "editable_source_file": "docs/design/nex/hybrid-v1/nex_hybrid_master.ora",
-    "editable_source_sha256": "68a9b3b90722721bacd4067bac3e9d6560acf144898ae60c3d7968692c652f32"
+    "file": "docs/design/nex/model-v2/nex-hero.png",
+    "sha256": "1e9f5364dcc9ecc0a676fe26dd077a4681a7444972f80a41100d0118e8bc3cb5",
+    "kind": "render_of_the_3d_model_1024",
+    "editable_source_file": "docs/design/nex/model-v2/src/nexModel.ts",
+    "editable_source_sha256": "8077290f127266b3419530c2bf3f542677860bba85cd279d679c4b1562d19cce"
   },
   "canonical_contracts": {
     "product_visual_contract": "docs/design/NEX_32BIT_VISUAL_CONTRACT.md",
-    "current_runtime_master": "web/src/features/hud/NexPixelSprite.tsx",
+    "current_runtime_master": "web/src/nex-v2/motion/nexPainter.ts",
     "source_visual_manifest": "docs/design/NEX_VISUAL_MANIFEST.json",
     "animation_contract": "docs/design/NEX_ANIMATION_CONTRACT.md"
   },
@@ -32,6 +32,12 @@
     "identity_scope": "one visual character for site, HUD and motion"
   },
   "allowed_variants": [
+    {
+      "id": "desktop-companion",
+      "usage": "janela nativa do Nex",
+      "status": "APPROVED_NEX-ID-v2",
+      "approval_note": "Modelo 3D pré-renderizado; as expressões são desenhadas no visor pelo app."
+    },
     {
       "id": "hud-32bit",
       "usage": "HUD Compact and retro display",
@@ -75,37 +81,37 @@
   ],
   "locked_assets": [
     {
-      "file": "web/public/nex/hybrid-v1/nex_source_original.png",
-      "sha256": "ef7a4aeb7b24d2ab5f199f913d351414b8fafb0b6208b3ab2b665013adcb9118",
-      "role": "approved_source_original"
+      "file": "web/public/nex/v2/nex-atlas.webp",
+      "sha256": "d09c8fdb7714bc7aea8d902edcf3ab02d2e79e2c880edd627533a78b841d1e08",
+      "role": "desktop_runtime_atlas"
     },
     {
-      "file": "web/public/nex/hybrid-v1/reconstructed_idle.png",
-      "sha256": "77eb9b2afc3c89e4b9ab69da85863a8b3e165ec38e7dafa9c77b8fa70451970d",
-      "role": "layer_reconstruction_reference"
+      "file": "web/public/nex/v2/nex-atlas.json",
+      "sha256": "c2849fee98ca2f80c8ed06bd26bd573cf8d20d09c1a506595bbc8a3911c3124c",
+      "role": "desktop_runtime_atlas_map"
     },
     {
-      "file": "docs/design/nex/experimental-atlas/nex-idle-atlas-128.png",
-      "sha256": "8256a302fff77996e3563ef42d1e62685b59084c8a17446bb2acb2219e85dfda",
-      "role": "hud_32bit_idle_atlas"
+      "file": "docs/design/nex/model-v2/src/face.ts",
+      "sha256": "3fa4358228556e9bb3384436fc5f64f7ec0ff3fff5d3b296541c159d741a2bce",
+      "role": "model_face_source"
     },
     {
-      "file": "docs/design/nex/experimental-atlas/nex-idle-12-storyboard.jpg",
-      "sha256": "1ae3d227ccf25ac1867597138b54c0dbe87a259a60aace10e211260e893ff7cd",
-      "role": "idle_storyboard"
+      "file": "docs/design/nex/model-v2/src/scene.ts",
+      "sha256": "9a161a3e56b6f5e50411a74701ea6214adfc43aa112257354008b388d8f98ee5",
+      "role": "model_light_and_camera"
     },
     {
-      "file": "docs/design/nex/experimental-atlas/nex-idle-atlas.json",
-      "sha256": "902618ebd76019d482b7fb8aa796b72d437acc753bc7fc14a1e4638ab20cff9c",
-      "role": "atlas_pivot_map"
+      "file": "docs/design/nex/model-v2/src/sprites.ts",
+      "sha256": "7d20c3079cd97a01612a167ad5e6ea16d97a862e0e20fce735b09d307908b261",
+      "role": "atlas_renderer"
     },
     {
-      "file": "web/public/nex/nex-site-hero.svg",
-      "sha256": "a18a3c7ff6c3eb159dbeb71f924c1f1fb2630d9dd27453fd0742f1cbf1c190a9",
-      "role": "site_hero_svg_runtime"
+      "file": "docs/design/nex/model-v2/prancha-aprovacao.png",
+      "sha256": "b708bc535a310c8cb3edb0649c61d500cd539d9cc0f569a28788a8d499535563",
+      "role": "approval_board"
     }
   ],
-  "approval_record": "docs/design/nex/approval-records/NEX-ID-v1.md",
+  "approval_record": "docs/design/nex/approval-records/NEX-ID-v2.md",
   "selection_record": {
     "status": "CHARACTER_SELECTED_PRODUCTION_MASTER_PENDING",
     "selected_on": "2026-10-27",
@@ -125,5 +131,54 @@
     "idle_art_contract": "docs/design/nex/RETRO_GAME_IDLE_DIRECTION.md",
     "source_master_status": "HERO_MASTER_FROZEN_NEX-ID-v1__HUD_ATLAS_APPROVED_WITH_DIVERGENCE",
     "runtime_replacement_allowed_only_after_master_review": true
-  }
+  },
+  "previous_locks": [
+    {
+      "version": "NEX-ID-v1",
+      "approved_by": "maestro",
+      "approved_at_utc": "2026-11-12T00:00:00Z",
+      "approval_record": "docs/design/nex/approval-records/NEX-ID-v1.md",
+      "master": {
+        "file": "docs/design/nex/hybrid-v1/nex_hybrid_master.ora",
+        "sha256": "68a9b3b90722721bacd4067bac3e9d6560acf144898ae60c3d7968692c652f32",
+        "kind": "hero_raster_layered_openraster_1254",
+        "editable_source_file": "docs/design/nex/hybrid-v1/nex_hybrid_master.ora",
+        "editable_source_sha256": "68a9b3b90722721bacd4067bac3e9d6560acf144898ae60c3d7968692c652f32"
+      },
+      "locked_assets": [
+        {
+          "file": "web/public/nex/hybrid-v1/nex_source_original.png",
+          "sha256": "ef7a4aeb7b24d2ab5f199f913d351414b8fafb0b6208b3ab2b665013adcb9118",
+          "role": "approved_source_original"
+        },
+        {
+          "file": "web/public/nex/hybrid-v1/reconstructed_idle.png",
+          "sha256": "77eb9b2afc3c89e4b9ab69da85863a8b3e165ec38e7dafa9c77b8fa70451970d",
+          "role": "layer_reconstruction_reference"
+        },
+        {
+          "file": "docs/design/nex/experimental-atlas/nex-idle-atlas-128.png",
+          "sha256": "8256a302fff77996e3563ef42d1e62685b59084c8a17446bb2acb2219e85dfda",
+          "role": "hud_32bit_idle_atlas"
+        },
+        {
+          "file": "docs/design/nex/experimental-atlas/nex-idle-12-storyboard.jpg",
+          "sha256": "1ae3d227ccf25ac1867597138b54c0dbe87a259a60aace10e211260e893ff7cd",
+          "role": "idle_storyboard"
+        },
+        {
+          "file": "docs/design/nex/experimental-atlas/nex-idle-atlas.json",
+          "sha256": "902618ebd76019d482b7fb8aa796b72d437acc753bc7fc14a1e4638ab20cff9c",
+          "role": "atlas_pivot_map"
+        },
+        {
+          "file": "web/public/nex/nex-site-hero.svg",
+          "sha256": "a18a3c7ff6c3eb159dbeb71f924c1f1fb2630d9dd27453fd0742f1cbf1c190a9",
+          "role": "site_hero_svg_runtime"
+        }
+      ],
+      "status": "SUPERSEDED_KEPT_AS_HISTORY",
+      "note": "Ainda descreve o Hero do site público, que segue sem Nex."
+    }
+  ]
 }
