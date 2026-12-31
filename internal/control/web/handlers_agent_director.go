@@ -232,6 +232,9 @@ func (h *NexusHandler) handleAgentDirector(w http.ResponseWriter, r *http.Reques
 // process teardown, state persisted). QUEUE_NEXT/STEER stay UNSUPPORTED until
 // a verified implementation exists — the honest answer, not a stub.
 func (h *NexusHandler) handleAgentDirectorAction(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	endpoint := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/agents/"), "/")
 	if len(endpoint) != 2 || endpoint[0] == "" || endpoint[1] != "director" {
 		writeError(w, http.StatusNotFound, "invalid Director agent path")

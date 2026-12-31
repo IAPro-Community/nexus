@@ -70,6 +70,9 @@ type ProjectGitBranchesResponse struct {
 
 // handleProjectGitBranches GET /api/v1/projects/{projectID}/git/branches
 func (h *NexusHandler) handleProjectGitBranches(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodGet) {
+		return
+	}
 	st, err := h.nexus.OpenProject()
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, err.Error())
@@ -174,6 +177,9 @@ func (h *NexusHandler) handleProjectGitBranches(w http.ResponseWriter, r *http.R
 
 // handleProjectGitCheckout POST /api/v1/projects/{projectID}/git/checkout
 func (h *NexusHandler) handleProjectGitCheckout(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	st, err := h.nexus.OpenProject()
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, err.Error())

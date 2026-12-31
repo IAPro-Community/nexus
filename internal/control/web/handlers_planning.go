@@ -889,6 +889,9 @@ func (h *NexusHandler) handleRunDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *NexusHandler) handleRunCoordination(w http.ResponseWriter, r *http.Request, runID, action string) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	switch action {
 	case "coordination":
 		var body struct {

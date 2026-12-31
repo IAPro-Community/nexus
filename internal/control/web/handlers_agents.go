@@ -83,6 +83,9 @@ func (h *NexusHandler) handleAgentsList(w http.ResponseWriter, r *http.Request) 
 
 // handleAgentCreate POST /api/v1/projects/{projectID}/agents  {name}
 func (h *NexusHandler) handleAgentCreate(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	projectID := projectIDFromPath(r.URL.Path)
 	if projectID == "" {
 		writeError(w, http.StatusNotFound, "missing project id")
@@ -173,6 +176,9 @@ func (h *NexusHandler) handleAgentDetail(w http.ResponseWriter, r *http.Request)
 // handleAgentStart POST /api/v1/agents/{id}/start. Provider selection is
 // intentionally read only here: it must be persisted through Resources first.
 func (h *NexusHandler) handleAgentStart(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	id := agentIDFromPath(r.URL.Path)
 	if id == "" {
 		writeError(w, http.StatusNotFound, "missing agent id")
@@ -300,6 +306,9 @@ func writeAgentConflict(w http.ResponseWriter, err error) {
 
 // handleAgentStop POST /api/v1/agents/{id}/stop
 func (h *NexusHandler) handleAgentStop(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	id := agentIDFromPath(r.URL.Path)
 	if id == "" {
 		writeError(w, http.StatusNotFound, "missing agent id")
@@ -314,6 +323,9 @@ func (h *NexusHandler) handleAgentStop(w http.ResponseWriter, r *http.Request) {
 
 // handleAgentRecover POST /api/v1/agents/{id}/recover
 func (h *NexusHandler) handleAgentRecover(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	id := agentIDFromPath(r.URL.Path)
 	if id == "" {
 		writeError(w, http.StatusNotFound, "missing agent id")
@@ -383,6 +395,9 @@ func (h *NexusHandler) handleAgentConfigGet(w http.ResponseWriter, r *http.Reque
 
 // handleAgentConfigApply POST /api/v1/agents/{id}/config/apply
 func (h *NexusHandler) handleAgentConfigApply(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	id := agentIDFromPath(r.URL.Path)
 	if id == "" {
 		writeError(w, http.StatusNotFound, "missing agent id")
@@ -412,6 +427,9 @@ func (h *NexusHandler) handleAgentConfigApply(w http.ResponseWriter, r *http.Req
 
 // handleAgentConfigImpact POST /api/v1/agents/{id}/config/impact
 func (h *NexusHandler) handleAgentConfigImpact(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	id := agentIDFromPath(r.URL.Path)
 	if id == "" {
 		writeError(w, http.StatusNotFound, "missing agent id")
