@@ -47,7 +47,7 @@ case "$*" in
     mkdir -p "$HOME/.claude"
     echo '{"claudeAiOauth":{"accessToken":"fixture","refreshToken":"fixture","expiresAt":4102444800000}}' > "$HOME/.claude/.credentials.json"
     echo "Login concluido (teste)" ;;
-  *) echo "Claude de teste pronto"; exec cat ;;
+  *) echo "Claude de teste pronto TERM=[$TERM]"; exec cat ;;
 esac
 TOOL
 chmod +x "$HOME/.local/bin/claude"
@@ -76,6 +76,8 @@ function isolateComputer() {
     if (/^(CLAUDE|ANTHROPIC|CODEX|OPENAI|OPENCODE|GEMINI|AI_|XDG_(CONFIG|DATA|STATE)_)/.test(name))
       delete process.env[name];
   }
+  // Nexus started by the system service has no TERM; terminals still need one.
+  delete process.env.TERM;
   Object.assign(process.env, {
     HOME: home,
     NEXUS_REAL_HOME: home,
@@ -185,6 +187,7 @@ try {
 
   await dialog.waitFor({ state: 'hidden' });
   await page.getByText('Claude de teste pronto').first().waitFor({ timeout: 60000 });
+  await page.getByText('TERM=[xterm-256color]').first().waitFor({ timeout: 10000 });
   await page.screenshot({ path: path.join(output, '4-terminal-1280x800.png') });
   console.log('step ok: terminal with the AI open');
 

@@ -86,6 +86,32 @@ func TestPrepareInteractiveCommandDoesNotMutateNormalTerminal(t *testing.T) {
 	}
 }
 
+// A Nexus started by the system service has no TERM. Without it zsh cannot
+// move the cursor, so typed text shows up duplicated, shifted or cut.
+func TestPrepareInteractiveCommandSetsTerminalWhenMissing(t *testing.T) {
+	for name, env := range map[string][]string{
+		"absent": {"PATH=/bin"},
+		"empty":  {"TERM=", "PATH=/bin"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := testEchoCommand("ok")
+			cmd.Env = env
+
+			prepareInteractiveCommand(cmd)
+
+			var terms []string
+			for _, entry := range cmd.Env {
+				if strings.HasPrefix(entry, "TERM=") {
+					terms = append(terms, entry)
+				}
+			}
+			if len(terms) != 1 || terms[0] != "TERM=xterm-256color" {
+				t.Fatalf("TERM entries = %q, want one xterm-256color", terms)
+			}
+		})
+	}
+}
+
 func TestTerminalBackendStdin(t *testing.T) {
 	backend := NewBackend()
 	cmd := testCatCommand()
