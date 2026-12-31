@@ -75,6 +75,7 @@ type SessionHost struct {
 	termRows          int
 	termCols          int
 	ringBuffer        *RingBuffer
+	outputMu          sync.Mutex // history and fanout change together
 	fanout            *BoundedFanout
 	listener          net.Listener
 	clients           map[net.Conn]bool
@@ -425,14 +426,12 @@ func (sh *SessionHost) streamReader(r io.Reader) {
 					if len(pending) > 0 && !protocol.MayBeWireControlPrefix(pending) {
 						chunk := pending
 						pending = nil
-						sh.ringBuffer.Write(chunk)
-						sh.broadcast(chunk)
+						sh.emit(chunk)
 						sh.observeOutputChunk(chunk)
 					} else if len(pending) > MaxFrameSize {
 						chunk := pending
 						pending = nil
-						sh.ringBuffer.Write(chunk)
-						sh.broadcast(chunk)
+						sh.emit(chunk)
 						sh.observeOutputChunk(chunk)
 					}
 					break
@@ -442,8 +441,7 @@ func (sh *SessionHost) streamReader(r io.Reader) {
 				if isHostProtocolControlFrame(line) {
 					continue
 				}
-				sh.ringBuffer.Write(line)
-				sh.broadcast(line)
+				sh.emit(line)
 				sh.observeOutputChunk(line)
 			}
 		}
@@ -451,8 +449,7 @@ func (sh *SessionHost) streamReader(r io.Reader) {
 			_ = scrubber.Flush()
 			flushFiltered()
 			if len(pending) > 0 && !isHostProtocolControlFrame(pending) {
-				sh.ringBuffer.Write(pending)
-				sh.broadcast(pending)
+				sh.emit(pending)
 				sh.observeOutputChunk(pending)
 			}
 			break
@@ -503,8 +500,29 @@ func isHostProtocolControlFrame(data []byte) bool {
 	return protocol.IsWireControlFrame(data)
 }
 
+// emit records output and sends it as one step, so that a client joining in
+// between neither misses nor repeats it. Lock order: sh.mu, then sh.outputMu.
+func (sh *SessionHost) emit(data []byte) {
+	sh.outputMu.Lock()
+	defer sh.outputMu.Unlock()
+	sh.ringBuffer.Write(data)
+	sh.fanout.Broadcast(data, sh.redrawScreen)
+}
+
+// broadcast sends a notice that is not part of the terminal history.
 func (sh *SessionHost) broadcast(data []byte) {
-	sh.fanout.Broadcast(data)
+	sh.outputMu.Lock()
+	defer sh.outputMu.Unlock()
+	sh.fanout.Broadcast(data, sh.redrawScreen)
+}
+
+// redrawScreen is a full terminal reset followed by the retained history.
+func (sh *SessionHost) redrawScreen() []byte {
+	var history []byte
+	if sh.ringBuffer != nil {
+		history = sh.ringBuffer.ReplaySnapshot()
+	}
+	return append([]byte("\x1bc"), history...)
 }
 
 // errFrameTooLarge is returned when an IPC frame exceeds MaxFrameSize.

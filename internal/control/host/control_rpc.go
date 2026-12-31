@@ -393,6 +393,11 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 				auditEvents = append(auditEvents, sh.terminalLeaseEventLocked(events.EventTerminalLeaseGranted, clientID, "initial_attach"))
 			}
 		}
+		if newAttachment {
+			// Held until the client is in the fanout: output written in between
+			// would be in neither the history nor its stream.
+			sh.outputMu.Lock()
+		}
 		history := sh.ringBuffer.ReplaySnapshot()
 		resp, _ = protocol.NewResponse(string(history))
 
@@ -657,6 +662,7 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 		// raw PTY output. The client still expects a JSON frame at this point.
 		data, _ := json.Marshal(resp)
 		sh.fanout.AddClient(conn, append(data, '\n'))
+		sh.outputMu.Unlock()
 		skipResponse = true
 	}
 
