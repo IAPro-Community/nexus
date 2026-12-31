@@ -4,11 +4,11 @@
   "character": "NEX",
   "release_target": "v1.0.1",
   "preview_channel": {
-    "version": "v1.1.0-beta.1",
+    "version": "v1.1.0-beta.2",
     "authorized_by": "kivervinicius (owner)",
-    "authorized_at": "2026-12-30",
-    "record": "docs/design/nex/approval-records/NEX-UNSIGNED-PREVIEW-20261230.md",
-    "candidate_commit": "157b8e742d00385112ce67e3823a39d83897d91e"
+    "authorized_at": "2026-12-31",
+    "record": "docs/design/nex/approval-records/NEX-UNSIGNED-PREVIEW-20261231.md",
+    "candidate_commit": "72562c09d908ea48c7bdf3cfb5d9c12f332ca888"
   },
   "publication_policy": "ATOMIC_HUD_AND_SITE",
   "status": "BLOCKED",
