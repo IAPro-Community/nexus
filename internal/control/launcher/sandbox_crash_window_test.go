@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -149,6 +150,9 @@ func stopDescendant(t *testing.T, dir string) {
 // early: the supervisor drains the subtree to ECHILD and only its verified
 // attestation returns the reservation to availability.
 func TestMonitoringSandboxKeepsBlockForSurvivingDescendant(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("other platforms refuse the run; see TestMonitoringUnmarkedSandboxNoneRunsWorker")
+	}
 	data := t.TempDir()
 	t.Setenv("NEXUS_DATA_DIR", data)
 	t.Setenv("AI_CLI_DATA_DIR", data)
@@ -214,6 +218,9 @@ func TestSandboxCrashWindowHelper(t *testing.T) {
 // after the supervisor's exact-token emptiness attestation is durable; the
 // fixture never signals a provider PID itself.
 func TestMonitoringSandboxCrashWindowRecoversAfterSupervisorAttestation(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("other platforms refuse the run; see TestMonitoringUnmarkedSandboxNoneRunsWorker")
+	}
 	data := t.TempDir()
 	t.Setenv("NEXUS_DATA_DIR", data)
 	t.Setenv("AI_CLI_DATA_DIR", data)
