@@ -7,7 +7,10 @@ import {
   TAP_DEADZONE_PX,
   clampScale,
   fitScale,
+  followTop,
   initialScale,
+  keyboardWatcher,
+  typingGrid,
   readTerminalCopyText,
   readTerminalScrollbackLines,
 } from './phoneTerminalViewport';
@@ -271,5 +274,39 @@ describe('terminal drawn on a phone', () => {
       expect(readTerminalScrollbackLines(term, 4)).toEqual(['line A cont', 'line B']);
       expect(readTerminalScrollbackLines(null)).toEqual([]);
     });
+  });
+
+  it('keeps the program size while the keyboard covers part of the screen', () => {
+    const full = { cols: 48, rows: 32 };
+    expect(typingGrid(null, full, false)).toEqual(full);
+    expect(typingGrid(full, { cols: 48, rows: 19 }, true)).toEqual(full);
+    // Closing a panel or turning the phone is a real change.
+    expect(typingGrid(full, { cols: 48, rows: 28 }, false)).toEqual({ cols: 48, rows: 28 });
+    expect(typingGrid(full, { cols: 90, rows: 14 }, true)).toEqual({ cols: 90, rows: 14 });
+  });
+
+  it('keeps the cursor line in the part that can be seen', () => {
+    // A fresh shell writes at the top: stay there.
+    expect(followTop(1, 1, 10, 200)).toBe(0);
+    // A program that draws down to the last row shows its bottom.
+    expect(followTop(29, 31, 10, 200)).toBe(120);
+    // Never scroll the cursor itself out of view.
+    expect(followTop(2, 31, 10, 200)).toBe(20);
+  });
+
+  it('notices the keyboard by the height it takes while writing', () => {
+    const viewport = { width: 390, height: 760 };
+    const field = document.createElement('textarea');
+    document.body.appendChild(field);
+    const open = keyboardWatcher({ visualViewport: viewport } as unknown as Window);
+    expect(open()).toBe(false);
+    field.focus();
+    viewport.height = 420;
+    expect(open()).toBe(true);
+    // Turned sideways, the new height is the new normal.
+    viewport.width = 760;
+    viewport.height = 390;
+    expect(open()).toBe(false);
+    field.remove();
   });
 });

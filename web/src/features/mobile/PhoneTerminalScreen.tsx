@@ -195,9 +195,13 @@ export const PhoneTerminalScreen: React.FC<{
     }
   };
 
+  const keyboard = useRef<ReturnType<typeof connectPhoneInput> | null>(null);
+
   const sendKey = (data: string) => {
     clearPendingEsc();
     let input = data;
+    // A latched Ctrl or Alt turns a letter into a command, not into text.
+    if (ctrlLatch.current || altLatch.current) keyboard.current?.forget();
     if (ctrlLatch.current) {
       toggleCtrl(false);
       if (data.length === 1) input = controlSequence(data);
@@ -213,6 +217,7 @@ export const PhoneTerminalScreen: React.FC<{
   };
 
   const triggerKey = (id: TerminalKey) => {
+    keyboard.current?.forget();
     clearPendingEsc();
     toggleCtrl(false);
     toggleAlt(false);
@@ -232,7 +237,13 @@ export const PhoneTerminalScreen: React.FC<{
       triggerKey(shortcut.key);
       return;
     }
-    if (shortcut.sequence) sendKey(shortcut.sequence);
+    if (shortcut.sequence) sendText(shortcut.sequence);
+  };
+
+  // A button writes past the on-screen keyboard, which must not erase it later.
+  const sendText = (text: string) => {
+    keyboard.current?.forget();
+    return sendKey(text);
   };
 
   const review = (text: string) => {
@@ -252,12 +263,18 @@ export const PhoneTerminalScreen: React.FC<{
   useLayoutEffect(() => {
     const term = bundleRef.current?.term;
     if (!typing || editing || !term) return;
-    return connectPhoneInput(
+    const connected = connectPhoneInput(
       term,
       directLabel,
       (data) => handlers.current.sendKey(data),
       (text) => handlers.current.review(text),
     );
+    if (!connected) return;
+    keyboard.current = connected;
+    return () => {
+      keyboard.current = null;
+      connected.dispose();
+    };
   }, [bundleRef, directLabel, editing, typing]);
 
   const enterTimer = useRef(0);
@@ -492,7 +509,7 @@ export const PhoneTerminalScreen: React.FC<{
           onCtrl={toggleCtrl}
           onAlt={toggleAlt}
           onKey={triggerKey}
-          onText={(text) => sendKey(text)}
+          onText={(text) => sendText(text)}
           onShortcut={triggerShortcut}
           onOpenCommands={() => setCommandsOpen(true)}
           onHideKeyboard={() => bundleRef.current?.term.textarea?.blur()}

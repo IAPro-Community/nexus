@@ -13,7 +13,7 @@ export function isKeyboardOpen(tallest: number, height: number, editing: boolean
   return editing && tallest - height >= KEYBOARD_MIN_HEIGHT;
 }
 
-function isEditing(): boolean {
+export function isEditing(): boolean {
   const element = document.activeElement;
   return (
     element instanceof HTMLElement &&

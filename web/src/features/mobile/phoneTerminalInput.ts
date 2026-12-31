@@ -4,6 +4,7 @@ import {
   shouldForwardTerminalInput,
   stripEmbeddedTerminalMetadata,
 } from '../../nexus/terminalInput';
+import { connectPhoneKeyboard, type PhoneKeyboardSend } from './phoneTerminalKeyboard';
 
 export function setPhoneInputMode(term: Terminal, enabled: boolean) {
   term.options.disableStdin = !enabled;
@@ -26,7 +27,7 @@ export function setPhoneInputMode(term: Terminal, enabled: boolean) {
 export function connectPhoneInput(
   term: Terminal,
   label: string,
-  send: (data: string) => void,
+  send: PhoneKeyboardSend,
   reviewPaste: (text: string) => void,
 ) {
   const field = term.textarea;
@@ -40,17 +41,9 @@ export function connectPhoneInput(
     if (clean.length > 1 && /[\r\n]/.test(clean)) reviewPaste(clean);
     else if (clean) send(clean);
   });
-  // xterm handles hardware keys and IME composition. Some virtual keyboards
-  // instead send only an editing intent, even when the helper field is empty.
-  const beforeInput = (event: InputEvent) => {
-    if (!event.cancelable || event.defaultPrevented || event.isComposing) return;
-    if (document.activeElement !== field) return;
-    const sequence = mobileEditingKey(event.inputType);
-    if (sequence) {
-      event.preventDefault();
-      send(sequence);
-    }
-  };
+  // xterm handles real keys. What the on-screen keyboard writes is read from the
+  // field, so correction and prediction neither lose nor repeat letters.
+  const keyboard = connectPhoneKeyboard(field, host, send, reviewPaste);
   // Let users review pasted commands before any line breaks can reach a shell.
   const paste = (event: ClipboardEvent) => {
     const text = event.clipboardData?.getData('text/plain');
@@ -69,31 +62,20 @@ export function connectPhoneInput(
   const focus = () => {
     if (!term.hasSelection()) term.focus();
   };
-  field.addEventListener('beforeinput', beforeInput);
   host.addEventListener('paste', paste, true);
   host.addEventListener('keydown', clipboardShortcut, true);
   host.addEventListener('click', focus);
   focus();
-  return () => {
-    input.dispose();
-    field.removeEventListener('beforeinput', beforeInput);
-    host.removeEventListener('paste', paste, true);
-    host.removeEventListener('keydown', clipboardShortcut, true);
-    host.removeEventListener('click', focus);
-    setPhoneInputMode(term, false);
+  return {
+    /** Call after a button writes to the terminal. */
+    forget: keyboard.forget,
+    dispose: () => {
+      input.dispose();
+      keyboard.dispose();
+      host.removeEventListener('paste', paste, true);
+      host.removeEventListener('keydown', clipboardShortcut, true);
+      host.removeEventListener('click', focus);
+      setPhoneInputMode(term, false);
+    },
   };
-}
-
-function mobileEditingKey(type: string): string {
-  switch (type) {
-    case 'deleteContentBackward':
-      return '\x7f';
-    case 'deleteContentForward':
-      return '\x1b[3~';
-    case 'insertParagraph':
-    case 'insertLineBreak':
-      return '\r';
-    default:
-      return '';
-  }
 }

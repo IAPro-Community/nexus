@@ -1,3 +1,4 @@
+import { watchTerminalFontMetrics } from '../../nexus/terminalFont';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NexusRequestError, api, getWebSocketEndpoint } from '../../api';
 import { isLiveRuntimeState } from '../../nexus/agentTerminalModel';
@@ -15,6 +16,8 @@ import {
 import { setPhoneInputMode } from './phoneTerminalInput';
 import {
   PhoneTerminalViewport,
+  keyboardWatcher,
+  typingGrid,
   readTerminalCopyText,
   readTerminalScrollbackLines,
 } from './phoneTerminalViewport';
@@ -106,19 +109,28 @@ export function usePhoneTerminal(
     bundleRef.current = bundle;
     viewportRef.current = viewport;
     let computerSize: TerminalSize | null = null;
+    let ownSize: TerminalSize | null = null;
+    const keyboardOpen = keyboardWatcher();
     let settle = 0;
     let hiddenAt = 0;
 
     const layout = () => {
       viewport.native = typing;
+      const covered = keyboardOpen();
       if (typing) {
         viewport.layout();
         const next = fit.proposeDimensions();
         if (next?.cols && next.rows) {
-          term.resize(next.cols, next.rows);
-          connection.resize({ rows: next.rows, cols: next.cols });
+          const grid = typingGrid(ownSize, next, covered);
+          if (grid.cols !== ownSize?.cols || grid.rows !== ownSize.rows) {
+            ownSize = grid;
+            term.resize(grid.cols, grid.rows);
+            connection.resize(grid);
+          }
+          requestAnimationFrame(() => viewport.fitGrid());
         }
       } else {
+        ownSize = null;
         if (computerSize) term.resize(computerSize.cols, computerSize.rows);
         // xterm sizes its screen in the next frame.
         requestAnimationFrame(() => viewport.layout());
@@ -180,6 +192,8 @@ export function usePhoneTerminal(
       settle = window.setTimeout(layout, RESIZE_SETTLE_MS);
     });
     observer.observe(frame);
+    // A font that arrives late changes the size of every letter.
+    const unwatchFont = watchTerminalFontMetrics(layout);
     const leave = () => {
       hiddenAt = Date.now();
       connection.release();
@@ -200,6 +214,7 @@ export function usePhoneTerminal(
       window.removeEventListener('online', online);
       window.clearTimeout(settle);
       observer.disconnect();
+      unwatchFont();
       connection.dispose();
       viewport.dispose();
       bundle.dispose();

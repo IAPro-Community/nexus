@@ -1,4 +1,5 @@
 import type { Terminal } from 'xterm';
+import { isEditing, isKeyboardOpen } from '../../shared/useVisibleViewport';
 
 /** Below this the letters of a 13 px terminal can no longer be read. */
 export const READABLE_SCALE = 0.62;
@@ -17,6 +18,44 @@ export function initialScale(frameWidth: number, contentWidth: number): number {
 
 export function clampScale(scale: number, fit: number): number {
   return Math.min(MAX_SCALE, Math.max(fit, scale));
+}
+
+export interface Grid {
+  cols: number;
+  rows: number;
+}
+
+/**
+ * The grid to use while writing. Resizing a program makes it draw everything
+ * again, which repeats text, so the keyboard coming and going keeps the grid.
+ */
+export function typingGrid(current: Grid | null, next: Grid, keyboardOpen: boolean): Grid {
+  if (!keyboardOpen || !current || current.cols !== next.cols) return next;
+  return { cols: next.cols, rows: Math.max(current.rows, next.rows) };
+}
+
+/** Where to scroll so the last written line shows without losing the cursor. */
+export function followTop(cursor: number, last: number, cell: number, height: number): number {
+  return Math.min(cursor * cell, Math.max(0, (last + 1) * cell - height));
+}
+
+/** Tells whether the on-screen keyboard is taking part of the screen. */
+export function keyboardWatcher(view: Window = window): () => boolean {
+  let width = 0;
+  let tallest = 0;
+  const open = () => {
+    const visible = view.visualViewport;
+    const current = visible?.width ?? view.innerWidth;
+    const height = visible?.height ?? view.innerHeight;
+    if (Math.abs(current - width) > 1) {
+      width = current;
+      tallest = height;
+    }
+    tallest = Math.max(tallest, height);
+    return isKeyboardOpen(tallest, height, isEditing());
+  };
+  open();
+  return open;
 }
 
 /** Reads selected text or visible viewport lines (joining wrapped lines) for copying on mobile. */
@@ -81,6 +120,9 @@ export class PhoneTerminalViewport {
   private velocity = 0;
   private frameRequest = 0;
   private readonly scrollSub?: { dispose: () => void };
+  private readonly writeSub?: { dispose: () => void };
+  /** The person scrolled away; output no longer moves the view. */
+  private panned = false;
   /** Typing uses the phone's own grid; there is nothing to zoom. */
   native = false;
 
@@ -103,11 +145,17 @@ export class PhoneTerminalViewport {
     if (typeof term.onScroll === 'function') {
       this.scrollSub = term.onScroll(() => this.reportScroll());
     }
+    if (typeof term.onWriteParsed === 'function') {
+      this.writeSub = term.onWriteParsed(() => {
+        if (this.native && !this.panned) this.frame.scrollTop = this.followTarget();
+      });
+    }
   }
 
   dispose(): void {
     cancelAnimationFrame(this.frameRequest);
     this.scrollSub?.dispose();
+    this.writeSub?.dispose();
     this.frame.removeEventListener('touchstart', this.start, true);
     this.frame.removeEventListener('touchmove', this.move, true);
     this.frame.removeEventListener('touchend', this.end, true);
@@ -137,6 +185,32 @@ export class PhoneTerminalViewport {
     this.onScale(this.scale <= fit + 0.001, fit < 0.99);
   }
 
+  /** While writing, a grid taller than the screen scrolls to the cursor. */
+  fitGrid(): void {
+    const screen = this.host.querySelector<HTMLElement>('.xterm-screen');
+    if (!this.native || !screen) return;
+    if (screen.offsetHeight > this.frame.clientHeight + 1) {
+      this.host.style.height = `${screen.offsetHeight}px`;
+      this.stage.style.height = `${screen.offsetHeight}px`;
+    }
+    this.showEnd();
+  }
+
+  private followTarget(): number {
+    const screen = this.host.querySelector<HTMLElement>('.xterm-screen');
+    const buffer = this.term.buffer?.active;
+    if (!screen || !buffer || screen.offsetHeight <= this.frame.clientHeight) return 0;
+    let last = this.term.rows - 1;
+    while (last > buffer.cursorY && !buffer.getLine(buffer.baseY + last)?.translateToString(true))
+      last -= 1;
+    return followTop(
+      buffer.cursorY,
+      last,
+      screen.offsetHeight / this.term.rows,
+      this.frame.clientHeight,
+    );
+  }
+
   /** The same as pinching, for one finger and for assistive technology. */
   toggleWhole(whole: boolean): void {
     this.chosen = true;
@@ -147,8 +221,10 @@ export class PhoneTerminalViewport {
   isScrolledUp(): boolean {
     const buf = this.term.buffer?.active;
     const bufferUp = buf ? buf.baseY - buf.viewportY > 1 : false;
-    const frameUp = this.frame.scrollHeight - (this.frame.scrollTop + this.frame.clientHeight) > 24;
-    return bufferUp || frameUp;
+    const end = this.native
+      ? this.followTarget()
+      : this.frame.scrollHeight - this.frame.clientHeight;
+    return bufferUp || end - this.frame.scrollTop > 24;
   }
 
   private reportScroll(): void {
@@ -159,8 +235,9 @@ export class PhoneTerminalViewport {
   }
 
   showEnd(): void {
+    this.panned = false;
     this.term.scrollToBottom();
-    this.frame.scrollTop = this.frame.scrollHeight;
+    this.frame.scrollTop = this.native ? this.followTarget() : this.frame.scrollHeight;
     this.reportScroll();
   }
 
@@ -197,6 +274,7 @@ export class PhoneTerminalViewport {
 
   /** Moves the drawing first and, at its edge, the terminal's history. */
   private pan(dx: number, dy: number): void {
+    this.panned = true;
     this.frame.scrollLeft -= dx;
     const before = this.frame.scrollTop;
     this.frame.scrollTop -= dy;
