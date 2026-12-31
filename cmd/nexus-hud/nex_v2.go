@@ -516,7 +516,15 @@ func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controll
 	}
 	initial := controller.GetPresenceState()
 	menu := native.NewMenu()
-	menu.Add(localization.T("hud.tray.avatar")).OnClick(func(_ *application.Context) {
+	// A menu action changes the mode and resizes the window behind the page's
+	// back, so every item tells the page to read the shell again.
+	onClick := func(item *application.MenuItem, action func()) {
+		item.OnClick(func(_ *application.Context) {
+			action()
+			native.Event.Emit(desktop.NexV2ShellChangedEvent)
+		})
+	}
+	onClick(menu.Add(localization.T("hud.tray.avatar")), func() {
 		st := controller.GetPresenceState()
 		nextShow := !st.ShowAvatar
 		_, _ = controller.SetShowAvatar(nextShow)
@@ -524,11 +532,11 @@ func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controll
 			_ = host.EnsureOpen()
 		}
 	})
-	menu.Add(localization.T("hud.tray.panel")).OnClick(func(_ *application.Context) {
+	onClick(menu.Add(localization.T("hud.tray.panel")), func() {
 		_, _ = controller.SetPanelOpen(true)
 		_ = host.EnsureOpen()
 	})
-	menu.Add(localization.T("hud.tray.compact")).OnClick(func(_ *application.Context) {
+	onClick(menu.Add(localization.T("hud.tray.compact")), func() {
 		st := controller.GetPresenceState()
 		nextCompact := !st.CompactBar
 		_, _ = controller.SetCompactBar(nextCompact)
@@ -540,7 +548,7 @@ func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controll
 		localization.T("hud.tray.ondemand"),
 		desktop.NormalizeHudMemoryMode(initial.HudMemoryMode) == desktop.NexV2HudMemoryOnDemand,
 	)
-	onDemandItem.OnClick(func(_ *application.Context) {
+	onClick(onDemandItem, func() {
 		st := controller.GetPresenceState()
 		nextMode := desktop.NexV2HudMemoryPersistent
 		if desktop.NormalizeHudMemoryMode(st.HudMemoryMode) == desktop.NexV2HudMemoryPersistent {
@@ -555,7 +563,7 @@ func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controll
 		}
 	})
 	dndItem := menu.AddCheckbox(localization.T("hud.tray.dnd"), initial.DoNotDisturb)
-	dndItem.OnClick(func(_ *application.Context) {
+	onClick(dndItem, func() {
 		st := controller.GetPresenceState()
 		updated, err := controller.SetDoNotDisturb(!st.DoNotDisturb)
 		if err == nil {
@@ -563,7 +571,7 @@ func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controll
 		}
 	})
 	pausedItem := menu.AddCheckbox(localization.T("hud.tray.pause"), initial.Paused)
-	pausedItem.OnClick(func(_ *application.Context) {
+	onClick(pausedItem, func() {
 		st := controller.GetPresenceState()
 		updated, err := controller.SetPaused(!st.Paused)
 		if err == nil {
@@ -574,7 +582,7 @@ func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controll
 	// enabled it in the previous HUD.
 	autoStart, _ := native.Autostart.IsEnabled()
 	autoStartItem := menu.AddCheckbox(localization.T("hud.tray.autostart"), autoStart)
-	autoStartItem.OnClick(func(_ *application.Context) {
+	onClick(autoStartItem, func() {
 		enabled, err := native.Autostart.IsEnabled()
 		if err == nil {
 			if enabled {

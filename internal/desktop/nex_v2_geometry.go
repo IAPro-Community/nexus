@@ -11,6 +11,9 @@ import (
 const (
 	// NexV2WindowName identifies the lightweight Nex 2.0 native avatar surface.
 	NexV2WindowName = "Nexus Nex 2.0"
+	// NexV2ShellChangedEvent tells the open page that the native shell changed
+	// the presence mode. Keep in step with NEX_SHELL_CHANGED_EVENT in the web.
+	NexV2ShellChangedEvent = "nexus:nex-shell-changed"
 
 	NexV2AnchorBottomRight = "BOTTOM_RIGHT"
 	NexV2AnchorBottomLeft  = "BOTTOM_LEFT"

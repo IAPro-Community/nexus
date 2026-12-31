@@ -6,6 +6,7 @@ import { NexCompactBar } from './NexCompactBar';
 import { NexNotificationBubble } from './NexNotificationBubble';
 import { NexSettingsDrawer } from './NexSettingsDrawer';
 import { useNexTheme } from './useNexTheme';
+import { useNexShellSync } from './useNexShellSync';
 import type { NexOperationalMood } from './motion/nexBehaviorState';
 import {
   ackCapacityAlert,
@@ -333,6 +334,12 @@ export const NexPresenceApp: React.FC<NexPresenceAppProps> = ({
     setSettingsOpen(nextOpen);
     void updateNexV2SettingsOpen(nextOpen);
   }, []);
+
+  useNexShellSync((shell) => {
+    setPresence(shell.state);
+    if (shell.panelOpen !== panelOpen) setPanelVisibility(shell.panelOpen);
+    if (shell.settingsOpen !== settingsOpen) setSettingsVisibility(shell.settingsOpen);
+  });
 
   useEffect(() => {
     if (settingsOpen) return;
