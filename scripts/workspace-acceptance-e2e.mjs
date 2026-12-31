@@ -201,6 +201,23 @@ const defaultRunner = ({ command, args, cwd }) => {
   };
 };
 
+// failedTestNames lists only test identifiers from Go output, never its text.
+export function failedTestNames(stdout) {
+  const names = new Set();
+  for (const line of stdout.split("\n")) {
+    let name = /^\s*--- FAIL: (\S+)/.exec(line)?.[1];
+    try {
+      const event = JSON.parse(line);
+      if (event.Action === "fail") name = event.Test;
+    } catch {
+      // Plain text output.
+    }
+    name = String(name || "").split("/")[0];
+    if (/^(Test|Fuzz|Example)\w*$/.test(name)) names.add(name);
+  }
+  return [...names].sort();
+}
+
 export function runPlan(plan, { runner = defaultRunner, logDir } = {}) {
   const stepResults = new Map();
   for (const step of plan.steps) {
@@ -217,6 +234,11 @@ export function runPlan(plan, { runner = defaultRunner, logDir } = {}) {
       passed: step.id === webStep && status === "passed" ? passedWebTests(outcome.stdout || "") : null,
     };
     stepResults.set(step.id, result);
+    if (status === "failed") {
+      // Job logs need a sign-in; an annotation names the failure to anyone.
+      const names = failedTestNames(outcome.stdout || "").join(", ");
+      process.stderr.write(`::error title=Acceptance step failed::${step.id}: ${names || "no test name"}\n`);
+    }
     if (logDir) {
       mkdirSync(logDir, { recursive: true });
       const safe = step.id.replace(/[^A-Za-z0-9._-]+/g, "_");

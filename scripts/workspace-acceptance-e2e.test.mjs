@@ -14,6 +14,7 @@ import {
   validatePlatformRecord,
   readJson,
   runPlan,
+  failedTestNames,
 } from "./workspace-acceptance-e2e.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -512,4 +513,14 @@ test("assemble CLI requires independent native provenance from the repository", 
     assert.equal(result.status, 1);
     assert.match(result.stderr, /native records require --native-certification-job-url for this repository/);
   }
+});
+
+test("a failed step names the tests and nothing else", () => {
+  const output = [
+    JSON.stringify({ Action: "fail", Test: "TestSlow/case with secret text" }),
+    JSON.stringify({ Action: "output", Test: "TestOther", Output: "token=abc" }),
+    "--- FAIL: TestPlain (0.01s)",
+    "token=abc",
+  ].join("\n");
+  assert.deepEqual(failedTestNames(output), ["TestPlain", "TestSlow"]);
 });
