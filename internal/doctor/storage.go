@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 	_ "modernc.org/sqlite"
 )
 
@@ -497,22 +498,10 @@ func isGhostProfileReferenced(dataDir, provider, name string) bool {
 	return false
 }
 
+// storageProcessAlive reports whether the PID may still be running: only proven
+// absence counts as dead, on every platform.
 func storageProcessAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	proc, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	// On Unix os.FindProcess always succeeds; `/proc/<pid>` is authoritative on Linux,
-	// and Signal(nil) checks liveness on Unix without mutating the process.
-	if _, statErr := os.Stat(fmt.Sprintf("/proc/%d", pid)); statErr == nil {
-		return true
-	} else if !os.IsNotExist(statErr) {
-		return proc.Signal(nil) == nil
-	}
-	return false
+	return pid > 0 && !profilepolicy.ProcessGone(pid, 0)
 }
 
 // hasProfileRecord reports whether a profile directory still holds the durable
