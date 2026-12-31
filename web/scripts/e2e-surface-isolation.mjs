@@ -334,12 +334,18 @@ async function main() {
     );
     console.log(`  initial product tabs: ${kinds.join(', ')}`);
 
-    // Overview, Terminals and Composer are pinned by the workspace. Flow is
-    // intentionally lazy/on-demand, so open it through the real Overview UI
-    // before asserting the cross-surface lifecycle contract.
-    for (const required of ['overview', 'terminals', 'work']) {
+    // Overview and Terminals are pinned by the workspace. Composer and Flow are
+    // opened on demand from "More" in the menu, as a person would, before
+    // asserting the cross-surface lifecycle contract.
+    for (const required of ['overview', 'terminals']) {
       assert.ok(kinds.includes(required), `layout must own the pinned ${required} product tab`);
     }
+    const more = page.getByRole('button', { name: /^(Mais|More|Más)$/ }).first();
+    if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+    await page.getByRole('button', { name: 'Composer' }).first().click();
+    await page.waitForSelector('.nx-workspace-tab[data-kind="work"]', { timeout: 10000 });
+    kinds.push('work');
+    await clickProductTab(page, 'overview');
     if (!kinds.includes('missions')) {
       const flowButton = page.getByRole('button', { name: /flow/i }).first();
       await flowButton.waitFor({ state: 'visible', timeout: 10000 });
