@@ -74,6 +74,87 @@ test("NEX target CLI fails closed, including for non-target releases and symlink
   }
 });
 
+test("unsigned preview takes waived gates only for the authorized prerelease code", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "nexus-preview-target-"));
+  try {
+    const helper = path.join(dir, "scripts/verify-nex-release-target.mjs");
+    const manifestPath = path.join(dir, "docs/design/nex/RELEASE_READINESS.json");
+    const record = "docs/design/nex/approval-records/NEX-PREVIEW.md";
+    await mkdir(path.dirname(helper), { recursive: true });
+    await mkdir(path.join(dir, path.dirname(record)), { recursive: true });
+    await copyFile(new URL("./verify-nex-release-target.mjs", import.meta.url), helper);
+    await writeFile(
+      path.join(dir, "scripts/verify-nex-release-readiness.mjs"),
+      'process.exit(process.argv.includes("--require-ready") ? 3 : 0);\n',
+    );
+    await writeFile(path.join(dir, record), "# Owner authorization\n");
+    const git = (...args) => {
+      const identity = ["-c", "user.name=Nexus test", "-c", "user.email=test@example.invalid"];
+      const result = spawnSync("git", [...identity, ...args], { cwd: dir, encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout.trim();
+    };
+    const commit = (message) => {
+      git("add", "-A");
+      git("commit", "-qm", message);
+      return git("rev-parse", "HEAD");
+    };
+    git("init", "-q");
+    const candidate = commit("code");
+    const manifest = {
+      release_target: "v1.0.2",
+      requirements: [
+        { id: "a", status: "PASSED" },
+        { id: "b", status: "WAIVED_BY_OWNER" },
+      ],
+      preview_channel: {
+        version: "v1.1.0-beta.1",
+        authorized_by: "owner",
+        authorized_at: "2026-12-30",
+        record,
+        candidate_commit: candidate,
+      },
+    };
+    const save = (value) => writeFile(manifestPath, JSON.stringify(value));
+    const status = (version, sha = "") =>
+      spawnSync(process.execPath, [helper, version, "--channel=unsigned-preview"], {
+        env: { ...process.env, NEX_EXPECTED_REFERENCE_SHA: sha },
+      }).status;
+
+    await save(manifest);
+    const head = commit("docs: authorize");
+    assert.equal(status("v1.1.0-beta.1"), 0);
+    assert.equal(status("v1.1.0-beta.1", head), 0);
+    assert.equal(status("v1.1.0-beta.1", candidate), 1);
+    assert.equal(status("v1.1.0-beta.2"), 1);
+    assert.equal(status("v1.1.0"), 1);
+
+    const preview = (change) => ({
+      ...manifest,
+      preview_channel: { ...manifest.preview_channel, ...change },
+    });
+    for (const broken of [
+      { ...manifest, preview_channel: undefined },
+      { ...manifest, requirements: [{ id: "a", status: "BLOCKED" }] },
+      { ...manifest, requirements: [] },
+      preview({ record: "docs/design/nex/approval-records/MISSING.md" }),
+      preview({ record: "README.md" }),
+      preview({ authorized_by: "" }),
+      preview({ candidate_commit: "b".repeat(40) }),
+    ]) {
+      await save(broken);
+      assert.equal(status("v1.1.0-beta.1"), 1, JSON.stringify(broken.preview_channel));
+    }
+
+    await save(manifest);
+    await writeFile(path.join(dir, "product.go"), "package product\n");
+    commit("code after authorization");
+    assert.equal(status("v1.1.0-beta.1"), 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 async function withFixture(version, packageVersion, callback) {
   const dir = await mkdtemp(path.join(tmpdir(), "nexus-release-test-"));
   const versionPath = path.join(dir, "VERSION");
