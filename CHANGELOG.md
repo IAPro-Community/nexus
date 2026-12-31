@@ -19,7 +19,11 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   contas e troca de conta antes do limite, quando você autoriza.
 - **Manager:** painel separado para gerir contas, custos e renovações da equipe.
 - **Git:** preparar arquivos e fazer commit pelo app, com comparação lado a lado.
-- **Nex 2.0:** é o HUD padrão do Desktop.
+- **Nex:** virou um companheiro no Desktop. Tem corpo novo em 3D, expressões e
+  gestos; reage aos agentes, conversa e passeia de vez em quando. O aviso abre a
+  sessão que espera resposta e não tira o foco do que você digita. Conversa,
+  passeio e horário de silêncio têm ajuste. O widget antigo da página foi
+  removido. No Windows e no macOS, o visual ainda não foi verificado.
 - **Acesso remoto:** o computador fica acordado enquanto o acesso está ligado.
 - **Instalação:** instalador do Windows em três idiomas, pacote RPM e instalação
   por `curl` no Linux.

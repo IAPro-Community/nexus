@@ -102,10 +102,9 @@ Os recursos gerais vêm ligados. Em **Configurações → Recursos**, cada um te
 - **Composer, Flow e Missions:** planejar, revisar em etapas e executar com vários agentes. Trabalham juntos: sem um deles, os três saem do menu.
 - **Parallel Challenge e Comparison Lab:** a mesma tarefa para mais de um agente ou provedor, para comparar.
 - **Voice Actions:** ditado e comandos de voz.
-- **NEX Proactivity:** sugestões do NEX no HUD.
 - **Design Inspect, Visual Diff e Device Preview:** ferramentas do navegador do Nexus.
 - **Smart Layouts:** organização automática das janelas.
-- **Nex 2.0:** o HUD nativo do Desktop. Não tem chave na tela; para desligar, inicie o Nexus com `NEXUS_FEATURE_NEX_V2=false`. A validação visual em Windows e macOS ainda está pendente.
+- **Nex:** o companheiro do Nexus no Desktop. Não tem chave na tela; para desligar, inicie o Nexus com `NEXUS_FEATURE_NEX_V2=false`. A validação visual em Windows e macOS ainda está pendente.
 
 Quem inicia o Nexus pode fixar a escolha: `NEXUS_FEATURE_<NOME>=true` ou `=false` vence a tela, e `NEXUS_FEATURES_ENABLED=false` desliga todos. O estado de cada um também sai em `GET /api/v1/system/features`.
 
@@ -200,39 +199,20 @@ O [Orquestrador Maestro](https://github.com/IAPro-Community/Orquestrador-Maestro
 é opcional. Sem ele, Direct, Agents, Composer, Flow e Mission continuam sendo
 capacidades do Nexus.
 
-## Mascote oficial: NEX
+## Nex, o companheiro do Desktop
 
-O mascote oficial do IAPro Nexus é **NEX**: robô frontal, flutuante, com visor expressivo, núcleo luminoso e quatro módulos orbitais, em **pixel art retrofuturista 32-bit-inspired**. A arte Compact da linha v1 está integrada à apresentação nativa Mascote do HUD, preservando o logotipo Nexus como marca principal.
+O **Nex** é um robô flutuante que fica na sua área de trabalho. Reage ao que
+acontece no Nexus, avisa quando uma sessão espera resposta e abre essa sessão com um
+clique. Também conversa, brinca e passeia de vez em quando; tudo isso pode ser
+reduzido ou desligado.
 
-O componente `NexPixelSprite.tsx` é a fonte editável do desenho; o build web também exporta SVGs estáticos (`/nex/nex-{idle,working,warning,offline}.svg`) a partir da mesma arte para documentação e divulgação. A versão visual **Standard/Hero** permanece uma evolução de asset, não uma funcionalidade prometida na v1.
+- Existe só como janela nativa do Desktop. O navegador e o celular ficam sem ele.
+- As falas espontâneas são frases prontas: não usam modelo nem gastam cota.
+- Ele só mostra dados que o Nexus já tem. Não consulta provedores nem calcula custo.
+- A validação visual em Windows e macOS ainda está pendente.
 
-→ [Direção visual oficial de NEX](docs/design/NEX_32BIT_VISUAL_CONTRACT.md) · [HUD / status e homologação](docs/product/hud-guardian-v1.md)
+→ [Como funciona](docs/product/hud-guardian-v1.md) · [Direção visual](docs/design/NEX_32BIT_VISUAL_CONTRACT.md) · [Projeção de dados](docs/product/hud.md)
 
-## Nexus HUD
-
-> **Introduzido na linha beta.7 e integrado ao source beta.10.** O HUD não é
-> anunciado como feature multiplataforma certificada sem evidência nativa do SHA de publicação.
-
-**Seu Nexus, sempre visível.** O Nexus HUD projeta o estado operacional já
-mantido pelo Core — Capacity Monitor, ResourceScheduler, Cost Intelligence,
-Agents e Missions — em duas superfícies:
-
-- **Web HUD:** barra/widget persistente no Nexus Web OS, com adaptação mobile;
-- **Desktop HUD:** gadget nativo Wails independente da janela principal.
-
-O HUD é uma projeção, não um segundo monitor. Ele não executa provider probes,
-não recalcula routing no frontend, não estima custo sem evidência e não usa LLM.
-
-```text
-Capacity + Scheduler + Cost + Agents + Missions
-                    ↓
-              HUD Projection
-               ↙          ↘
-        Desktop HUD      Web HUD
-```
-
-Rollout inicial: feature flag `hud`, desligada por padrão. Consulte
-[produto e limitações](docs/product/hud.md).
 ## Superfícies
 
 | Superfície | Uso principal |

@@ -448,7 +448,7 @@
      ],
      "mappingStatus": "source-and-test-referenced",
      "coverage": "unverified",
-      "gap": "Restore da UI substitui apenas modelo e apresentação lógica; WorkspaceSurfaceHost conserva a identidade da superfície. O E2E restaura com runtime ativo e STOPPED, confirma o mesmo runtimeId, estado STOPPED e contador de launches sem aumento. Critério auditado localmente; coverage e verification permanecem pendentes de prova externa no SHA publicado.",
+     "gap": "Restore da UI substitui apenas modelo e apresentação lógica; WorkspaceSurfaceHost conserva a identidade da superfície. O E2E restaura com runtime ativo e STOPPED, confirma o mesmo runtimeId, estado STOPPED e contador de launches sem aumento. Critério auditado localmente; coverage e verification permanecem pendentes de prova externa no SHA publicado.",
      "assertionAudit": "audited"
     }
    ],
@@ -1581,32 +1581,35 @@
      "acceptanceIndex": 0,
      "acceptance": "HUD exibe apenas estado/sinal real de Agent e atenção",
      "sourceRefs": [
-      "web/src/features/hud/NexusHud.tsx"
+      "web/src/nex-v2/nexV2HudHelpers.ts",
+      "web/src/nex-v2/motion/nexFacts.ts"
      ],
      "testRefs": [
       "cmd/nexus-hud/nex_v2_watcher_test.go",
-      "web/src/features/hud/GuardianMascot.test.tsx",
-      "web/src/features/hud/hudModel.test.ts"
+      "web/src/nex-v2/NexGuardianParity.test.tsx",
+      "web/src/nex-v2/motion/nexFacts.test.ts"
      ],
      "mappingStatus": "source-and-test-referenced",
      "coverage": "unverified",
-     "gap": "Auditoria: GuardianMascot.test.tsx afirma que a acao de atencao so aparece para item projetado real e que o mood operacional vem do atlas travado; hudModel.test.ts afirma os estados loading, offline, disabled e ready.",
+     "gap": "Auditoria: nexFacts.test.ts afirma que a primeira leitura nao gera reacao e que cada fato reage uma vez; NexGuardianParity.test.tsx afirma a atencao projetada; nex_v2_watcher_test.go afirma o aviso nativo.",
      "assertionAudit": "audited"
     },
     {
      "acceptanceIndex": 1,
      "acceptance": "Não bloquear janelas; reduced-motion e smoke nativo",
      "sourceRefs": [
-      "web/src/features/hud/NexusHud.tsx"
+      "cmd/nexus-hud/nex_v2.go",
+      "web/src/nex-v2/NexAvatarView.tsx"
      ],
      "testRefs": [
-      "cmd/nexus-hud/nex_v2_watcher_test.go",
-      "web/src/features/hud/GuardianMascot.test.tsx",
-      "web/src/features/hud/hudModel.test.ts"
+      "cmd/nexus-hud/nex_v2_test.go",
+      "internal/desktop/nex_v2_presence_test.go",
+      "web/src/nex-v2/NexAvatarView.visibility.test.tsx",
+      "web/src/nex-v2/NexPresenceApp.shellSync.test.tsx"
      ],
      "mappingStatus": "source-and-test-referenced",
      "coverage": "unverified",
-     "gap": "Auditoria: GuardianMascot.test.tsx afirma motion decorativo desligado e drag por teclado, e nex_v2_watcher_test.go cobre alerta, silencio, intervalo e nova tentativa de aviso; falta smoke nativo no candidato em Windows e macOS.",
+     "gap": "Auditoria: os testes afirmam posicao, arraste, foco preservado no aviso e pausa quando oculto. Smoke em janela real feito so em GNOME isolado (XWayland); Windows e macOS seguem NOT_RUN.",
      "assertionAudit": "partial"
     }
    ],
@@ -1621,31 +1624,36 @@
      "acceptanceIndex": 0,
      "acceptance": "Mascote abre a ação operacional correspondente a evento confirmado",
      "sourceRefs": [
-      "web/src/features/hud/NexPixelSprite.tsx"
+      "web/src/nex-v2/NexNotificationBubble.tsx",
+      "web/src/nex-v2/motion/nexBrain.ts",
+      "internal/desktopcmd/navigation.go"
      ],
      "testRefs": [
-      "web/src/features/hud/mascotModel.test.ts",
-      "web/src/features/hud/nexCompanionBehavior.test.ts"
+      "web/src/nex-v2/NexPresenceApp.shellSync.test.tsx",
+      "web/src/nex-v2/motion/nexBrain.test.ts",
+      "internal/desktopcmd/navigation_test.go"
      ],
      "mappingStatus": "source-and-test-referenced",
      "coverage": "unverified",
-     "gap": "Auditoria: nexCompanionBehavior.test.ts afirma o mapeamento dos oito comportamentos contextuais, a precedencia por status canonico e a recusa de inferir sucesso; mascotModel.test.ts afirma severidade sem celebrar completion nao verificado.",
+     "gap": "Auditoria: NexPresenceApp.shellSync.test.tsx afirma que o balao abre a sessao que espera e que a conclusao reage uma vez; nexBrain.test.ts afirma a precedencia dos estados; navigation_test.go valida o identificador da sessao.",
      "assertionAudit": "audited"
     },
     {
      "acceptanceIndex": 1,
      "acceptance": "Respeitar NEX identity lock, alto contraste e motion reduction",
      "sourceRefs": [
-      "web/src/features/hud/NexPixelSprite.tsx"
+      "web/src/nex-v2/motion/nexPainter.ts",
+      "web/src/nex-v2/NexAvatarView.tsx"
      ],
      "testRefs": [
-      "web/src/features/hud/mascotModel.test.ts",
-      "web/src/features/hud/nexCompanionBehavior.test.ts",
-      "web/src/design-system/theme/theme.test.ts"
+      "web/src/nex-v2/motion/nexArt.test.ts",
+      "web/src/design-system/theme/theme.test.ts",
+      "web/src/nex-v2/motion/nexMotionClock.test.ts",
+      "web/scripts/e2e-nex-accessibility.mjs"
      ],
      "mappingStatus": "source-and-test-referenced",
      "coverage": "unverified",
-     "gap": "Auditoria: mascotModel.test.ts afirma que nao anima quando motion esta desabilitado ou Nexus offline; nexCompanionBehavior.test.ts afirma o identity lock FROZEN NEX-ID-v1 e as invariantes de duas aletas, dois acoplamentos e quatro modulos; theme.test.ts exige contraste AAA >= 7:1 nos presets high-contrast-dark e high-contrast-light para texto, texto suave, muted, subtle e accent sobre fundo e superficie. Falta aceite visual externo no SHA publicado.",
+     "gap": "Auditoria: nexArt.test.ts afirma rostos, poses e atlas da identidade NEX-ID-v2; nexMotionClock.test.ts afirma o ritmo e a parada; o E2E cobre teclado, contraste e movimento reduzido; theme.test.ts exige contraste AAA >= 7:1 nos presets de alto contraste. Falta aceite visual externo no SHA publicado.",
      "assertionAudit": "audited"
     }
    ],

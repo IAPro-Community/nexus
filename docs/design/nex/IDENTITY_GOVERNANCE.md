@@ -1,5 +1,7 @@
 # NEX Identity Lock — modelo final, derivação e governança
 
+> **Lock em vigor: `NEX-ID-v2`, aprovado pelo dono em 31/12/2026** — o mesmo robô refeito em 3D. Ver [registro](approval-records/NEX-ID-v2.md). O texto abaixo descreve a escolha original do personagem.
+>
 > **Decisão atual: personagem principal selecionado em 27/10/2026.** O usuário escolheu explicitamente o robô da prancha retrô-futurista original como **identidade de personagem**, solicitando tratamento em **pixel art detalhada de jogo retrô** e **ampla biblioteca de animações idle**. A seleção do personagem está registrada em `identity-lock.json.selection_record`. O lock geral continua em `CANDIDATE_PENDING_APPROVAL` **somente porque falta o master artístico editável versionado e sua aprovação visual**, não porque a decisão de personagem esteja aberta. O atual sprite Compact pode permanecer como fallback temporário, sem ser apresentado como master final. Veja [direção Retro Game + Idle](RETRO_GAME_IDLE_DIRECTION.md).
 
 ## Intenção
@@ -10,7 +12,7 @@ Eliminar deriva visual: **uma identidade, múltiplas representações**. Uma pe�
 
 1. Após homologação, `identity-lock.json` (status `FROZEN`) + masters editáveis e binários versionados, com SHA-256; essa combinação define **quem é o NEX**.
 2. O contrato existente `../NEX_32BIT_VISUAL_CONTRACT.md` define anatomia permitida e os limites de runtime; não reclassificar situações falsas como estados reais.
-3. `../../..//web/src/features/hud/NexPixelSprite.tsx` (caminho do root: `web/src/features/hud/NexPixelSprite.tsx`) representa a implementação Compact da release, não um master Hero.
+3. O modelo em [model-v2](model-v2/README.md) gera a arte Compact em uso; não é um master Hero.
 4. Pranchas de referência (incluindo JPEGs do usuário), drafts, mockups e saídas de IA **não** são masters; não promover sem aprovação.
 
 ## Estudos complementares em imagens separadas

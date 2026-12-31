@@ -1,6 +1,18 @@
 # NEX Companion 2D — direção Clippy-like (MVP, 2026-11-01)
 
-> **Decisão de produto vigente:** substituir o requisito de giro 360°/motor 3D e de doze artes de animação exclusivas por um **assistente contextual 2D expressivo, discreto e leve**. A implementação pode conservar o catálogo técnico de 12 `idle_*` existente, mas a entrega **não depende de desenhar 12 spritesheets independentes**. O objetivo é a sensação de personagem vivo do antigo Office Assistant (Clippy), **sem copiar os assets, voz, personalidade ou marca da Microsoft**.
+> **Substituído no Desktop em 31/12/2026.** O dono pediu um companheiro presente e
+> falante. No Desktop valem o [desenho do companheiro](../../superpowers/specs/2026-12-31-nex-companheiro-design.md)
+> e o [contrato de animação](../NEX_ANIMATION_CONTRACT.md):
+>
+> - "quieto por padrão" virou **tagarela por padrão**, com ajuste e horário de silêncio;
+> - ele passeia de vez em quando, com opção de desligar;
+> - `NexIdleDirector`, `NexPixelSprite` e `GuardianMascot` não existem mais.
+>
+> Continuam valendo: não copiar o Clippy, não fingir trabalho nem sucesso, não
+> aprovar nada pelo mascote, sem som, offline parado e movimento reduzido
+> respeitado. O restante fica como histórico e referência para o site.
+
+> **Decisão de produto de 2026-11-01:** substituir o requisito de giro 360°/motor 3D e de doze artes de animação exclusivas por um **assistente contextual 2D expressivo, discreto e leve**. A implementação pode conservar o catálogo técnico de 12 `idle_*` existente, mas a entrega **não depende de desenhar 12 spritesheets independentes**. O objetivo é a sensação de personagem vivo do antigo Office Assistant (Clippy), **sem copiar os assets, voz, personalidade ou marca da Microsoft**.
 
 ## 1. Objetivo e não objetivos
 

@@ -64,13 +64,13 @@ O inventário cruza as **48 obrigações**, mais 33 famílias complementares e u
 | FUN-033 [Remote Terminal](../../internal/control/web/handler_terminal.go) | P base | IMPROVE | AAA | Dev remoto · operar o mesmo terminal | WebSocket e lease · entrada simultânea ou obsoleta. Bloquear teclado até confirmar titular e geração. | 001, 041 |
 | FUN-034 [Workspace Sharing](../../internal/control/web/handlers_workspace_sharing.go) | P base | VALIDATE | AAA | Equipe · acompanhar sem tomar o teclado | Grants viewer e revogação · observação de projeto indevido. Exigir ensaio de isolamento e necessidade real. | 006, 075 |
 | FUN-035 [Voice Actions](../../web/src/features/voice/terminalVoice.ts) | P opt. | VALIDATE | AMA | Usuário com barreira de digitação · ditar uma ação | Captura e transcrição · envio indevido ou exposição de fala. Testar com público-alvo, revisão e sem Enter automático. | 001, 037 |
-| FUN-036 [Contextual HUD](../../web/src/features/hud/NexusHud.tsx) | F base | SIMPLIFY | ABA | Dev multitarefa · notar alerta fora da janela | Wails e sinais reais · interrupção ou obstrução. Medir ação útil e preservar opção discreta sem movimento. | 015, 037 |
+| FUN-036 `Contextual HUD` (removido em 31/12/2026) | F base | SIMPLIFY | ABA | Dev multitarefa · notar alerta fora da janela | Wails e sinais reais · interrupção ou obstrução. Medir ação útil e preservar opção discreta sem movimento. | 015, 037 |
 
 ### Contrato · 37 a 48
 
 | ID e âncora de código | Estado | Decisão | I/U/M | Público e valor esperado | Dependência, risco e validação recomendada | Sobreposição ou relação |
 |---|---|---|---|---|---|---|
-| FUN-037 [Nex Operational Companion](../../web/src/features/hud/nexCompanionBehavior.ts) | P base | VALIDATE | ABA | Dev · alcançar uma pendência pelo companheiro | Projeção e preferência · distração e manutenção por plataforma. Avaliar efeito sobre resolução e manter opt-in visual quando aplicável. | 036, 072 |
+| FUN-037 `Nex Operational Companion` (removido em 31/12/2026) | P base | VALIDATE | ABA | Dev · alcançar uma pendência pelo companheiro | Projeção e preferência · distração e manutenção por plataforma. Avaliar efeito sobre resolução e manter opt-in visual quando aplicável. | 036, 072 |
 | FUN-038 [Workspace Recipes](../../web/src/workspace/ArrangeLayoutMenu.tsx) | P base | SIMPLIFY | BBB | Dev · escolher disposição pela atividade | Presets · atalhos equivalentes e receita oculta. Tornar resultado antecipável, preservar comandos salvos. | 008, 009 |
 | FUN-039 [Parallel Challenge](../../internal/control/web/handlers_parallel_challenge.go) | P opt. | MERGE | AAA | Líder · avaliar concorrentes isolados de uma especificação | Plans, runs e custo · comparar resultados pode ser confundido com disparar trabalho. Distinguir avaliação e execução autorizada. | 005, 020 |
 | FUN-040 [Change Collision Detector](../../internal/nexus/change_collision.go) | P base | KEEP | AMA | Equipe · antecipar conflito de alterações | Git base e hunks · colisão incerta tratada como limpa. Exibir incerteza antes de revisão. | 023, 066 |

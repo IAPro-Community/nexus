@@ -1,5 +1,9 @@
 # Nexus HUD
 
+> **31/12/2026:** o Web HUD descrito abaixo foi removido. O HUD existe só como o
+> [Nex, na janela nativa do Desktop](hud-guardian-v1.md). As regras de honestidade e a
+> projeção `GET /api/v1/hud` continuam em vigor; o restante é histórico.
+
 > **Estado atual:** implementação do HUD está na linha `release/v1.0.0`. As referências a M1 e branches anteriores abaixo são histórico de design, não o estado de entrega. A certificação do HUD desktop exige execução nativa no mesmo SHA em Linux, Windows e macOS; veja [suporte de plataformas](../operations/platform-support.md).
 >
 > O Nexus HUD é uma superfície de apresentação. Ele não é um segundo Capacity

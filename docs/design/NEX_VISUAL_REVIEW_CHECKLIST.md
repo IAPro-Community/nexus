@@ -19,7 +19,7 @@
 
 - [ ] `NEX_VISUAL_MANIFEST.json` aponta para arquivos existentes e possui estados corretos.
 - [ ] SVGs podem ser abertos e têm fundo transparente na camada do personagem (a prancha pode ter fundo editorial).
-- [ ] A arte oficial Compact é o componente `NexPixelSprite.tsx`; exports derivam dele.
+- [ ] A arte oficial Compact vem do modelo em `docs/design/nex/model-v2/`; o atlas `web/public/nex/v2/` deriva dele e confere com o hash do lock.
 - [ ] Standard/Hero, caso publicados, têm masters separados e preservam a mesma anatomia.
 - [ ] O original aprovado corresponde ao PNG de 1448 × 1086 e ao SHA-256 `4dff7d9521687f77f666a56dcf04bbe3d04dd4cd895139b1fa98df5f90f35ed5`; se ausente, o manifesto permanece explicitamente pendente.
 - [ ] Assets originais aprovados, quando incorporados, têm arquivo, data, origem, responsável e hash.

@@ -32,7 +32,6 @@ comes back by accident.
 | PARALLEL_CHALLENGE | Parallel comparison operation |
 | COMPARISON_LAB | Comparison/campaign mutations and UI |
 | VOICE_ACTIONS | Voice settings, transcription and capture UI |
-| NEX_PROACTIVITY | Optional proactive suggestions; basic Nex remains |
 | DESIGN_INSPECT | Advanced design inspection |
 | VISUAL_DIFF | Visual comparison |
 | SMART_LAYOUTS | Automatic arrangement, not manual splits or layout storage |

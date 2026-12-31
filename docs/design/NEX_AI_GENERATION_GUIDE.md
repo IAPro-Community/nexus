@@ -7,7 +7,7 @@
 3. [Desenho principal frontal](assets/nex/nex-character-reference.svg)
 4. [Expressões](assets/nex/nex-expression-states.svg)
 5. [Escalas](assets/nex/nex-scales-layout.svg)
-6. [Fonte Compact usada no HUD](../../web/src/features/hud/NexPixelSprite.tsx)
+6. [Modelo-fonte do NEX-ID-v2](nex/model-v2/README.md), que gera o atlas usado no Desktop
 7. [Checklist obrigatório](NEX_VISUAL_REVIEW_CHECKLIST.md)
 
 ## Briefing reutilizável

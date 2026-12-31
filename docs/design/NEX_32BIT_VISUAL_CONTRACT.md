@@ -5,6 +5,19 @@
 **Estética:** pixel art retrofuturista *32-bit-inspired*; pose **frontal** como padrão.  
 **Mascote:** NEX. **Marca institucional:** logotipo Nexus permanece independente.
 
+## Execução atual — `NEX-ID-v2`, 31/12/2026
+
+O dono aprovou o mesmo robô refeito em 3D. O modelo é desenhado antes, em ângulos
+fixos, e montado em tela por Canvas 2D (`web/src/nex-v2/motion/nexPainter.ts`) a
+partir do atlas `web/public/nex/v2/`. O hash fica em
+[identity-lock.json](nex/identity-lock.json) e o registro, em
+[NEX-ID-v2](nex/approval-records/NEX-ID-v2.md). O modelo-fonte está em
+[model-v2](nex/model-v2/README.md).
+
+**O que vem abaixo sobre `NexPixelSprite`, atlas de 128 px e playback CSS é
+histórico da v1**: esse código saiu em 31/12/2026. Continuam valendo a anatomia, a
+paleta, os estados e as proibições.
+
 ## Atualização de direção — 27/10/2026
 
 O usuário confirmou **o robô da prancha NEX apresentada na conversa** como **personagem principal**, mas pediu **uma transposição para pixel art de jogo retrô com detalhamento muito maior** e muitas expressões e **ações de idle**. A identidade do personagem e a direção estética são decisões de produto; a **arte-mestre de produção ainda não foi congelada nem incorporada como binário**. A especificação executável está em [Retro Game + 12 idles](nex/RETRO_GAME_IDLE_DIRECTION.md) e a procedência da imagem principal escolhida está em [identity-lock.json](nex/identity-lock.json), com SHA-256 do arquivo enviado.
@@ -17,7 +30,7 @@ O [pacote de referências pixel art retrô](nex/reference-pack/README.md) docume
 
 **Precedência:** arquivo original selecionado pelo usuário → contratos de identidade e animação → referências conceituais auxiliares → execução atlas/CSS do HUD. O resultado de IA pode conter rótulos imprecisos ou diferenças entre miniaturas e **não é** sprite sheet nem master editável. A interpretação final exige desenho manual com pivôs e revisão humana.
 
-## Atualização de execução — 13/11/2026 (atlas raster locked)
+## Histórico: execução de 13/11/2026 a 31/12/2026 (atlas raster da v1)
 
 A execução do HUD passa a ser o **atlas raster locked NEX-ID-v1** (`web/public/nex/hud-32bit/nex-idle-atlas-128.png`, role `hud_32bit_idle_atlas`, SHA verificado por `verify-nex-visual.mjs`), renderizado por `NexPixelSprite.tsx` com playback CSS `steps(8)` por linha de ação (12 ações × 8 frames de 125 ms — ver [contrato de animação](NEX_ANIMATION_CONTRACT.md)). Os **cinco SVGs de mood** que antes o build exportava em `web/public/nex/` foram **aposentados** (commit `3fe50401`); os moods agora são tratamentos de cor sobre o raster autêntico, declarados no [manifesto](NEX_VISUAL_MANIFEST.json). A anatomia é garantida pelo SHA do atlas, não por seletores de camadas SVG. O aceite visual do owner sobre o atlas/HUD segue **pendente** e é gate da release.
 
@@ -39,7 +52,7 @@ Os mesmos olhos, proporções, módulos, cores e perfil devem permanecer constan
 
 | Artefato | Status de decisão | Fonte e finalidade |
 | --- | --- | --- |
-| NEX Compact | **Arte oficial da v1 em source** | `web/src/features/hud/NexPixelSprite.tsx` — renderiza o atlas raster locked NEX-ID-v1 (frames 128×128), exibido em ~92px no HUD |
+| NEX Compact | **Arte oficial em source (`NEX-ID-v2`)** | `web/src/nex-v2/motion/nexPainter.ts` com o atlas `web/public/nex/v2/`, exibido de 128 a 192 px na janela nativa |
 | NEX Standard | **Estilo oficial, master específico ainda não publicado** | versão futura 128–256px otimizada para interface, onboarding e docs |
 | NEX Hero | **Estilo oficial, master específico ainda não publicado** | versão futura 256px+ para site e marketing |
 | Ilustrações conceituais | Referências aprovadas de linguagem, **não sprites exportáveis** | pranchas do processo de design |
@@ -59,7 +72,7 @@ Não introduzir uma nova identidade visual substituindo a marca principal, nem p
 
 ## Contrato operacional da v1
 
-O *Guardian* permanece um **modo de apresentação do HUD**. NEX não é um agente, não executa tarefas nem determina routing. Estados honestos derivados da projeção canônica:
+NEX é uma **apresentação** do estado do Nexus. Não é um agente, não executa tarefas nem determina routing. Estados honestos derivados da projeção canônica:
 
 - `idle`: olhos contentes, flutuação sutil, pulsação lenta do núcleo.
 - `working`: olhos concentrados, núcleo e módulos com pulso mais rápido.
@@ -67,9 +80,9 @@ O *Guardian* permanece um **modo de apresentação do HUD**. NEX não é um agen
 - `critical`: olhos em vermelho-rosa `#FF496C`, acionados exclusivamente quando o Companion recebe evidência crítica da projeção canônica (falha/atenção prioritária).
 - `offline`: brilho reduzido, olhos neutros, **sem loop que simule atividade**.
 
-As animações CSS são de apresentação, não barras de progresso de execução; o estado `verified` não é inferido de `working`. Estados como `thinking`, `routing` e `success` somente poderão ser ligados a telemetria própria futuramente.
+As animações são de apresentação, não barras de progresso de execução; o estado `verified` não é inferido de `working`. Estados como `thinking`, `routing` e `success` somente poderão ser ligados a telemetria própria futuramente.
 
-A implementação atual usa playback CSS de frames do atlas raster locked, sem WebGL ou rede; favorece `prefers-reduced-motion: reduce`, renderização pixelada e mantém o texto acessível no controle pai. O HUD conserva BAR/MASCOT/TRAY, ponte nativa, preferências e geometria.
+A implementação atual desenha em Canvas 2D, sem WebGL nem rede. Respeita `prefers-reduced-motion: reduce` e mantém o texto acessível no controle pai.
 
 
 ## Atlas visual versionado para humanos e outras IAs
@@ -92,12 +105,12 @@ A linha 1.0 vincula `idle`, `working`, `warning`, `critical` e `offline` a evid�
 
 ![NEX em usos Compact, Standard e Hero](assets/nex/nex-scales-layout.svg)
 
-O Compact usado pelo HUD executa o atlas raster locked NEX-ID-v1. As representações acima são *estudos de aplicação*, e não a publicação de masters Standard/Hero.
+O Compact usado na janela nativa executa o atlas `NEX-ID-v2`. As representações acima são *estudos de aplicação*, e não a publicação de masters Standard/Hero.
 
 ### Hierarquia de autoridade e resolução de conflitos
 
 1. Este **contrato** determina anatomia, pose, paleta, linguagem e proibições.
-2. `web/src/features/hud/NexPixelSprite.tsx` é a fonte executável do NEX **Compact**, não uma autoridade para redesenhar o personagem ou limitar a arte Hero.
+2. O modelo em `docs/design/nex/model-v2/` é a fonte editável do NEX **Compact**; `web/src/nex-v2/motion/nexPainter.ts` só o monta em tela. Nenhum dos dois autoriza redesenhar o personagem.
 3. As [referências desenhadas versionadas](assets/nex/README.md) orientam criação por humanos e IAs, mas **não são recortes perfeitos** das imagens conceituais geradas anteriormente.
 4. Os cinco SVGs de mood (`idle`, `working`, `warning`, `critical`, `offline`) foram **aposentados da execução** em 13/11/2026 (commit `3fe50401`): os estados do Compact agora são o atlas locked + tratamentos de cor declarados no manifesto. Nenhum export do Compact deve ser promovido a arte Hero.
 5. A **prancha raster original aprovada** foi localizada e sua proveniência registrada no manifesto: PNG 1448 × 1086, SHA-256 `4dff7d9521687f77f666a56dcf04bbe3d04dd4cd895139b1fa98df5f90f35ed5`. Seus bytes **ainda não estão commitados**; usar `node scripts/import-nex-concept.mjs --source <arquivo-original.png>` para importar com validação estrita antes de criar o commit. Não afirmar que o PNG está versionado enquanto o manifesto marcar `IDENTIFIED_BINARY_NOT_VERSIONED`.
@@ -119,7 +132,7 @@ Não criar diferentes personagens para Compact, Standard e Hero. Alterações de
 
 ## Governança da arte e consistência
 
-- `NexPixelSprite.tsx` é a fonte editável de NEX Compact, inclusive as variações por mood. Ajustes de anatomia devem atualizar testes.
+- Ajustes de anatomia partem do modelo em `docs/design/nex/model-v2/` e pedem nova versão do lock.
 - Criações futuras de Standard/Hero partem das **proporções e silhueta acima**; não gerar cada estado independentemente e publicar como arte final.
 - A migração do Compact para PNG/sprite sheet **aconteceu** (atlas locked NEX-ID-v1, role `hud_32bit_idle_atlas`): a anatomia é garantida pelo SHA do atlas, verificado por `verify-nex-visual.mjs`. Pivôs, coordenadas e quantidade de módulos não variam.
 - Os ícones de sistema operacional, tray e favicon **continuam exibindo o símbolo institucional do Nexus**, não uma cabeça pixelada pequena e ilegível.
@@ -127,14 +140,14 @@ Não criar diferentes personagens para Compact, Standard e Hero. Alterações de
 
 ## Animação articulada oficial da v1
 
-O [contrato de animação NEX](NEX_ANIMATION_CONTRACT.md) define as 12 ações de idle derivadas do raster aprovado, preservando a anatomia canônica (aletas, quatro módulos magnéticos, olhos, núcleo, sombra e órbita **dentro dos frames do raster**) sem mudar a posição frontal nem criar um novo mecanismo de telemetria. O movimento é playback de frames do atlas raster locked — 12 ações × 8 frames a 125 ms, via CSS `steps()` por linha do atlas; a âncora do sprite nunca recebe transform. Os cinco estados visuais continuam sendo `idle`, `working`, `warning`, `critical` e `offline`. A preferência explícita de animação desligada e `prefers-reduced-motion` devem congelar também hover e subcomponentes mesmo quando houver estilos específicos por estado.
+O [contrato de animação](NEX_ANIMATION_CONTRACT.md) define estados, gestos, ritmo e movimento reduzido da execução atual.
 
 ## Gates de homologação (independentes da aprovação visual)
 
 O visual foi **aprovado como direção de produto**, mas a release binária **não está automaticamente homologada**.
 
 1. `bun run --cwd web quality:full` e build frontend no mesmo SHA.
-2. HUD nativo Windows/macOS/Linux (X11 e Wayland), transparência real, hit testing, alça de arraste e troca BAR↔MASCOT↔TRAY.
+2. Janela nativa em Windows, macOS e Linux (X11 e Wayland): transparência real, arraste, foco, passeio e troca de tamanho.
 3. Escalas DPI 100%, 125% e 150%: legibilidade, recorte, aliasing, dimensões ~108x112 DIP.
 4. Estados idle/working/warning/critical/offline e `prefers-reduced-motion`: ausência de flicker, loops artificiais ou falsos alertas.
 5. Documentação de evidência, SHA, artefatos e rollback. **Sem certificar Windows/macOS/Linux por inspeção estática de source.**

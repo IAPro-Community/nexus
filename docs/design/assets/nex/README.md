@@ -20,7 +20,7 @@ Estas ilustrações estão **versionadas no repositório** para facilitar o uso 
 ## Autoridade e procedência
 
 - A decisão autoritativa é `docs/design/NEX_32BIT_VISUAL_CONTRACT.md`.
-- O **source executável do Compact** é `web/src/features/hud/NexPixelSprite.tsx`.
+- A **fonte do Compact** é o modelo em `docs/design/nex/model-v2/`.
 - Os três SVGs desta pasta são **desenhos vetoriais auxiliares derivados da especificação**, não copias pixel a pixel das pranchas conceituais geradas anteriormente no chat. Não tratá-los como prova de fidelidade absoluta, e não recortar os SVGs como sprite sheets animados.
 - A **prancha original aprovada** foi identificada: `guia_visual_oficial_do_mascote_nex.png`, 1448 × 1086, SHA-256 `4dff7d9521687f77f666a56dcf04bbe3d04dd4cd895139b1fa98df5f90f35ed5`. Ela ainda precisa ser importada no repositório. Use `node scripts/import-nex-concept.mjs --source <arquivo-original.png>` e inclua o PNG e o manifesto modificado em um commit. Não substitua por imagens comprimidas, miniaturas ou desenhos aproximados. Não fabricar um PNG com nome de arte oficial a partir de uma miniatura.
 - O logo institucional Nexus não deve ser substituído pelo mascote.

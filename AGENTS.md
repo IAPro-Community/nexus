@@ -138,14 +138,14 @@ Scopes: terminal, chat, flow, agents, providers, quota, workspace, settings, web
 
 ## 6. Mascote oficial NEX — paridade visual obrigatória
 
-Em qualquer tarefa sobre **mascote, HUD Guardian, onboarding com NEX, sprites, animações, ilustrações de docs ou arte do site**:
+Em qualquer tarefa sobre **mascote, janela do Nex, onboarding com NEX, sprites, animações, ilustrações de docs ou arte do site**:
 
 1. Leia [contrato visual de NEX](docs/design/NEX_32BIT_VISUAL_CONTRACT.md), [manifesto de máquina](docs/design/NEX_VISUAL_MANIFEST.json) e [pranchas](docs/design/assets/nex/README.md) **antes** de gerar/modificar artes.
 2. Use [guia de handoff para IA](docs/design/NEX_AI_GENERATION_GUIDE.md) e [checklist](docs/design/NEX_VISUAL_REVIEW_CHECKLIST.md). Sem inspeção do material, **não alegue fidelidade ou identidade oficial**.
 3. NEX é **um único robô frontal, 32-bit-inspired**, com duas aletas, dois acoplamentos laterais, um núcleo circular e quatro módulos orbitais destacados (dois laterais, dois inferiores). Não trocar por mascote genérico, nem alterar a marca Nexus.
 4. Preserve o Core, os estados observados `idle/working/warning/critical/offline`, a acessibilidade e o modo sem animações; não inferir sucesso ou progresso.
 5. Para código ou documentação que altera NEX, execute `node scripts/verify-nex-visual.mjs`, anexe antes/depois e registre divergências, além dos gates habituais.
-6. Para modificar movimentos, inspecione também [contrato de animação](docs/design/NEX_ANIMATION_CONTRACT.md): movimentos só em camadas internas, nunca no transform de âncora dos módulos; o modo sem animações e `prefers-reduced-motion` precisam desativar tudo, inclusive hover.
+6. Para modificar movimentos, inspecione também [contrato de animação](docs/design/NEX_ANIMATION_CONTRACT.md): o movimento acontece dentro do canvas, nunca no elemento da página; o modo sem animações e `prefers-reduced-motion` precisam desativar tudo, inclusive hover.
 7. Standard/Hero ainda não têm masters de produção; **não** descrever pranchas auxiliares como arte raster original aprovada nem como screenshot real.
 
 ## Direção Hero de alta fidelidade (28/10/2026)
@@ -153,7 +153,7 @@ Em qualquer tarefa sobre **mascote, HUD Guardian, onboarding com NEX, sprites, a
 **Regra:** o desenho SVG anterior do NEX não passou na comparação perceptual com o PNG. Antes de redesenhar novamente, consultar `docs/design/nex/hybrid-v1/README.md` e `asset-manifest.json`: a abordagem preferida para o site preserva o PNG original como raster e anima recortes autênticos (2 olhos, 4 módulos e reflexos de aletas). Não alegar que a existência dos arquivos em manifesto significa que os bytes já foram commitados. A revisão visual é obrigatória antes de substituir assets do site/HUD. Atlas 360° continua pendente da produção de perspectivas reais.
 
 ## 7. NEX Identity Lock — congelamento após aprovação humana
-**Direção escolhida em 27/10/2026:** manter o personagem robô original selecionado pelo usuário, reinterpretá-lo em pixel art HD retrô de game (não filtro aplicado ao SVG) e criar 12 ações de idle detalhadas. Leia `docs/design/nex/RETRO_GAME_IDLE_DIRECTION.md` e `docs/design/nex/identity-lock.json.selection_record`; não propor outra silhueta. O lock `NEX-ID-v1` está `FROZEN` para a **execução atual** (raster aprovado + atlas hud locked, hashes registrados); o **master retro HD editável** e o aceite visual final do sprite seguem pendentes — não declarar código atual como retro HD concluído nem propor outra silhueta.
+**Direção escolhida em 27/10/2026:** manter o personagem robô original selecionado pelo usuário, reinterpretá-lo em pixel art HD retrô de game (não filtro aplicado ao SVG) e criar 12 ações de idle detalhadas. Leia `docs/design/nex/RETRO_GAME_IDLE_DIRECTION.md` e `docs/design/nex/identity-lock.json.selection_record`; não propor outra silhueta. O lock em vigor é o `NEX-ID-v2`: o mesmo robô refeito em 3D, aprovado pelo dono em 31/12/2026 (modelo em `docs/design/nex/model-v2/`, atlas em `web/public/nex/v2/`). O v1 fica em `previous_locks`. Não propor outra silhueta.
 
 - O documento `docs/design/nex/IDENTITY_GOVERNANCE.md`, o manifesto `docs/design/nex/identity-lock.json` e as instruções `docs/design/nex/AGENTS.md` regem **toda nova arte NEX** (site, animação, HUD, agentes, avatar e campanhas).
 - A identidade atual segue os contratos da seção 6; as referências recentes são **candidatas**, não um novo master aprovado. Não substitua o sprite da release por artes de conversa.
@@ -162,7 +162,7 @@ Em qualquer tarefa sobre **mascote, HUD Guardian, onboarding com NEX, sprites, a
 
 ## 8. NEX — entrega conjunta obrigatória HUD + Site
 
-**Exceção decidida pelo dono em 30/12/2026:** o Nex 2.0 é o HUD padrão do Desktop e o HUD anterior foi removido. Não recriar o HUD antigo nem desligar `NEX_V2` por padrão. A validação visual continua pendente e a política da página pública abaixo não muda. Ver [registro da decisão](docs/design/nex/approval-records/NEX-V2-DEFAULT-20261230.md).
+**Exceção decidida pelo dono em 30 e 31/12/2026:** o Nex é o único HUD do Desktop e existe só como janela nativa; o HUD anterior e o widget da página foram removidos. É tagarela e passeia por padrão, com ajuste. Não recriar o HUD antigo nem desligar `NEX_V2` por padrão. A validação visual continua pendente e a política da página pública abaixo não muda. Ver [registro da decisão](docs/design/nex/approval-records/NEX-V2-DEFAULT-20261230.md) e [desenho do companheiro](docs/superpowers/specs/2026-12-31-nex-companheiro-design.md).
 
 A decisão final do usuário é **não inserir NEX na página pública até o pacote completo estar pronto nas duas superfícies**. Antes de alterar o mascote, leia [plano completo](docs/design/nex/COMPLETE_DELIVERY_PLAN.md) e [gates rastreáveis](docs/design/nex/RELEASE_READINESS.json).
 

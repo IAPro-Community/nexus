@@ -4,6 +4,11 @@
 
 **Contrato vigente:** [COMPANION_2D_CLIPPY_LITE.md](COMPANION_2D_CLIPPY_LITE.md). **Catálogo histórico de 12 idles:** [RETRO_GAME_IDLE_DIRECTION.md](RETRO_GAME_IDLE_DIRECTION.md) — pode permanecer implementado e evoluir, sem exigir 12 sprite sheets exclusivos. **Giro futuro:** [MOTION_ARCHITECTURE_V2.md](MOTION_ARCHITECTURE_V2.md) / issue #129.
 
+> **Atualização de 31/12/2026:** no Desktop, a parte de HUD deste plano foi
+> substituída pelo [desenho do companheiro](../../superpowers/specs/2026-12-31-nex-companheiro-design.md).
+> `NexIdleDirector`, `NexPixelSprite`, `GuardianMascot` e `mascotModel.ts` foram
+> removidos. As regras do site público e o gate conjunto continuam valendo.
+
 ## Por que reduzir
 
 O repositório já contém a execução do atlas raster locked (`NexIdleDirector`, `NexPixelSprite`, `GuardianMascot`), referências raster verificáveis, um laboratório de Hero e um catálogo de gestos. Produzir um modelo 3D, 16 novas vistas ou outro motor antes de provar a usabilidade gastaria recursos sem resolver o problema principal: reagir com clareza aos estados reais do produto.

@@ -310,7 +310,7 @@ Depende de M1 e da matriz de capacidades nativas. Responsáveis propostos inclue
 
 ## M3 · Resolver tarefas com controle do usuário
 
-Depende de C01, C02 e U03. Reutilizar [propostas](../../internal/control/web/nex_action_intents.go), [recibos](../../internal/control/web/handlers_nex_actions.go) e [proatividade](../../internal/control/web/handlers_nex_proactivity.go). O modelo não recebe acesso livre a shell ou credenciais.
+Depende de C01, C02 e U03. Reutilizar [propostas](../../internal/control/web/nex_action_intents.go), [recibos](../../internal/control/web/handlers_nex_actions.go) e `proatividade` (removido em 31/12/2026). O modelo não recebe acesso livre a shell ou credenciais.
 
 | Pedido                     | Como atender                                                        | Limite e prova                                                      |
 | -------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------- |
