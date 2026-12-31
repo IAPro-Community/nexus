@@ -11,7 +11,7 @@ a `1.1.0-beta.1`, já com as correções de segurança de 31/12.
 
 - Vale para a pré-versão `v1.1.0-beta.2`, publicada como teste sem assinatura.
 - Vale para o código em `preview_channel.candidate_commit` do
-  `RELEASE_READINESS.json` (`068e3350c9f5c3e9db2bef7e6b8db1ae95a063e7`), seguido apenas
+  `RELEASE_READINESS.json` (`36f2af7aaa278898327af6e0d45c4c5eb5a36fbd`), seguido apenas
   de mudanças em `docs/` e `DEV/`.
 - Desde a `1.1.0-beta.1`, o NEX mudou no commit `2751e33d`, que corrige o corte
   ao trocar o modo pela bandeja.
@@ -26,6 +26,13 @@ criar a release. O número `1.1.0-beta.2` foi mantido, e o código passou a incl
 a correção da troca de conta no Windows (`109b5fc3`), que o dono pediu em
 seguida: "corrige o teste intermitente do Windows". O NEX não mudou entre as
 duas gerações.
+
+## Terceira geração
+
+A segunda geração, no commit `972ec159`, também não foi publicada: o GitHub não
+tinha máquina macOS arm64 disponível. O código passou a incluir a troca do
+terminal do Windows para o IAPro-SDK (`eb300bef`) e a correção da tela de sessão
+expirada no Desktop (`36f2af7a`), relatada pelo dono. O NEX não mudou.
 
 ## Fora do alcance
 
