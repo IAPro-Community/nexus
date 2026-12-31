@@ -20,6 +20,9 @@ import (
 const (
 	directContainmentRoleEnv  = "NEXUS_DIRECT_CONTAINMENT_ROLE"
 	directContainmentReadyEnv = "NEXUS_DIRECT_CONTAINMENT_READY"
+	// The provider returns only after this file exists, so the test decides
+	// when the subtree may drain instead of racing it.
+	directContainmentFinishEnv = "NEXUS_DIRECT_CONTAINMENT_FINISH"
 )
 
 // TestDirectContainmentProviderHelper is the provider and detached descendant
@@ -55,9 +58,9 @@ func TestDirectContainmentProviderHelper(t *testing.T) {
 	if err := child.Start(); err != nil {
 		os.Exit(5)
 	}
-	deadline := time.Now().Add(15 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for {
-		if _, err := os.Stat(ready); err == nil {
+		if _, err := os.Stat(os.Getenv(directContainmentFinishEnv)); err == nil {
 			return
 		}
 		if time.Now().After(deadline) {
@@ -87,10 +90,12 @@ func TestDirectProfileRunUsesContainmentAndReleasesReservation(t *testing.T) {
 		t.Fatalf("admit direct execution: %v", err)
 	}
 	ready := filepath.Join(t.TempDir(), "descendant-ready")
+	finish := filepath.Join(t.TempDir(), "provider-finish")
 	ctx := profilepolicy.WithAdmission(context.Background(), admission)
 	env := append(os.Environ(),
 		directContainmentRoleEnv+"=provider",
 		directContainmentReadyEnv+"="+ready,
+		directContainmentFinishEnv+"="+finish,
 	)
 	exe, err := os.Executable()
 	if err != nil {
@@ -127,6 +132,9 @@ func TestDirectProfileRunUsesContainmentAndReleasesReservation(t *testing.T) {
 	}
 	if err := profilepolicy.SetMonitoringOnly("codex", "direct", true); !errors.Is(err, profilepolicy.ErrProfileBusy) {
 		t.Fatalf("monitoring activation must refuse while the supervisor owns a live subtree, got %v", err)
+	}
+	if err := os.WriteFile(finish, nil, 0600); err != nil {
+		t.Fatal(err)
 	}
 
 	select {

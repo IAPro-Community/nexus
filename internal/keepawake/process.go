@@ -10,7 +10,7 @@ import (
 )
 
 // A helper refused by the system ends almost at once; this is how long it gets.
-const helperSettle = 200 * time.Millisecond
+var helperSettle = 200 * time.Millisecond
 
 // hold runs a helper that keeps the request for as long as it lives. Its input
 // is a pipe from this process, so it also ends if Nexus is killed.
