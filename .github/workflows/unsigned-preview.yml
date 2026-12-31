@@ -48,6 +48,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev pkg-config
           pkg-config --exists gtk+-3.0 webkit2gtk-4.1 libsoup-3.0 gio-unix-2.0
+      # Same as ci.yml: Ubuntu 24.04 blocks the namespaces the sandbox tests need.
+      - name: Allow unprivileged user namespaces for sandbox tests
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - name: Verify and build
         shell: bash
         run: |
