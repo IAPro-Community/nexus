@@ -280,7 +280,13 @@ export async function initSession(): Promise<BrowserSession> {
                 },
               });
               if (res.ok) {
-                const data = await res.json();
+                const data = (await res.json()) as BrowserSession;
+                if (!data.authenticated) {
+                  const renewed = await renewDesktopSession();
+                  if (renewed) return renewed;
+                  notifySessionExpired();
+                  return { authenticated: false };
+                }
                 if (data.csrf_token) csrfToken = data.csrf_token;
                 return {
                   authenticated: true,
@@ -424,21 +430,36 @@ export async function pairWithAccessCode(code: string): Promise<AccessCodePairRe
 // server cannot be asked, which proves nothing about the session.
 async function probeCurrentSession(): Promise<BrowserSession | null> {
   if (!sessionProbeInFlight) {
-    const headers: Record<string, string> = { Accept: 'application/json' };
-    if (desktopAuthToken) headers.Authorization = `Bearer ${desktopAuthToken}`;
-    sessionProbeInFlight = fetch('/api/v1/session', { headers })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`Session probe failed: HTTP ${res.status}`);
-        const current = (await res.json()) as BrowserSession;
-        if (!current.authenticated) return null;
-        if (current.csrf_token) csrfToken = current.csrf_token;
-        return current;
-      })
+    sessionProbeInFlight = readCurrentSession()
+      .then((current) => current ?? renewDesktopSession())
       .finally(() => {
         sessionProbeInFlight = null;
       });
   }
   return sessionProbeInFlight;
+}
+
+async function readCurrentSession(): Promise<BrowserSession | null> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (desktopAuthToken) headers.Authorization = `Bearer ${desktopAuthToken}`;
+  const res = await fetch('/api/v1/session', { headers });
+  if (!res.ok) throw new Error(`Session probe failed: HTTP ${res.status}`);
+  const current = (await res.json()) as BrowserSession;
+  if (!current.authenticated) return null;
+  if (current.csrf_token) csrfToken = current.csrf_token;
+  return current;
+}
+
+// The desktop window lives longer than its session: the service restarts, or
+// the session goes idle overnight. The app can sign in again by itself, so the
+// person is only asked when that fails too.
+async function renewDesktopSession(): Promise<BrowserSession | null> {
+  if (!isDesktopApp()) return null;
+  const info = await getPlatformBridge().renewBootstrapInfo?.();
+  if (!info?.sessionToken) return null;
+  setDesktopAuth(info.sessionToken, info.serverUrl);
+  if (info.csrfToken) csrfToken = info.csrfToken;
+  return readCurrentSession();
 }
 
 export async function rotateSession(): Promise<BrowserSession> {

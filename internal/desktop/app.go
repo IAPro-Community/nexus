@@ -137,7 +137,12 @@ func (a *App) GetBootstrapInfo() BootstrapInfo {
 // RefreshBootstrapFromCore re-attaches to any live loopback Web Core and updates
 // cached session/CSRF tokens when the external Core restarted or rotated auth.
 func (a *App) RefreshBootstrapFromCore() (BootstrapInfo, error) {
-	state, err := web.ReadListenState()
+	// Requests still go to the Core this window is attached to, so its session
+	// must come from there. Another live Core only counts once that one is gone.
+	state, err := web.ListenStateForURL(a.GetBootstrapInfo().ServerURL)
+	if err != nil {
+		state, err = web.ReadListenState()
+	}
 	if err != nil {
 		return a.GetBootstrapInfo(), err
 	}

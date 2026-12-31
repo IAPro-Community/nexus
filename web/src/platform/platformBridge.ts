@@ -21,6 +21,8 @@ export interface PlatformBridge {
   getSystemTheme(): Promise<'light' | 'dark' | 'unknown'>;
 
   getBootstrapInfo?(): Promise<DesktopBootstrapInfo | null>;
+  /** Signs in to the running service again; null when it cannot be reached. */
+  renewBootstrapInfo?(): Promise<DesktopBootstrapInfo | null>;
 
   startNativeVoiceCapture?(): Promise<void>;
   stopNativeVoiceCapture?(): Promise<NativeVoiceRecording>;

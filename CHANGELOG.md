@@ -28,6 +28,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 
 ### Correções
 
+- **Desktop:** a janela entra de novo sozinha quando a sessão vence ou o serviço
+  reinicia, em vez de parar em "Sessão Expirada ou Não Autenticada".
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a
   escolha de agentes.
 - No celular, o terminal não perde nem repete letras.

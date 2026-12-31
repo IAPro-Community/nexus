@@ -58,6 +58,18 @@ export class DesktopBridge implements PlatformBridge {
     return null;
   }
 
+  async renewBootstrapInfo(): Promise<DesktopBootstrapInfo | null> {
+    try {
+      const info = await appV3.refreshBootstrapFromCore();
+      if (!info?.serverUrl || !info.sessionToken) return null;
+      this.cachedBootstrap = info;
+      return info;
+    } catch (err) {
+      console.warn('Wails v3 App.RefreshBootstrapFromCore error:', err);
+      return null;
+    }
+  }
+
   getCapabilities(): PlatformCapabilities {
     return (
       this.cachedCapabilities ?? {

@@ -443,6 +443,69 @@ describe('api request layer', () => {
     });
   });
 
+  describe('desktop session the service no longer accepts', () => {
+    const stubDesktop = (renewed: string | null) => {
+      const dispatchEvent = vi.fn();
+      const renewBootstrapInfo = vi.fn(async () =>
+        renewed
+          ? { serverUrl: 'http://127.0.0.1:13000', sessionToken: renewed, csrfToken: 'new-csrf' }
+          : null,
+      );
+      setPlatformBridge({
+        ...new WebBridge(),
+        kind: 'desktop',
+        getBootstrapInfo: async () => ({
+          serverUrl: 'http://127.0.0.1:13000',
+          sessionToken: 'old-session',
+          csrfToken: 'old-csrf',
+        }),
+        renewBootstrapInfo,
+      } as unknown as PlatformBridge);
+      vi.stubGlobal('window', {
+        go: {},
+        location: { protocol: 'wails:' },
+        localStorage: { length: 0, key: () => null, getItem: () => null, removeItem: vi.fn() },
+        dispatchEvent,
+      });
+      const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+        const accepted =
+          new Headers(init?.headers).get('Authorization') === 'Bearer renewed-session';
+        if (path === '/api/v1/session') {
+          return Response.json({ authenticated: accepted, csrf_token: accepted ? 'new-csrf' : '' });
+        }
+        return accepted
+          ? Response.json([{ id: 'w1' }])
+          : Response.json({ error: 'unauthorized' }, { status: 401 });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      return { dispatchEvent, renewBootstrapInfo };
+    };
+
+    it('signs in again when the window opens', async () => {
+      const { dispatchEvent } = stubDesktop('renewed-session');
+      await expect(initSession()).resolves.toMatchObject({ authenticated: true });
+      await expect(api.getWorkspaces()).resolves.toEqual([{ id: 'w1' }]);
+      expect(dispatchEvent).not.toHaveBeenCalled();
+    });
+
+    it('signs in once for simultaneous requests and repeats them', async () => {
+      const { dispatchEvent, renewBootstrapInfo } = stubDesktop('renewed-session');
+      setDesktopAuth('old-session', 'http://127.0.0.1:13000');
+      await expect(Promise.all([api.getWorkspaces(), api.getWorkspaces()])).resolves.toEqual([
+        [{ id: 'w1' }],
+        [{ id: 'w1' }],
+      ]);
+      expect(renewBootstrapInfo).toHaveBeenCalledTimes(1);
+      expect(dispatchEvent).not.toHaveBeenCalled();
+    });
+
+    it('reports the expired session only when signing in again fails', async () => {
+      const { dispatchEvent } = stubDesktop(null);
+      await expect(initSession()).resolves.toEqual({ authenticated: false });
+      expect(dispatchEvent).toHaveBeenCalled();
+    });
+  });
+
   it('allows HTTPS tunnel bootstrap before checking an existing browser cookie', async () => {
     const replaceState = vi.fn();
     vi.stubGlobal('window', {

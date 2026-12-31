@@ -1005,6 +1005,22 @@ func (a *AuthManager) ExchangeLocalBootstrapToken(token string) (*Session, bool)
 	return a.newSessionLocked(a.effectiveExposureLocked())
 }
 
+// RenewLocalBootstrapToken replaces the process bootstrap token and restarts its
+// lifetime. The new token is only for this machine: it counts as already used
+// for the one-time remote exchange.
+func (a *AuthManager) RenewLocalBootstrapToken() (string, error) {
+	bytes := make([]byte, 32)
+	if _, err := io.ReadFull(a.entropyReader(), bytes); err != nil {
+		return "", err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.bootstrapToken = hex.EncodeToString(bytes)
+	a.bootstrapCreatedAt = a.now()
+	a.usedBootstrap = true
+	return a.bootstrapToken, nil
+}
+
 // newSessionLocked mints and registers a fresh session for a bootstrap or
 // pairing exchange. Sessions minted under PUBLIC_REMOTE / PRIVATE_NETWORK are
 // never persisted.

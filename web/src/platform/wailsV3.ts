@@ -80,6 +80,7 @@ function call<T>(service: 'App' | 'HUDController', method: string, ...args: unkn
 
 export const appV3 = {
   getBootstrapInfo: () => call<DesktopBootstrapInfo>('App', 'GetBootstrapInfo'),
+  refreshBootstrapFromCore: () => call<DesktopBootstrapInfo>('App', 'RefreshBootstrapFromCore'),
   getCapabilities: () => call<PlatformCapabilities>('App', 'GetCapabilities'),
   getDesktopAutoStartEnabled: () => call<boolean>('App', 'GetDesktopAutoStartEnabled'),
   setDesktopAutoStartEnabled: (enabled: boolean) =>

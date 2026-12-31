@@ -69,6 +69,7 @@ type Server struct {
 	api                *APIHandler
 	terminal           *TerminalHub
 	browsers           *browsercontrol.Manager
+	bootstrapMu        sync.RWMutex // guards bootstrap, renewed while serving
 	bootstrap          string
 	url                string
 	pid                int
@@ -291,16 +292,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		WriteTimeout: 120 * time.Second,
 	}
 
-	if err := writeListenState(ListenState{
-		URL:             s.url,
-		BootstrapURL:    s.BootstrapURL(),
-		BootstrapToken:  s.bootstrap,
-		PID:             s.pid,
-		Loopback:        loopback,
-		ManagerInternal: s.managerInternal,
-	}); err != nil {
-		fmt.Fprintf(os.Stderr, "nexus web: failed to write listen state: %v\n", err)
-	}
+	s.publishListenState()
 
 	// Register nexus.localhost in /etc/hosts only when explicitly opted in via
 	// NEXUS_ENABLE_HOSTS_FILE=1. Modern systems resolve *.localhost via RFC 6761
@@ -914,14 +906,59 @@ func (s *Server) URL() string {
 func (s *Server) BootstrapURL() string {
 	// The token lives in the browser fragment. The SPA exchanges it through
 	// POST, so it never travels in an HTTP request URL or server access log.
-	return s.url + "/#nexus_bootstrap=" + s.bootstrap
+	return s.url + "/#nexus_bootstrap=" + s.BootstrapToken()
 }
 
 // BootstrapToken returns the bootstrap token for trusted local programmatic
 // clients. Browser launches carry it only in a fragment, which is removed by
 // the SPA before normal navigation and is never sent in an HTTP request.
 func (s *Server) BootstrapToken() string {
+	s.bootstrapMu.RLock()
+	defer s.bootstrapMu.RUnlock()
 	return s.bootstrap
+}
+
+func (s *Server) publishListenState() {
+	if err := writeListenState(ListenState{
+		URL:             s.url,
+		BootstrapURL:    s.BootstrapURL(),
+		BootstrapToken:  s.BootstrapToken(),
+		PID:             s.pid,
+		Loopback:        s.loopback,
+		ManagerInternal: s.managerInternal,
+	}); err != nil {
+		fmt.Fprintf(os.Stderr, "nexus web: failed to write listen state: %v\n", err)
+	}
+}
+
+// renewLocalBootstrap replaces the token local programs sign in with. Each
+// token still expires, but a service that stays up for days keeps a valid one
+// on disk for the Desktop, the HUD and `nexus web open`.
+func (s *Server) renewLocalBootstrap() error {
+	token, err := s.auth.RenewLocalBootstrapToken()
+	if err != nil {
+		return err
+	}
+	s.bootstrapMu.Lock()
+	s.bootstrap = token
+	s.bootstrapMu.Unlock()
+	s.publishListenState()
+	return nil
+}
+
+func (s *Server) keepLocalBootstrapFresh(ctx context.Context) {
+	ticker := time.NewTicker(loopbackBootstrapTTL / 2)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := s.renewLocalBootstrap(); err != nil {
+				slog.Error("renew local sign-in token failed", "error", err)
+			}
+		}
+	}
 }
 
 func (s *Server) Start() error {
@@ -963,6 +1000,9 @@ func (s *Server) startBackgroundServices() func() {
 	s.startAttentionPush()
 	extensionsCtx, stopExtensions := context.WithCancel(context.Background())
 	go extensions.Watch(extensionsCtx)
+	if s.loopback && s.auth != nil {
+		go s.keepLocalBootstrapFresh(extensionsCtx)
+	}
 	// A Nexus CLI process discovers only the loopback broker URL. Browser
 	// grants are separately scoped and cannot authenticate the Nexus UI.
 	if tcp, ok := s.listener.Addr().(*net.TCPAddr); ok {
