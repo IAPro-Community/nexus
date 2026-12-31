@@ -35,6 +35,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   responde ao toque quando vira gaveta.
 - Adicionar uma pasta que já é projeto abre o projeto.
 - No macOS e no Windows, um agente em execução não aparece mais como encerrado.
+- No Windows, a troca automática de conta não é mais cancelada quando outro
+  programa segura um arquivo por um instante.
 
 ### Segurança
 
