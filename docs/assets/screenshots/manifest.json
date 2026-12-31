@@ -1,5 +1,5 @@
 {
-  "source_sha": "ec390124ce417f684e6ddd98289e60fb0b64b0f1",
+  "source_sha": "11c3eaccc94e3ce6e86439e743e07df2c83c5056",
   "generated_by": "web/scripts/docs-capture.mjs",
   "scenario": "isolated-synthetic-fixture",
   "data_classification": "SYNTHETIC",
@@ -20,7 +20,7 @@
     {
       "id": "VIS-001",
       "file": "workspace-overview.png",
-      "source_sha": "ec390124ce417f684e6ddd98289e60fb0b64b0f1",
+      "source_sha": "11c3eaccc94e3ce6e86439e743e07df2c83c5056",
       "surface": "web/workspace",
       "scenario": "isolated-synthetic-fixture",
       "viewport": "1440x900",
@@ -32,7 +32,7 @@
     {
       "id": "VIS-003",
       "file": "direct-session.png",
-      "source_sha": "ec390124ce417f684e6ddd98289e60fb0b64b0f1",
+      "source_sha": "11c3eaccc94e3ce6e86439e743e07df2c83c5056",
       "surface": "web/direct-session",
       "scenario": "isolated-synthetic-fixture",
       "viewport": "1440x900",
@@ -44,7 +44,7 @@
     {
       "id": "VIS-005",
       "file": "terminal.png",
-      "source_sha": "ec390124ce417f684e6ddd98289e60fb0b64b0f1",
+      "source_sha": "11c3eaccc94e3ce6e86439e743e07df2c83c5056",
       "surface": "web/terminal",
       "scenario": "isolated-synthetic-fixture",
       "viewport": "1440x900",
@@ -53,30 +53,18 @@
       "data_classification": "SYNTHETIC",
       "status": "PASS",
       "terminal_evidence": {
-        "platform": "win32",
+        "platform": "linux",
         "transport": "project-shell",
         "marker": "__NEXUS_DOCS_TERMINAL_OK__",
         "reconnect_marker": "__NEXUS_DOCS_TERMINAL_RECONNECTED__",
-        "localized_shell_banner_hidden": true,
+        "localized_shell_banner_hidden": false,
         "verified": true
       }
     },
     {
-      "id": "VIS-007",
-      "file": "composer.png",
-      "source_sha": "ec390124ce417f684e6ddd98289e60fb0b64b0f1",
-      "surface": "web/composer",
-      "scenario": "isolated-synthetic-fixture",
-      "viewport": "1440x900",
-      "automated": true,
-      "capture_command": "bun run docs:capture",
-      "data_classification": "SYNTHETIC",
-      "status": "PASS"
-    },
-    {
       "id": "VIS-006",
       "file": "agents.png",
-      "source_sha": "ec390124ce417f684e6ddd98289e60fb0b64b0f1",
+      "source_sha": "11c3eaccc94e3ce6e86439e743e07df2c83c5056",
       "surface": "web/agents",
       "scenario": "isolated-synthetic-fixture",
       "viewport": "1440x900",
@@ -88,7 +76,7 @@
     {
       "id": "VIS-010",
       "file": "usage-quota.png",
-      "source_sha": "ec390124ce417f684e6ddd98289e60fb0b64b0f1",
+      "source_sha": "11c3eaccc94e3ce6e86439e743e07df2c83c5056",
       "surface": "web/usage-quota",
       "scenario": "isolated-synthetic-fixture",
       "viewport": "1440x900",
@@ -100,8 +88,20 @@
     {
       "id": "VIS-004",
       "file": "provider.png",
-      "source_sha": "ec390124ce417f684e6ddd98289e60fb0b64b0f1",
+      "source_sha": "11c3eaccc94e3ce6e86439e743e07df2c83c5056",
       "surface": "web/provider",
+      "scenario": "isolated-synthetic-fixture",
+      "viewport": "1440x900",
+      "automated": true,
+      "capture_command": "bun run docs:capture",
+      "data_classification": "SYNTHETIC",
+      "status": "PASS"
+    },
+    {
+      "id": "VIS-007",
+      "file": "composer.png",
+      "source_sha": "11c3eaccc94e3ce6e86439e743e07df2c83c5056",
+      "surface": "web/composer",
       "scenario": "isolated-synthetic-fixture",
       "viewport": "1440x900",
       "automated": true,
@@ -112,7 +112,7 @@
     {
       "id": "VIS-008",
       "file": "flow.png",
-      "source_sha": "ec390124ce417f684e6ddd98289e60fb0b64b0f1",
+      "source_sha": "11c3eaccc94e3ce6e86439e743e07df2c83c5056",
       "surface": "web/flow",
       "scenario": "isolated-synthetic-flow-plans-empty",
       "viewport": "1440x900",
@@ -124,7 +124,7 @@
     {
       "id": "VIS-009",
       "file": "mission.png",
-      "source_sha": "ec390124ce417f684e6ddd98289e60fb0b64b0f1",
+      "source_sha": "11c3eaccc94e3ce6e86439e743e07df2c83c5056",
       "surface": "web/flow-history",
       "scenario": "isolated-synthetic-flow-history-empty",
       "viewport": "1440x900",
@@ -136,7 +136,7 @@
     {
       "id": "VIS-002",
       "file": "projects.png",
-      "source_sha": "ec390124ce417f684e6ddd98289e60fb0b64b0f1",
+      "source_sha": "11c3eaccc94e3ce6e86439e743e07df2c83c5056",
       "surface": "web/projects",
       "scenario": "isolated-synthetic-fixture",
       "viewport": "1440x900",
