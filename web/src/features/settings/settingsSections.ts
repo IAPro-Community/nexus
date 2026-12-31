@@ -4,7 +4,6 @@ export const SETTINGS_SECTIONS = [
   'notifications',
   'remote',
   'limits',
-  'hud',
   'intelligence',
   'extensions',
   'features',
@@ -19,6 +18,8 @@ const FORMER_NAMES: Record<string, SettingsSection> = {
   updates: 'general',
   accessibility: 'appearance',
   capacity: 'limits',
+  // The page HUD is gone; Nex keeps its own settings in its window.
+  hud: 'notifications',
 };
 
 export function resolveSettingsSection(value: unknown): SettingsSection | null {

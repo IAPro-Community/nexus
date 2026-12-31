@@ -22,7 +22,6 @@ const FEATURE_TEXTS: Record<OptionalFeatureKey, string> = {
   PARALLEL_CHALLENGE: 'parallelChallenge',
   COMPARISON_LAB: 'comparisonLab',
   VOICE_ACTIONS: 'voiceActions',
-  NEX_PROACTIVITY: 'nexProactivity',
   DESIGN_INSPECT: 'designInspect',
   VISUAL_DIFF: 'visualDiff',
   SMART_LAYOUTS: 'smartLayouts',

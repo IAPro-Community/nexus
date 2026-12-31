@@ -23,7 +23,6 @@ const (
 	FeatureParallelChallenge = "PARALLEL_CHALLENGE"
 	FeatureComparisonLab     = "COMPARISON_LAB"
 	FeatureVoiceActions      = "VOICE_ACTIONS"
-	FeatureNexProactivity    = "NEX_PROACTIVITY"
 	FeatureDesignInspect     = "DESIGN_INSPECT"
 	FeatureVisualDiff        = "VISUAL_DIFF"
 	FeatureSmartLayouts      = "SMART_LAYOUTS"
@@ -33,7 +32,7 @@ const (
 
 var advancedFeatures = [...]string{
 	FeatureComposer, FeatureFlow, FeatureMissions, FeatureParallelChallenge,
-	FeatureComparisonLab, FeatureVoiceActions, FeatureNexProactivity,
+	FeatureComparisonLab, FeatureVoiceActions,
 	FeatureDesignInspect, FeatureVisualDiff, FeatureSmartLayouts, FeatureDevicePreview,
 	FeatureNexV2,
 }

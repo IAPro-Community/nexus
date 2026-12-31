@@ -196,7 +196,7 @@ func TestNexCompatibilityRouteProtection(t *testing.T) {
 	for _, endpoint := range []string{
 		"assistant", "conversation", "conversation?export=true", "conversation?preview=true",
 		"conversation?request_id=early-client-1", "events", "hub-status", "models/watch",
-		"memory", "actions", "proactivity", "threads/conversation?conversation_id=sample",
+		"memory", "actions", "threads/conversation?conversation_id=sample",
 		"threads/conversation?conversation_id=sample&export=true", "threads/assistant",
 	} {
 		t.Run("read/"+endpoint, func(t *testing.T) {
@@ -224,7 +224,6 @@ func TestNexCompatibilityRouteProtection(t *testing.T) {
 		{http.MethodPost, "memory"},
 		{http.MethodPost, "actions/propose"},
 		{http.MethodPost, "actions/confirm"},
-		{http.MethodPost, "proactivity"},
 		{http.MethodDelete, "conversation"},
 		{http.MethodDelete, "memory"},
 	} {

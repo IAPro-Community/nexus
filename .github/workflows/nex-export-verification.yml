@@ -6,7 +6,7 @@ on:
       - 'web/scripts/build.mjs'
       - 'web/scripts/export-nex-art.mjs'
       - 'web/scripts/export-nex-art.test.mjs'
-      - 'web/src/features/hud/NexPixelSprite.tsx'
+      - 'web/src/nex-v2/motion/**'
       - 'web/public/nex/**'
       - '.github/workflows/nex-export-verification.yml'
   workflow_dispatch:

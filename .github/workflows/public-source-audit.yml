@@ -48,11 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           bun install --cwd web --frozen-lockfile
-          if ! (cd web && bun run format:check); then
-            (cd web && ./node_modules/.bin/prettier src/features/hud/NexusHud.tsx) > "$RUNNER_TEMP/NexusHud.formatted.tsx"
-            diff -u web/src/features/hud/NexusHud.tsx "$RUNNER_TEMP/NexusHud.formatted.tsx" || true
-            exit 1
-          fi
+          (cd web && bun run format:check)
 
       - name: Validate 30 capability contracts and dependency notices
         shell: bash

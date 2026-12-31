@@ -10,21 +10,8 @@ const read = (path) => readFileSync(local(path), 'utf8');
 const failures = [];
 const check = (pass, message) => { if (!pass) failures.push(message); };
 const manifest = JSON.parse(read('docs/design/NEX_VISUAL_MANIFEST.json'));
-const source = read(manifest.source_of_truth.compact_runtime_component);
-const atlasSource = read('web/src/features/hud/nexIdleAtlas.ts');
-const guardianModel = read(manifest.source_of_truth.runtime_mood_type);
-const companionModel = read(manifest.source_of_truth.companion_mood_type);
-const integration = read('web/src/features/hud/GuardianMascot.tsx');
 const contract = read(manifest.source_of_truth.normative_contract);
-const spriteStyles = read(manifest.animation.runtimeStyles);
-const companionStyles = read(manifest.animation.interactionStyles);
-const values = (union, typeName) => {
-  const match = union.match(new RegExp(`export type ${typeName}\\s*=\\s*([^;]+);`));
-  if (!match) return [];
-  return [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-};
-const equalSets = (a, b) =>
-  [...new Set(a)].sort().join('|') === [...new Set(b)].sort().join('|');
+const sha256 = (path) => createHash('sha256').update(readFileSync(local(path))).digest('hex');
 
 check(manifest.identity.status === 'OFFICIAL_VISUAL_DIRECTION', 'visual identity is not approved');
 check(manifest.identity.default_view === 'FRONT', 'NEX standard pose must be FRONT');
@@ -35,81 +22,60 @@ for (const [field, count] of [
   ['reactor_core_count', 1],
 ]) check(manifest.anatomy[field] === count, `invalid anatomical count: ${field}`);
 
-const sourceMoods = values(guardianModel, 'GuardianMood');
-const companionMoods = values(companionModel, 'CompanionMood');
-const manifestMoods = manifest.source_of_truth.runtime_states || [];
-check(equalSets(sourceMoods, manifestMoods),
-  `runtime moods out of sync: manifest=${manifestMoods} source=${sourceMoods}`);
-check(equalSets(companionMoods, manifest.source_of_truth.companion_ui_moods || []),
-  `Companion moods out of sync: manifest=${manifest.source_of_truth.companion_ui_moods} source=${companionMoods}`);
-check(equalSets(manifestMoods, manifest.operational_policy.only_bind_implemented_moods || []),
-  'runtime and binding-policy mood lists differ');
-check(integration.includes("mood === 'attention' ? 'warning' : mood"),
-  'Companion attention -> warning projection changed: review artwork mapping');
-check(manifest.source_of_truth.mood_projection?.attention === 'warning',
-  'manifest attention mapping is not warning');
+// The states Nex may show are the ones the brain implements, nothing more.
+const moodUnion = read(manifest.source_of_truth.runtime_mood_type)
+  .match(/export type NexOperationalMood\s*=\s*([^;]+);/);
+const runtimeMoods = [...(moodUnion?.[1] ?? '').matchAll(/'([^']+)'/g)].map((match) => match[1]);
+const sorted = (list) => [...new Set(list ?? [])].sort().join('|');
+check(runtimeMoods.length === 5, 'the brain no longer declares the five observed states');
+check(sorted(runtimeMoods) === sorted(manifest.source_of_truth.runtime_states),
+  'runtime states differ from the manifest');
+check(sorted(runtimeMoods) === sorted(manifest.operational_policy.only_bind_implemented_moods),
+  'runtime states differ from the binding policy');
+// The auxiliary expression sheet predates the desktop companion and names
+// `attention` by its old label.
+const manifestMoods = runtimeMoods.map((mood) => (mood === 'attention' ? 'warning' : mood));
 
-check(source.includes('data-nex-art="hud-32bit-atlas"'), 'runtime lacks the locked atlas art marker');
-check(source.includes('data-nex-mood={mood}'), 'runtime does not project the mood onto the sprite');
-check(source.includes('data-idle-action={idleAction ?? undefined}'),
-  'runtime does not expose the active idle action for tests');
-
-// Owner-approved rig-v1 runtime render (2026-11-15): the HUD companion swaps
-// to the layered rig only after a successful load; the locked atlas stays the
-// first paint and the permanent fallback. Rig modules must exist byte-faithful.
-const rigRender = manifest.animation.runtime_render;
-check(Boolean(rigRender) && Boolean(rigRender.approval_record),
-  'manifest.animation.runtime_render (owner-approved HUD rig render) is missing');
-const rigComponent = rigRender ? read(rigRender.component) : '';
-check(rigComponent.includes('data-nex-art="hud-32bit-atlas"') === false,
-  'rig component must not fake the atlas marker on the rig surface');
-check(rigComponent.includes("data-nex-art={rigReady ? 'rig-v1' : undefined}"),
-  'rig component must expose its art marker only after the rig is ready');
-check(rigComponent.includes('<NexPixelSprite'),
-  'rig component lost the locked atlas fallback (first paint + permanent fallback)');
-check(rigComponent.includes('onError'),
-  'rig component must fall back to the atlas on rig errors');
-for (const moduleEntry of rigRender?.modules || []) {
-  const bytes = existsSync(local(moduleEntry.file)) ? readFileSync(local(moduleEntry.file)) : null;
-  check(Boolean(bytes), `rig module bytes are missing: ${moduleEntry.file}`);
-  if (bytes) {
-    check(createHash('sha256').update(bytes).digest('hex') === moduleEntry.sha256,
-      `rig module SHA-256 mismatch: ${moduleEntry.file}`);
-  }
+const animation = manifest.animation;
+check(animation.implementation === 'PRERENDERED_3D_POSES',
+  'NEX animation implementation changed without visual review');
+check(existsSync(local(animation.approval_record)), 'approval record of the art is missing');
+for (const [file, hash] of [
+  [animation.atlas.file, animation.atlas.sha256],
+  [animation.atlas.map, animation.atlas.map_sha256],
+]) {
+  check(existsSync(local(file)), `approved art is missing: ${file}`);
+  if (existsSync(local(file))) check(sha256(file) === hash, `approved art SHA-256 mismatch: ${file}`);
+}
+const lock = JSON.parse(read('docs/design/nex/identity-lock.json'));
+check(lock.proposed_lock_version === animation.identity_lock, 'manifest and identity lock differ');
+for (const file of [animation.atlas.file, animation.atlas.map]) {
+  const locked = lock.locked_assets.find((asset) => asset.file === file);
+  check(locked && locked.sha256 === sha256(file), `identity lock does not cover ${file}`);
 }
 
-// The locked atlas model must bind to the identity lock exactly.
-const atlasSha = manifest.animation.spriteSheet.sha256;
-check(source.includes("from './nexIdleAtlas'") && source.includes('NEX_ATLAS_HOLD_LAST_ACTIONS.has(idleAction)'),
-  'sprite component no longer binds to the locked atlas model');
-check(atlasSource.includes(`'${atlasSha}'`), 'atlas model SHA differs from the visual manifest');
-check(atlasSource.includes("'/nex/hud-32bit/nex-idle-atlas-128.png'"),
-  'atlas model URL drifted from the published sprite sheet');
-check(atlasSource.includes('NEX_ATLAS_FRAME_MS = 125') && atlasSource.includes('NEX_ATLAS_FRAMES = 8'),
-  'atlas timing must stay at 8 frames of 125 ms');
-check((atlasSource.match(/idle_\w+:\s*\d+/g) || []).length === 12,
-  'atlas model must declare exactly the twelve approved action rows');
-check(atlasSource.includes("'idle_drowse'") && atlasSource.includes("'idle_wake'"),
-  'drowse/wake must be declared as hold-last-frame actions');
+const atlas = JSON.parse(read(animation.atlas.map));
+check(atlas.id === animation.identity_lock, 'atlas belongs to another identity');
+check(atlas.module.places.length === 4, 'the atlas must place exactly four modules');
+check(atlas.head.poses.every((pose) => pose.fins.length === 2), 'every head pose needs two fins');
 
-const atlasBytes = existsSync(local(manifest.animation.spriteSheet.file))
-  ? readFileSync(local(manifest.animation.spriteSheet.file))
-  : null;
-check(Boolean(atlasBytes), 'published sprite sheet bytes are missing');
-if (atlasBytes) {
-  check(createHash('sha256').update(atlasBytes).digest('hex') === atlasSha,
-    'published sprite sheet SHA-256 mismatch');
-}
-
-// Mood treatment lives in the runtime styles now, not in vector accents.
-check(spriteStyles.includes('$mood-warning'), 'runtime styles lack the warning treatment');
-check(spriteStyles.includes('$mood-critical'), 'runtime styles lack the critical treatment');
-check(spriteStyles.includes(manifest.palette.warning.replace('#', '').toLowerCase()) ||
-  spriteStyles.toLowerCase().includes(manifest.palette.warning.toLowerCase()),
-  'warning treatment color differs from the manifest palette');
-check(spriteStyles.toLowerCase().includes(manifest.palette.critical.toLowerCase()),
-  'critical treatment color differs from the manifest palette');
-check(spriteStyles.includes('grayscale(1)'), 'offline must render still and desaturated');
+const faces = read(animation.faces);
+const faceList = faces.match(/export const NEX_FACES = \[([\s\S]*?)\]/)?.[1] ?? '';
+check((faceList.match(/'[a-z]+'/g) ?? []).length === animation.face_count,
+  'the number of expressions differs from the manifest');
+const painter = read(animation.painter);
+check(painter.includes('NexFacePainter') && painter.includes('atlas.module.places'),
+  'the painter no longer draws the approved face and modules');
+const component = read(animation.component);
+check(component.includes('(prefers-reduced-motion: reduce)'), 'reduced motion is not respected');
+check(component.includes("shownMood !== 'offline'"), 'offline must stand still');
+check(component.includes('data-nex-expression') && component.includes('data-nex-motion'),
+  'the component does not expose face and motion for tests');
+// A finished turn is noticed, never celebrated as a success.
+check(/turn_finished: 'finish'/.test(read(animation.facts)), 'a finished turn must not look like success');
+const animationDocument = read(animation.contract);
+check(animationDocument.includes('quatro') && animationDocument.includes('offline'),
+  'animation contract omits canonical anatomy or idle safety');
 
 const artwork = manifest.references || [];
 check(artwork.filter((ref) => ref.status === 'VERSIONED').length >= 3,
@@ -169,36 +135,6 @@ if (highFidelity) {
     }
   }
 }
-const animation = manifest.animation;
-check(Boolean(animation), 'manifest has no NEX animation contract');
-if (animation) {
-  check(animation.implementation === 'LOCKED_RASTER_ATLAS_FRAMES',
-    'NEX animation implementation changed without visual review');
-  check(animation.spriteSheetPublished === true,
-    'the locked atlas is published; manifest must not claim otherwise');
-  const animationDocument = read(animation.contract);
-  check(animationDocument.includes('quatro') && animationDocument.includes('offline'),
-    'animation contract omits canonical anatomy or idle safety');
-  check(integration.includes("data-motion={motionEnabled ? 'on' : 'off'}"),
-    'NEX Guardian no longer projects requested motion mode');
-  // Frame playback walks one atlas row with CSS steps(); the wrapper stays an
-  // anchor and never transforms.
-  check(spriteStyles.includes('@keyframes nex-atlas-play'),
-    'missing atlas frame playback keyframes');
-  check(spriteStyles.includes('steps(8'), 'atlas playback must step through the 8 frames');
-  check(spriteStyles.includes('.l-body') === false && source.includes('.rig') === false,
-    'unexpected hybrid-v1 site layer classes leaked into the HUD sprite');
-  for (const row of ['.rowHover', '.rowBlink', '.rowDrowse', '.rowWake']) {
-    check(spriteStyles.includes(row), `missing atlas row mapping: ${row}`);
-  }
-  check(spriteStyles.includes('prefers-reduced-motion: reduce'),
-    'reduced-motion override missing from atlas runtime styles');
-  check(spriteStyles.includes(".sprite[data-nex-mood='offline']"),
-    'offline stillness rule missing from atlas runtime styles');
-  check(companionStyles.includes(".root[data-motion='off'] .guardianButton [data-nex-art]"),
-    'explicitly disabled motion does not cover the atlas sprite');
-}
-
 check(contract.includes('assets/nex/nex-character-reference.svg'),
   'contract lacks original frontend anatomy drawing');
 check(contract.includes('NEX_VISUAL_MANIFEST.json'), 'contract lacks machine-readable manifest');

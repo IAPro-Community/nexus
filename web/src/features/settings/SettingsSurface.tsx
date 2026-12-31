@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
-import { HudSettings } from '../hud/HudSettings';
 import { VoiceSettings } from '../voice/VoiceSettings';
 import { FeatureTour } from '../work/FeatureTour';
 import { AppearanceSettings } from './AppearanceSettings';
@@ -77,7 +76,6 @@ export const SettingsSurface: React.FC<{
               <PublicProviderStatus />
             </>
           )}
-          {section === 'hud' && <HudSettings />}
           {visited.includes('intelligence') && (
             <div className={styles.kept} hidden={section !== 'intelligence'}>
               <IntelligenceSettings />

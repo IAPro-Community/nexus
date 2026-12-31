@@ -7,7 +7,6 @@ import {
   VOICE_ACTIONS_ENABLED,
   DESIGN_INSPECT_ENABLED,
   VISUAL_DIFF_ENABLED,
-  NEX_PROACTIVITY_ENABLED,
   COMPARISON_LAB_ENABLED,
   SMART_LAYOUTS_ENABLED,
   DEVICE_PREVIEW_ENABLED,
@@ -39,23 +38,20 @@ describe('Composer/Flow release gate', () => {
   it('accepts only explicitly enabled capabilities from the server', () => {
     applyOptionalFeatureSnapshot({
       global: false,
-      features: { COMPOSER: true, FLOW: true, MISSIONS: true, NEX_PROACTIVITY: true },
+      features: { COMPOSER: true, FLOW: true, MISSIONS: true },
     });
     expect(COMPOSER_FLOW_ENABLED).toBe(false);
-    expect(NEX_PROACTIVITY_ENABLED).toBe(false);
     applyOptionalFeatureSnapshot({
       global: true,
       features: {
         COMPOSER: true,
         FLOW: true,
         MISSIONS: true,
-        NEX_PROACTIVITY: true,
         VOICE_ACTIONS: 'true',
         DEVICE_PREVIEW: true,
       },
     });
     expect(COMPOSER_FLOW_ENABLED).toBe(true);
-    expect(NEX_PROACTIVITY_ENABLED).toBe(true);
     expect(DEVICE_PREVIEW_ENABLED).toBe(true);
     expect(VOICE_ACTIONS_ENABLED).toBe(false);
     expect(COMPARISON_LAB_ENABLED).toBe(false);
@@ -156,7 +152,7 @@ describe('Composer/Flow release gate', () => {
     expect(getOptionalFeatures().PENDING.MISSIONS).toBe(false);
   });
 
-  it('exposes a frozen FLAGS map covering all 11 optional capabilities individually', () => {
+  it('exposes a frozen FLAGS map covering all 10 optional capabilities individually', () => {
     applyOptionalFeatureSnapshot({
       global: true,
       features: {
@@ -167,7 +163,7 @@ describe('Composer/Flow release gate', () => {
     });
     const flags = getOptionalFeatures().FLAGS;
     expect(Object.isFrozen(flags)).toBe(true);
-    expect(Object.keys(flags)).toHaveLength(11);
+    expect(Object.keys(flags)).toHaveLength(10);
     expect(flags.COMPOSER).toBe(true);
     expect(flags.FLOW).toBe(false);
     expect(flags.MISSIONS).toBe(false);

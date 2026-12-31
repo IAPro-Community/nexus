@@ -324,12 +324,6 @@ jobs:
         run: |
           set -o pipefail
           bun run test:e2e:capacity 2>&1 | tee "$RUNNER_TEMP/nexus-browser-capacity.log"
-      - id: hud-e2e
-        if: always()
-        working-directory: web
-        run: |
-          set -o pipefail
-          bun run test:e2e:hud 2>&1 | tee "$RUNNER_TEMP/nexus-browser-hud.log"
       - id: composer-spine-e2e
         if: always()
         working-directory: web
@@ -407,21 +401,10 @@ jobs:
             .tempmediaStorage/e2e-failure.png
             .tempmediaStorage/e2e-surface-failure-diagnostics.json
             .tempmediaStorage/e2e-surface-failure.png
-            .tempmediaStorage/hud/
             .tempmediaStorage/composer-themes/
             DEV/validation/composer-execution-spine/
           if-no-files-found: ignore
           retention-days: 2
-      - name: Upload Nexus HUD Web evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hud-web-evidence-${{ github.sha }}
-          path: |
-            .tempmediaStorage/hud/
-            ${{ runner.temp }}/nexus-browser-hud.log
-          if-no-files-found: error
-          retention-days: 14
       - name: Upload NEX P2/P3 evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -440,7 +423,6 @@ jobs:
           test '${{ steps.surface-e2e.outcome }}' = success
           test '${{ steps.terminal-split-e2e.outcome }}' = success
           test '${{ steps.capacity-e2e.outcome }}' = success
-          test '${{ steps.hud-e2e.outcome }}' = success
           test '${{ steps.composer-spine-e2e.outcome }}' = success
           test '${{ steps.composer-vague-spine-e2e.outcome }}' = success
           test '${{ steps.composer-theme-e2e.outcome }}' = success

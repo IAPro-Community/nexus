@@ -4,13 +4,14 @@ on:
     paths:
       - 'docs/design/nex/**'
       - 'docs/design/NEX_*'
-      - 'web/src/features/hud/NexPixelSprite.tsx'
+      - 'web/src/nex-v2/motion/**'
       - 'web/public/nex/**'
       - 'scripts/verify-nex-identity-lock.mjs'
   push:
     branches: [release/v1.0.0]
     paths:
       - 'docs/design/nex/**'
+      - 'web/public/nex/**'
       - 'scripts/verify-nex-identity-lock.mjs'
 permissions:
   contents: read

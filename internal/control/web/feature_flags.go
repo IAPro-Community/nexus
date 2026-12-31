@@ -21,7 +21,6 @@ const featureMissions = nexus.FeatureMissions
 const featureParallelChallenge = nexus.FeatureParallelChallenge
 const featureComparisonLab = nexus.FeatureComparisonLab
 const featureVoiceActions = nexus.FeatureVoiceActions
-const featureNexProactivity = nexus.FeatureNexProactivity
 const featureDesignInspect = nexus.FeatureDesignInspect
 const featureVisualDiff = nexus.FeatureVisualDiff
 

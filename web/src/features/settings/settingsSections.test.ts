@@ -16,6 +16,7 @@ describe('settings sections', () => {
     expect(resolveSettingsSection('updates')).toBe('general');
     expect(resolveSettingsSection('accessibility')).toBe('appearance');
     expect(resolveSettingsSection('capacity')).toBe('limits');
+    expect(settingsSectionFromKind('settings-hud')).toBe('notifications');
     expect(resolveSettingsSection('remote')).toBe('remote');
   });
 
@@ -28,11 +29,11 @@ describe('settings sections', () => {
   });
 
   it('delivers a request made before the screen exists, once', () => {
-    requestSettingsSection('hud');
-    expect(pendingSettingsSection()).toBe('hud');
+    requestSettingsSection('extensions');
+    expect(pendingSettingsSection()).toBe('extensions');
     const listener = vi.fn();
     stop = onSettingsSectionRequest(listener);
-    expect(listener).toHaveBeenCalledExactlyOnceWith('hud');
+    expect(listener).toHaveBeenCalledExactlyOnceWith('extensions');
     expect(pendingSettingsSection()).toBeNull();
   });
 

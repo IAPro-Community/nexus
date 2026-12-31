@@ -246,7 +246,6 @@ func registerSystemRoutes(mux *http.ServeMux, deps routeDependencies) {
 	mux.HandleFunc("/api/v1/nex/actions", s.authMiddleware(h.handleNexActions))
 	mux.HandleFunc("/api/v1/nex/actions/propose", s.authMiddleware(h.handleNexActionPropose))
 	mux.HandleFunc("/api/v1/nex/actions/confirm", s.authMiddleware(h.handleNexActionConfirm))
-	mux.HandleFunc("/api/v1/nex/proactivity", s.authMiddleware(requireOptionalFeature(featureNexProactivity, h.handleNexProactivity)))
 	mux.HandleFunc("/api/v1/voice/settings", s.authMiddleware(requireOptionalFeature(featureVoiceActions, h.handleVoiceSettings)))
 	mux.HandleFunc("/api/v1/voice/transcribe", s.authMiddleware(requireOptionalFeature(featureVoiceActions, h.handleVoiceTranscribe)))
 }

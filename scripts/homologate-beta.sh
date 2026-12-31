@@ -177,7 +177,6 @@ for task in \
   test:e2e:composer \
   test:e2e:surface \
   test:e2e:capacity \
-  test:e2e:hud \
   test:e2e:composer-spine \
   test:e2e:composer-vague-spine \
   test:e2e:composer-themes \

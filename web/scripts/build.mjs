@@ -26,12 +26,12 @@ const css = spawnSync(
 if (css.status !== 0) process.exit(css.status ?? 1);
 
 // Contract/reference artwork that must never ship inside the runtime bundle:
-// these bytes are the NEX-ID-v1 reference sources kept under web/public/nex/
+// these bytes are the NEX-ID-v1 sources, kept as history kept under web/public/nex/
 // for human and automated comparison, not runtime assets. They are filtered
 // only on the public -> dist copy; the source tree stays byte-identical.
 const NON_RUNTIME_PUBLIC_PATHS = new Set([
-  'nex/hybrid-v1/nex_source_original.png',
-  'nex/hybrid-v1/reconstructed_idle.png',
+  'nex/hybrid-v1',
+  'nex/hud-32bit',
   'nex/nex-site-hero.svg',
   // Horizontal brand artwork remains in source/public for docs and brand
   // handoff. The runtime has no consumer for these two duplicate logo files;
@@ -235,39 +235,19 @@ if (existsSync(publicDir)) {
       return !NON_RUNTIME_PUBLIC_PATHS.has(relative(publicDir, src).replaceAll('\\', '/'));
     },
   });
-
-  // Validate the files the approved NEX rig actually paints after public assets
-  // have been filtered. Keep provenance-only source art out of the runtime
-  // bundle while guaranteeing that every composited layer is shipped.
-  const nexRigRoot = resolve(distDir, 'nex/hybrid-v1');
-  const nexRigManifest = JSON.parse(await readFile(resolve(nexRigRoot, 'manifest.json'), 'utf8'));
-  const requiredNexRigAssets = new Set([
-    'nex/rig-v1/nex-rig-player.mjs',
-    'nex/rig-v1/nex-motion-core.mjs',
-    'nex/hybrid-v1/body_base.png',
-    ...nexRigManifest.layers.map((layer) => `nex/hybrid-v1/${layer.file}`),
-  ]);
-  for (const asset of requiredNexRigAssets) {
-    if (!existsSync(resolve(distDir, asset))) {
-      throw new Error(`NEX rig runtime asset missing from production build: ${asset}`);
-    }
-  }
 }
 const serviceWorkerTemplate = resolve(publicDir, 'sw.js');
-// The HUD renders the locked NEX-ID-v1 hud-32bit idle atlas (see
-// web/src/features/hud/nexIdleAtlas.ts). The previous vector SVG export was
-// retired with the rejected vector direction; the raster asset is the
-// canonical art and must ship byte-a-byte.
-const nexAtlasPath = resolve(distDir, 'nex', 'hud-32bit', 'nex-idle-atlas-128.png');
-const nexAtlasSha = '8256a302fff77996e3563ef42d1e62685b59084c8a17446bb2acb2219e85dfda';
-if (!existsSync(nexAtlasPath)) {
-  throw new Error(
-    'Locked NEX hud-32bit atlas missing from dist: nex/hud-32bit/nex-idle-atlas-128.png',
-  );
-}
-const nexAtlasHash = createHash('sha256').update(readFileSync(nexAtlasPath)).digest('hex');
-if (nexAtlasHash !== nexAtlasSha) {
-  throw new Error(`Locked NEX hud atlas SHA mismatch in dist: ${nexAtlasHash}`);
+// The native Nex window paints the approved NEX-ID-v2 poses, which must ship
+// byte for byte as the owner approved them.
+const NEX_ART = {
+  'nex/v2/nex-atlas.webp': 'd09c8fdb7714bc7aea8d902edcf3ab02d2e79e2c880edd627533a78b841d1e08',
+  'nex/v2/nex-atlas.json': 'c2849fee98ca2f80c8ed06bd26bd573cf8d20d09c1a506595bbc8a3911c3124c',
+};
+for (const [file, approvedSha] of Object.entries(NEX_ART)) {
+  const path = resolve(distDir, file);
+  if (!existsSync(path)) throw new Error(`Approved NEX art missing from dist: ${file}`);
+  const sha = createHash('sha256').update(readFileSync(path)).digest('hex');
+  if (sha !== approvedSha) throw new Error(`Approved NEX art SHA mismatch in dist: ${file} ${sha}`);
 }
 const logo = existsSync(resolve(webDir, 'public/logo.png'))
   ? resolve(webDir, 'public/logo.png')

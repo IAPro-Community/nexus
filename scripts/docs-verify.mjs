@@ -139,8 +139,7 @@ if (existsSync(manifestPath)) {
   // existence or synthetic-data policy of the existing captures.
   if (manifest.source_sha && !process.argv.includes('--defer-visual-provenance')) {
     // Visual capture provenance must track every module used by live rendering.
-    // NexIdleDirector now animates GuardianMascot, so its changes invalidate
-    // captures. Test/spec files still do not ship to the renderer, including
+    // Test/spec files still do not ship to the renderer, including
     // Go test files under internal/desktop (only the shipped sources render).
     const isRenderingChange = (name) =>
       !/\.(?:test|spec)\.(?:ts|tsx)$/.test(name) &&

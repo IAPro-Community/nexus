@@ -26,15 +26,15 @@ test('the stamped worker lists every file and follows a CSS-only change', async 
   const dist = await mkdtemp(path.join(tmpdir(), 'nexus-sw-'));
   try {
     await mkdir(path.join(dist, 'chunks'));
-    await mkdir(path.join(dist, 'nex', 'rig-v1'), { recursive: true });
+    await mkdir(path.join(dist, 'nex', 'v2'), { recursive: true });
     await Promise.all(
       Object.entries({
         'index.html': 'page',
         'bundle.js': 'main',
         'bundle.css': 'styles',
         'chunks/a-HASH.js': 'lazy',
-        'nex/rig-v1/nex-rig-player.mjs': 'player v1',
-        'nex/rig-v1/body_base.png': 'sprite v1',
+        'nex/v2/nex-atlas.json': 'poses v1',
+        'nex/v2/nex-atlas.webp': 'sprite v1',
         'nexus-icon-maskable-512.png': 'maskable-icon',
         'logo.png': 'not part of the shell',
       }).map(([name, content]) => writeFile(path.join(dist, name), content)),
@@ -64,17 +64,17 @@ test('the stamped worker lists every file and follows a CSS-only change', async 
       'maskable icon must be dedicated and distinct from purpose=any',
     );
     assert.ok(!worker.includes('"/logo.png"'));
-    assert.ok(!worker.includes('"/nex/rig-v1/nex-rig-player.mjs"'));
-    assert.ok(!worker.includes('"/nex/rig-v1/body_base.png"'));
+    assert.ok(!worker.includes('"/nex/v2/nex-atlas.json"'));
+    assert.ok(!worker.includes('"/nex/v2/nex-atlas.webp"'));
     assert.ok(!worker.includes('__NEXUS_'));
 
     await writeFile(path.join(dist, 'bundle.css'), 'new styles');
     const afterCSS = await stampServiceWorker(dist, templatePath);
     assert.notEqual(afterCSS, first);
-    await writeFile(path.join(dist, 'nex', 'rig-v1', 'nex-rig-player.mjs'), 'player v2');
+    await writeFile(path.join(dist, 'nex', 'v2', 'nex-atlas.json'), 'poses v2');
     const afterRuntimeAsset = await stampServiceWorker(dist, templatePath);
     assert.notEqual(afterRuntimeAsset, afterCSS, 'runtime JavaScript must invalidate the cache');
-    await writeFile(path.join(dist, 'nex', 'rig-v1', 'body_base.png'), 'sprite v2');
+    await writeFile(path.join(dist, 'nex', 'v2', 'nex-atlas.webp'), 'sprite v2');
     assert.notEqual(
       await stampServiceWorker(dist, templatePath),
       afterRuntimeAsset,

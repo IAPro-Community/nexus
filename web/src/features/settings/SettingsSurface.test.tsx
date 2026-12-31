@@ -20,7 +20,6 @@ vi.mock('./DiagnosticsSettings', () => ({
   DiagnosticsSettings: () => <p>conteúdo diagnóstico</p>,
 }));
 vi.mock('./extensions/ExtensionSettings', () => ({ ExtensionSettings: () => null }));
-vi.mock('../hud/HudSettings', () => ({ HudSettings: () => <p>conteúdo hud</p> }));
 vi.mock('../voice/VoiceSettings', () => ({ VoiceSettings: () => <p>conteúdo voz</p> }));
 vi.mock('../work/FeatureTour', () => ({ FeatureTour: () => null }));
 
@@ -58,11 +57,11 @@ describe('SettingsSurface', () => {
 
   it('follows a shortcut while it is already open', async () => {
     await mount();
-    await act(async () => requestSettingsSection('hud'));
-    expect(selected()).toBe('settings-tab-hud');
+    await act(async () => requestSettingsSection('remote'));
+    expect(selected()).toBe('settings-tab-remote');
     await act(async () => tab('appearance').click());
-    await act(async () => requestSettingsSection('hud'));
-    expect(selected()).toBe('settings-tab-hud');
+    await act(async () => requestSettingsSection('remote'));
+    expect(selected()).toBe('settings-tab-remote');
   });
 
   it('moves between sections with the arrow keys and keeps one tab stop', async () => {

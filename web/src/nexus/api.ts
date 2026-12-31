@@ -31,17 +31,6 @@ import {
 import { request, setCSRFToken } from '../api';
 let featureWriteChain: Promise<void> = Promise.resolve();
 import type { ManagerProviderResource } from '../typeDefs/usage';
-import type {
-  NexProactivitySettings,
-  NexProactivityState,
-  NexProactivityClaim,
-} from '../features/hud/nexProactivityTypes';
-import type {
-  NexAssistantOverview,
-  NexConversationHistory,
-  NexChatResponse,
-  NexChatTurn,
-} from '../features/hud/nexAssistantTypes';
 import { normalizeWorkPlan } from './workPlan';
 import { missionAttentionQueryPath, type MissionAttentionFilter } from './missionAttentionModel';
 
@@ -494,59 +483,6 @@ export const nexus = {
     ),
   // Chat no longer depends on the Maestro Bridge: the prepare endpoint stays
   // server-side only for tooling; the web client sends turns through /run.
-  getNexConversationHistory: (projectId?: string) =>
-    request<NexConversationHistory>(
-      `/api/v1/nex/conversation${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`,
-    ),
-  deleteNexConversationHistory: (projectId?: string) =>
-    request<{ status: string }>(
-      `/api/v1/nex/conversation${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`,
-      { method: 'DELETE' },
-    ),
-  getNexProactivity: (projectId?: string) =>
-    request<NexProactivityState>(
-      `/api/v1/nex/proactivity${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`,
-    ),
-  configureNexProactivity: (projectId: string, settings: NexProactivitySettings) =>
-    request<{ status: string }>('/api/v1/nex/proactivity', {
-      method: 'POST',
-      body: JSON.stringify({ project_id: projectId, operation: 'configure', settings }),
-    }),
-  claimNexSuggestion: (projectId: string, fingerprint: string) =>
-    request<NexProactivityClaim>('/api/v1/nex/proactivity', {
-      method: 'POST',
-      body: JSON.stringify({ project_id: projectId, operation: 'claim', fingerprint }),
-    }),
-  decideNexSuggestion: (
-    projectId: string,
-    fingerprint: string,
-    operation: 'dismiss' | 'snooze',
-    minutes = 0,
-  ) =>
-    request<{ status: string }>('/api/v1/nex/proactivity', {
-      method: 'POST',
-      body: JSON.stringify({ project_id: projectId, operation, fingerprint, minutes }),
-    }),
-  getNexAssistantOverview: (projectId?: string) =>
-    request<NexAssistantOverview>(
-      `/api/v1/nex/assistant${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ''}`,
-    ),
-  askNexAssistant: (
-    data: {
-      message: string;
-      project_id: string;
-      history: NexChatTurn[];
-      include_project_context?: boolean;
-      persist?: boolean;
-      request_id?: string;
-    },
-    signal?: AbortSignal,
-  ) =>
-    request<NexChatResponse>('/api/v1/nex/assistant', {
-      method: 'POST',
-      body: JSON.stringify(data),
-      signal,
-    }),
   listProviderInstallations: () => request<ProviderInfo[]>('/api/v1/providers'),
   /** Runs the vendor's installer in a project terminal; the command is fixed server-side. */
   installProvider: (provider: string, projectId: string) =>
@@ -1713,16 +1649,6 @@ export const nexus = {
       '/api/v1/voice/transcribe',
       { method: 'POST', body: form, signal },
     ),
-
-  // Nexus HUD: read-only projection over canonical Capacity/Resource/Agent/Mission/Cost state.
-  getHUDState: (projectId?: string) => {
-    const params = new URLSearchParams();
-    if (projectId) params.set('project_id', projectId);
-    const qs = params.toString();
-    return request<import('../features/hud/hudModel').HudResponse>(
-      `/api/v1/hud${qs ? `?${qs}` : ''}`,
-    );
-  },
 
   getManagerReport: (days: 7 | 30 | 90) =>
     request<import('../features/usage/managerReportModel').ManagerReport>(

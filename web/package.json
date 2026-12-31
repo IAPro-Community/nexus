@@ -41,7 +41,6 @@
     "test:e2e:terminal-golden": "node scripts/e2e-terminal-golden-replay.mjs",
     "test:e2e:docs-search": "node scripts/e2e-docs-site-search.mjs",
     "test:e2e:capacity": "node scripts/e2e-capacity.mjs",
-    "test:e2e:hud": "node scripts/e2e-hud.mjs",
     "test:e2e:mission-attention": "node scripts/e2e-mission-attention.mjs",
     "test:e2e:first-run-import": "node scripts/e2e-first-run-import.mjs",
     "test:e2e:agent-groups": "node scripts/e2e-agent-groups-live-session.mjs",
