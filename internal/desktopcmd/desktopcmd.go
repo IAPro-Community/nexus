@@ -9,6 +9,7 @@ package desktopcmd
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -23,6 +24,10 @@ const ActionOverview = "overview"
 // window. The Nex v2 assistant uses it to hand multi-turn work to the single
 // persisted chat (review item 6: one conversation surface, not three).
 const ActionOpenChat = "open-chat"
+
+// ActionOpenRuntime opens the terminal of one session. It carries only the
+// runtime id; the Desktop looks everything else up in its own data.
+const ActionOpenRuntime = "open-runtime"
 
 // EventName is the Wails event emitted to the Desktop webview after a command
 // is accepted.
@@ -40,6 +45,13 @@ type Command struct {
 	Action    string
 	Draft     string
 	ProjectID string
+	RuntimeID string
+}
+
+var runtimeIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
+
+var navigable = map[string]bool{
+	ActionAgents: true, ActionNewAgent: true, ActionOverview: true, ActionOpenRuntime: true,
 }
 
 var (
@@ -47,14 +59,16 @@ var (
 	ErrDraftTooLong        = errors.New("draft exceeds 8000 characters")
 	ErrProjectIDTooLong    = errors.New("project_id exceeds 256 characters")
 	ErrChatContextForOther = errors.New("chat context is only supported for open-chat")
+	ErrInvalidRuntimeID    = errors.New("a valid runtime_id is required only for open-runtime")
 )
 
 // Validate normalizes and bounds a command before it crosses the Desktop
-// process boundary. Drafts and project scope are accepted only for open-chat.
+// process boundary. Drafts and project scope are accepted only for open-chat,
+// and a runtime id only for open-runtime.
 func Validate(command Command) (Command, error) {
 	command.Action = strings.TrimSpace(command.Action)
 	command.ProjectID = strings.TrimSpace(command.ProjectID)
-	if command.Action != ActionNewAgent && command.Action != ActionOpenChat && command.Action != ActionAgents && command.Action != ActionOverview {
+	if command.Action != ActionOpenChat && !navigable[command.Action] {
 		return Command{}, ErrUnknownAction
 	}
 	if utf8.RuneCountInString(command.Draft) > 8000 {
@@ -65,6 +79,13 @@ func Validate(command Command) (Command, error) {
 	}
 	if command.Action != ActionOpenChat && (command.Draft != "" || command.ProjectID != "") {
 		return Command{}, ErrChatContextForOther
+	}
+	if command.Action == ActionOpenRuntime {
+		if !runtimeIDPattern.MatchString(command.RuntimeID) {
+			return Command{}, ErrInvalidRuntimeID
+		}
+	} else if command.RuntimeID != "" {
+		return Command{}, ErrInvalidRuntimeID
 	}
 	return command, nil
 }

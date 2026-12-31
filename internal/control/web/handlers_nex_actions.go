@@ -206,7 +206,7 @@ func (h *NexusHandler) nexActionExecutor(r *http.Request, bridge nexMaestroActio
 				if h.nexLocalControllerSession(r) == "" {
 					return nexus.NexActionStatusUnavailable, "desktop unavailable"
 				}
-				accepted, err := h.desktopBridge.Navigate(ctx, target)
+				accepted, err := h.desktopBridge.Navigate(ctx, desktopcmd.Command{Action: target})
 				if err != nil {
 					return nexus.NexActionStatusUnavailable, "desktop navigation outcome unknown"
 				}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/desktop"
@@ -15,7 +16,11 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-const nexV2GlobalHotkeyAccelerator = "CmdOrCtrl+Alt+Shift+N"
+const (
+	nexV2GlobalHotkeyAccelerator = "CmdOrCtrl+Alt+Shift+N"
+	nexMoveSaveDelay             = 400 * time.Millisecond
+	nexRevealTimeout             = 10 * time.Second
+)
 
 type nexV2GlobalShortcutRegister func(accelerator string, callback func()) error
 
@@ -42,7 +47,7 @@ func nexV2WindowOptions(state desktop.NexV2PlacementState, rect application.Rect
 	}
 	return application.WebviewWindowOptions{
 		Name:      desktop.NexV2WindowName,
-		Title:     "Nexus · Nex 2.0",
+		Title:     "Nexus · Nex",
 		Width:     width,
 		Height:    height,
 		MinWidth:  minW,
@@ -51,13 +56,23 @@ func nexV2WindowOptions(state desktop.NexV2PlacementState, rect application.Rect
 		MaxHeight: maxH,
 		URL:       url,
 		Frameless: true,
-		Hidden:    false,
+		// Shown by ensureVisibleDirect, once the native hints are in place.
+		Hidden: true,
 		Windows: application.WindowsWindow{
 			DisableFramelessWindowDecorations: true,
+			HiddenOnTaskbar:                   true,
 		},
 		Mac: application.MacWindow{
 			DisableShadow: true,
 			CornerType:    application.MacWindowCornerTypeSquare,
+			WindowClass:   application.MacWindowClassPanel,
+			PanelPreferences: application.MacPanelPreferences{
+				NonActivating:          true,
+				BecomesKeyOnlyIfNeeded: true,
+			},
+			CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces |
+				application.MacWindowCollectionBehaviorFullScreenAuxiliary |
+				application.MacWindowCollectionBehaviorIgnoresCycle,
 		},
 		Linux: application.LinuxWindow{
 			WindowIsTranslucent: true,
@@ -82,6 +97,7 @@ type nexV2WindowHost struct {
 	labMode             bool
 	window              application.Window
 	closingForHibernate bool
+	moveTimer           *time.Timer
 }
 
 func (h *nexV2WindowHost) Current() application.Window {
@@ -122,6 +138,7 @@ func (h *nexV2WindowHost) bindWindowEvents(win application.Window) {
 	win.OnWindowEvent(events.Common.WindowDPIChanged, func(_ *application.WindowEvent) {
 		h.reconcileDisplayLayout()
 	})
+	win.OnWindowEvent(events.Common.WindowDidMove, func(_ *application.WindowEvent) { h.scheduleMoveSave() })
 	win.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		st := h.stateManager.Load()
 		h.mu.Lock()
@@ -214,7 +231,7 @@ func (h *nexV2WindowHost) newWindowDirect() (application.Window, error) {
 	initialRect := desktop.ResolveNexV2SurfaceRect(presence, panelOpen, nil, h.caps.GlobalPositioning)
 	win := h.native.Window.NewWithOptions(nexV2WindowOptions(presence.Placement, initialRect, h.labMode))
 	if win == nil {
-		return nil, fmt.Errorf("failed to create Nex 2.0 WebviewWindow")
+		return nil, fmt.Errorf("failed to create Nex WebviewWindow")
 	}
 	h.bindWindowEvents(win)
 	h.mu.Lock()
@@ -224,24 +241,123 @@ func (h *nexV2WindowHost) newWindowDirect() (application.Window, error) {
 	return win, nil
 }
 
-func (h *nexV2WindowHost) EnsureOpen() error {
-	return application.InvokeSyncWithError(h.ensureOpenDirect)
+// scheduleMoveSave keeps the place where the person drops Nex. The controller
+// tells a drag apart from the moves the program makes.
+func (h *nexV2WindowHost) scheduleMoveSave() {
+	if h.controller == nil || h.labMode {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.moveTimer != nil {
+		h.moveTimer.Stop()
+	}
+	h.moveTimer = time.AfterFunc(nexMoveSaveDelay, func() {
+		win := h.Current()
+		if win == nil || !win.IsVisible() {
+			return
+		}
+		rect := nexWindowRect(win)
+		if h.controller.RecordUserMove(rect) {
+			if h.native != nil {
+				h.native.Event.Emit(desktop.NexV2ShellChangedEvent)
+			}
+		} else if back, moved := h.controller.SettleWindow(rect); moved {
+			win.SetPosition(back.X, back.Y)
+		}
+	})
 }
 
-func (h *nexV2WindowHost) ensureOpenDirect() error {
+// placeNex sizes and places the window in one go on the main thread, or it is
+// seen half way. A stroll only moves: resizing on every frame makes GTK lay out
+// again.
+func placeNex(win application.Window, rect application.Rect, positioned bool) {
+	if win == nil {
+		return
+	}
+	if width, height := win.Size(); width != rect.Width || height != rect.Height {
+		holdNexPicture(win, rect, positioned)
+		win.SetSize(rect.Width, rect.Height)
+		if positioned && placeNexWindow(win, rect) {
+			return
+		}
+	}
+	if positioned {
+		win.SetPosition(rect.X, rect.Y)
+	}
+}
+
+func nexWindowRect(win application.Window) application.Rect {
+	if win == nil {
+		return application.Rect{}
+	}
+	x, y := win.Position()
+	w, height := win.Size()
+	return application.Rect{X: x, Y: y, Width: w, Height: height}
+}
+
+// EnsureVisible shows Nex without taking the keyboard from whoever is typing.
+// Everything Nex does on its own goes through here; EnsureOpen is only for a
+// click, the shortcut or the tray.
+func (h *nexV2WindowHost) EnsureVisible() error {
+	return application.InvokeSyncWithError(h.ensureVisibleDirect)
+}
+
+func (h *nexV2WindowHost) ensureVisibleDirect() error {
+	return h.showDirect(false)
+}
+
+// showDirect opens the window if needed. A new one appears only when its page
+// is ready: before that it would be an empty dark square on the desktop.
+func (h *nexV2WindowHost) showDirect(focus bool) error {
+	present := func(win application.Window) {
+		if !win.IsVisible() {
+			if focus {
+				win.Show()
+			} else {
+				keepFocusWhile(func() { win.Show() })
+			}
+		}
+		if focus {
+			win.Restore()
+			win.Focus()
+		}
+	}
 	if win := h.Current(); win != nil {
-		win.Show()
-		win.Restore()
-		win.Focus()
+		present(win)
 		return nil
 	}
 	win, err := h.newWindowDirect()
 	if err != nil {
 		return err
 	}
-	win.Show()
-	win.Focus()
+	applyNexCompanionHints(win, h.controller)
+	var once sync.Once
+	reveal := func() {
+		once.Do(func() {
+			application.InvokeSync(func() {
+				if h.Current() != win {
+					return
+				}
+				present(win)
+				// GTK does not report the first show, so place Nex here too.
+				if !h.labMode {
+					h.reconcileDisplayLayout()
+				}
+			})
+		})
+	}
+	win.OnWindowEvent(events.Common.WindowRuntimeReady, func(_ *application.WindowEvent) { reveal() })
+	time.AfterFunc(nexRevealTimeout, reveal)
 	return nil
+}
+
+func (h *nexV2WindowHost) EnsureOpen() error {
+	return application.InvokeSyncWithError(h.ensureOpenDirect)
+}
+
+func (h *nexV2WindowHost) ensureOpenDirect() error {
+	return h.showDirect(true)
 }
 
 func (h *nexV2WindowHost) Close() error {
@@ -295,7 +411,7 @@ func (h *nexV2WindowHost) ToggleFromGlobalHotkey() error {
 			resetNexV2TransientSurfaceState(h.controller)
 			return h.closeDirect()
 		default:
-			return fmt.Errorf("unknown Nex 2.0 hotkey toggle action")
+			return fmt.Errorf("unknown Nex hotkey toggle action")
 		}
 	})
 }
@@ -376,44 +492,45 @@ func runNexV2HUD(backend *desktop.SharedBackend, desktopApp *desktop.App, linked
 		}
 		return nexV2DisplayDescriptors(native, native.Screen.GetAll())
 	}
+	// The controller calls these while it holds its lock, and the main thread
+	// asks the controller things: a hook that waited for it would freeze Nex.
+	var wanted atomic.Pointer[application.Rect]
 	controller := desktop.NewNexV2Controller(stateManager, caps, desktop.NexV2WindowHooks{
 		ApplyRect: func(rect application.Rect) {
-			window := host.Current()
-			if window == nil || labMode {
+			if host.Current() == nil || labMode || wanted.Swap(&rect) != nil {
 				return
 			}
-			window.SetSize(rect.Width, rect.Height)
-			if caps.GlobalPositioning {
-				window.SetPosition(rect.X, rect.Y)
-			}
+			application.InvokeAsync(func() {
+				if next := wanted.Swap(nil); next != nil {
+					placeNex(host.Current(), *next, caps.GlobalPositioning)
+				}
+			})
 		},
+		SurfacePainted: releaseNexPicture,
 		SetAlwaysOnTop: func(enabled bool) {
 			if window := host.Current(); window != nil {
-				window.SetAlwaysOnTop(enabled)
+				application.InvokeAsync(func() { window.SetAlwaysOnTop(enabled) })
 			}
 		},
 		SetVisible: func(visible bool) {
-			if visible {
-				_ = host.EnsureOpen()
-				return
-			}
-			if desktop.NormalizeHudMemoryMode(stateManager.Load().HudMemoryMode) == desktop.NexV2HudMemoryOnDemand && !labMode {
-				_ = host.Close()
-				return
-			}
-			if window := host.Current(); window != nil {
-				window.Hide()
-			}
+			// Opening asks the controller again, so it starts after the lock is free.
+			go application.InvokeSync(func() {
+				if visible {
+					_ = host.ensureOpenDirect()
+					return
+				}
+				if desktop.NormalizeHudMemoryMode(stateManager.Load().HudMemoryMode) == desktop.NexV2HudMemoryOnDemand && !labMode {
+					_ = host.closeDirect()
+					return
+				}
+				if window := host.Current(); window != nil {
+					window.Hide()
+				}
+			})
 		},
 		GetDisplays: collectDisplays,
 		GetRect: func() application.Rect {
-			window := host.Current()
-			if window == nil {
-				return application.Rect{}
-			}
-			x, y := window.Position()
-			w, h := window.Size()
-			return application.Rect{X: x, Y: y, Width: w, Height: h}
+			return nexWindowRect(host.Current())
 		},
 	})
 	host.controller = controller
@@ -421,8 +538,8 @@ func runNexV2HUD(backend *desktop.SharedBackend, desktopApp *desktop.App, linked
 	watcherCtx, stopWatcher := context.WithCancel(context.Background())
 
 	native = application.New(application.Options{
-		Name:        "Nexus · Nex 2.0",
-		Description: "Nexus Nex 2.0 desktop presence",
+		Name:        "Nexus · Nex",
+		Description: "Nex, the Nexus desktop companion",
 		Icon:        desktop.NexHUDAppIcon(),
 		Services: []application.Service{
 			application.NewService(desktopApp),
@@ -451,10 +568,10 @@ func runNexV2HUD(backend *desktop.SharedBackend, desktopApp *desktop.App, linked
 		},
 		ErrorHandler: func(err error) {
 			if handleNexV2GlobalShortcutError(controller, err) {
-				fmt.Fprintf(os.Stderr, "Nexus Nex 2.0 global hotkey unavailable; tray/window fallback remains active: %v\n", err)
+				fmt.Fprintf(os.Stderr, "Nexus Nex global hotkey unavailable; tray/window fallback remains active: %v\n", err)
 				return
 			}
-			fmt.Fprintf(os.Stderr, "Nexus Nex 2.0 Wails warning: %v\n", err)
+			fmt.Fprintf(os.Stderr, "Nexus Nex Wails warning: %v\n", err)
 		},
 		OnShutdown: func() {
 			stopWatcher()
@@ -472,17 +589,19 @@ func runNexV2HUD(backend *desktop.SharedBackend, desktopApp *desktop.App, linked
 	if !labMode {
 		if err := registerNexV2GlobalShortcut(controller, native.GlobalShortcut.Register, func() {
 			if err := host.ToggleFromGlobalHotkey(); err != nil {
-				fmt.Fprintf(os.Stderr, "Nexus Nex 2.0 global hotkey toggle failed: %v\n", err)
+				fmt.Fprintf(os.Stderr, "Nexus Nex global hotkey toggle failed: %v\n", err)
 			}
 		}); err != nil {
-			fmt.Fprintf(os.Stderr, "Nexus Nex 2.0 global hotkey unavailable; tray/window fallback remains active: %v\n", err)
+			fmt.Fprintf(os.Stderr, "Nexus Nex global hotkey unavailable; tray/window fallback remains active: %v\n", err)
 		}
 	}
 
 	if labMode || desktop.NormalizeHudMemoryMode(presence.HudMemoryMode) == desktop.NexV2HudMemoryPersistent {
-		if _, err := host.newWindowDirect(); err != nil {
-			fmt.Fprintf(os.Stderr, "Nexus Nex 2.0 window init warning: %v\n", err)
-		}
+		native.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(_ *application.ApplicationEvent) {
+			if err := host.EnsureVisible(); err != nil {
+				fmt.Fprintf(os.Stderr, "Nexus Nex window init warning: %v\n", err)
+			}
+		})
 	}
 
 	configureNexV2Tray(native, host, controller)
@@ -491,26 +610,37 @@ func runNexV2HUD(backend *desktop.SharedBackend, desktopApp *desktop.App, linked
 	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
 		StateReader: controller.GetPresenceState,
 		InteractionOpen: func() bool {
-			return controller.GetPanelOpen() || controller.GetSettingsOpen()
+			return controller.GetPanelOpen() || controller.GetSettingsOpen() || controller.GetCardOpen()
 		},
 		WindowHost: host,
 		FetchHUD:   fetchHUD,
 		ReportHub:  reportHub,
+		OnFactsChanged: func() {
+			native.Event.Emit(desktop.NexFactsChangedEvent)
+		},
 	})
 	go watcher.Run(watcherCtx)
+	if !labMode {
+		go newNexStrollRunner(controller, func() bool {
+			window := host.Current()
+			return window != nil && window.IsVisible()
+		}, func(direction int) {
+			native.Event.Emit(desktop.NexStrollEvent, direction)
+		}).Run(watcherCtx)
+	}
 
 	if linked && !backend.OwnsEmbeddedCore() {
 		go watchLinkedCore(native, backend.ServerURL)
 	}
 
 	if err := native.Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "Nexus Nex 2.0 Wails v3 error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Nexus Nex Wails v3 error: %v\n", err)
 		os.Exit(1)
 	}
 }
 
 func configureNexV2Tray(native *application.App, host *nexV2WindowHost, controller *desktop.NexV2Controller) {
-	tray := desktop.NewNexHUDTray(native, "Nexus · Nex 2.0")
+	tray := desktop.NewNexHUDTray(native, "Nexus · Nex")
 	if tray == nil || native == nil {
 		return
 	}

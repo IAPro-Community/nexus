@@ -14,6 +14,11 @@ const (
 	// NexV2ShellChangedEvent tells the open page that the native shell changed
 	// the presence mode. Keep in step with NEX_SHELL_CHANGED_EVENT in the web.
 	NexV2ShellChangedEvent = "nexus:nex-shell-changed"
+	// NexFactsChangedEvent tells the page to read the HUD again. It carries
+	// nothing: the page fetches with its own session.
+	NexFactsChangedEvent = "nexus:nex-facts-changed"
+	// NexStrollEvent carries the direction Nex is walking: -1, 0 or 1.
+	NexStrollEvent = "nexus:nex-stroll"
 
 	NexV2AnchorBottomRight = "BOTTOM_RIGHT"
 	NexV2AnchorBottomLeft  = "BOTTOM_LEFT"

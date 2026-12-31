@@ -42,7 +42,7 @@ func TestDesktopNavigationRejectsMismatchedAcknowledgement(t *testing.T) {
 		done <- conn.WriteJSON(acknowledgement{ID: "another-id", Accepted: true})
 	}()
 	for {
-		accepted, err := bridge.Navigate(ctx, ActionOverview)
+		accepted, err := bridge.Navigate(ctx, Command{Action: ActionOverview})
 		if accepted {
 			t.Fatal("accepted an unrelated acknowledgement")
 		}

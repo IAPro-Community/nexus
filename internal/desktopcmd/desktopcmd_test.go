@@ -53,6 +53,25 @@ func TestValidateBoundsAndScopesChatContext(t *testing.T) {
 			command: Command{Action: ActionNewAgent, ProjectID: "project-1"},
 			wantErr: ErrChatContextForOther,
 		},
+		{
+			name:    "a session needs its id",
+			command: Command{Action: ActionOpenRuntime},
+			wantErr: ErrInvalidRuntimeID,
+		},
+		{
+			name:    "a session id is not free text",
+			command: Command{Action: ActionOpenRuntime, RuntimeID: "rt-1; rm"},
+			wantErr: ErrInvalidRuntimeID,
+		},
+		{
+			name:    "only a session takes a runtime id",
+			command: Command{Action: ActionOpenChat, RuntimeID: "rt-1"},
+			wantErr: ErrInvalidRuntimeID,
+		},
+		{
+			name:    "a known session id passes",
+			command: Command{Action: ActionOpenRuntime, RuntimeID: "rt-0a1b.2:3_4"},
+		},
 	}
 
 	for _, testCase := range tests {

@@ -196,6 +196,7 @@ func main() {
 			"action":     command.Action,
 			"draft":      command.Draft,
 			"project_id": command.ProjectID,
+			"runtime_id": command.RuntimeID,
 		})
 		return true
 	})

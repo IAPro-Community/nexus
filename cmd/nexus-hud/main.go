@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/app"
@@ -35,11 +36,15 @@ func main() {
 	appConfig, _ := config.LoadConfig()
 	localization.Set(localization.Resolve("", appConfig.Language))
 
-	// Nex 2.0 is the only native HUD. Turned off, there is nothing to show, so
+	// Nex is the only native HUD. Turned off, there is nothing to show, so
 	// leave before opening a backend.
 	if !desktop.NexV2DesktopEnabled() {
 		fmt.Fprintln(os.Stderr, "Nexus HUD is turned off (NEX_V2).")
 		return
+	}
+
+	if runtime.GOOS == "linux" {
+		desktop.PreferXWayland(desktop.XServerReachable)
 	}
 
 	// Linked mode: started as a companion of a Nexus workspace surface. The

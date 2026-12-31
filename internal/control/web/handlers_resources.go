@@ -208,6 +208,7 @@ func (h *NexusHandler) handleDesktopCommand(w http.ResponseWriter, r *http.Reque
 		Action    string `json:"action"`
 		Draft     string `json:"draft"`
 		ProjectID string `json:"project_id"`
+		RuntimeID string `json:"runtime_id"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
@@ -217,12 +218,22 @@ func (h *NexusHandler) handleDesktopCommand(w http.ResponseWriter, r *http.Reque
 		Action:    req.Action,
 		Draft:     req.Draft,
 		ProjectID: req.ProjectID,
+		RuntimeID: req.RuntimeID,
 	})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if !desktopcmd.Dispatch(command) {
+	accepted := desktopcmd.Dispatch(command)
+	if !accepted && h.nexLocalControllerSession(r) != "" {
+		// The Desktop may be attached to this Core from its own process.
+		accepted, err = h.desktopBridge.Navigate(r.Context(), command)
+		if err != nil {
+			writeError(w, http.StatusGatewayTimeout, "desktop navigation outcome unknown")
+			return
+		}
+	}
+	if !accepted {
 		writeError(w, http.StatusConflict, "desktop window unavailable")
 		return
 	}

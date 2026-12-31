@@ -21,10 +21,12 @@ const NavigationPath = "/api/v1/desktop/commands/navigation"
 var ErrNavigationUnconfirmed = errors.New("desktop navigation outcome unknown")
 
 // The cross-process protocol deliberately cannot transport drafts, project
-// identifiers or arbitrary commands. There is no pending command queue.
+// identifiers or arbitrary commands: only a fixed destination and, for
+// open-runtime, a validated runtime id. There is no pending command queue.
 type navigation struct {
-	ID     string `json:"id"`
-	Action string `json:"action"`
+	ID        string `json:"id"`
+	Action    string `json:"action"`
+	RuntimeID string `json:"runtime_id,omitempty"`
 }
 
 type acknowledgement struct {
@@ -32,8 +34,12 @@ type acknowledgement struct {
 	Accepted bool   `json:"accepted"`
 }
 
-func allowedNavigation(action string) bool {
-	return action == ActionAgents || action == ActionNewAgent || action == ActionOverview
+func allowedNavigation(command Command) bool {
+	if !navigable[command.Action] {
+		return false
+	}
+	_, err := Validate(command)
+	return err == nil
 }
 
 // Bridge belongs to one Core instance. No remote peer may replace a live one.
@@ -83,8 +89,8 @@ func (b *Bridge) Serve(conn *websocket.Conn, active func() bool) {
 
 // Navigate sends a single fixed destination. A missing acknowledgement never
 // causes an automatic retry because the Desktop may have received the action.
-func (b *Bridge) Navigate(ctx context.Context, action string) (bool, error) {
-	if !allowedNavigation(action) || ctx.Err() != nil {
+func (b *Bridge) Navigate(ctx context.Context, command Command) (bool, error) {
+	if !allowedNavigation(command) || ctx.Err() != nil {
 		return false, nil
 	}
 	b.mu.Lock()
@@ -101,7 +107,7 @@ func (b *Bridge) Navigate(ctx context.Context, action string) (bool, error) {
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return false, nil
 	}
-	msg := navigation{ID: hex.EncodeToString(nonce[:]), Action: action}
+	msg := navigation{ID: hex.EncodeToString(nonce[:]), Action: command.Action, RuntimeID: command.RuntimeID}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
@@ -161,10 +167,11 @@ func FollowNavigation(ctx context.Context, serverURL, session, csrf string) erro
 		if err := conn.ReadJSON(&msg); err != nil {
 			return err
 		}
-		if !allowedNavigation(msg.Action) || len(msg.ID) != 32 || ctx.Err() != nil {
+		command := Command{Action: msg.Action, RuntimeID: msg.RuntimeID}
+		if !allowedNavigation(command) || len(msg.ID) != 32 || ctx.Err() != nil {
 			return errors.New("invalid desktop navigation")
 		}
-		accepted := Dispatch(Command{Action: msg.Action})
+		accepted := Dispatch(command)
 		if err := conn.SetWriteDeadline(time.Now().Add(2 * time.Second)); err != nil {
 			return err
 		}

@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -29,6 +31,12 @@ type NexV2PresenceState struct {
 	NotificationLevel       string              `json:"notificationLevel"`
 	NotificationCooldownSec int                 `json:"notificationCooldownSec"`
 	HudMemoryMode           string              `json:"hudMemoryMode"`
+	TalkLevel               string              `json:"talkLevel"`
+	Stroll                  bool                `json:"stroll"`
+	QuietStart              string              `json:"quietStart"`
+	QuietEnd                string              `json:"quietEnd"`
+	HushUntil               int64               `json:"hushUntil,omitempty"`
+	SchemaVersion           int                 `json:"schemaVersion"`
 }
 
 const (
@@ -64,10 +72,6 @@ const (
 )
 
 func DefaultNexV2PresenceState() NexV2PresenceState {
-	memMode := NexV2HudMemoryOnDemand
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("NEXUS_HUD_MODE")), NexV2HudMemoryPersistent) {
-		memMode = NexV2HudMemoryPersistent
-	}
 	return NexV2PresenceState{
 		Placement:               DefaultNexV2PlacementState(),
 		ShowAvatar:              true,
@@ -79,7 +83,12 @@ func DefaultNexV2PresenceState() NexV2PresenceState {
 		RespectFullscreen:       true,
 		NotificationLevel:       NexV2NotifLevelImportant,
 		NotificationCooldownSec: 30,
-		HudMemoryMode:           memMode,
+		HudMemoryMode:           NexV2HudMemoryPersistent,
+		TalkLevel:               NexTalkChatty,
+		Stroll:                  true,
+		QuietStart:              nexDefaultQuietStart,
+		QuietEnd:                nexDefaultQuietEnd,
+		SchemaVersion:           nexPresenceSchema,
 	}
 }
 
@@ -148,7 +157,7 @@ func normalizeNexV2PresenceState(state NexV2PresenceState) NexV2PresenceState {
 	} else {
 		state.HudMemoryMode = NormalizeHudMemoryMode(state.HudMemoryMode)
 	}
-	return state
+	return normalizeNexCompanion(state)
 }
 
 // DefaultNexV2Capabilities resolves conservative platform capabilities before
@@ -233,7 +242,7 @@ func (m *NexV2StateManager) Load() NexV2PresenceState {
 	if err := json.Unmarshal(raw, &state); err != nil {
 		return DefaultNexV2PresenceState()
 	}
-	return normalizeNexV2PresenceState(state)
+	return normalizeNexV2PresenceState(upgradeNexPresence(state))
 }
 
 func (m *NexV2StateManager) Save(state NexV2PresenceState) error {
@@ -255,13 +264,17 @@ func (m *NexV2StateManager) Save(state NexV2PresenceState) error {
 }
 
 // NexV2WindowHooks decouples controller logic from live Wails windows for
-// deterministic unit and concurrency testing.
+// deterministic unit and concurrency testing. All but GetRect and SurfacePainted
+// run while the controller holds its lock, so they must not wait for the main
+// thread.
 type NexV2WindowHooks struct {
 	ApplyRect      func(rect application.Rect)
 	SetAlwaysOnTop func(enabled bool)
 	SetVisible     func(visible bool)
 	GetDisplays    func() []DisplayDescriptor
 	GetRect        func() application.Rect
+	// SurfacePainted runs once the page has drawn itself at the last size.
+	SurfacePainted func()
 }
 
 // NexV2Controller manages Nex 2.0 shell presence, geometry, and settings
@@ -273,8 +286,19 @@ type NexV2Controller struct {
 	panelOpen    bool
 	settingsOpen bool
 	overlayOpen  bool
+	cardOpen     bool
 	focused      bool
 	hooks        NexV2WindowHooks
+	layout       NexSurfaceLayout
+	applied      application.Rect
+	settles      int
+	dragging     atomic.Bool
+	nativeDrag   bool
+	grab         atomic.Pointer[application.Rect]
+	stroll       *nexStroll
+	strollAt     time.Duration
+	away         int
+	held         bool
 }
 
 func NewNexV2Controller(manager *NexV2StateManager, caps NexV2PlatformCapabilities, hooks NexV2WindowHooks) *NexV2Controller {
@@ -345,7 +369,7 @@ func ResolveNexV2SurfaceRect(
 	displays []DisplayDescriptor,
 	globalPositioning bool,
 ) application.Rect {
-	return ResolveNexV2SurfaceRectForState(state, panelOpen, false, false, displays, globalPositioning)
+	return ResolveNexV2SurfaceRectForState(state, panelOpen, false, 0, displays, globalPositioning)
 }
 
 // ResolveNexV2SurfaceRectForState computes the bounded native window rect across
@@ -355,13 +379,13 @@ func ResolveNexV2SurfaceRectForState(
 	state NexV2PresenceState,
 	panelOpen bool,
 	settingsOpen bool,
-	overlayOpen bool,
+	overlayHeight int,
 	displays []DisplayDescriptor,
 	globalPositioning bool,
 ) application.Rect {
 	baseRect, display, _ := ResolveNexV2WindowRect(state.Placement, displays, globalPositioning)
 	effectiveCompactBar := state.CompactBar || !state.ShowAvatar
-	hasOverlay := overlayOpen && state.ShowAvatar
+	hasOverlay := overlayHeight > 0 && state.ShowAvatar
 	if !panelOpen && !settingsOpen && !effectiveCompactBar && !hasOverlay {
 		return baseRect
 	}
@@ -390,9 +414,9 @@ func ResolveNexV2SurfaceRectForState(
 			targetH = 56
 		}
 	default:
-		// Collapsed avatar with notification bubble or offline banner.
-		targetW = 360
-		targetH = baseRect.Height + 96
+		// Collapsed avatar with a bubble, an offline banner or the quick card.
+		targetW = nexOverlayWidth
+		targetH = baseRect.Height + overlayHeight
 	}
 
 	if !globalPositioning {
@@ -404,21 +428,12 @@ func ResolveNexV2SurfaceRectForState(
 		}
 	}
 
-	work := display.WorkArea
-	x := baseRect.X
-	y := baseRect.Y
-	switch state.Placement.Anchor {
-	case NexV2AnchorTopRight, NexV2AnchorBottomRight:
+	layout := nexSurfaceLayout(baseRect, display.WorkArea)
+	x, y := baseRect.X, baseRect.Y
+	if layout.GrowsLeft {
 		x = baseRect.X + baseRect.Width - targetW
 	}
-	switch state.Placement.Anchor {
-	case NexV2AnchorBottomLeft, NexV2AnchorBottomRight:
-		y = baseRect.Y + baseRect.Height - targetH
-	}
-	if work.Width > 0 && x+targetW > work.X+work.Width {
-		x = baseRect.X + baseRect.Width - targetW
-	}
-	if work.Height > 0 && y+targetH > work.Y+work.Height {
+	if layout.GrowsUp {
 		y = baseRect.Y + baseRect.Height - targetH
 	}
 	return clampRectToWorkArea(application.Rect{
@@ -426,21 +441,31 @@ func ResolveNexV2SurfaceRectForState(
 		Y:      y,
 		Width:  targetW,
 		Height: targetH,
-	}, work)
+	}, display.WorkArea)
 }
 
 func (c *NexV2Controller) applySurfaceRectLocked(state NexV2PresenceState, displays []DisplayDescriptor) {
 	if c.hooks.ApplyRect == nil {
 		return
 	}
+	state.Placement = c.awayFromHome(state.Placement, displays)
 	rect := ResolveNexV2SurfaceRectForState(
 		state,
 		c.panelOpen,
 		c.settingsOpen,
-		c.overlayOpen,
+		c.overlayHeightLocked(),
 		displays,
 		c.caps.GlobalPositioning,
 	)
+	base, display, _ := ResolveNexV2WindowRect(state.Placement, displays, c.caps.GlobalPositioning)
+	c.layout = NexSurfaceLayout{GrowsLeft: true, GrowsUp: true}
+	if c.caps.GlobalPositioning {
+		c.layout = nexSurfaceLayout(base, display.WorkArea)
+	}
+	grab := nexGrabArea(state, rect, c.layout)
+	c.grab.Store(&grab)
+	c.applied, c.settles = rect, 0
+	c.dragging.Store(false)
 	c.hooks.ApplyRect(rect)
 }
 
@@ -500,23 +525,28 @@ func (c *NexV2Controller) resetTransientSurfaceStateLocked() {
 	c.panelOpen = false
 	c.settingsOpen = false
 	c.overlayOpen = false
+	c.cardOpen = false
+	c.held = false
 }
 
 func (c *NexV2Controller) SetPreset(presetID string) (NexV2PresenceState, error) {
+	// Asked before the lock: the answer comes from the main thread.
+	var shown application.Rect
+	if c.hooks.GetRect != nil {
+		shown = c.hooks.GetRect()
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if _, ok := ResolveNexV2Preset(presetID); !ok {
-		return c.manager.Load(), fmt.Errorf("unknown Nex 2.0 preset %q", presetID)
+		return c.manager.Load(), fmt.Errorf("unknown Nex preset %q", presetID)
 	}
 	state := c.manager.Load()
 	displays := c.currentDisplaysLocked()
 	currentRect, display, _ := ResolveNexV2WindowRect(state.Placement, displays, c.caps.GlobalPositioning)
-	collapsedAvatar := !c.panelOpen && !c.settingsOpen && !c.overlayOpen && !state.CompactBar && state.ShowAvatar
-	if collapsedAvatar && c.hooks.GetRect != nil {
-		r := c.hooks.GetRect()
-		if r.Width > 0 && r.Height > 0 {
-			currentRect = r
-		}
+	collapsedAvatar := !c.panelOpen && !c.settingsOpen && !c.overlayOpen && !c.cardOpen && !state.CompactBar && state.ShowAvatar
+	if collapsedAvatar && shown.Width > 0 && shown.Height > 0 {
+		shown.X -= c.away
+		currentRect = shown
 	}
 	_, nextPlacement, _ := SwitchNexV2Preset(currentRect, presetID, display, c.caps.GlobalPositioning)
 	nextPlacement.AlwaysOnTop = state.Placement.AlwaysOnTop
@@ -553,7 +583,7 @@ func (c *NexV2Controller) SetShowAvatar(visible bool) (NexV2PresenceState, error
 	c.resetTransientSurfaceStateIfPresenceHiddenLocked(state)
 	c.applySurfaceRectLocked(state, c.currentDisplaysLocked())
 	if c.hooks.SetVisible != nil {
-		c.hooks.SetVisible(visible || state.CompactBar || c.panelOpen || c.settingsOpen || c.overlayOpen)
+		c.hooks.SetVisible(visible || state.CompactBar || c.panelOpen || c.settingsOpen || c.overlayOpen || c.cardOpen)
 	}
 	return state, nil
 }
@@ -569,7 +599,7 @@ func (c *NexV2Controller) SetCompactBar(enabled bool) (NexV2PresenceState, error
 	c.resetTransientSurfaceStateIfPresenceHiddenLocked(state)
 	c.applySurfaceRectLocked(state, c.currentDisplaysLocked())
 	if c.hooks.SetVisible != nil {
-		c.hooks.SetVisible(state.ShowAvatar || enabled || c.panelOpen || c.settingsOpen || c.overlayOpen)
+		c.hooks.SetVisible(state.ShowAvatar || enabled || c.panelOpen || c.settingsOpen || c.overlayOpen || c.cardOpen)
 	}
 	return state, nil
 }
@@ -589,7 +619,7 @@ func (c *NexV2Controller) SetDisplayMode(showAvatar bool, compactBar bool) (NexV
 	c.resetTransientSurfaceStateIfPresenceHiddenLocked(state)
 	c.applySurfaceRectLocked(state, c.currentDisplaysLocked())
 	if c.hooks.SetVisible != nil {
-		c.hooks.SetVisible(state.ShowAvatar || state.CompactBar || c.panelOpen || c.settingsOpen || c.overlayOpen)
+		c.hooks.SetVisible(state.ShowAvatar || state.CompactBar || c.panelOpen || c.settingsOpen || c.overlayOpen || c.cardOpen)
 	}
 	return state, nil
 }
@@ -670,9 +700,7 @@ func (c *NexV2Controller) MoveByDelta(dx, dy int) (NexV2PlacementState, error) {
 	if err := c.manager.Save(state); err != nil {
 		return state.Placement, err
 	}
-	if c.hooks.ApplyRect != nil {
-		c.hooks.ApplyRect(rect)
-	}
+	c.applySurfaceRectLocked(state, displays)
 	return state.Placement, nil
 }
 
@@ -682,6 +710,7 @@ func (c *NexV2Controller) HandleDisplayChange(displays []DisplayDescriptor) NexV
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	state := c.manager.Load()
+	c.stroll, c.away = nil, 0
 	rect, display, fellBack := ResolveNexV2WindowRect(state.Placement, displays, c.caps.GlobalPositioning)
 	if fellBack || state.Placement.DisplayID == "" {
 		state.Placement.DisplayID = display.ID

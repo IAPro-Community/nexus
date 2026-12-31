@@ -79,7 +79,7 @@ func TestDesktopNavigationLoopbackAcknowledgementAndRevocation(t *testing.T) {
 		done <- desktopcmd.FollowNavigation(ctx, strings.Replace(base, "127.0.0.1", "nexus.localhost", 1), sess.ID, sess.CSRFToken)
 	}()
 	for {
-		accepted, err := h.desktopBridge.Navigate(ctx, desktopcmd.ActionAgents)
+		accepted, err := h.desktopBridge.Navigate(ctx, desktopcmd.Command{Action: desktopcmd.ActionAgents})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,8 +97,22 @@ func TestDesktopNavigationLoopbackAcknowledgementAndRevocation(t *testing.T) {
 	if cmd := <-received; cmd != (desktopcmd.Command{Action: desktopcmd.ActionAgents}) {
 		t.Fatalf("invalid command: %+v", cmd)
 	}
-	for _, action := range []string{desktopcmd.ActionOpenChat, "agents?project=private", "other"} {
-		if ok, err := h.desktopBridge.Navigate(ctx, action); ok || err != nil {
+	session := desktopcmd.Command{Action: desktopcmd.ActionOpenRuntime, RuntimeID: "rt-0a1b"}
+	if ok, err := h.desktopBridge.Navigate(ctx, session); !ok || err != nil {
+		t.Fatal("session not opened", ok, err)
+	}
+	if cmd := <-received; cmd != session {
+		t.Fatalf("invalid session command: %+v", cmd)
+	}
+	for _, command := range []desktopcmd.Command{
+		{Action: desktopcmd.ActionOpenChat},
+		{Action: "agents?project=private"},
+		{Action: "other"},
+		{Action: desktopcmd.ActionOpenRuntime},
+		{Action: desktopcmd.ActionOpenRuntime, RuntimeID: "../private path"},
+		{Action: desktopcmd.ActionAgents, RuntimeID: "rt-0a1b"},
+	} {
+		if ok, err := h.desktopBridge.Navigate(ctx, command); ok || err != nil {
 			t.Fatal("unsupported navigation", ok, err)
 		}
 	}
@@ -111,7 +125,7 @@ func TestDesktopNavigationLoopbackAcknowledgementAndRevocation(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("connection did not close after revocation")
 	}
-	if ok, err := h.desktopBridge.Navigate(ctx, desktopcmd.ActionOverview); ok || err != nil {
+	if ok, err := h.desktopBridge.Navigate(ctx, desktopcmd.Command{Action: desktopcmd.ActionOverview}); ok || err != nil {
 		t.Fatal("sent after revocation", ok, err)
 	}
 }

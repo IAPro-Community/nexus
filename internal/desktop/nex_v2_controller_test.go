@@ -131,7 +131,7 @@ func TestNexV2ControllerNotificationAndMemoryControls(t *testing.T) {
 		NexV2WindowHooks{},
 	)
 	initial := ctrl.GetPresenceState()
-	if initial.NotificationLevel != NexV2NotifLevelImportant || initial.NotificationCooldownSec != 30 || initial.HudMemoryMode != NexV2HudMemoryOnDemand {
+	if initial.NotificationLevel != NexV2NotifLevelImportant || initial.NotificationCooldownSec != 30 || initial.HudMemoryMode != NexV2HudMemoryPersistent {
 		t.Fatalf("unexpected defaults: %+v", initial)
 	}
 
@@ -218,6 +218,9 @@ func TestNexV2ControllerGlobalHotkeyTogglePolicy(t *testing.T) {
 		NexV2WindowHooks{},
 	)
 
+	if _, err := ctrl.SetHudMemoryMode(NexV2HudMemoryOnDemand); err != nil {
+		t.Fatal(err)
+	}
 	for _, test := range []struct {
 		name    string
 		visible bool
@@ -370,8 +373,8 @@ func TestNexV2ControllerSurfaceRectTransitions(t *testing.T) {
 	if shown, err := ctrl.SetOverlayVisible(true); err != nil || !shown {
 		t.Fatalf("SetOverlayVisible(true) failed: shown=%v err=%v", shown, err)
 	}
-	if lastRect.Width != 360 || lastRect.Height != 192+96 {
-		t.Fatalf("expected 360x288 overlay rect for large avatar, got %+v", lastRect)
+	if lastRect.Width != 360 || lastRect.Height != 192+nexBubbleHeight {
+		t.Fatalf("expected the bubble rect for large avatar, got %+v", lastRect)
 	}
 
 	if shown, err := ctrl.SetOverlayVisible(false); err != nil || shown {

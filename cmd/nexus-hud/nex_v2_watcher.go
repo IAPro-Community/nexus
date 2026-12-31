@@ -28,7 +28,7 @@ const (
 
 type nexV2WindowHostControl interface {
 	IsOpen() bool
-	EnsureOpen() error
+	EnsureVisible() error
 	Close() error
 }
 
@@ -37,6 +37,12 @@ type nexV2HudPayload struct {
 	RuntimeAttention []nexV2RuntimeAttention `json:"runtime_attention"`
 	RuntimeFinished  []nexV2RuntimeAttention `json:"runtime_finished"`
 	Missions         []nexV2MissionAttention `json:"missions"`
+	Agents           []nexV2AgentStatus      `json:"agents"`
+}
+
+type nexV2AgentStatus struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
 }
 
 type nexV2HudAlert struct {
@@ -62,6 +68,7 @@ type nexV2RuntimeAttention struct {
 
 type nexV2MissionAttention struct {
 	RunID              string `json:"run_id"`
+	State              string `json:"state"`
 	CurrentStage       string `json:"current_stage"`
 	CurrentTaskTitle   string `json:"current_task_title"`
 	Provider           string `json:"provider"`
@@ -76,6 +83,7 @@ type nexV2WatcherConfig struct {
 	FetchHUD             func(ctx context.Context, hubHeader, dndHeader string) (*nexV2HudPayload, error)
 	ReportHub            func(ctx context.Context, canNotify, doNotDisturb bool, reason string) error
 	NotifyFallback       func(payload notify.Payload) error
+	OnFactsChanged       func()
 	PollInterval         time.Duration
 	IdleHibernateTimeout time.Duration
 	Now                  func() time.Time
@@ -88,6 +96,7 @@ type nexV2AlertWatcher struct {
 	cooldownUntil  time.Time
 	openRetryAfter time.Time
 	seenWake       map[string]struct{}
+	facts          string
 }
 
 func resolveIdleHibernateTimeout() time.Duration {
@@ -153,7 +162,7 @@ func (w *nexV2AlertWatcher) step(ctx context.Context) {
 	now := w.now()
 	presence := w.cfg.StateReader()
 	hubHeader := "active"
-	effectiveDnd := presence.DoNotDisturb || strings.EqualFold(presence.NotificationLevel, desktop.NexV2NotifLevelQuiet)
+	effectiveDnd := presence.Silent(now)
 	if presence.Paused {
 		hubHeader = "paused"
 	}
@@ -169,6 +178,7 @@ func (w *nexV2AlertWatcher) step(ctx context.Context) {
 	if presence.Paused {
 		return
 	}
+	w.announceFacts(payload)
 
 	qualifying := extractQualifyingNexV2Alerts(payload, presence.NotificationLevel)
 	w.mu.Lock()
@@ -215,7 +225,7 @@ func (w *nexV2AlertWatcher) step(ctx context.Context) {
 				w.markAlertsSeen(wakeFresh)
 			}
 		} else if shouldWake {
-			if openErr := w.cfg.WindowHost.EnsureOpen(); openErr != nil {
+			if openErr := w.cfg.WindowHost.EnsureVisible(); openErr != nil {
 				w.mu.Lock()
 				w.openRetryAfter = now.Add(defaultNexV2OpenRetryDelay)
 				w.mu.Unlock()
@@ -268,6 +278,22 @@ func (w *nexV2AlertWatcher) step(ctx context.Context) {
 			return
 		}
 		w.mu.Unlock()
+	}
+}
+
+// announceFacts tells the page to read the HUD again as soon as something it
+// shows is different, instead of waiting for its own slower poll.
+func (w *nexV2AlertWatcher) announceFacts(payload *nexV2HudPayload) {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	w.mu.Lock()
+	changed := w.facts != "" && w.facts != string(raw)
+	w.facts = string(raw)
+	w.mu.Unlock()
+	if changed && w.cfg.OnFactsChanged != nil {
+		w.cfg.OnFactsChanged()
 	}
 }
 

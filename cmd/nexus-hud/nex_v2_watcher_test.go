@@ -25,7 +25,7 @@ func (f *fakeWindowHost) IsOpen() bool {
 	return f.open
 }
 
-func (f *fakeWindowHost) EnsureOpen() error {
+func (f *fakeWindowHost) EnsureVisible() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.openCalls++
@@ -405,7 +405,7 @@ func TestNexV2AlertWatcherFailSafeFallbackWhenOpenFails(t *testing.T) {
 	watcher.step(context.Background())
 
 	if hubCanNotify || hubReason != "webview_open_failed" {
-		t.Fatalf("expected hub lease released on EnsureOpen failure (canNotify=%v reason=%q)", hubCanNotify, hubReason)
+		t.Fatalf("expected hub lease released on EnsureVisible failure (canNotify=%v reason=%q)", hubCanNotify, hubReason)
 	}
 	if len(fallbacks) != 1 || !fallbacks[0].ForceFallback {
 		t.Fatalf("expected 1 forced OS fallback notification, got %+v", fallbacks)
@@ -630,5 +630,30 @@ func TestFinishedAgentsReachTheHUDQueue(t *testing.T) {
 	}
 	if len(extractQualifyingNexV2Alerts(payload, "critical")) != 0 {
 		t.Fatal("critical-only level must stay quiet")
+	}
+}
+
+// The page reads the HUD again when something changed, and only then. The first
+// reading is what the page already loaded by itself.
+func TestNexTellsThePageOnlyWhenFactsChange(t *testing.T) {
+	status := "WORKING"
+	told := 0
+	watcher := newNexV2AlertWatcher(nexV2WatcherConfig{
+		StateReader: desktop.DefaultNexV2PresenceState,
+		WindowHost:  &fakeWindowHost{open: true},
+		FetchHUD: func(context.Context, string, string) (*nexV2HudPayload, error) {
+			return &nexV2HudPayload{Agents: []nexV2AgentStatus{{ID: "a", Status: status}}}, nil
+		},
+		OnFactsChanged: func() { told++ },
+	})
+	watcher.step(context.Background())
+	watcher.step(context.Background())
+	if told != 0 {
+		t.Fatalf("told the page %d times without a change", told)
+	}
+	status = "IDLE"
+	watcher.step(context.Background())
+	if told != 1 {
+		t.Fatalf("told the page %d times, want 1", told)
 	}
 }
