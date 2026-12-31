@@ -540,15 +540,15 @@ func (c *ContinuityController) continuityGuard(interactiveTerminal bool, reason 
 			if err := preventiveSwitchAllowed(current, c.turnIdle(current), time.Now()); err != nil {
 				return err
 			}
-			if !quotaEvidenceConfirmedForScope(current.AccountScope, current.ProviderID, current.ProfileID, 100-switchAtUsedPercent(), time.Now()) {
-				return fmt.Errorf("quota evidence for %s:%s no longer reaches the switch threshold; origin preserved", current.ProviderID, current.ProfileID)
+			if gap := quotaEvidenceGap(current.AccountScope, current.ProviderID, current.ProfileID, 100-switchAtUsedPercent(), time.Now()); gap != "" {
+				return fmt.Errorf("quota evidence for %s:%s no longer reaches the switch threshold (%s); origin preserved", current.ProviderID, current.ProfileID, gap)
 			}
 		case ContinuityQuotaExhausted, ContinuityRateLimited:
 			// A confirmed exhaustion reading must still authorize the switch.
 			// A collection error, unknown or stale evidence is never zero
 			// balance: the origin runtime is preserved.
-			if !quotaContinuityEvidenceConfirmedForScope(current.AccountScope, current.ProviderID, current.ProfileID, time.Now()) {
-				return fmt.Errorf("quota evidence for %s:%s no longer confirms exhaustion; origin preserved", current.ProviderID, current.ProfileID)
+			if gap := quotaEvidenceGap(current.AccountScope, current.ProviderID, current.ProfileID, quotaEvidenceZeroTolerance, time.Now()); gap != "" {
+				return fmt.Errorf("quota evidence for %s:%s no longer confirms exhaustion (%s); origin preserved", current.ProviderID, current.ProfileID, gap)
 			}
 		}
 		return nil

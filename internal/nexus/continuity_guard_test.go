@@ -91,7 +91,7 @@ func TestQuotaContinuityEvidenceConfirmedRejectsCollectionError(t *testing.T) {
 		t.Setenv(key, dir)
 	}
 	now := time.Now()
-	if quotaContinuityEvidenceConfirmedForScope(model.AccountScope{ProviderID: "codex", ProfileID: "never-collected", AccountID: "x", IdentityVersion: "1"}, "codex", "never-collected", now) {
+	if quotaEvidenceGap(model.AccountScope{ProviderID: "codex", ProfileID: "never-collected", AccountID: "x", IdentityVersion: "1"}, "codex", "never-collected", quotaEvidenceZeroTolerance, now) == "" {
 		t.Fatal("unknown quota evidence must not confirm exhaustion")
 	}
 }
@@ -139,10 +139,10 @@ func TestQuotaContinuityEvidenceConfirmedReadsPersistedSnapshot(t *testing.T) {
 	if err := eng.SaveUsageForScope(scope, snap); err != nil {
 		t.Fatalf("persist fixture snapshot: %v", err)
 	}
-	if !quotaContinuityEvidenceConfirmedForScope(scope, "codex", "exhausted", now) {
+	if quotaEvidenceGap(scope, "codex", "exhausted", quotaEvidenceZeroTolerance, now) != "" {
 		t.Fatal("fresh persisted exhaustion must confirm continuity")
 	}
-	if quotaContinuityEvidenceConfirmedForScope(scope, "codex", "exhausted", now.Add(2*quota.DefaultTTL)) {
+	if quotaEvidenceGap(scope, "codex", "exhausted", quotaEvidenceZeroTolerance, now.Add(2*quota.DefaultTTL)) == "" {
 		t.Fatal("stale persisted evidence must not confirm continuity")
 	}
 	snap.Status = model.UsageError
@@ -150,7 +150,7 @@ func TestQuotaContinuityEvidenceConfirmedReadsPersistedSnapshot(t *testing.T) {
 	if err := eng.SaveUsageForScope(scope, snap); err != nil {
 		t.Fatalf("persist error snapshot: %v", err)
 	}
-	if quotaContinuityEvidenceConfirmedForScope(scope, "codex", "exhausted", now) {
+	if quotaEvidenceGap(scope, "codex", "exhausted", quotaEvidenceZeroTolerance, now) == "" {
 		t.Fatal("collection error must never confirm exhaustion")
 	}
 }
@@ -250,13 +250,13 @@ func TestQuotaContinuityEvidenceRejectsReloginIdentityMismatch(t *testing.T) {
 	}
 	// The session is still bound to the A generation: evidence measured for B
 	// must never confirm exhaustion for it.
-	if quotaContinuityEvidenceConfirmedForScope(session.AccountScope, "codex", "relogin", now) {
+	if quotaEvidenceGap(session.AccountScope, "codex", "relogin", quotaEvidenceZeroTolerance, now) == "" {
 		t.Fatal("exhaustion measured for account B must not stop a session bound to account A")
 	}
-	if !quotaContinuityEvidenceConfirmedForScope(scopeB, "codex", "relogin", now) {
+	if quotaEvidenceGap(scopeB, "codex", "relogin", quotaEvidenceZeroTolerance, now) != "" {
 		t.Fatal("exact session scope with fresh exhaustion must confirm continuity")
 	}
-	if quotaContinuityEvidenceConfirmedForScope(model.AccountScope{}, "codex", "relogin", now) {
+	if quotaEvidenceGap(model.AccountScope{}, "codex", "relogin", quotaEvidenceZeroTolerance, now) == "" {
 		t.Fatal("an unverifiable session scope must fail closed")
 	}
 }

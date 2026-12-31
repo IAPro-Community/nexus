@@ -131,50 +131,55 @@ func quotaEvidenceConfirmsContinuity(view quota.QuotaView) bool {
 	return remaining <= quotaEvidenceZeroTolerance
 }
 
-// quotaContinuityEvidenceConfirmedForScope confirms measured exhaustion for
-// the exact account generation bound to the session. A reading measured after
-// a re-login (A->B) belongs to B and must never stop a session still bound to
-// A; an unverifiable or stale scope fails closed. Collection errors, UNKNOWN,
-// UNSUPPORTED and ESTIMATED readings are never zero balance.
-func quotaContinuityEvidenceConfirmedForScope(scope model.AccountScope, provider, profileName string, now time.Time) bool {
-	return quotaEvidenceConfirmedForScope(scope, provider, profileName, quotaEvidenceZeroTolerance, now)
-}
-
-// quotaEvidenceConfirmedForScope is the same check against any remaining floor.
-func quotaEvidenceConfirmedForScope(scope model.AccountScope, provider, profileName string, maxRemaining float64, now time.Time) bool {
+// quotaEvidenceGap checks the measured reading of the exact account generation
+// bound to the session against a remaining floor. It names what is missing, or
+// returns "" when the reading is confirmed; the text carries no account data,
+// so it can go into an error. A reading measured after a re-login (A->B)
+// belongs to B and must never stop a session still bound to A. Collection
+// errors, UNKNOWN, UNSUPPORTED and ESTIMATED readings are never zero balance.
+func quotaEvidenceGap(scope model.AccountScope, provider, profileName string, maxRemaining float64, now time.Time) string {
 	if !scope.Verifiable() {
-		return false
+		return "the session has no verifiable account"
 	}
 	if !strings.EqualFold(scope.ProviderID, provider) || !strings.EqualFold(scope.ProfileID, profileName) {
-		return false
+		return "the session belongs to another profile"
 	}
 	current, ok := profile.ReadProfileGeneration(provider, profileName)
-	if !ok || !current.Verifiable() || current.Key() != scope.Key() {
-		return false
+	if !ok || !current.Verifiable() {
+		return "the account record could not be read"
+	}
+	if current.Key() != scope.Key() {
+		return "the profile changed account"
 	}
 	snap, found := quota.NewEngine(quota.DefaultTTL).GetCachedUsageForScope(scope)
-	if !found || !snap.AccountScope.Verifiable() || snap.AccountScope.Key() != scope.Key() {
-		return false
+	if !found {
+		return "no usable quota reading"
+	}
+	if !snap.AccountScope.Verifiable() || snap.AccountScope.Key() != scope.Key() {
+		return "the quota reading belongs to another account"
 	}
 	status := strings.ToUpper(strings.TrimSpace(string(snap.Status)))
 	switch status {
 	case string(model.UsageLive), string(model.UsageCached), string(model.UsageRateLimited):
 	default:
-		return false
+		return "the quota was not measured"
 	}
 	age := now.Sub(snap.FetchedAt)
 	if snap.FetchedAt.IsZero() || age < -time.Minute || age > quota.DefaultTTL {
-		return false
+		return "the quota reading is out of date"
 	}
 	if status == string(model.UsageRateLimited) {
-		return true
+		return ""
 	}
 	view := quota.BuildQuotaView(snap, "", "")
 	remaining, ok := view.BestGroupRemaining()
 	if !ok {
-		return false
+		return "the quota reading has no remaining amount"
 	}
-	return remaining <= maxRemaining
+	if remaining > maxRemaining {
+		return "there is quota left"
+	}
+	return ""
 }
 
 // providerOr keeps the runtime's own provider as the evidence authority.

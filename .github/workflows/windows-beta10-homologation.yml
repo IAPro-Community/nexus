@@ -139,6 +139,14 @@ jobs:
         shell: pwsh
         run: go test -count=1 ./internal/control/handoff ./internal/control/terminal
 
+      - name: Verify account switching while files are briefly in use
+        shell: pwsh
+        run: |
+          go test -count=1 ./internal/core/steadyread ./internal/core/usagegen ./internal/core/quota
+          if ($LASTEXITCODE -ne 0) { throw 'state file tests failed' }
+          go test -count=20 -run '^(TestQuotaEvidence|TestContinuityMerge)' ./internal/nexus
+          if ($LASTEXITCODE -ne 0) { throw 'account switching tests failed' }
+
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:

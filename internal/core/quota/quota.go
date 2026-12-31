@@ -15,6 +15,7 @@ import (
 	sdkquota "github.com/IAPro-Community/IAPro-SDK/quota"
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/steadyread"
 	"github.com/IAPro-Community/nexus/internal/core/usagegen"
 )
 
@@ -99,12 +100,12 @@ func (e *Engine) GetCachedUsage(provider, profileName string) (model.UsageSnapsh
 	}
 
 	quotaFile := filepath.Join(root, "usage.json")
-	data, err := os.ReadFile(quotaFile)
+	data, err := steadyread.File(quotaFile)
 	sourceFile := quotaFile
 	if err != nil {
 		// Fallback to legacy quota.json if available
 		legacyFile := filepath.Join(root, "quota.json")
-		data, err = os.ReadFile(legacyFile)
+		data, err = steadyread.File(legacyFile)
 		sourceFile = legacyFile
 		if err != nil {
 			if debug {

@@ -29,6 +29,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/steadyread"
 )
 
 // Record is the durable identity record kept in account-scope.json. It is
@@ -137,7 +138,7 @@ func ScopeWithin(provider, profileName, authenticatedIdentity string) (model.Acc
 	path := filepath.Join(root, scopeFileName)
 	var record Record
 	fileExisted := false
-	data, readErr := os.ReadFile(path)
+	data, readErr := steadyread.File(path)
 	if readErr == nil {
 		if len(strings.TrimSpace(string(data))) == 0 {
 			return model.AccountScope{}, fmt.Errorf("read account scope: empty record")
@@ -416,7 +417,7 @@ func ContainsIdentity(provider, profileName, accountID, identity string) bool {
 }
 
 func readRecord(root string) (Record, bool) {
-	data, err := os.ReadFile(filepath.Join(root, scopeFileName))
+	data, err := steadyread.File(filepath.Join(root, scopeFileName))
 	if err != nil || len(strings.TrimSpace(string(data))) == 0 {
 		return Record{}, false
 	}
