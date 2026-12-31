@@ -2,10 +2,10 @@ import i18n from './i18n';
 
 const pt = {
   title: 'Rotinas diárias',
-  hint: 'Marque os resumos diários para ver em Atenção com o HUD aberto.',
+  hint: 'Marque os resumos diários para ver aqui em Ferramentas.',
   run: 'Revisar agora',
   manual:
-    'Revise os itens marcados ou todos se nenhum estiver marcado. A leitura usa apenas dados locais do HUD.',
+    'Revise os itens marcados ou todos se nenhum estiver marcado. A leitura usa apenas dados locais do Nexus.',
   step: 'Etapa {{current}} de {{total}}',
   next: 'Próxima etapa',
   back: 'Voltar',
@@ -25,7 +25,7 @@ const pt = {
   paused: 'Rotinas pausadas',
   failed: 'Não foi possível salvar as preferências.',
   unavailable: 'Aguardando dados atuais do Core.',
-  asOf: 'Dados do HUD de {{time}}',
+  asOf: 'Dados de {{time}}',
   morning: 'Resumo da manhã',
   pending: 'Pendências',
   agents: 'Sessões aguardando',
@@ -43,9 +43,9 @@ const pt = {
 };
 const en: typeof pt = {
   title: 'Daily routines',
-  hint: 'Select daily summaries to show in Attention while the HUD is open.',
+  hint: 'Select daily summaries to show here in Tools.',
   run: 'Review now',
-  manual: 'Review selected items or all items if none are selected. Only local HUD data is used.',
+  manual: 'Review selected items or all items if none are selected. Only local Nexus data is used.',
   step: 'Step {{current}} of {{total}}',
   next: 'Next step',
   back: 'Back',
@@ -65,7 +65,7 @@ const en: typeof pt = {
   paused: 'Routines paused',
   failed: 'Could not save preferences.',
   unavailable: 'Waiting for current Core data.',
-  asOf: 'HUD data from {{time}}',
+  asOf: 'Data from {{time}}',
   morning: 'Morning summary',
   pending: 'Pending items',
   agents: 'Waiting sessions',
@@ -82,10 +82,10 @@ const en: typeof pt = {
 };
 const es: typeof pt = {
   title: 'Rutinas diarias',
-  hint: 'Marca los resúmenes diarios que quieras ver en Atención con el HUD abierto.',
+  hint: 'Marca los resúmenes diarios que quieras ver aquí en Herramientas.',
   run: 'Revisar ahora',
   manual:
-    'Revisa los elementos marcados o todos si no marcaste ninguno. Solo se usan datos locales del HUD.',
+    'Revisa los elementos marcados o todos si no marcaste ninguno. Solo se usan datos locales de Nexus.',
   step: 'Paso {{current}} de {{total}}',
   next: 'Siguiente paso',
   back: 'Volver',
@@ -106,7 +106,7 @@ const es: typeof pt = {
   paused: 'Rutinas en pausa',
   failed: 'No se pudieron guardar las preferencias.',
   unavailable: 'Esperando datos actuales del Core.',
-  asOf: 'Datos del HUD de las {{time}}',
+  asOf: 'Datos de las {{time}}',
   morning: 'Resumen matinal',
   pending: 'Pendientes',
   agents: 'Sesiones en espera',

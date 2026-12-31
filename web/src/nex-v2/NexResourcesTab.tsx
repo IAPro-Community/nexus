@@ -4,6 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { resolveQuotaTone } from './nexV2HudHelpers';
 import type { NexV2HudState, NexV2ModelCatalogWatchSnapshot } from './nexV2Types';
 import styles from './NexResourcesTab.module.scss';
+import './nexPanelMessages';
 
 export interface NexResourcesTabProps {
   hudState: NexV2HudState | null;

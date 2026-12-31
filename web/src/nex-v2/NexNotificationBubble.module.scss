@@ -1,4 +1,5 @@
 .bubble {
+  position: relative;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -23,6 +24,40 @@
 
 .bubble[data-severity='CRITICAL'] {
   border-left-color: var(--nx-danger);
+}
+
+/* The bubble belongs to Nex: a tail points at it from the corner it stands in. */
+.bubble::after {
+  position: absolute;
+  right: var(--nx-space-8);
+  bottom: calc(var(--nx-space-1) * -1);
+  width: var(--nx-space-2);
+  height: var(--nx-space-2);
+  background: inherit;
+  content: '';
+  transform: rotate(45deg);
+}
+
+:global([data-grows-left='false']) > .bubble::after {
+  right: auto;
+  left: var(--nx-space-8);
+}
+
+:global([data-grows-up='false']) > .bubble::after {
+  top: calc(var(--nx-space-1) * -1);
+  bottom: auto;
+}
+
+.speech {
+  align-items: flex-start;
+  border-left-width: 1px;
+  border-left-color: color-mix(in srgb, var(--nx-border) 50%, transparent);
+}
+
+.words {
+  margin: 0;
+  font-size: var(--nx-font-size-sm);
+  line-height: 1.4;
 }
 
 .content {
@@ -97,10 +132,4 @@
 .dismissBtn:hover {
   background: var(--nx-surface-2);
   color: var(--nx-text);
-}
-
-.openBtn:focus-visible,
-.dismissBtn:focus-visible {
-  outline: 2px solid var(--nx-focus);
-  outline-offset: 2px;
 }

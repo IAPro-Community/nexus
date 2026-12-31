@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import {
-  startFixtureServer,
   launchFixtureBrowser,
-  seedFixtureProject,
-  terminateProcess,
   meaningfulFixtureRequestFailures,
+  openNexPanel,
+  seedFixtureProject,
+  startFixtureServer,
+  terminateProcess,
 } from './e2e-fixture.mjs';
 const out = process.env.NEXUS_E2E_ARTIFACTS_DIR;
 assert.ok(out);
@@ -24,9 +25,8 @@ try {
   );
   async function openAttention() {
     await page.goto(apiOrigin + '/nex-v2.html', { waitUntil: 'networkidle' });
-    await page.locator('[data-nex-ready] button:not([data-wails-draggable])').click();
-    await page.locator('[data-nex-tab="attention"]').click();
-    await page.locator('[data-nex-attention]').waitFor();
+    await openNexPanel(page, 'tools');
+    await page.locator('[data-nex-tools]').waitFor();
   }
   const operations = [];
   await page.route(/\/api\/v1\/nex\/(?:assistant|actions|maestro)(?:[/?]|$)/, async (route) => {
@@ -137,8 +137,8 @@ try {
     await page.locator('[data-routine-pause]').click();
     assert.equal(await reports.count(), 0);
     assert.equal(await start.count(), 0);
-    await page.locator('[data-nex-tab="resources"]').click();
-    await page.locator('[data-nex-tab="attention"]').click();
+    await page.locator('[data-nex-tab="now"]').click();
+    await page.locator('[data-nex-tab="tools"]').click();
     await summary.click();
     assert.equal(await reports.count(), 0);
     await page.locator('[data-routine-pause]').click();

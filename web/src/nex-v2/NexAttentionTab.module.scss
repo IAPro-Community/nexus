@@ -120,8 +120,14 @@
 }
 
 .secondaryBtn:hover {
-  background: var(--nx-surface-2);
+  background: var(--nx-surface-3);
   color: var(--nx-text);
+}
+
+.primaryBtn:disabled,
+.secondaryBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .emptyState {
@@ -139,10 +145,4 @@
 .emptyTitle {
   color: var(--nx-text);
   font-size: var(--nx-font-size-sm);
-}
-
-.primaryBtn:focus-visible,
-.secondaryBtn:focus-visible {
-  outline: 2px solid var(--nx-focus);
-  outline-offset: 2px;
 }

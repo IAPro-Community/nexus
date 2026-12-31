@@ -7,6 +7,7 @@ import { request as pwRequest } from 'playwright';
 import {
   launchFixtureBrowser,
   meaningfulFixtureRequestFailures,
+  openNexPanel,
   seedFixtureProject,
   startFixtureServer,
   terminateProcess,
@@ -135,8 +136,7 @@ async function main() {
     );
 
     const openPanel = async () => {
-      await page.locator('[data-nex-ready] button:not([data-wails-draggable])').click();
-      await page.locator('[data-nex-tab="chat"]').click();
+      await openNexPanel(page, 'chat');
       await page.waitForSelector('[data-nex-chat]', { timeout: 5000 });
     };
 
@@ -345,7 +345,7 @@ async function main() {
       'temporary',
     );
     await page.locator('[data-nex-chat-input]').fill('rascunho privado');
-    await page.locator('[data-nex-tab="resources"]').click();
+    await page.locator('[data-nex-tab="now"]').click();
     assert.equal(await page.locator('[data-nex-chat-input]').isVisible(), false);
     await page.locator('[data-nex-tab="chat"]').click();
     assert.equal(await page.locator('[data-nex-chat-input]').inputValue(), 'rascunho privado');

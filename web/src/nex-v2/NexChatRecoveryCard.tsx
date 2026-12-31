@@ -4,7 +4,9 @@ import { Check, Copy, Play, RefreshCw } from 'lucide-react';
 import type { NexV2ChatRecovery } from './nexV2Types';
 import { ensureNexCoreConnection } from './nexV2Client';
 import { useNexClipboard } from './useNexClipboard';
+import buttons from './NexAttentionTab.module.scss';
 import styles from './NexChatRecoveryCard.module.scss';
+import './nexPanelMessages';
 
 export interface NexChatRecoveryCardProps {
   recovery: NexV2ChatRecovery;
@@ -62,7 +64,7 @@ export const NexChatRecoveryCard: React.FC<NexChatRecoveryCardProps> = ({
         </code>
         <button
           type="button"
-          className={styles.secondaryBtn}
+          className={buttons.secondaryBtn}
           aria-label={t('nexV2.recoveryCopyCmdBtn')}
           data-nex-recovery-copy
           onClick={() => void copy()}
@@ -78,7 +80,7 @@ export const NexChatRecoveryCard: React.FC<NexChatRecoveryCardProps> = ({
       <div className={styles.actionsRow}>
         <button
           type="button"
-          className={styles.primaryBtn}
+          className={buttons.primaryBtn}
           disabled={busy}
           data-nex-recovery-start
           onClick={() => void handleReconnect()}
@@ -99,7 +101,7 @@ export const NexChatRecoveryCard: React.FC<NexChatRecoveryCardProps> = ({
 
         <button
           type="button"
-          className={styles.secondaryBtn}
+          className={buttons.secondaryBtn}
           disabled={busy}
           data-nex-recovery-retry
           onClick={() => void onRecovered()}

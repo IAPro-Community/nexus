@@ -1,7 +1,9 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, X } from 'lucide-react';
+import './nexCompanionMessages';
 import type {
+  NexTalkLevel,
   NexV2NotificationCooldownSec,
   NexV2NotificationLevel,
   NexV2PlatformCapabilities,
@@ -28,6 +30,9 @@ export interface NexSettingsDrawerProps {
   onNotificationLevelChange?: (level: NexV2NotificationLevel) => void;
   onNotificationCooldownChange?: (seconds: NexV2NotificationCooldownSec) => void;
   onToggleHudMemoryMode?: (onDemand: boolean) => void;
+  onTalkLevelChange?: (level: NexTalkLevel) => void;
+  onQuietHoursChange?: (start: string, end: string) => void;
+  onToggleStroll?: (enabled: boolean) => void;
 }
 
 type DisplayMode = 'avatar' | 'bar' | 'both';
@@ -47,6 +52,12 @@ const NOTIFICATION_COOLDOWNS: readonly {
   { seconds: 30, labelKey: 'nexV2.cooldown30s' },
   { seconds: 120, labelKey: 'nexV2.cooldown2m' },
   { seconds: 300, labelKey: 'nexV2.cooldown5m' },
+];
+
+const TALK_LEVELS: readonly { id: NexTalkLevel; labelKey: string }[] = [
+  { id: 'quiet', labelKey: 'nexCompanion:talkQuiet' },
+  { id: 'companion', labelKey: 'nexCompanion:talkCompanion' },
+  { id: 'chatty', labelKey: 'nexCompanion:talkChatty' },
 ];
 
 const PRESETS: readonly { id: NexV2PresetId; labelKey: string }[] = [
@@ -90,6 +101,9 @@ export const NexSettingsDrawer: React.FC<NexSettingsDrawerProps> = ({
   onNotificationLevelChange,
   onNotificationCooldownChange,
   onToggleHudMemoryMode,
+  onTalkLevelChange,
+  onQuietHoursChange,
+  onToggleStroll,
 }) => {
   const { t } = useTranslation();
   const closeButton = React.useRef<HTMLButtonElement>(null);
@@ -123,6 +137,7 @@ export const NexSettingsDrawer: React.FC<NexSettingsDrawerProps> = ({
     label: string;
     desc: string;
     checked: boolean;
+    disabled?: boolean;
     onToggle: () => void;
   }[] = [
     {
@@ -159,6 +174,18 @@ export const NexSettingsDrawer: React.FC<NexSettingsDrawerProps> = ({
       desc: t('nexV2.reducedMotionDesc'),
       checked: state.reducedMotion,
       onToggle: () => onToggleReducedMotion(!state.reducedMotion),
+    },
+    {
+      key: 'stroll',
+      label: t('nexCompanion:stroll'),
+      desc: t(
+        capabilities.globalPositioning
+          ? 'nexCompanion:strollHint'
+          : 'nexCompanion:strollUnavailable',
+      ),
+      checked: state.stroll && capabilities.globalPositioning,
+      disabled: !capabilities.globalPositioning,
+      onToggle: () => onToggleStroll?.(!state.stroll),
     },
     {
       key: 'hud-ondemand',
@@ -253,6 +280,54 @@ export const NexSettingsDrawer: React.FC<NexSettingsDrawerProps> = ({
         </section>
 
         <section className={styles.section}>
+          <h3 className={styles.sectionTitle}>{t('nexCompanion:settingsTitle')}</h3>
+          <div className={styles.fieldRow}>
+            <span className={styles.fieldLabel}>{t('nexCompanion:talkLevel')}</span>
+            <div className={styles.segmented} role="group" aria-label={t('nexCompanion:talkLevel')}>
+              {TALK_LEVELS.map((level) => (
+                <button
+                  key={level.id}
+                  type="button"
+                  className={styles.segmentBtn}
+                  aria-pressed={state.talkLevel === level.id}
+                  data-nex-talk-level={level.id}
+                  onClick={() => onTalkLevelChange?.(level.id)}
+                >
+                  {t(level.labelKey)}
+                </button>
+              ))}
+            </div>
+            <p className={styles.capText}>{t('nexCompanion:talkHint')}</p>
+          </div>
+          <fieldset className={styles.quiet}>
+            <legend className={styles.fieldLabel}>{t('nexCompanion:quietHours')}</legend>
+            <label className={styles.time}>
+              <span>{t('nexCompanion:quietFrom')}</span>
+              <input
+                type="time"
+                value={state.quietStart}
+                data-nex-quiet="start"
+                onChange={(event) =>
+                  event.target.value && onQuietHoursChange?.(event.target.value, state.quietEnd)
+                }
+              />
+            </label>
+            <label className={styles.time}>
+              <span>{t('nexCompanion:quietTo')}</span>
+              <input
+                type="time"
+                value={state.quietEnd}
+                data-nex-quiet="end"
+                onChange={(event) =>
+                  event.target.value && onQuietHoursChange?.(state.quietStart, event.target.value)
+                }
+              />
+            </label>
+            <p className={styles.capText}>{t('nexCompanion:quietHint')}</p>
+          </fieldset>
+        </section>
+
+        <section className={styles.section}>
           <h3 className={styles.sectionTitle}>{t('nexV2.settingsSectionNotifications')}</h3>
           <div className={styles.fieldRow}>
             <span className={styles.fieldLabel}>{t('nexV2.notifLevelLabel')}</span>
@@ -319,6 +394,7 @@ export const NexSettingsDrawer: React.FC<NexSettingsDrawerProps> = ({
                   role="switch"
                   aria-label={row.label}
                   aria-checked={row.checked}
+                  disabled={row.disabled}
                   data-nex-toggle={row.key}
                   className={styles.switchTrack}
                   onClick={row.onToggle}
@@ -344,3 +420,5 @@ export const NexSettingsDrawer: React.FC<NexSettingsDrawerProps> = ({
     </section>
   );
 };
+
+export default NexSettingsDrawer;

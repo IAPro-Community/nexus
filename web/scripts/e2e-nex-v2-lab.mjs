@@ -20,14 +20,28 @@ if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
 
 const MOODS = ['idle', 'working', 'attention', 'critical', 'offline'];
 const BEHAVIORS = [
-  'ambient',
   'greet',
-  'look',
-  'thinking',
-  'attention',
-  'error',
-  'resolved',
-  'rest',
+  'glance',
+  'tilt',
+  'stretch',
+  'twitch',
+  'juggle',
+  'peek',
+  'wink',
+  'type',
+  'read',
+  'poke',
+  'dizzy',
+  'land',
+  'yawn',
+  'wake',
+  'start',
+  'finish',
+  'call',
+  'worry',
+  'celebrate',
+  'proud',
+  'speak',
 ];
 
 async function main() {
@@ -42,7 +56,7 @@ async function main() {
     ({ browser, context, page, collectors } = await launchFixtureBrowser(bootstrapUrl));
     const apiOrigin = new URL(bootstrapUrl).origin;
 
-    await page.setViewportSize({ width: 420, height: 420 });
+    await page.setViewportSize({ width: 420, height: 720 });
     const navStart = Date.now();
     await page.goto(`${apiOrigin}/nex-v2.html?lab=1`, {
       waitUntil: 'domcontentloaded',
@@ -107,7 +121,8 @@ async function main() {
       await page.screenshot({ path: path.join(outDir, `mood-${mood}.png`) });
     }
 
-    // Exercise all 8 companion behaviors and collect interactive frame pacing.
+    // Play every gesture and collect interactive frame pacing.
+    await page.click('[data-lab-mood="idle"]');
     const behaviorResults = {};
     for (const behavior of BEHAVIORS) {
       await page.click(`[data-lab-behavior="${behavior}"]`);
@@ -118,6 +133,9 @@ async function main() {
         behavior,
       );
       await page.waitForTimeout(220);
+      await page.locator('[data-nex-ready]').screenshot({
+        path: path.join(outDir, `gesture-${behavior}.png`),
+      });
       const metrics = await page.evaluate(() => window.__nexV2Metrics);
       behaviorResults[behavior] = {
         behavior: metrics.behavior,
@@ -126,7 +144,7 @@ async function main() {
       };
     }
 
-    // Verify idle 20 FPS pacing vs paused reduced-motion (0 incremental frames).
+    // Verify idle pacing vs paused reduced-motion (0 incremental frames).
     await page.click('[data-lab-mood="idle"]');
     await page.waitForTimeout(350);
     const idleMetrics = await page.evaluate(() => window.__nexV2Metrics);

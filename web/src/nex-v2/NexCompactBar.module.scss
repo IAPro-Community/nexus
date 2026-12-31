@@ -105,10 +105,3 @@
   background: var(--nx-surface-2);
   color: var(--nx-text);
 }
-
-.actionBtn:focus-visible,
-.iconBtn:focus-visible,
-.alertPill:focus-visible {
-  outline: 2px solid var(--nx-focus);
-  outline-offset: 2px;
-}

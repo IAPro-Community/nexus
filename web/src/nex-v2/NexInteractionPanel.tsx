@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Settings, X } from 'lucide-react';
-import type { NexOperationalMood } from './motion/nexBehaviorState';
+import type { NexOperationalMood } from './motion/nexBrain';
 import {
   countAttentionItems,
   hasCriticalAttention,
@@ -15,10 +15,12 @@ import type {
   NexV2ModelCatalogWatchSnapshot,
   NexV2TabId,
 } from './nexV2Types';
-import { NexAttentionTab } from './NexAttentionTab';
 import { NexChatTab } from './NexChatTab';
 import type { NexSelection } from './NexConversationPicker';
-import { NexResourcesTab } from './NexResourcesTab';
+import { NexNowTab } from './NexNowTab';
+import { NexToolsTab } from './NexToolsTab';
+import { announceNexDrag } from './nexWindowDrag';
+import './nexPanelMessages';
 import styles from './NexInteractionPanel.module.scss';
 
 export interface NexInteractionPanelProps {
@@ -40,9 +42,12 @@ export interface NexInteractionPanelProps {
   onCoreReconnected?: () => void;
   /** Opens the persisted Workspace Chat surface in the Desktop window. */
   onOpenWorkspaceChat?: (draft: string, projectId: string) => void | Promise<boolean>;
+  onOpenSession?: (runtimeId: string) => Promise<boolean>;
+  question?: string | null;
+  onQuestionTaken?: () => void;
 }
 
-const TAB_ORDER: readonly NexV2TabId[] = ['resources', 'attention', 'chat'];
+const TAB_ORDER: readonly NexV2TabId[] = ['now', 'chat', 'tools'];
 
 export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
   activeTab,
@@ -62,6 +67,9 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
   onReplyResolved,
   onCoreReconnected,
   onOpenWorkspaceChat,
+  onOpenSession,
+  question,
+  onQuestionTaken,
 }) => {
   const [selection, setSelection] = React.useState<(NexSelection & { origin: string }) | null>(
     null,
@@ -79,11 +87,9 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
       case 'usage':
       case 'alerts':
       case 'resources':
-        onSelectTab('resources');
-        break;
       case 'attention':
       case 'missions':
-        onSelectTab('attention');
+        onSelectTab('now');
         break;
       case 'settings':
       case 'intelligence':
@@ -95,9 +101,9 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
   };
   const { t } = useTranslation();
   const tabRefs = useRef<Record<NexV2TabId, HTMLButtonElement | null>>({
-    resources: null,
-    attention: null,
+    now: null,
     chat: null,
+    tools: null,
   });
   const panel = useRef<HTMLElement>(null);
   const lastTab = useRef<NexV2TabId | null>(null);
@@ -164,11 +170,11 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
       summaryText = t('nexV2.statusSummaryUrgent', { count: attentionCount });
     } else if (lowestQuota !== null) {
       summaryText = t('nexV2.statusSummaryHealthy', {
-        agents: agentCount,
+        count: agentCount,
         quota: `${lowestQuota}%`,
       });
     } else {
-      summaryText = t('nexV2.statusSummaryAgentsOnly', { agents: agentCount });
+      summaryText = t('nexV2.statusSummaryAgentsOnly', { count: agentCount });
     }
   }
 
@@ -183,7 +189,11 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
     >
       <header className={styles.header}>
         <div className={styles.statusStrip} data-mood={mood}>
-          <div className={styles.statusLead} data-wails-draggable="true">
+          <div
+            className={styles.statusLead}
+            data-wails-draggable="true"
+            onPointerDown={announceNexDrag}
+          >
             <span className={styles.statusDot} aria-hidden="true" />
             <span className={styles.statusMood}>{t(resolveMoodTranslationKey(mood))}</span>
             <span className={styles.statusDivider} aria-hidden="true">
@@ -217,11 +227,7 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
         <div className={styles.tabList} role="tablist" aria-label={t('nexV2.tabsLabel')}>
           {TAB_ORDER.map((tab, idx) => {
             const labelKey =
-              tab === 'chat'
-                ? 'nexV2.tabChat'
-                : tab === 'resources'
-                  ? 'nexV2.tabResources'
-                  : 'nexV2.tabAttention';
+              tab === 'chat' ? 'nexV2.tabChat' : tab === 'now' ? 'nexV2.tabNow' : 'nexV2.tabTools';
             const selected = activeTab === tab;
             return (
               <button
@@ -241,7 +247,7 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
                 onKeyDown={(event) => handleTabKeyDown(event, idx)}
               >
                 <span>{t(labelKey)}</span>
-                {tab === 'attention' && attentionCount > 0 && (
+                {tab === 'now' && attentionCount > 0 && (
                   <span
                     className={styles.tabBadge}
                     data-severity={criticalAttention ? 'CRITICAL' : 'WARNING'}
@@ -278,14 +284,16 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
             onConfirmProposal={handleConfirmProposal}
             onSendingChange={onSendingChange}
             onReplyResolved={onReplyResolved}
-            onOpenResources={() => onSelectTab('resources')}
+            onOpenResources={() => onSelectTab('now')}
             onOpenSettings={onOpenSettings}
             onCoreReconnected={onCoreReconnected}
             onOpenWorkspaceChat={onOpenWorkspaceChat}
+            question={question}
+            onQuestionTaken={onQuestionTaken}
           />
         )}
       </div>
-      {(['resources', 'attention'] as const).map((tab) => (
+      {(['now', 'tools'] as const).map((tab) => (
         <div
           key={tab}
           className={styles.body}
@@ -294,24 +302,21 @@ export const NexInteractionPanel: React.FC<NexInteractionPanelProps> = ({
           aria-labelledby={`nex-v2-tab-${tab}`}
           hidden={activeTab !== tab}
         >
-          {activeTab === tab && tab === 'resources' && (
-            <NexResourcesTab
+          {activeTab === tab && tab === 'now' && (
+            <NexNowTab
               hudState={hudState}
               modelWatch={modelWatch}
-              offline={offline}
-              privacyMode={privacyMode}
-            />
-          )}
-
-          {activeTab === tab && tab === 'attention' && (
-            <NexAttentionTab
-              offline={offline}
-              hudState={hudState}
               events={events}
+              offline={offline}
               privacyMode={privacyMode}
               onAckAlert={onAckAlert}
               onSnoozeAlert={onSnoozeAlert}
+              onOpenSession={onOpenSession}
             />
+          )}
+
+          {activeTab === tab && tab === 'tools' && (
+            <NexToolsTab hudState={hudState} offline={offline} privacyMode={privacyMode} />
           )}
         </div>
       ))}

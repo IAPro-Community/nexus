@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Sparkles, Wrench } from 'lucide-react';
 import type { AutoConfigureIntelligencePayload, NexV2ChatSetupAssistance } from './nexV2Types';
 import { autoConfigureNexIntelligence } from './nexV2Client';
+import buttons from './NexAttentionTab.module.scss';
 import styles from './NexChatSetupCard.module.scss';
+import './nexPanelMessages';
 
 export interface NexChatSetupCardProps {
   assistance: NexV2ChatSetupAssistance;
@@ -69,7 +71,7 @@ export const NexChatSetupCard: React.FC<NexChatSetupCardProps> = ({
         {assistance.can_auto_configure && (
           <button
             type="button"
-            className={styles.primaryBtn}
+            className={buttons.primaryBtn}
             disabled={busy}
             data-nex-setup-auto
             onClick={() =>
@@ -91,7 +93,7 @@ export const NexChatSetupCard: React.FC<NexChatSetupCardProps> = ({
 
         <button
           type="button"
-          className={styles.secondaryBtn}
+          className={buttons.secondaryBtn}
           aria-expanded={showForm}
           data-nex-setup-toggle-form
           onClick={() => setShowForm((prev) => !prev)}
@@ -103,7 +105,7 @@ export const NexChatSetupCard: React.FC<NexChatSetupCardProps> = ({
         {onOpenResources && (
           <button
             type="button"
-            className={styles.secondaryBtn}
+            className={buttons.secondaryBtn}
             data-nex-setup-open-resources
             onClick={onOpenResources}
           >
@@ -114,7 +116,7 @@ export const NexChatSetupCard: React.FC<NexChatSetupCardProps> = ({
         {onOpenSettings && (
           <button
             type="button"
-            className={styles.secondaryBtn}
+            className={buttons.secondaryBtn}
             data-nex-setup-open-settings
             onClick={onOpenSettings}
           >
@@ -186,7 +188,7 @@ export const NexChatSetupCard: React.FC<NexChatSetupCardProps> = ({
           <div className={styles.actionsRow}>
             <button
               type="submit"
-              className={styles.primaryBtn}
+              className={buttons.primaryBtn}
               disabled={busy || !baseUrl.trim() || !modelName.trim()}
               data-nex-setup-submit
             >

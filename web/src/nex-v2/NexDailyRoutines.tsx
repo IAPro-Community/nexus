@@ -4,6 +4,7 @@ import { routineIds, routineSnapshot, useDailyRoutines, type RoutineId } from '.
 import './nexRoutineMessages';
 import styles from './NexAttentionTab.module.scss';
 import controls from './NexChatTab.module.scss';
+import notes from './NexLocalNotes.module.scss';
 
 const button = styles.secondaryBtn + ' ' + controls.copyReplyButton;
 const primary = styles.primaryBtn + ' ' + controls.copyReplyButton;
@@ -100,7 +101,7 @@ export function NexDailyRoutines({
           else setRun(null);
         }}
       >
-        <summary className={styles.updateTitle + ' ' + controls.copyReplyButton}>
+        <summary className={styles.updateTitle + ' ' + notes.summary}>
           {t(schedule.paused ? 'paused' : 'title')}
         </summary>
         <div className={styles.group}>

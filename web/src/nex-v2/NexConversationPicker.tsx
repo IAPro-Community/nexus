@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { changeNexThread, nexProjectChoices, nexThreads, type NexThread } from './nexV2Client';
 import { NexHistoryPanel } from './NexHistoryPanel';
 import styles from './NexChatTab.module.scss';
+import './nexPanelMessages';
 
 export interface NexSelection {
   projectId: string;

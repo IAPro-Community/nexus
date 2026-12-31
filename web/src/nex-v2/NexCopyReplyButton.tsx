@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, Copy } from 'lucide-react';
 import { Button } from '../design-system';
 import styles from './NexChatTab.module.scss';
+import './nexPanelMessages';
 
 export function NexCopyReplyButton({ text }: { text: string }) {
   const { t } = useTranslation();

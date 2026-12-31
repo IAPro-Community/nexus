@@ -7,6 +7,7 @@ import { request as pwRequest } from 'playwright';
 import {
   launchFixtureBrowser,
   meaningfulFixtureRequestFailures,
+  openNexPanel,
   seedFixtureProject,
   startFixtureServer,
   terminateProcess,
@@ -67,11 +68,11 @@ async function main() {
       null,
       { timeout: 10000 },
     );
-    await page.locator('[data-nex-ready] button:not([data-wails-draggable])').click();
+    await openNexPanel(page);
     await page.waitForSelector('[data-nex-panel]', { timeout: 5000 });
-    await page.locator('[data-nex-tab="resources"]').click();
+    await page.locator('[data-nex-tab="now"]').click();
     await page.waitForSelector('[data-nex-resources]', { timeout: 5000 });
-    await page.locator('[data-nex-tab="attention"]').click();
+    await page.locator('[data-nex-tab="now"]').click();
     await page.waitForSelector('[data-nex-attention]', { timeout: 5000 });
 
     // 3. Inject canonical Guardian multi-window, UNKNOWN, cost, alert, attention & model-watch snapshot
@@ -256,9 +257,9 @@ async function main() {
     await page.locator('aside[role="status"] button[aria-label]').last().click();
     assert.equal(await page.locator('aside[role="status"]').count(), 0);
 
-    await page.locator('[data-nex-ready] button:not([data-wails-draggable])').click();
+    await openNexPanel(page);
     await page.waitForSelector('[data-nex-panel]', { timeout: 5000 });
-    await page.locator('[data-nex-tab="resources"]').click();
+    await page.locator('[data-nex-tab="now"]').click();
     await page.waitForSelector('[data-nex-resources]', { timeout: 5000 });
     const resText = await page.locator('[data-nex-resources]').innerText();
     assert.ok(resText.includes('38%'));
@@ -281,7 +282,7 @@ async function main() {
     assert.ok(maskedResText.includes('•••'));
     await page.screenshot({ path: path.join(outDir, 'p3-guardian-privacy.png') });
 
-    await page.locator('[data-nex-tab="attention"]').click();
+    await page.locator('[data-nex-tab="now"]').click();
     await page.waitForSelector('[data-nex-attention]', { timeout: 5000 });
     const attText = await page.locator('[data-nex-attention]').innerText();
     assert.ok(attText.includes('Quota below 40%'));

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   launchFixtureBrowser,
   meaningfulFixtureRequestFailures,
+  openNexPanel,
   seedFixtureProject,
   startFixtureServer,
   terminateProcess,
@@ -63,7 +64,7 @@ async function main() {
     assert.equal(Math.round(avatarBoxInitial.height), 160);
 
     await avatarTrigger.focus();
-    await avatarTrigger.click();
+    await openNexPanel(page);
     await page.waitForSelector('[data-nex-panel]', { timeout: 5000 });
     await page.waitForFunction(() => window.__nexV2PresenceMetrics?.chunkLoaded === true, null, {
       timeout: 5000,
@@ -84,18 +85,12 @@ async function main() {
     await page.keyboard.press('ArrowRight');
     assert.equal(
       await page.locator('[data-nex-panel]').getAttribute('data-active-tab'),
-      'resources',
+      'tools',
     );
     await page.keyboard.press('ArrowRight');
-    assert.equal(
-      await page.locator('[data-nex-panel]').getAttribute('data-active-tab'),
-      'attention',
-    );
+    assert.equal(await page.locator('[data-nex-panel]').getAttribute('data-active-tab'), 'now');
     await page.keyboard.press('ArrowLeft');
-    assert.equal(
-      await page.locator('[data-nex-panel]').getAttribute('data-active-tab'),
-      'resources',
-    );
+    assert.equal(await page.locator('[data-nex-panel]').getAttribute('data-active-tab'), 'tools');
 
     await page.keyboard.press('Escape');
     await page.waitForSelector('[data-nex-panel]', { state: 'detached', timeout: 5000 });
@@ -109,7 +104,7 @@ async function main() {
     );
 
     // Warm reopen
-    await avatarTrigger.click();
+    await openNexPanel(page);
     await page.waitForSelector('[data-nex-panel]', { timeout: 5000 });
     const afterWarmMetrics = await page.evaluate(() => window.__nexV2PresenceMetrics);
     assert.ok(
@@ -133,14 +128,12 @@ async function main() {
     // Execute 100 stability cycles covering panel open/close, tabs, settings, reduced motion, DND
     for (let i = 0; i < 100; i += 1) {
       // Alternate opening via compact bar when hidden or avatar when visible
-      const openBtn =
-        (await page.locator('[data-nex-compact-open]').count()) > 0
-          ? page.locator('[data-nex-compact-open]')
-          : avatarTrigger;
-      await openBtn.click();
+      const compact = page.locator('[data-nex-compact-open]');
+      if (await compact.count()) await compact.click();
+      else await openNexPanel(page);
       await page.waitForSelector('[data-nex-panel]', { timeout: 3000 });
 
-      const tabSequence = ['chat', 'resources', 'attention'];
+      const tabSequence = ['chat', 'now', 'tools'];
       const targetTab = tabSequence[i % tabSequence.length];
       await page.locator(`[data-nex-tab="${targetTab}"]`).click();
 

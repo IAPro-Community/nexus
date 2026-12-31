@@ -12,6 +12,7 @@ import { combinedSoak } from './nex-soak-combined.mjs';
 import {
   launchFixtureBrowser,
   meaningfulFixtureRequestFailures,
+  openNexPanel,
   seedFixtureProject,
   startFixtureServer,
   terminateProcess,
@@ -59,7 +60,7 @@ try {
   let cycles = 0;
   for (;;) {
     const first = performance.now();
-    await trigger.click();
+    await openNexPanel(page);
     await panel.waitFor({ state: 'visible' });
     await page.evaluate(
       () =>
@@ -68,11 +69,11 @@ try {
         ),
     );
     const paintMs = Math.round(performance.now() - first);
-    for (const tab of ['resources', 'attention', 'chat'])
+    for (const tab of ['now', 'tools', 'chat'])
       await page.locator('[data-nex-tab="' + tab + '"]').click();
     const input = page.locator('[data-nex-chat-input]');
     await input.fill('local draft');
-    await page.locator('[data-nex-tab="attention"]').click();
+    await page.locator('[data-nex-tab="now"]').click();
     await page.locator('[data-nex-tab="chat"]').click();
     assert.equal(await input.inputValue(), 'local draft');
     const elapsedBeforeClose = performance.now() - started;

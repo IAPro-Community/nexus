@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import hudI18n from './i18n';
+import './nexPanelMessages';
 import { describe, expect, it } from 'vitest';
 import { normalizeHudState } from './nexV2Client';
 import {
@@ -8,7 +9,6 @@ import {
   loadDismissedNexV2Alerts,
   persistDismissedNexV2Alert,
   pruneDismissedNexV2Alerts,
-  resolveDefaultNexV2Tab,
   resolveTopNexBubbleAlert,
 } from './nexV2HudHelpers';
 
@@ -42,7 +42,7 @@ describe('finished agents in the HUD', () => {
     const ended = normalizeHudState({ runtime_finished: [item('TASK_COMPLETED', 'a')] });
     const first = resolveTopNexBubbleAlert(ended, {});
     expect(countAttentionItems(ended)).toBe(1);
-    expect(resolveDefaultNexV2Tab(ended)).toBe('attention');
+    expect(first.alert?.runtime_id).toBe('r');
     expect(first.alert?.reason_key).toBe('nexV2.runtimeFinished');
     expect(first.alert?.profile).toBe('loja');
     expect(resolveTopNexBubbleAlert(ended, { 'finished:a': true }).alert).toBeNull();

@@ -10,14 +10,16 @@ import { isDesktopApp } from './index';
  */
 export const DESKTOP_COMMAND_EVENT = 'nexus:desktop-command';
 
-export type DesktopCommandAction = 'new-agent' | 'open-chat' | 'agents' | 'overview';
+export type DesktopCommandAction =
+  'new-agent' | 'open-chat' | 'agents' | 'overview' | 'open-runtime';
 export interface DesktopCommandPayload {
   draft?: string;
   projectId?: string;
+  runtimeId?: string;
 }
 
 interface WailsEventLike {
-  data?: { action?: unknown; draft?: unknown; project_id?: unknown } | null;
+  data?: { action?: unknown; draft?: unknown; project_id?: unknown; runtime_id?: unknown } | null;
 }
 
 /**
@@ -38,7 +40,10 @@ export function subscribeDesktopCommand(
       unsubscribe = Events.On(DESKTOP_COMMAND_EVENT, (event: WailsEventLike) => {
         const action = event?.data?.action;
         if (action === 'new-agent' || action === 'agents' || action === 'overview') handler(action);
-        else if (action === 'open-chat') {
+        else if (action === 'open-runtime') {
+          const runtimeId = event?.data?.runtime_id;
+          if (typeof runtimeId === 'string' && runtimeId) handler('open-runtime', { runtimeId });
+        } else if (action === 'open-chat') {
           const draft = event?.data?.draft;
           const projectId = event?.data?.project_id;
           handler('open-chat', {

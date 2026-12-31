@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   launchFixtureBrowser,
   meaningfulFixtureRequestFailures,
+  openNexPanel,
   seedFixtureProject,
   startFixtureServer,
   terminateProcess,
@@ -60,8 +61,7 @@ try {
   page.setDefaultTimeout(10000);
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto(apiOrigin + '/nex-v2.html', { waitUntil: 'networkidle' });
-  await page.locator('[data-nex-ready] button:not([data-wails-draggable])').click();
-  await page.locator('[data-nex-tab="chat"]').click();
+  await openNexPanel(page, 'chat');
   const picker = page.locator('[data-nex-threads]');
   const list = page.locator('[data-nex-thread-list]');
   const openHistory = page.locator('[data-nex-thread-history]');

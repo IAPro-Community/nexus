@@ -1,6 +1,7 @@
 import { isDesktopApp as isDesktopShell } from '../platform/wailsHost';
 import { callController } from './nexTransport';
 import type {
+  NexTalkLevel,
   NexV2HudMemoryMode,
   NexV2NotificationCooldownSec,
   NexV2NotificationLevel,
@@ -46,7 +47,11 @@ export function defaultPresenceState(): NexV2PresenceState {
     respectFullscreen: true,
     notificationLevel: 'important',
     notificationCooldownSec: 30,
-    hudMemoryMode: 'ondemand',
+    hudMemoryMode: 'persistent',
+    talkLevel: 'chatty',
+    stroll: true,
+    quietStart: '22:00',
+    quietEnd: '08:00',
   };
 }
 
@@ -298,4 +303,53 @@ export async function updateNexV2HudMemoryMode(
     }
   }
   return writeLocalState({ ...current, hudMemoryMode: mode });
+}
+
+async function updateCompanion(
+  method: string,
+  args: unknown[],
+  change: Partial<NexV2PresenceState>,
+  current: NexV2PresenceState,
+): Promise<NexV2PresenceState> {
+  if (isDesktopShell()) {
+    try {
+      return await callController<NexV2PresenceState>(method, ...args);
+    } catch {
+      // Fallback below
+    }
+  }
+  return writeLocalState({ ...current, ...change });
+}
+
+export const updateNexTalkLevel = (talkLevel: NexTalkLevel, current: NexV2PresenceState) =>
+  updateCompanion('SetTalkLevel', [talkLevel], { talkLevel }, current);
+
+export const updateNexStroll = (stroll: boolean, current: NexV2PresenceState) =>
+  updateCompanion('SetStroll', [stroll], { stroll }, current);
+
+export const updateNexQuietHours = (
+  quietStart: string,
+  quietEnd: string,
+  current: NexV2PresenceState,
+) => updateCompanion('SetQuietHours', [quietStart, quietEnd], { quietStart, quietEnd }, current);
+
+/** Zero minutes lets Nex talk again. */
+export const updateNexHush = (minutes: number, current: NexV2PresenceState) =>
+  updateCompanion(
+    'Hush',
+    [minutes],
+    { hushUntil: minutes > 0 ? Date.now() + minutes * 60_000 : 0 },
+    current,
+  );
+
+/** The native window makes room for the card before it is drawn. */
+export async function updateNexCardOpen(open: boolean): Promise<void> {
+  if (!isDesktopShell()) return;
+  await callController<boolean>('SetCardOpen', open).catch(() => undefined);
+}
+
+/** Nex waits for the mouse instead of walking away from it. */
+export async function holdNexStroll(held: boolean): Promise<void> {
+  if (!isDesktopShell()) return;
+  await callController<null>('HoldStroll', held).catch(() => undefined);
 }

@@ -43,6 +43,7 @@ import { NexReceiptsPanel } from './NexReceiptsPanel';
 import { NexMaestroPanel } from './NexMaestroPanel';
 import { buildNexWorkspaceChatDraft } from './nexChatHandoff';
 import styles from './NexChatTab.module.scss';
+import './nexPanelMessages';
 import './nexWritingEntry';
 
 const NexWritingPanel = React.lazy(() => import('./NexWritingPanel'));
@@ -78,6 +79,9 @@ export interface NexChatTabProps {
   onCoreReconnected?: () => void;
   /** Opens a new Workspace Chat draft in the same project without sending it. */
   onOpenWorkspaceChat?: (draft: string, projectId: string) => void | Promise<boolean>;
+  /** A question typed outside the panel, sent as if typed here. */
+  question?: string | null;
+  onQuestionTaken?: () => void;
 }
 
 export const NexChatTab: React.FC<NexChatTabProps> = ({
@@ -97,6 +101,8 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
   onOpenSettings,
   onCoreReconnected,
   onOpenWorkspaceChat,
+  question = null,
+  onQuestionTaken,
 }) => {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage ?? i18n.language;
@@ -502,6 +508,14 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
     event.preventDefault();
     await submitMessage(input, editingSequence ?? undefined);
   };
+
+  useEffect(() => {
+    if (!question || privacyMode) return;
+    if (loadFailed) setInput((current) => current || question);
+    else if (waiting) return;
+    else void submitMessage(question);
+    onQuestionTaken?.();
+  }, [loadFailed, onQuestionTaken, privacyMode, question, setInput, submitMessage, waiting]);
 
   const handleGoToLatest = () => {
     followsLatestMessageRef.current = true;

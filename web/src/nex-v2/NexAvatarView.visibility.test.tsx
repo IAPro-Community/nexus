@@ -5,40 +5,37 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import './i18n';
 import { NexAvatarView } from './NexAvatarView';
 
-const rigState = vi.hoisted(() => ({
-  updates: [] as Array<{ expression: string; animated: boolean }>,
+const rig = vi.hoisted(() => ({
+  acts: [] as string[],
+  situations: [] as Record<string, unknown>[],
 }));
-
 vi.mock('./motion/nexRigCanvas', () => ({
   NexRigCanvas: class {
-    private readonly onReady?: () => void;
-
-    constructor(_canvas: HTMLCanvasElement, options: { onReady?: () => void }) {
-      this.onReady = options.onReady;
+    now = 0;
+    brain = {
+      react: (act: string) => rig.acts.push(act),
+      look() {},
+      leave() {},
+      poke() {},
+      stroke() {},
+      grab() {},
+      drop() {},
+    };
+    constructor(_: HTMLCanvasElement, options: { onReady?: () => void }) {
+      this.ready = options.onReady;
     }
-
+    ready?: () => void;
     async load() {
-      this.onReady?.();
+      this.ready?.();
     }
-
     resize() {}
-
-    updatePresentation(next: { expression: string; animated: boolean }) {
-      rigState.updates.push({ expression: next.expression, animated: next.animated });
+    sway() {}
+    setSituation(situation: object, animated: boolean) {
+      rig.situations.push({ ...situation, animated });
     }
-
     getMetrics() {
-      return {
-        mode: 'idle' as const,
-        targetFps: 20,
-        frameCount: 0,
-        p50FrameMs: 50,
-        p95FrameMs: 50,
-        maxFrameMs: 50,
-        longStuttersOver100ms: 0,
-      };
+      return null;
     }
-
     destroy() {}
   },
 }));
@@ -85,7 +82,8 @@ let observers: VisibilityObserverMock[];
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('IntersectionObserver', VisibilityObserverMock);
-  rigState.updates.length = 0;
+  rig.acts.length = 0;
+  rig.situations.length = 0;
   observers = [];
   mount = document.body.appendChild(document.createElement('div'));
   root = createRoot(mount);
@@ -115,26 +113,13 @@ describe('NexAvatarView viewport visibility', () => {
     expect(mount.querySelector('[data-nex-motion]')?.getAttribute('data-nex-motion')).toBe('on');
   });
 
-  it('does not replay a resolution signal received while offscreen', async () => {
-    await act(async () => root.render(<NexAvatarView resolvedSignal={0} />));
-    const observer = observers[0];
-    await act(async () => observer.setIntersecting(false));
-
-    await act(async () => root.render(<NexAvatarView resolvedSignal={1} />));
-    expect(mount.querySelector('[data-nex-expression]')?.getAttribute('data-nex-expression')).toBe(
-      'still',
-    );
-
-    await act(async () => observer.setIntersecting(true));
-    expect(mount.querySelector('[data-nex-expression]')?.getAttribute('data-nex-expression')).toBe(
-      'ambient',
-    );
-    expect(rigState.updates.some((update) => update.expression === 'resolved')).toBe(false);
-
-    await act(async () => root.render(<NexAvatarView resolvedSignal={2} />));
-    expect(mount.querySelector('[data-nex-expression]')?.getAttribute('data-nex-expression')).toBe(
-      'resolved',
-    );
+  it('plays each request once and again only with a new tick', async () => {
+    const request = { act: 'proud', tick: 1 } as const;
+    await act(async () => root.render(<NexAvatarView request={request} />));
+    await act(async () => root.render(<NexAvatarView request={request} mood="working" />));
+    expect(rig.acts).toEqual(['proud']);
+    await act(async () => root.render(<NexAvatarView request={{ act: 'proud', tick: 2 }} />));
+    expect(rig.acts).toEqual(['proud', 'proud']);
   });
 
   it('stays still when viewport observation is unavailable', async () => {
@@ -143,6 +128,6 @@ describe('NexAvatarView viewport visibility', () => {
     await act(async () => root.render(<NexAvatarView />));
 
     expect(mount.querySelector('[data-nex-motion]')?.getAttribute('data-nex-motion')).toBe('off');
-    expect(rigState.updates.every((update) => !update.animated)).toBe(true);
+    expect(rig.situations.every((situation) => !situation.animated)).toBe(true);
   });
 });

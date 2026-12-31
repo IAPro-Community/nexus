@@ -2,6 +2,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import hud from '../nex-v2/i18n';
+import '../nex-v2/nexCompanionMessages';
+import '../nex-v2/nexPanelMessages';
 import '../nex-v2/nexHistoryMessages';
 import '../nex-v2/nexRoutineMessages';
 import '../nex-v2/nexNotesMessages';

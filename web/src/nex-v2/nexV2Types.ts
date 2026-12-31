@@ -1,10 +1,11 @@
-import type { NexOperationalMood } from './motion/nexBehaviorState';
+import type { NexOperationalMood } from './motion/nexBrain';
 
 export type NexV2PresetId = 'compact' | 'standard' | 'large';
-export type NexV2TabId = 'chat' | 'resources' | 'attention';
+export type NexV2TabId = 'now' | 'chat' | 'tools';
 export type NexV2NotificationLevel = 'all' | 'important' | 'critical' | 'quiet';
 export type NexV2NotificationCooldownSec = 0 | 30 | 120 | 300;
 export type NexV2HudMemoryMode = 'ondemand' | 'persistent';
+export type NexTalkLevel = 'quiet' | 'companion' | 'chatty';
 
 export interface NexV2PlacementState {
   displayId: string;
@@ -29,6 +30,18 @@ export interface NexV2PresenceState {
   notificationLevel: NexV2NotificationLevel;
   notificationCooldownSec: NexV2NotificationCooldownSec;
   hudMemoryMode: NexV2HudMemoryMode;
+  talkLevel: NexTalkLevel;
+  stroll: boolean;
+  quietStart: string;
+  quietEnd: string;
+  /** Unix milliseconds. */
+  hushUntil?: number;
+}
+
+/** Corner of the window that holds Nex; the rest grows away from it. */
+export interface NexSurfaceLayout {
+  growsLeft: boolean;
+  growsUp: boolean;
 }
 
 export interface NexV2PlatformCapabilities {
@@ -104,6 +117,8 @@ export interface NexV2HudAlert {
   /** Translation key; wins over `reason`. */
   reason_key?: string;
   remaining_percent?: number;
+  /** Session that can be opened from the warning. */
+  runtime_id?: string;
   acked: boolean;
   snoozed_until?: string;
   last_observed_at: string;

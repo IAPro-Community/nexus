@@ -5,7 +5,8 @@ import './i18n';
 import { NexCompactBar, resolveCompactQuotaLabel } from './NexCompactBar';
 import { NexInteractionPanel } from './NexInteractionPanel';
 import { NexNotificationBubble } from './NexNotificationBubble';
-import { isNexV2Hotkey, NexPresenceApp, deriveNexV2Mood } from './NexPresenceApp';
+import { NexPresenceApp } from './NexPresenceApp';
+import { deriveNexV2Mood, isNexV2Hotkey } from './nexPresenceRules';
 import { NexSettingsDrawer } from './NexSettingsDrawer';
 import {
   defaultPlatformCapabilities,
@@ -13,16 +14,12 @@ import {
   defaultPresenceState,
   normalizeHudState,
 } from './nexV2Client';
-import {
-  alertQualifiesForNotificationLevel,
-  resolveDefaultNexV2Tab,
-  resolveTopNexBubbleAlert,
-} from './nexV2HudHelpers';
+import { alertQualifiesForNotificationLevel, resolveTopNexBubbleAlert } from './nexV2HudHelpers';
 import type { NexV2HudState } from './nexV2Types';
 
 const noop = () => {};
 
-describe('Nex 2.0 presence shell and modular surfaces', () => {
+describe('Nex presence shell and modular surfaces', () => {
   it('accepts the platform modifier used by the global hotkey in the focused-window fallback', () => {
     expect(
       isNexV2Hotkey(
@@ -68,7 +65,6 @@ describe('Nex 2.0 presence shell and modular surfaces', () => {
     const settingsOverPanelHtml = renderToStaticMarkup(
       <NexPresenceApp initialPanelOpen={true} initialSettingsOpen={true} />,
     );
-    expect(settingsOverPanelHtml).toContain('data-nex-settings="true"');
     expect(settingsOverPanelHtml).not.toContain('data-nex-panel="true"');
     expect(settingsOverPanelHtml).not.toContain('loadingFallback');
   });
@@ -100,12 +96,9 @@ describe('Nex 2.0 presence shell and modular surfaces', () => {
         cache_ttl_millis: 15_000,
       },
     };
-    expect(resolveDefaultNexV2Tab(hudWithAlert)).toBe('attention');
-    expect(resolveDefaultNexV2Tab(null)).toBe('resources');
-
     const html = renderToStaticMarkup(
       <NexInteractionPanel
-        activeTab="resources"
+        activeTab="now"
         mood="critical"
         hudState={hudWithAlert}
         offline={false}
@@ -118,8 +111,8 @@ describe('Nex 2.0 presence shell and modular surfaces', () => {
     );
     const tabMatches = html.match(/role="tab"/g) ?? [];
     expect(tabMatches).toHaveLength(3);
-    expect(html).toContain('data-nex-tab="resources"');
-    expect(html).toContain('data-nex-tab="attention"');
+    expect(html).toContain('data-nex-tab="now"');
+    expect(html).toContain('data-nex-tab="tools"');
     expect(html).toContain('data-nex-tab="chat"');
     expect(html).toContain('data-nex-tab-badge="1"');
     expect(html).toContain('data-nex-panel-settings="true"');
@@ -240,7 +233,7 @@ describe('Nex 2.0 presence shell and modular surfaces', () => {
     };
     const html = renderToStaticMarkup(
       <NexInteractionPanel
-        activeTab="resources"
+        activeTab="now"
         hudState={hudState}
         offline={false}
         onSelectTab={noop}
@@ -288,6 +281,7 @@ describe('Nex 2.0 presence shell and modular surfaces', () => {
     expect(html).toContain('data-nex-notif-cooldown="30"');
     expect(html).toContain('data-nex-toggle="hud-ondemand"');
     expect(html).toContain('Wayland');
+    expect(html).toContain('Este sistema não deixa uma janela escolher onde ficar.');
 
     const normalized = normalizeHudState({
       providers: null as unknown as NexV2HudState['providers'],

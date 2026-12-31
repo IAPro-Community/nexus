@@ -199,6 +199,23 @@ export async function snoozeCapacityAlert(fingerprint: string, minutes = 30): Pr
   }
 }
 
+/** Asks the Desktop window to show something. False when it is not there. */
+export async function openInDesktop(
+  action: 'new-agent' | 'open-runtime',
+  runtimeId?: string,
+): Promise<boolean> {
+  try {
+    const res = await authedFetch('/api/v1/desktop/commands', {
+      method: 'POST',
+      includeJson: true,
+      body: JSON.stringify({ action, ...(runtimeId ? { runtime_id: runtimeId } : {}) }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 // Asks the Core to open a new Workspace Chat draft in the Desktop window.
 // The draft and target project are handed off but never submitted here.
 export async function openWorkspaceChatFromNex(draft = '', projectId = ''): Promise<boolean> {

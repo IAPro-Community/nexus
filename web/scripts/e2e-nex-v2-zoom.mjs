@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import {
+  openNexPanel,
   playwrightExecutablePath,
   seedFixtureProject,
   startFixtureServer,
@@ -44,8 +45,7 @@ try {
   }));
   assert.equal(zoom.scale, 2);
   assert.equal(zoom.width * 2, zoom.outer);
-  await page.locator('[data-nex-ready] button:not([data-wails-draggable])').click();
-  await page.locator('[data-nex-tab="chat"]').click();
+  await openNexPanel(page, 'chat');
   const input = page.locator('[data-nex-chat-input]');
   await input.fill('status');
   await page.locator('[data-nex-chat-send]').click();

@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 import {
   launchFixtureBrowser,
   meaningfulFixtureRequestFailures,
+  openNexPanel,
   seedFixtureProject,
   startFixtureServer,
   terminateProcess,
@@ -129,8 +130,7 @@ try {
   await page.bringToFront();
   await page.setViewportSize(compact);
   await page.goto(`${apiOrigin}/nex-v2.html`, { waitUntil: 'networkidle' });
-  await page.locator('[data-nex-ready] button:not([data-wails-draggable])').click();
-  await page.locator('[data-nex-tab="chat"]').click();
+  await openNexPanel(page, 'chat');
   await page.locator('[data-nex-chat-input]').fill('status');
   for (const theme of [...examples, ...presets.filter((item) => !examples.includes(item))]) {
     if (theme !== examples[0]) await chooseTheme(writer, theme);

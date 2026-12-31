@@ -92,8 +92,6 @@ const MaestroControlModal = React.lazy(() =>
 const NewAgentModal = React.lazy(() =>
   import('../features/agents/NewAgentModal').then((m) => ({ default: m.NewAgentModal })),
 );
-// The floating HUD lives in its own lazy chunk: it mounts after the workspace
-// paints and never blocks the first render of the project shell.
 const StopAgentRequest = React.lazy(() =>
   import('../features/mobile/StopAgentRequest').then((module) => ({
     default: module.StopAgentRequest,
@@ -108,9 +106,6 @@ const PhoneDiffReview = React.lazy(() =>
   import('../features/agents/PhoneDiffReview').then((module) => ({
     default: module.PhoneDiffReview,
   })),
-);
-const NexusHud = React.lazy(() =>
-  import('../features/hud/NexusHud').then((m) => ({ default: m.NexusHud })),
 );
 const DirectSessionLauncher = React.lazy(() =>
   import('../features/work/DirectSessionLauncher').then((m) => ({
@@ -736,6 +731,7 @@ const WorkspaceCoordinator: React.FC<{
       project.id,
     ],
   );
+  const openRuntimeRef = useRef<((runtimeId: string) => void) | null>(null);
   const openKindRef = useRef<((kind: string, command?: DesktopCommandPayload) => void) | null>(
     null,
   );
@@ -744,6 +740,7 @@ const WorkspaceCoordinator: React.FC<{
       subscribeDesktopCommand((action, command) => {
         if (action === 'new-agent') setNewAgentOpen(true);
         else if (action === 'open-chat') openKindRef.current?.('chat', command);
+        else if (action === 'open-runtime') openRuntimeRef.current?.(command?.runtimeId ?? '');
         else if (action === 'agents' || action === 'overview') openKindRef.current?.(action);
       }),
     [],
@@ -1886,6 +1883,18 @@ const WorkspaceCoordinator: React.FC<{
     ],
   );
 
+  // A session that ended meanwhile leads to the list instead of an empty terminal.
+  openRuntimeRef.current = (runtimeId) => {
+    const runtime = data.runtimes.find((entry) => entry.runtime_id === runtimeId);
+    if (!runtime) openKind('agents');
+    else
+      handleFocusAttention({
+        runtimeId,
+        projectId: runtime.project_id,
+        agentId: runtime.agent_id,
+      });
+  };
+
   useEffect(() => {
     if (!layoutReady || layoutProjectId !== project.id || !pendingAttentionFocus) return;
     const targetProjectId =
@@ -2318,27 +2327,6 @@ const WorkspaceCoordinator: React.FC<{
           )}
         </div>
       </NexusShell>
-
-      <React.Suspense fallback={null}>
-        <NexusHud
-          projectId={project.id}
-          onOpenRuntime={(attention) => {
-            // HUD actionability (review item 7): a pending terminal wait
-            // opens the exact runtime terminal in one click instead of just
-            // focusing the app — the same routing the attention radar uses.
-            handleFocusAttention({
-              runtimeId: attention.runtime_id,
-              projectId: attention.project_id,
-              agentId: attention.agent_id,
-            });
-          }}
-          onOpenUsage={() => openKind('resources')}
-          onOpenAgents={() => openKind('agents')}
-          onOpenNewAgent={() => setNewAgentOpen(true)}
-          onOpenMissions={COMPOSER_FLOW_ENABLED ? () => openKind('missions') : undefined}
-          onOpenSettings={() => openKind('settings-hud')}
-        />
-      </React.Suspense>
 
       {palette && (
         <React.Suspense fallback={null}>

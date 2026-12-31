@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import {
   launchFixtureBrowser,
+  openNexPanel,
   seedFixtureProject,
   startFixtureServer,
   terminateProcess,
@@ -106,8 +107,7 @@ try {
   page.setDefaultTimeout(16000);
   await page.setViewportSize({ width: 520, height: 640 });
   await page.goto(apiOrigin + '/nex-v2.html', { waitUntil: 'networkidle' });
-  await page.locator('[data-nex-ready] button:not([data-wails-draggable])').click();
-  await page.locator('[data-nex-tab="chat"]').click();
+  await openNexPanel(page, 'chat');
   const input = page.locator('[data-nex-chat-input]');
   const mode = page.locator('[data-nex-chat-persistence-toggle]');
   const answer = page.locator('[data-nex-chat-source="nexus_snapshot"]');

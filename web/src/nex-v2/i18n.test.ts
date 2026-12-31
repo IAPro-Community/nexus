@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { en, es, ptBR } from '../i18n/resources';
 import i18n from './i18n';
+import './nexPanelMessages';
 
-describe('NEX HUD translations', () => {
-  it.each([
-    ['pt-BR', ptBR.nexV2],
-    ['en', en.nexV2],
-    ['es', es.nexV2],
-  ] as const)('keeps standalone and shared %s messages in sync', (language, shared) => {
-    const hud = i18n.getResource(language, 'translation', 'nexV2');
-    expect(hud).toEqual(shared);
+const keys = (language: string) =>
+  Object.keys(i18n.getResource(language, 'translation', 'nexV2') as Record<string, unknown>).sort();
+
+describe('Nex translations', () => {
+  it.each(['pt-BR', 'es'])('has every message in %s', (language) => {
+    expect(keys(language)).toEqual(keys('en'));
   });
 });

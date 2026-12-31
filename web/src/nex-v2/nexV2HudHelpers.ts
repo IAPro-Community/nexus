@@ -1,10 +1,5 @@
-import type { NexOperationalMood } from './motion/nexBehaviorState';
-import type {
-  NexV2HudAlert,
-  NexV2HudState,
-  NexV2NotificationLevel,
-  NexV2TabId,
-} from './nexV2Types';
+import type { NexOperationalMood } from './motion/nexBrain';
+import type { NexV2HudAlert, NexV2HudState, NexV2NotificationLevel } from './nexV2Types';
 
 const DISMISSED_ALERTS_STORAGE_KEY = 'iapro:nexus:nex-v2-dismissed-alerts:v1';
 const MAX_DISMISSED_ALERTS = 500;
@@ -122,10 +117,6 @@ export function resolveLowestQuotaPercent(hudState: NexV2HudState | null): numbe
   return minVal;
 }
 
-export function resolveDefaultNexV2Tab(hudState: NexV2HudState | null): NexV2TabId {
-  return countAttentionItems(hudState) > 0 ? 'attention' : 'resources';
-}
-
 export type QuotaTone = 'ok' | 'warning' | 'critical' | 'unknown';
 
 export function resolveQuotaTone(percent: number | undefined | null): QuotaTone {
@@ -205,6 +196,7 @@ export function resolveTopNexBubbleAlert(
       provider: r.provider,
       profile: r.project_name || r.project_id,
       reason_key: runtimeReasonKey(r.reason),
+      runtime_id: r.runtime_id,
       acked: false,
       last_observed_at: r.updated_at || hudState.generated_at,
     }))
@@ -232,6 +224,7 @@ export function resolveTopNexBubbleAlert(
       provider: r.provider,
       profile: r.project_name || r.project_id,
       reason_key: runtimeReasonKey(r.reason),
+      runtime_id: r.runtime_id,
       acked: false,
       last_observed_at: r.updated_at || hudState.generated_at,
     }))

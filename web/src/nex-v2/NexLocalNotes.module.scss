@@ -6,11 +6,6 @@
     min-height: var(--nx-spacing-8);
   }
 
-  summary {
-    cursor: pointer;
-    padding-block: var(--nx-space-1);
-  }
-
   :is(input:not([type='checkbox']), textarea) {
     box-sizing: border-box;
     width: 100%;
@@ -23,13 +18,8 @@
     font: inherit;
   }
 
-  :focus-visible {
-    outline: 2px solid var(--nx-focus);
-    outline-offset: 2px;
-  }
-
   @media (max-width: 820px), (pointer: coarse) {
-    :is(button, summary, label, input:not([type='checkbox'])) {
+    :is(button, label, input:not([type='checkbox'])) {
       min-height: max(var(--nx-touch-min), var(--nx-spacing-11));
       box-sizing: border-box;
     }
@@ -47,4 +37,13 @@
   display: grid;
   min-width: 0;
   gap: var(--nx-space-1);
+}
+
+/* Tall enough to touch, with the title in the middle. */
+.notes summary,
+.summary {
+  box-sizing: border-box;
+  min-height: max(var(--nx-touch-min), var(--nx-spacing-11));
+  padding-block: var(--nx-space-3);
+  cursor: pointer;
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { NexV2CostConfirmation } from './nexV2Types';
 import styles from './NexChatTab.module.scss';
+import './nexPanelMessages';
 
 export interface PendingNexCost {
   confirmation: NexV2CostConfirmation;

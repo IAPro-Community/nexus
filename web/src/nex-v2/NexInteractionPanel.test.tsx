@@ -44,8 +44,8 @@ afterEach(async () => {
 });
 
 it('focuses the selected tab on entry and keeps every control linked to its own panel', async () => {
-  await render('resources');
-  for (const tab of ['resources', 'attention', 'chat'] as const) {
+  await render('now');
+  for (const tab of ['now', 'chat', 'tools'] as const) {
     await render(tab);
     expect(document.activeElement).toBe(active());
     const tabs = host.querySelectorAll('[role="tab"]');
@@ -58,7 +58,7 @@ it('focuses the selected tab on entry and keeps every control linked to its own 
     }
     active()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
   }
-  expect(onSelect.mock.calls).toEqual([['attention'], ['chat'], ['resources']]);
+  expect(onSelect.mock.calls).toEqual([['chat'], ['tools'], ['now']]);
 });
 
 it('never steals focus during polls or settings restoration', async () => {

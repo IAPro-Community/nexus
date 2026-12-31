@@ -411,3 +411,12 @@ export async function seedFixtureProject(context, bootstrapUrl, isolatedProjectP
   if (!project?.id) throw new Error('fixture project must have an id');
   return { project, apiOrigin };
 }
+
+export const NEX_AVATAR = '[data-nex-ready] button:not([data-wails-draggable])';
+
+/** Opens the panel as a person does: a click on Nex, then "Open panel" on the card. */
+export async function openNexPanel(page, tab) {
+  await page.locator(NEX_AVATAR).click();
+  await page.locator('[data-nex-card-action="panel"]').click();
+  if (tab) await page.locator(`[data-nex-tab="${tab}"]`).click();
+}

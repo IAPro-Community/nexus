@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
+import './nexCompanionMessages';
 import type { NexV2HudAlert } from './nexV2Types';
 import styles from './NexNotificationBubble.module.scss';
 
@@ -13,6 +14,8 @@ export interface NexNotificationBubbleProps {
   offline: boolean;
   onDismiss: (fingerprint: string) => void;
   onOpenAttention: () => void;
+  /** Opens the session that asks for the person. */
+  onOpenSession?: (runtimeId: string) => void;
 }
 
 export const NexNotificationBubble: React.FC<NexNotificationBubbleProps> = ({
@@ -24,6 +27,7 @@ export const NexNotificationBubble: React.FC<NexNotificationBubbleProps> = ({
   offline,
   onDismiss,
   onOpenAttention,
+  onOpenSession,
 }) => {
   const { t } = useTranslation();
 
@@ -32,6 +36,7 @@ export const NexNotificationBubble: React.FC<NexNotificationBubbleProps> = ({
   }
 
   const severity = (alert.severity || 'INFO').toUpperCase();
+  const runtimeId = onOpenSession ? alert.runtime_id : undefined;
   const profilePart = privacyMode && alert.profile ? t('nexV2.privacyMasked') : alert.profile;
   const title =
     [alert.provider, profilePart].filter(Boolean).join(' · ') || alert.category || 'Nexus';
@@ -54,8 +59,13 @@ export const NexNotificationBubble: React.FC<NexNotificationBubbleProps> = ({
         )}
       </div>
       <div className={styles.actions}>
-        <button type="button" className={styles.openBtn} onClick={onOpenAttention}>
-          {t('nexV2.bubbleOpen')}
+        <button
+          type="button"
+          className={styles.openBtn}
+          data-nex-bubble-open
+          onClick={() => (runtimeId ? onOpenSession?.(runtimeId) : onOpenAttention())}
+        >
+          {runtimeId ? t('nexCompanion:openSession') : t('nexV2.bubbleOpen')}
         </button>
         <button
           type="button"

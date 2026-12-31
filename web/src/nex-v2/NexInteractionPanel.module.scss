@@ -178,9 +178,3 @@
   overflow-y: auto;
   padding-right: var(--nx-space-1);
 }
-
-.tabBtn:focus-visible,
-.iconBtn:focus-visible {
-  outline: 2px solid var(--nx-focus);
-  outline-offset: 2px;
-}

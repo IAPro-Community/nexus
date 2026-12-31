@@ -81,58 +81,14 @@
   object-fit: contain;
 }
 
-.canvasHidden {
-  position: absolute;
-  inset: 0;
-  visibility: hidden;
+.root[data-mood='offline'] .canvas {
+  filter: grayscale(1) opacity(0.6);
 }
 
-.root[data-mood='attention'] .canvas {
-  filter: drop-shadow(0 0 4px var(--nx-warning));
-}
-
-.root[data-mood='critical'] .canvas {
-  filter: drop-shadow(0 0 4px var(--nx-danger));
-}
-
-.root[data-mood='offline'] .canvas,
-.root[data-mood='offline'] .atlasFallback {
-  filter: grayscale(1) opacity(0.55);
-}
-
-.atlasFallback {
-  display: block;
-  width: 96px;
-  height: 96px;
-  background-image: url('/nex/hud-32bit/nex-idle-atlas-128.png');
-  background-position: 0 0;
-  background-repeat: no-repeat;
-  background-size: 800% 1200%;
-  image-rendering: pixelated;
-}
-
-.root[data-nex-motion='on'] .atlasFallback {
-  animation: nex-atlas-fallback-loop 1s steps(8, end) infinite;
-}
-
-.root[data-nex-motion='off'] .atlasFallback {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .root .atlasFallback {
-    animation: none;
-  }
-}
-
-@keyframes nex-atlas-fallback-loop {
-  from {
-    background-position: 0 0;
-  }
-
-  to {
-    background-position: 100% 0;
-  }
+.fallback {
+  width: 60%;
+  height: 60%;
+  object-fit: contain;
 }
 
 .labPanel {

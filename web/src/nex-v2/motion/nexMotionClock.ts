@@ -1,4 +1,4 @@
-export type NexPacingMode = 'paused' | 'idle' | 'interactive';
+export type NexPacingMode = 'paused' | 'asleep' | 'idle' | 'playful' | 'interactive';
 
 export interface NexClockMetrics {
   mode: NexPacingMode;
@@ -10,21 +10,31 @@ export interface NexClockMetrics {
   longStuttersOver100ms: number;
 }
 
-const IDLE_INTERVAL_MS = 50; // 20 FPS within 15-30 FPS budget
-const INTERACTIVE_INTERVAL_MS = 16; // 60 FPS target (matches 16ms/16.67ms vsync ticks)
-const MAX_DELTA_SEC = 0.05;
+const FPS: Readonly<Record<NexPacingMode, number>> = {
+  paused: 0,
+  asleep: 8,
+  idle: 15,
+  playful: 30,
+  interactive: 60,
+};
+// 60 FPS uses 16 ms so a 16.67 ms screen refresh is never skipped.
+const intervalMs = (mode: NexPacingMode) => (mode === 'interactive' ? 16 : 1000 / FPS[mode]);
+const MAX_DELTA_SEC = 0.15;
+/** Slow paces sleep between frames instead of waking on every screen refresh. */
+const NAP_MARGIN_MS = 12;
 const SAMPLE_CAPACITY = 120;
 
 /**
- * Single animation clock for Nex 2.0.
+ * Single animation clock of Nex.
  * - Pauses completely (0 RAF callbacks) when hidden, offline, or reduced-motion.
- * - Paces idle rendering at 20 FPS; CPU budgets must be measured per renderer.
- * - Paces interactive/working expressions up to 60 FPS with rolling frame stats.
+ * - Draws 8 FPS asleep, 15 idle and 30 while Nex plays by itself; CPU budgets
+ *   must be measured per renderer.
+ * - Paces what the person does with Nex up to 60 FPS with rolling frame stats.
  */
 export class NexMotionClock {
   private rafId: number | null = null;
+  private napId: ReturnType<typeof setTimeout> | null = null;
   private mode: NexPacingMode = 'paused';
-  private lastTimestampMs: number | null = null;
   private lastDrawMs: number | null = null;
   private simTimeSec = 0;
   private readonly frameDeltas: number[] = [];
@@ -41,15 +51,12 @@ export class NexMotionClock {
     this.mode = next;
     if (next === 'paused') {
       this.stopRaf();
-      this.lastTimestampMs = null;
       this.lastDrawMs = null;
       return;
     }
-    if (this.rafId === null && typeof requestAnimationFrame === 'function') {
-      this.lastTimestampMs = null;
-      this.lastDrawMs = null;
-      this.rafId = requestAnimationFrame((ts) => this.step(ts));
-    }
+    // A faster pace must not wait for the nap of the slower one.
+    this.stopNap();
+    if (this.rafId === null) this.request();
   }
 
   getMode(): NexPacingMode {
@@ -57,7 +64,7 @@ export class NexMotionClock {
   }
 
   isRunning(): boolean {
-    return this.rafId !== null;
+    return this.rafId !== null || this.napId !== null;
   }
 
   /**
@@ -67,28 +74,42 @@ export class NexMotionClock {
     this.rafId = null;
     if (this.mode === 'paused') return;
 
-    const dtSec =
-      this.lastTimestampMs !== null
-        ? Math.max(0, Math.min(MAX_DELTA_SEC, (timestampMs - this.lastTimestampMs) / 1000))
-        : 0;
-    this.lastTimestampMs = timestampMs;
-    this.simTimeSec += dtSec;
-
-    const minIntervalMs = this.mode === 'idle' ? IDLE_INTERVAL_MS : INTERACTIVE_INTERVAL_MS;
-    const elapsedSinceDraw =
-      this.lastDrawMs !== null ? timestampMs - this.lastDrawMs : minIntervalMs;
-
-    if (elapsedSinceDraw >= minIntervalMs - 0.5) {
-      if (this.lastDrawMs !== null) {
-        this.recordFrameInterval(elapsedSinceDraw);
-      }
+    const wait = intervalMs(this.mode);
+    const elapsed = this.lastDrawMs === null ? null : Math.max(0, timestampMs - this.lastDrawMs);
+    if (elapsed === null || elapsed >= wait - 0.5) {
+      const dtSec = Math.min(MAX_DELTA_SEC, (elapsed ?? 0) / 1000);
+      if (elapsed !== null) this.recordFrameInterval(elapsed);
       this.lastDrawMs = timestampMs;
+      this.simTimeSec += dtSec;
       this.onTick(this.simTimeSec, dtSec);
+      if (!this.isPaused() && this.rafId === null) this.schedule();
+      return;
     }
+    // Woke a moment too early: another nap would skip a whole frame.
+    this.request();
+  }
 
-    if (!this.isPaused() && typeof requestAnimationFrame === 'function') {
-      this.rafId = requestAnimationFrame((ts) => this.step(ts));
+  private schedule(): void {
+    const nap = intervalMs(this.mode) - NAP_MARGIN_MS;
+    if (nap <= 16) {
+      this.request();
+      return;
     }
+    if (this.napId !== null) return;
+    this.napId = setTimeout(() => {
+      this.napId = null;
+      this.request();
+    }, nap);
+  }
+
+  private request(): void {
+    if (this.rafId !== null || typeof requestAnimationFrame !== 'function') return;
+    this.rafId = requestAnimationFrame((ts) => this.step(ts));
+  }
+
+  private stopNap(): void {
+    if (this.napId !== null) clearTimeout(this.napId);
+    this.napId = null;
   }
 
   private isPaused(): boolean {
@@ -97,7 +118,7 @@ export class NexMotionClock {
 
   private recordFrameInterval(ms: number): void {
     this.totalFrames += 1;
-    if (ms > 100) this.stutters += 1;
+    if (ms > Math.max(100, intervalMs(this.mode) * 2)) this.stutters += 1;
     this.frameDeltas.push(ms);
     if (this.frameDeltas.length > SAMPLE_CAPACITY) {
       this.frameDeltas.shift();
@@ -111,7 +132,7 @@ export class NexMotionClock {
       const idx = Math.min(sorted.length - 1, Math.floor(sorted.length * p));
       return Number(sorted[idx].toFixed(2));
     };
-    const targetFps = this.mode === 'paused' ? 0 : this.mode === 'idle' ? 20 : 60;
+    const targetFps = FPS[this.mode];
     return {
       mode: this.mode,
       targetFps,
@@ -129,6 +150,7 @@ export class NexMotionClock {
   }
 
   private stopRaf(): void {
+    this.stopNap();
     if (this.rafId !== null && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(this.rafId);
     }

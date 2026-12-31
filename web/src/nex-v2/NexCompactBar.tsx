@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { BellOff, Settings } from 'lucide-react';
-import type { NexOperationalMood } from './motion/nexBehaviorState';
+import type { NexOperationalMood } from './motion/nexBrain';
 import { countAttentionItems, hasCriticalAttention } from './nexV2HudHelpers';
 import type { NexV2HudState } from './nexV2Types';
 import styles from './NexCompactBar.module.scss';

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   launchFixtureBrowser,
   meaningfulFixtureRequestFailures,
+  openNexPanel,
   seedFixtureProject,
   startFixtureServer,
   terminateProcess,
@@ -173,8 +174,7 @@ try {
 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto(apiOrigin + '/nex-v2.html', { waitUntil: 'networkidle' });
-  await page.locator('[data-nex-ready] button:not([data-wails-draggable])').click();
-  await page.locator('[data-nex-tab="chat"]').click();
+  await openNexPanel(page, 'chat');
   const input = page.locator('[data-nex-chat-input]');
   const draft = 'Analisar o resultado';
   await input.fill(draft);

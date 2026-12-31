@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
-  startFixtureServer,
   launchFixtureBrowser,
-  seedFixtureProject,
-  terminateProcess,
   meaningfulFixtureRequestFailures,
+  openNexPanel,
+  seedFixtureProject,
+  startFixtureServer,
+  terminateProcess,
 } from './e2e-fixture.mjs';
 
 const out = process.env.NEXUS_E2E_ARTIFACTS_DIR;
@@ -39,8 +40,7 @@ try {
   const note = (name) => notes.locator('[data-note-' + name + ']');
   async function open() {
     await page.goto(apiOrigin + '/nex-v2.html', { waitUntil: 'networkidle' });
-    await page.locator('[data-nex-ready] button:not([data-wails-draggable])').click();
-    await page.locator('[data-nex-tab="attention"]').click();
+    await openNexPanel(page, 'tools');
     await notes.locator('summary').click();
   }
   await open();
@@ -110,7 +110,7 @@ try {
     await page.locator('[data-nex-panel-settings]').click();
     await page.locator('[data-nex-toggle="privacy-mode"]').click();
     await page.locator('[data-nex-settings-close]').click();
-    await page.locator('[data-nex-tab="attention"]').click();
+    await page.locator('[data-nex-tab="tools"]').click();
   }
   await privacy();
   await notes.waitFor({ state: 'detached' });

@@ -253,7 +253,7 @@ async function validate() {
     const selected = '[data-nex-tab][aria-selected="true"]';
     const input = '[data-nex-chat-input]';
     await page.goto(apiOrigin + '/nex-v2.html', { waitUntil: 'networkidle' });
-    await page.locator('[data-nex-ready="rig-v1"]').waitFor();
+    await page.locator('[data-nex-ready="ready"]').waitFor();
     await page.bringToFront();
     if (isolated) {
       // Orca can position its browse cursor after the browser's network idle event.
@@ -271,6 +271,17 @@ async function validate() {
           item.role === 'button' && item.focused && item.name.includes('assistente do Nexus'),
       ),
     );
+    const openPanel = '[data-nex-card-action="panel"]';
+    await press('Enter');
+    await page.locator('[data-nex-card]').waitFor();
+    await checkpoint('card', '[data-nex-card-input]');
+    const card = await snapshot('card');
+    assert.ok(card.some((item) => item.role === 'textbox' && item.focused && item.name));
+    await press('Escape');
+    await checkpoint('card-restore', avatar);
+    await press('Enter');
+    await page.locator('[data-nex-card]').waitFor();
+    await reach(openPanel);
     await press('Enter');
     await page.locator('[data-nex-panel]').waitFor();
     for (let i = 0; i < 15 && !(await focused('[data-nex-panel] *')); i++) await wait(100);
@@ -278,11 +289,10 @@ async function validate() {
       note('open', 'Focus stayed outside the opened panel');
     await reach(selected);
     for (const [key, id] of [
-      ['Home', 'resources'],
-      ['ArrowRight', 'attention'],
-      ['End', 'chat'],
-      ['ArrowLeft', 'attention'],
-      ['End', 'chat'],
+      ['Home', 'now'],
+      ['ArrowRight', 'chat'],
+      ['End', 'tools'],
+      ['ArrowLeft', 'chat'],
     ]) {
       await press(key);
       const state = key + '-' + id;
@@ -377,6 +387,9 @@ async function validate() {
     await checkpoint('panel-restore', avatar);
     await snapshot('closed');
     await press('Space');
+    await page.locator('[data-nex-card]').waitFor();
+    await reach(openPanel);
+    await press('Space');
     await page.locator('[data-nex-panel]').waitFor();
     await checkpoint('reopen', selected);
     await snapshot('reopened');
@@ -391,7 +404,7 @@ async function validate() {
         ...new Set(
           spoken().filter(
             (line) =>
-              /Nex|Recursos|Atenção|Chat|^teste|Resposta de teste|mensagens|configurações|atividade/i.test(
+              /Nex|Agora|Ferramentas|Conversa|^teste|Resposta de teste|mensagens|configurações|atividade/i.test(
                 line,
               ) &&
               !/https?:|\\|\/|@|\d{4,}/.test(line) &&

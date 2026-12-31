@@ -2,18 +2,17 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2 } from 'lucide-react';
 import type { NexV2EventEnvelope, NexV2HudState } from './nexV2Types';
+import './nexCompanionMessages';
 import { runtimeReasonKey } from './nexV2HudHelpers';
-import { NexDailyRoutines } from './NexDailyRoutines';
 import styles from './NexAttentionTab.module.scss';
-
-const NexSourceSearch = React.lazy(() => import('./NexSourceSearch'));
-const NexLocalNotes = React.lazy(() => import('./NexLocalNotes'));
+import './nexPanelMessages';
 
 export interface NexAttentionTabProps {
   hudState: NexV2HudState | null;
   events: NexV2EventEnvelope[];
   privacyMode: boolean;
-  offline?: boolean;
+  /** Opens the terminal of a session in the Desktop window. */
+  onOpenSession?: (runtimeId: string) => Promise<boolean>;
   onAckAlert: (fingerprint: string) => void;
   onSnoozeAlert: (fingerprint: string) => void;
 }
@@ -44,11 +43,14 @@ export const NexAttentionTab: React.FC<NexAttentionTabProps> = ({
   hudState,
   events,
   privacyMode,
-  offline = false,
+  onOpenSession,
   onAckAlert,
   onSnoozeAlert,
 }) => {
   const { t } = useTranslation();
+  const [desktopClosed, setDesktopClosed] = React.useState(false);
+  const openSession = (runtimeId: string) =>
+    void onOpenSession?.(runtimeId).then((opened) => setDesktopClosed(!opened));
   const activeAlerts = [...(hudState?.alerts ?? []).filter((a) => !a.acked)].sort((a, b) => {
     const rank = (s?: string) => ((s || '').toUpperCase() === 'CRITICAL' ? 0 : 1);
     return rank(a.severity) - rank(b.severity);
@@ -77,6 +79,11 @@ export const NexAttentionTab: React.FC<NexAttentionTabProps> = ({
 
   return (
     <div className={styles.stack} data-nex-attention>
+      {desktopClosed && (
+        <p className={styles.cardMeta} role="status">
+          {t('nexCompanion:desktopClosed')}
+        </p>
+      )}
       {!hasAnyItems ? (
         <div className={styles.emptyState}>
           <CheckCircle2 size={24} className={styles.emptyIcon} aria-hidden="true" />
@@ -142,6 +149,18 @@ export const NexAttentionTab: React.FC<NexAttentionTabProps> = ({
                       : item.project_name || item.project_id || ''}
                     {` · ${t(runtimeReasonKey(item.reason))}`}
                   </p>
+                  {onOpenSession && item.runtime_id && (
+                    <div className={styles.cardActions}>
+                      <button
+                        type="button"
+                        className={styles.primaryBtn}
+                        data-nex-open-session={item.runtime_id}
+                        onClick={() => openSession(item.runtime_id)}
+                      >
+                        {t('nexCompanion:openSession')}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
 
@@ -185,6 +204,18 @@ export const NexAttentionTab: React.FC<NexAttentionTabProps> = ({
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
+                  {onOpenSession && item.runtime_id && (
+                    <div className={styles.cardActions}>
+                      <button
+                        type="button"
+                        className={styles.primaryBtn}
+                        data-nex-open-session={item.runtime_id}
+                        onClick={() => openSession(item.runtime_id)}
+                      >
+                        {t('nexCompanion:openSession')}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </section>
@@ -209,27 +240,6 @@ export const NexAttentionTab: React.FC<NexAttentionTabProps> = ({
             </section>
           )}
         </>
-      )}
-      {hudState && !privacyMode && (
-        <React.Suspense fallback={null}>
-          <NexSourceSearch
-            key={JSON.stringify(['sources', hudState.project_id])}
-            projectId={hudState.project_id ?? ''}
-          />
-          <NexLocalNotes
-            key={hudState.project_id}
-            projectId={hudState.project_id ?? ''}
-            privacy={privacyMode}
-          />
-        </React.Suspense>
-      )}
-      {hudState && (
-        <NexDailyRoutines
-          key={hudState.project_id ?? ''}
-          hud={hudState}
-          offline={offline}
-          privacy={privacyMode}
-        />
       )}
     </div>
   );

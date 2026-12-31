@@ -4,6 +4,7 @@ import type { NexV2ActionReceipt } from './nexV2Types';
 import { nexMaestroObservedStatus } from './nexMaestroClient';
 import './nexMaestroMessages';
 import styles from './NexReceiptsPanel.module.scss';
+import './nexPanelMessages';
 
 export interface NexReceiptsPanelProps {
   receipts: NexV2ActionReceipt[];

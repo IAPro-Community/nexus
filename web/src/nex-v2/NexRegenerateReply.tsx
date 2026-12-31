@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshCw } from 'lucide-react';
 import styles from './NexChatTab.module.scss';
+import './nexPanelMessages';
 
 export function NexRegenerateReply({ onConfirm }: { onConfirm: () => void }) {
   const { t } = useTranslation();

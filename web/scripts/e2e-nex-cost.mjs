@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import {
   launchFixtureBrowser,
   meaningfulFixtureRequestFailures,
+  openNexPanel,
   seedFixtureProject,
   startFixtureServer,
   terminateProcess,
@@ -70,8 +71,7 @@ try {
   );
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto(apiOrigin + '/nex-v2.html', { waitUntil: 'networkidle' });
-  await page.locator('[data-nex-ready] button:not([data-wails-draggable])').click();
-  await page.locator('[data-nex-tab="chat"]').click();
+  await openNexPanel(page, 'chat');
   const review = page.locator('[data-nex-cost-review]');
   const confirm = page.locator('[data-nex-cost-confirm]');
   const cancel = page.locator('[data-nex-cost-cancel]');
