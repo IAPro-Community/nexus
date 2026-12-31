@@ -570,12 +570,16 @@ func (n *Nexus) AutoConfigureNexIntelligence(ctx context.Context, req AutoConfig
 		return n.IntelligenceStatus(ctx, ""), nil
 
 	case coreconfig.IntelligenceOpenAICompatible:
+		// Refused before the provider is built: reading the file first would tell
+		// a remote caller which local files exist.
+		if strings.TrimSpace(req.APIKeyFile) != "" {
+			return IntelligenceStatus{}, fmt.Errorf("api_key_file is not allowed: use api_key_env")
+		}
 		next := coreconfig.IntelligenceConfig{
-			Mode:       coreconfig.IntelligenceOpenAICompatible,
-			BaseURL:    strings.TrimSpace(req.BaseURL),
-			Model:      strings.TrimSpace(req.Model),
-			APIKeyEnv:  strings.TrimSpace(req.APIKeyEnv),
-			APIKeyFile: strings.TrimSpace(req.APIKeyFile),
+			Mode:      coreconfig.IntelligenceOpenAICompatible,
+			BaseURL:   strings.TrimSpace(req.BaseURL),
+			Model:     strings.TrimSpace(req.Model),
+			APIKeyEnv: strings.TrimSpace(req.APIKeyEnv),
 		}
 		if _, err := intelligence.ProviderFromConfig(next); err != nil {
 			return IntelligenceStatus{}, fmt.Errorf("openai-compatible intelligence requires valid base_url and model: %w", err)

@@ -276,3 +276,24 @@ func TestNexFallbackRouteReportsPaidConsent(t *testing.T) {
 		t.Fatalf("primary route: %+v, err=%v", route, err)
 	}
 }
+
+func TestAutoConfigureDoesNotRevealLocalFiles(t *testing.T) {
+	setupIsolatedNexIntelligenceEnv(t, t.TempDir())
+	present := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(present, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	answers := map[string]bool{}
+	for _, path := range []string{present, present + "-missing", filepath.Dir(present)} {
+		_, err := NewWithStoreAndExecutor(nil, nil).AutoConfigureNexIntelligence(context.Background(), AutoConfigureIntelligenceRequest{
+			Mode: coreconfig.IntelligenceOpenAICompatible, BaseURL: "https://example.invalid", Model: "m", APIKeyFile: path,
+		})
+		if err == nil {
+			t.Fatalf("api_key_file %q was accepted", path)
+		}
+		answers[err.Error()] = true
+	}
+	if len(answers) != 1 {
+		t.Fatalf("the answer depends on the file: %v", answers)
+	}
+}
