@@ -53,7 +53,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   e revise os links de observação do projeto.
 - Links de observação novos expiram em no máximo 7 dias; um link restrito a um
   agente exige esse agente. Links antigos sem prazo continuam até serem revogados.
-- O leitor pode encerrar a própria sessão, e requisições e mensagens do terminal
+- O leitor pode encerrar ou renovar a própria sessão, sem ganhar prazo, e não
+  força novas sondagens da máquina. Requisições e mensagens do terminal
   têm tamanho máximo.
 - Nome de conta ou de runtime não sai mais da própria pasta. Antes, remover uma
   conta chamada `..` apagava as contas de todos os provedores.

@@ -437,7 +437,7 @@ func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
 		}
 
 		// Uploads are multipart and set their own, smaller limits.
-		if r.Body != nil && !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+		if r.Body != nil && !isUpload(r) {
 			r.Body = http.MaxBytesReader(w, r.Body, maxRequestBody)
 		}
 
@@ -705,7 +705,16 @@ func enforceControl(sess *Session, w http.ResponseWriter, r *http.Request) bool 
 		}
 		return true
 	}
-	if sess.CanControl() || isReadOnlyMethod(r.Method) {
+	if sess.CanControl() {
+		return true
+	}
+	if isReadOnlyMethod(r.Method) {
+		// "refresh" skips the cache and probes the machine again, which is not
+		// something a read-only device may start.
+		if query := r.URL.Query(); query.Has("refresh") {
+			query.Del("refresh")
+			r.URL.RawQuery = query.Encode()
+		}
 		return true
 	}
 	// A device may always end or refresh its own session; rotation keeps the role.

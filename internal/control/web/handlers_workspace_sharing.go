@@ -112,7 +112,7 @@ func (h *NexusHandler) handleProjectShares(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 			return
 		}
-		if !workspaceShares.Revoke(rest, time.Now()) {
+		if owned, ok := workspaceShares.Get(rest); !ok || owned.ProjectID != projectID || !workspaceShares.Revoke(rest, time.Now()) {
 			writeError(w, http.StatusNotFound, "grant not found or already revoked")
 			return
 		}

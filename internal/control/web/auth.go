@@ -711,6 +711,10 @@ func (a *AuthManager) RotateSession(oldSessionID string) (*Session, error) {
 		ConnectDeviceID: previous.ConnectDeviceID,
 		Embedded:        previous.Embedded,
 	}
+	// Rotating changes the secret, not how long a read-only device may stay.
+	if previous.Role == RoleViewer {
+		sess.ExpiresAt = previous.ExpiresAt
+	}
 	delete(a.sessions, oldSessionID)
 	a.sessions[sessID] = sess
 	if a.rotatedSessionAliases == nil && len(a.sessionWatchers[oldSessionID]) > 0 {
