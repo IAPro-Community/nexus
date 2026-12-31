@@ -194,6 +194,8 @@ jobs:
           $makensis = (Get-Command makensis.exe -ErrorAction SilentlyContinue).Source
           if (-not $makensis) { $makensis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe' }
           $version = (Get-Content VERSION -Raw).Trim()
+          # Collisions, PATH ownership and removal in a shared folder.
+          ./scripts/test-nsis-ownership-windows.ps1 -Compiler $makensis
           New-Item -ItemType Directory -Force packaging/windows/payload | Out-Null
           Copy-Item nexus.exe,nexus-desktop.exe,nexus-hud.exe packaging/windows/payload/
           Push-Location packaging/windows
