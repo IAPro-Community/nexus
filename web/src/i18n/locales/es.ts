@@ -5794,6 +5794,14 @@ export const es = {
     safeApply: 'Aplicación Segura',
   },
   workspaceChat: {
+    maestroStep: 'Preparación del mensaje',
+    maestroOff: 'Sin Maestro',
+    maestroOn: 'Con Maestro',
+    maestroHint: 'Maestro clasifica cada mensaje antes del agente. Experimental.',
+    maestroMissing:
+      'Maestro no está disponible en este equipo. No se enviará ningún mensaje; elige «Sin Maestro» para continuar.',
+    noteMaestro:
+      'Maestro no preparó este mensaje, así que no se envió a ningún agente. Inténtalo de nuevo o elige «Sin Maestro».',
     reasonQuotaUnknown:
       'El límite de las cuentas aún no se ha medido, así que la elección automática no usa ninguna. Elige la cuenta de esta conversación:',
     accountToChoose: 'Ninguna cuenta elegida',

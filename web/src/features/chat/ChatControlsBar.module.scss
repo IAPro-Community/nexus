@@ -55,6 +55,10 @@
   font-weight: 500;
 }
 
+.meta [data-chat-maestro='missing'] {
+  color: var(--nx-warning-text, var(--nx-danger));
+}
+
 .toggle {
   justify-self: start;
   min-height: 44px;

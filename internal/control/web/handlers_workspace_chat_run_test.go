@@ -567,13 +567,13 @@ func TestWorkspaceChatAnswerRequiresDurableReply(t *testing.T) {
 				}
 				notifications = append(notifications, status)
 			}
-			completeWorkspaceChatAnswer(st, run, result, notifyOutcome)
+			completeWorkspaceChatAnswer(st, run, result, nil, notifyOutcome)
 			if race != nil {
 				if err := <-race; err != nil {
 					t.Fatal(err)
 				}
 			}
-			completeWorkspaceChatAnswer(st, run, result, notifyOutcome)
+			completeWorkspaceChatAnswer(st, run, result, nil, notifyOutcome)
 			final, err := st.GetWorkspaceChatRun(run.ID)
 			if err != nil || final == nil {
 				t.Fatalf("read final run: %v", err)

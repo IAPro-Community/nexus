@@ -41,6 +41,10 @@ type SingleTurnDelegateRequest struct {
 	// instead of amnesia. Providers with durable sessions still get fresh
 	// sessions per turn; history is the only durable continuity.
 	History []SingleTurnHistoryEntry
+	// Guidance is advice for the agent about this turn, such as the route of
+	// the external Maestro. It is not part of what the person wrote and never
+	// takes part in choosing the account, the role or the permissions.
+	Guidance string
 	// Attachments came with this message. AttachmentDir holds every file of
 	// the conversation, so a follow-up can still open an earlier one.
 	Attachments   []SingleTurnAttachment
@@ -432,7 +436,7 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 		return nil, fmt.Errorf("configure delegated specialist: %w", err)
 	}
 
-	prompt := compiled.CompiledPrompt
+	prompt := promptWithGuidance(req.Guidance, compiled.CompiledPrompt)
 	if history := renderSingleTurnHistory(req.History); history != "" {
 		// Bounded transcript fence: the current ask stays last and unambiguous.
 		prompt = history + "\n\n---\n\n" + prompt
@@ -535,6 +539,14 @@ func (n *Nexus) ensureSingleTurnDelegateAgent(st *store.Store, project store.Pro
 		return store.Agent{}, err
 	}
 	return agent, nil
+}
+
+// promptWithGuidance puts the advice before the request, clearly apart from it.
+func promptWithGuidance(guidance, prompt string) string {
+	if guidance = strings.TrimSpace(guidance); guidance == "" {
+		return prompt
+	}
+	return guidance + "\n\n---\n\n" + prompt
 }
 
 // renderSingleTurnHistory renders the prior conversation as a bounded

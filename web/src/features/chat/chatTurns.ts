@@ -48,6 +48,10 @@ function parsePayload(json: string | undefined): Record<string, unknown> {
 export const isStopUnconfirmed = (message: string) =>
   /did not confirm that it stopped/.test(message);
 
+/** The Maestro step failed, so the message never reached an agent. */
+export const isMaestroRefusal = (message: string) =>
+  /^(maestro route: )?Maestro did not prepare this message/.test(message);
+
 /** Server notes arrive in English with their kind; the screen says them in its language. */
 function noteText(turn: WorkspaceChatTurn, t: TFunction): string {
   if (turn.kind === 'cancelled') {
@@ -58,6 +62,8 @@ function noteText(turn: WorkspaceChatTurn, t: TFunction): string {
   if (turn.kind === 'error' && isStopUnconfirmed(turn.content)) {
     return t('workspaceChat.noteStopUnconfirmed');
   }
+  if (turn.kind === 'error' && isMaestroRefusal(turn.content))
+    return t('workspaceChat.noteMaestro');
   if (turn.kind === 'error') return t('workspaceChat.noteError', { detail: turn.content });
   return turn.content;
 }

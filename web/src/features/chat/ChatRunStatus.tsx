@@ -5,7 +5,7 @@ import { formatOpenedAgo } from '../../shared/relativeTime';
 import type { ProviderChoice } from './ChatThread';
 import type { useChatRun } from './useChatRun';
 import { useLiveOutput } from './useLiveOutput';
-import { isStopUnconfirmed } from './chatTurns';
+import { isMaestroRefusal, isStopUnconfirmed } from './chatTurns';
 import styles from './ChatThread.module.scss';
 
 /** The turn in progress, or what to do about the one that gave no answer. */
@@ -90,7 +90,7 @@ export const ChatRunStatus: React.FC<{
     >
       {chat.error === 'timeout'
         ? null
-        : chat.error ||
+        : (isMaestroRefusal(chat.error) ? t('workspaceChat.noteMaestro') : chat.error) ||
           t(chat.unsent ? 'workspaceChat.notSentHint' : 'workspaceChat.noAnswerHint')}{' '}
       {chat.retryText ? (
         <Button size="sm" onClick={onRetry}>

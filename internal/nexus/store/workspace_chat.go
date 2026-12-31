@@ -35,16 +35,18 @@ const (
 // the turn shape with the Composer so the ConversationSurface runtime maps
 // events 1:1, but the Composer never reads or writes these rows.
 type WorkspaceChatSession struct {
-	ID            string    `json:"id"`
-	ProjectID     string    `json:"project_id"`
-	Title         string    `json:"title"`
-	Provider      string    `json:"provider"`
-	Profile       string    `json:"profile,omitempty"`
-	Model         string    `json:"model,omitempty"`
-	ExecutionMode string    `json:"execution_mode"`
-	Status        string    `json:"status"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID            string `json:"id"`
+	ProjectID     string `json:"project_id"`
+	Title         string `json:"title"`
+	Provider      string `json:"provider"`
+	Profile       string `json:"profile,omitempty"`
+	Model         string `json:"model,omitempty"`
+	ExecutionMode string `json:"execution_mode"`
+	// ViaMaestro asks the external Maestro to classify each message first.
+	ViaMaestro bool      `json:"via_maestro,omitempty"`
+	Status     string    `json:"status"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 func normalizeWorkspaceChatMode(raw string) (string, error) {
@@ -92,8 +94,8 @@ func (s *Store) CreateWorkspaceChatSession(in WorkspaceChatSession) (*WorkspaceC
 	now := time.Now().UTC()
 	in.CreatedAt, in.UpdatedAt = now, now
 	if _, err := s.db.Exec(
-		`INSERT INTO workspace_chat_sessions(id,project_id,title,provider,profile,model,execution_mode,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-		in.ID, in.ProjectID, in.Title, in.Provider, in.Profile, in.Model, in.ExecutionMode, in.Status,
+		`INSERT INTO workspace_chat_sessions(id,project_id,title,provider,profile,model,execution_mode,via_maestro,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+		in.ID, in.ProjectID, in.Title, in.Provider, in.Profile, in.Model, in.ExecutionMode, in.ViaMaestro, in.Status,
 		now.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano),
 	); err != nil {
 		return nil, fmt.Errorf("create workspace chat session: %w", err)
@@ -106,8 +108,8 @@ func (s *Store) GetWorkspaceChatSession(id string) (*WorkspaceChatSession, error
 	var out WorkspaceChatSession
 	var createdAt, updatedAt string
 	err := s.db.QueryRow(
-		`SELECT id,project_id,title,provider,COALESCE(profile,''),COALESCE(model,''),COALESCE(execution_mode,'SAFE'),status,created_at,updated_at FROM workspace_chat_sessions WHERE id=?`, id,
-	).Scan(&out.ID, &out.ProjectID, &out.Title, &out.Provider, &out.Profile, &out.Model, &out.ExecutionMode, &out.Status, &createdAt, &updatedAt)
+		`SELECT id,project_id,title,provider,COALESCE(profile,''),COALESCE(model,''),COALESCE(execution_mode,'SAFE'),via_maestro,status,created_at,updated_at FROM workspace_chat_sessions WHERE id=?`, id,
+	).Scan(&out.ID, &out.ProjectID, &out.Title, &out.Provider, &out.Profile, &out.Model, &out.ExecutionMode, &out.ViaMaestro, &out.Status, &createdAt, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -132,7 +134,7 @@ func (s *Store) ListWorkspaceChatSessions(projectID string, limit int) ([]Worksp
 		limit = 50
 	}
 	rows, err := s.db.Query(
-		`SELECT id,project_id,title,provider,COALESCE(profile,''),COALESCE(model,''),COALESCE(execution_mode,'SAFE'),status,created_at,updated_at FROM workspace_chat_sessions WHERE project_id=? ORDER BY updated_at DESC LIMIT ?`,
+		`SELECT id,project_id,title,provider,COALESCE(profile,''),COALESCE(model,''),COALESCE(execution_mode,'SAFE'),via_maestro,status,created_at,updated_at FROM workspace_chat_sessions WHERE project_id=? ORDER BY updated_at DESC LIMIT ?`,
 		projectID, limit,
 	)
 	if err != nil {
@@ -143,7 +145,7 @@ func (s *Store) ListWorkspaceChatSessions(projectID string, limit int) ([]Worksp
 	for rows.Next() {
 		var item WorkspaceChatSession
 		var createdAt, updatedAt string
-		if err := rows.Scan(&item.ID, &item.ProjectID, &item.Title, &item.Provider, &item.Profile, &item.Model, &item.ExecutionMode, &item.Status, &createdAt, &updatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.ProjectID, &item.Title, &item.Provider, &item.Profile, &item.Model, &item.ExecutionMode, &item.ViaMaestro, &item.Status, &createdAt, &updatedAt); err != nil {
 			return nil, fmt.Errorf("scan workspace chat session: %w", err)
 		}
 		if item.ExecutionMode == "" {
@@ -177,6 +179,19 @@ func (s *Store) UpdateWorkspaceChatSessionControls(id, provider, profile, model,
 	)
 	if err != nil {
 		return fmt.Errorf("update workspace chat session controls: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+// SetWorkspaceChatSessionMaestro turns the Maestro step of one thread on or off.
+func (s *Store) SetWorkspaceChatSessionMaestro(id string, on bool) error {
+	res, err := s.db.Exec(`UPDATE workspace_chat_sessions SET via_maestro=?, updated_at=? WHERE id=?`,
+		on, time.Now().UTC().Format(time.RFC3339Nano), id)
+	if err != nil {
+		return fmt.Errorf("update workspace chat Maestro choice: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return sql.ErrNoRows

@@ -5727,6 +5727,14 @@ export const en = {
     safeApply: 'Safe Apply',
   },
   workspaceChat: {
+    maestroStep: 'Message preparation',
+    maestroOff: 'Without Maestro',
+    maestroOn: 'With Maestro',
+    maestroHint: 'Maestro classifies each message before the agent. Experimental.',
+    maestroMissing:
+      'Maestro is not available on this computer. No message will be sent; choose “Without Maestro” to continue.',
+    noteMaestro:
+      'Maestro did not prepare this message, so it was not sent to any agent. Try again or choose “Without Maestro”.',
     reasonQuotaUnknown:
       'The account limits have not been measured yet, so the automatic choice uses none. Pick the account for this conversation:',
     accountToChoose: 'No account chosen',

@@ -89,9 +89,14 @@ func (h *NexusHandler) handleWorkspaceChatSessions(w http.ResponseWriter, r *htt
 			Profile       string `json:"profile"`
 			Model         string `json:"model"`
 			ExecutionMode string `json:"execution_mode"`
+			ViaMaestro    bool   `json:"via_maestro"`
 		}
 		if err := decodeWorkspaceChatBody(r, &body); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if body.ViaMaestro && !chatMaestroEnabled() {
+			writeError(w, http.StatusBadRequest, chatMaestroOff)
 			return
 		}
 		session, err := st.CreateWorkspaceChatSession(store.WorkspaceChatSession{
@@ -101,6 +106,7 @@ func (h *NexusHandler) handleWorkspaceChatSessions(w http.ResponseWriter, r *htt
 			Profile:       strings.TrimSpace(body.Profile),
 			Model:         strings.TrimSpace(body.Model),
 			ExecutionMode: strings.TrimSpace(body.ExecutionMode),
+			ViaMaestro:    body.ViaMaestro,
 		})
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -170,13 +176,18 @@ func (h *NexusHandler) handleWorkspaceChatSession(w http.ResponseWriter, r *http
 			Profile       *string `json:"profile"`
 			Model         *string `json:"model"`
 			ExecutionMode *string `json:"execution_mode"`
+			ViaMaestro    *bool   `json:"via_maestro"`
 		}
 		if err := decodeWorkspaceChatBody(r, &body); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if body.Title == nil && body.Provider == nil && body.Profile == nil && body.Model == nil && body.ExecutionMode == nil {
+		if body.Title == nil && body.Provider == nil && body.Profile == nil && body.Model == nil && body.ExecutionMode == nil && body.ViaMaestro == nil {
 			writeError(w, http.StatusBadRequest, "no fields to update")
+			return
+		}
+		if body.ViaMaestro != nil && *body.ViaMaestro && !chatMaestroEnabled() {
+			writeError(w, http.StatusBadRequest, chatMaestroOff)
 			return
 		}
 		if body.Title != nil {
@@ -209,6 +220,12 @@ func (h *NexusHandler) handleWorkspaceChatSession(w http.ResponseWriter, r *http
 			}
 			if err := st.UpdateWorkspaceChatSessionControls(id, nextProvider, nextProfile, nextModel, nextMode); err != nil {
 				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+		if body.ViaMaestro != nil {
+			if err := st.SetWorkspaceChatSessionMaestro(id, *body.ViaMaestro); err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
 		}
@@ -394,5 +411,5 @@ func (h *NexusHandler) handleWorkspaceChatResolve(w http.ResponseWriter, r *http
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, resolved)
+	writeJSON(w, http.StatusOK, chatResolvedView{SingleTurnResolvedResource: resolved, Maestro: chatMaestroState()})
 }

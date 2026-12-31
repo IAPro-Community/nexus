@@ -44,6 +44,23 @@ lista o catálogo instalado. O contrato não informa título da missão, etapas,
 pausa nem limites, por isso a tela não os mostra. Sem resposta do Maestro, ela
 diz que não conseguiu consultar, em vez de mostrar uma fila vazia.
 
+### Chat com Maestro (experimental)
+
+Com `NEXUS_EXPERIMENTAL_HARNESSES=1` no servidor, cada conversa do Chat ganha a
+opção **Preparo da mensagem**, desligada por padrão. Ligada, o Nexus chama o CLI
+público (`route explain --compact`, com a mensagem por stdin) antes do agente e
+põe complexidade, orçamento de contexto e skills escolhidas como orientação no
+pedido. A orientação não dá permissão nova: vale o modo Seguro ou Autônomo.
+
+- Sem CLI compatível, com rota inválida ou acima do orçamento, a mensagem **não**
+  vai a nenhum agente e a tela diz por quê. Não há envio direto escondido.
+- O chat normal não depende do Maestro. Conta, histórico, cancelamento e retomada
+  são os mesmos nos dois casos.
+- Veio do PR #266. O segundo executor daquele PR (sessão ACP só do OpenCode, com
+  tabelas e tela próprias) não foi integrado: o chat já tem um executor durável.
+- Não anunciado no catálogo de novidades porque só existe com a variável acima.
+- Pendente: resposta completa com conta real de provedor.
+
 ## Arquitetura alvo aprovada — ainda não entregue
 
 - O Maestro permanece utilizável de forma autônoma, sem instalar o Nexus.

@@ -217,6 +217,8 @@ export type WorkspaceChatSession = {
   profile?: string;
   model?: string;
   execution_mode?: 'SAFE' | 'YOLO' | string;
+  /** The external Maestro classifies each message before the agent gets it. */
+  via_maestro?: boolean;
   status: 'READY' | 'BLOCKED' | string;
   created_at: string;
   updated_at: string;
@@ -251,6 +253,8 @@ export type WorkspaceChatResolvedResource = {
   eligible: boolean;
   execution_mode: 'SAFE' | 'YOLO' | string;
   reason?: string;
+  /** Absent while the Maestro experiment is off on the server. */
+  maestro?: 'ready' | 'unavailable' | string;
   /** Accounts that can run this turn when chosen by hand. */
   alternatives?: { provider: string; profile: string }[] | null;
 };
@@ -334,7 +338,12 @@ export const nexus = {
     projectId: string,
     title?: string,
     provider?: string,
-    controls?: { profile?: string; model?: string; execution_mode?: string },
+    controls?: {
+      profile?: string;
+      model?: string;
+      execution_mode?: string;
+      via_maestro?: boolean;
+    },
   ) =>
     request<WorkspaceChatSession>(`/api/v1/projects/${projectId}/workspace-chat/sessions`, {
       method: 'POST',
@@ -344,6 +353,7 @@ export const nexus = {
         ...(controls?.profile ? { profile: controls.profile } : {}),
         ...(controls?.model ? { model: controls.model } : {}),
         ...(controls?.execution_mode ? { execution_mode: controls.execution_mode } : {}),
+        ...(controls?.via_maestro ? { via_maestro: true } : {}),
       }),
     }),
   getWorkspaceChatSession: (projectId: string, sessionId: string) =>
@@ -363,6 +373,7 @@ export const nexus = {
       profile?: string;
       model?: string;
       execution_mode?: 'SAFE' | 'YOLO';
+      via_maestro?: boolean;
     },
   ) =>
     request<WorkspaceChatSession>(
@@ -410,7 +421,12 @@ export const nexus = {
     preferProvider?: string,
     signal?: AbortSignal,
     executionMode?: string,
-    controls?: { preferProfile?: string; preferModel?: string; attachmentIds?: string[] },
+    controls?: {
+      preferProfile?: string;
+      preferModel?: string;
+      attachmentIds?: string[];
+      viaMaestro?: boolean;
+    },
   ) =>
     request<WorkspaceChatRunView>(
       `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/run`,
@@ -425,6 +441,7 @@ export const nexus = {
           prefer_model: controls?.preferModel,
           ...(controls?.attachmentIds?.length ? { attachment_ids: controls.attachmentIds } : {}),
           ...(executionMode ? { execution_mode: executionMode } : {}),
+          via_maestro: controls?.viaMaestro,
         }),
         signal,
       },

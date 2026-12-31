@@ -14,6 +14,7 @@ export type SendOptions = {
   profile?: string;
   model?: string;
   mode: 'SAFE' | 'YOLO';
+  viaMaestro?: boolean;
   /** Files of an earlier try, already with the server. */
   attachmentIds?: string[];
 };
@@ -114,7 +115,8 @@ export function useChatRun({
   }, [follow, finish]);
 
   const send = useCallback(
-    async (text: string, { provider, profile, model, mode, attachmentIds }: SendOptions) => {
+    async (text: string, options: SendOptions) => {
+      const { provider, profile, model, mode, attachmentIds, viaMaestro } = options;
       if (busyRef.current) return;
       busyRef.current = true;
       setBusy(true);
@@ -142,7 +144,12 @@ export function useChatRun({
           provider,
           undefined,
           mode,
-          { preferProfile: profile ?? '', preferModel: model ?? '', attachmentIds: files },
+          {
+            preferProfile: profile ?? '',
+            preferModel: model ?? '',
+            attachmentIds: files,
+            viaMaestro,
+          },
         );
         request.current = null;
         retryFiles.current = files;

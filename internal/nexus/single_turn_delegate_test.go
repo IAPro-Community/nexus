@@ -70,3 +70,12 @@ func TestRenderSingleTurnHistory(t *testing.T) {
 		t.Fatalf("expected oldest entries to be dropped, got: %.200s", out)
 	}
 }
+
+func TestPromptWithGuidanceKeepsTheRequestLast(t *testing.T) {
+	if got := promptWithGuidance("  ", "ask"); got != "ask" {
+		t.Fatalf("no guidance changed the prompt: %q", got)
+	}
+	if got := promptWithGuidance("route", "ask"); got != "route\n\n---\n\nask" {
+		t.Fatalf("prompt = %q", got)
+	}
+}

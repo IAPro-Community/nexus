@@ -34,6 +34,9 @@ export interface ChatControlsBarProps {
   /** The typed model is final: worth saving. */
   onModelDone: () => void;
   onMode: (mode: 'SAFE' | 'YOLO') => void;
+  /** The external Maestro classifies each message before the agent gets it. */
+  viaMaestro?: boolean;
+  onMaestro?: (on: boolean) => void;
 }
 
 /**
@@ -56,6 +59,8 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
   onModel,
   onModelDone,
   onMode,
+  viaMaestro = false,
+  onMaestro,
 }) => {
   const { t } = useTranslation();
   const quotaText = useQuotaText();
@@ -104,6 +109,10 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
             account: profile ? `${provider} · ${profile}` : provider,
           })
         : t('workspaceChat.resolvedPending');
+
+  // Still shown when it was turned on before, so it can be turned off.
+  const offersMaestro = Boolean(onMaestro && (resolved?.maestro || viaMaestro));
+  const maestroMissing = viaMaestro && resolved !== null && resolved.maestro !== 'ready';
 
   const blocked = !activeLabel && resolved?.eligible === false;
   const usable = blocked
@@ -181,6 +190,18 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
               { value: 'YOLO', label: t('workspaceChat.executionYolo') },
             ]}
           />
+          {offersMaestro ? (
+            <Select
+              value={viaMaestro ? 'maestro' : 'direct'}
+              disabled={disabled}
+              onChange={(value) => onMaestro?.(value === 'maestro')}
+              aria-label={t('workspaceChat.maestroStep')}
+              options={[
+                { value: 'direct', label: t('workspaceChat.maestroOff') },
+                { value: 'maestro', label: t('workspaceChat.maestroOn') },
+              ]}
+            />
+          ) : null}
         </div>
       ) : null}
       <div className={styles.meta}>
@@ -213,6 +234,11 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
         {account && !activeLabel ? (
           <span data-chat-quota>
             {t('workspaceChat.quota', { quota: quotaText(account.quota) })}
+          </span>
+        ) : null}
+        {viaMaestro ? (
+          <span data-chat-maestro={maestroMissing ? 'missing' : 'on'}>
+            {t(maestroMissing ? 'workspaceChat.maestroMissing' : 'workspaceChat.maestroHint')}
           </span>
         ) : null}
         {showControls || mode === 'YOLO' ? (

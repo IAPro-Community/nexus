@@ -5773,6 +5773,14 @@ export const ptBR = {
     safeApply: 'Aplicação Segura',
   },
   workspaceChat: {
+    maestroStep: 'Preparo da mensagem',
+    maestroOff: 'Sem Maestro',
+    maestroOn: 'Com Maestro',
+    maestroHint: 'O Maestro classifica cada mensagem antes do agente. Experimental.',
+    maestroMissing:
+      'O Maestro não está disponível neste computador. Nenhuma mensagem será enviada; escolha “Sem Maestro” para continuar.',
+    noteMaestro:
+      'O Maestro não preparou esta mensagem, então ela não foi enviada a nenhum agente. Tente de novo ou escolha “Sem Maestro”.',
     reasonQuotaUnknown:
       'O limite das contas ainda não foi medido, então a escolha automática não usa nenhuma. Escolha a conta desta conversa:',
     accountToChoose: 'Nenhuma conta escolhida',

@@ -65,6 +65,7 @@ export const ChatThread: React.FC<{
   const [mode, setMode] = useState<'SAFE' | 'YOLO'>(
     session?.execution_mode === 'YOLO' ? 'YOLO' : 'SAFE',
   );
+  const [viaMaestro, setViaMaestro] = useState(session?.via_maestro === true);
   const [resolved, setResolved] = useState<WorkspaceChatResolvedResource | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const sessionId = useRef(session?.id ?? '');
@@ -72,19 +73,12 @@ export const ChatThread: React.FC<{
 
   // One save at a time: a slow older one must not overwrite the newer choice.
   const saving = useRef<Promise<unknown>>(Promise.resolve());
-  const persistControls = useCallback(
-    (next: { provider: string; profile: string; model: string; mode: 'SAFE' | 'YOLO' }) => {
+  const saveControls = useCallback(
+    (controls: Parameters<typeof nexus.updateWorkspaceChatSessionControls>[2]) => {
       if (!sessionId.current || !nexus.updateWorkspaceChatSessionControls) return;
       const id = sessionId.current;
       saving.current = saving.current
-        .then(() =>
-          nexus.updateWorkspaceChatSessionControls(projectId, id, {
-            provider: next.provider,
-            profile: next.profile,
-            model: next.model,
-            execution_mode: next.mode,
-          }),
-        )
+        .then(() => nexus.updateWorkspaceChatSessionControls(projectId, id, controls))
         .then((updated) => {
           if (alive.current && updated) onSessionUpdated?.(updated);
         })
@@ -92,6 +86,22 @@ export const ChatThread: React.FC<{
     },
     [projectId, onSessionUpdated],
   );
+  const persistControls = (next: {
+    provider: string;
+    profile: string;
+    model: string;
+    mode: 'SAFE' | 'YOLO';
+  }) =>
+    saveControls({
+      provider: next.provider,
+      profile: next.profile,
+      model: next.model,
+      execution_mode: next.mode,
+    });
+  const handleMaestro = (on: boolean) => {
+    setViaMaestro(on);
+    saveControls({ via_maestro: on });
+  };
 
   const handleProvider = (nextProvider: string) => {
     const keepProfile =
@@ -178,6 +188,7 @@ export const ChatThread: React.FC<{
         profile,
         model,
         execution_mode: mode,
+        ...(viaMaestro ? { via_maestro: true } : {}),
       });
       sessionId.current = created.id;
       if (alive.current) onCreated(created);
@@ -224,7 +235,7 @@ export const ChatThread: React.FC<{
         .join(' · ')
     : undefined;
 
-  const options = { provider, profile, model, mode };
+  const options = { provider, profile, model, mode, viaMaestro };
   const ask = (text: string) => chat.send(text, options);
   const onSend = async ({ text }: { text: string }) => {
     if (working || !text.trim()) return;
@@ -328,6 +339,8 @@ export const ChatThread: React.FC<{
             onModel={setModel}
             onModelDone={handleModelDone}
             onMode={handleMode}
+            viaMaestro={viaMaestro}
+            onMaestro={handleMaestro}
           />
         }
         threadEnd={

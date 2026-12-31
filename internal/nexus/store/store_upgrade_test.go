@@ -287,6 +287,7 @@ var dropWorkspaceChatControls = []string{
 	"ALTER TABLE workspace_chat_sessions DROP COLUMN profile",
 	"ALTER TABLE workspace_chat_sessions DROP COLUMN model",
 	"ALTER TABLE workspace_chat_sessions DROP COLUMN execution_mode",
+	"ALTER TABLE workspace_chat_sessions DROP COLUMN via_maestro",
 	"ALTER TABLE workspace_chat_runs DROP COLUMN model",
 	"ALTER TABLE workspace_chat_runs DROP COLUMN execution_mode",
 }

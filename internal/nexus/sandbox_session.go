@@ -129,7 +129,7 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 	if err != nil {
 		return "", fmt.Errorf("compile consult prompt: %w", err)
 	}
-	prompt := readOnlyTurnNotice + "\n\n" + compiled.CompiledPrompt
+	prompt := readOnlyTurnNotice + "\n\n" + promptWithGuidance(req.Guidance, compiled.CompiledPrompt)
 	if history := renderSingleTurnHistory(req.History); history != "" {
 		prompt = history + "\n\n---\n\n" + prompt
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/IAPro-Community/nexus/internal/control/handoff"
 	"github.com/IAPro-Community/nexus/internal/control/notify"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
@@ -67,6 +68,8 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 		// the Lead; "YOLO" is the explicit consent to modify files without
 		// interactive approvals.
 		ExecutionMode *string `json:"execution_mode"`
+		// ViaMaestro overrides the saved choice of the conversation.
+		ViaMaestro *bool `json:"via_maestro"`
 		// AttachmentIDs are files already stored in this conversation.
 		AttachmentIDs []string `json:"attachment_ids"`
 	}
@@ -106,6 +109,18 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 	if executionMode != "SAFE" && executionMode != "YOLO" {
 		writeError(w, http.StatusBadRequest, "execution_mode must be SAFE or YOLO")
 		return
+	}
+
+	viaMaestro := session.ViaMaestro
+	if body.ViaMaestro != nil {
+		viaMaestro = *body.ViaMaestro
+	}
+	if viaMaestro {
+		// Refused before anything is stored: the message stays with the person.
+		if err := chatMaestroProblem(); err != nil {
+			writeError(w, http.StatusServiceUnavailable, chatMaestroRefusal+err.Error())
+			return
+		}
 	}
 
 	if h.workspaceChatStopping.Load() {
@@ -161,7 +176,7 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 	// The cancel handle is registered before the 202 so an explicit cancel
 	// request always finds the live execution.
 	runCtx, finish := h.beginChatExecution(run.ID, run.SessionID)
-	go h.executeWorkspaceChatRun(runCtx, finish, st, *run, content, files, preferProvider, preferProfile, admittedModel, executionMode)
+	go h.executeWorkspaceChatRun(runCtx, finish, st, *run, content, files, preferProvider, preferProfile, admittedModel, executionMode, viaMaestro)
 
 	// 202 Accepted: accepted for processing; poll for the outcome.
 	writeJSON(w, http.StatusAccepted, workspaceRunView(run))
@@ -170,7 +185,7 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 // executeWorkspaceChatRun runs the delegated turn to a terminal state. It
 // always persists the outcome — ASSISTANT turn on success, SYSTEM error turn
 // on failure — so the thread history stays complete regardless of the client.
-func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(), st *store.Store, admitted store.WorkspaceChatRun, content string, files chatTurnFiles, preferProvider, preferProfile, preferModel, executionMode string) {
+func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(), st *store.Store, admitted store.WorkspaceChatRun, content string, files chatTurnFiles, preferProvider, preferProfile, preferModel, executionMode string, viaMaestro bool) {
 	defer finish()
 	run := &admitted
 
@@ -205,10 +220,27 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(
 
 	runCtx, stopTimeout := context.WithTimeout(ctx, workspaceChatRunTimeout)
 	defer stopTimeout()
+	var route *handoff.MaestroTurnRoute
+	guidance := ""
+	if viaMaestro {
+		prepared, err := chatMaestroRoute(runCtx, st, run.SessionID, content)
+		if runCtx.Err() != nil {
+			h.endInterruptedChatRun(st, run, context.Cause(runCtx))
+			return
+		}
+		if err != nil {
+			if failWorkspaceChatRun(st, run, "maestro route", chatMaestroRefusal+err.Error()) {
+				notifyWorkspaceChatCompletion(store.WorkspaceChatRunFailed, "falha no preparo do Maestro")
+			}
+			return
+		}
+		route, guidance = &prepared, prepared.Guidance()
+	}
 	currentProvider, currentProfile := "", ""
 	result, runErr := h.nexus.DelegateSingleTurn(runCtx, nexus.SingleTurnDelegateRequest{
 		ProjectID:      workspaceChatProjectID(st, run.SessionID),
 		Prompt:         content,
+		Guidance:       guidance,
 		Attachments:    files.files,
 		AttachmentDir:  files.dir,
 		PreferProvider: preferProvider,
@@ -268,7 +300,7 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(
 		return
 	}
 
-	completeWorkspaceChatAnswer(st, run, result, notifyWorkspaceChatCompletion)
+	completeWorkspaceChatAnswer(st, run, result, route, notifyWorkspaceChatCompletion)
 }
 
 // Only the winner of a terminal transition can publish an outcome.
@@ -286,19 +318,23 @@ func failWorkspaceChatRun(st *store.Store, run *store.WorkspaceChatRun, stage, m
 	return true
 }
 
-func completeWorkspaceChatAnswer(st *store.Store, run *store.WorkspaceChatRun, result *nexus.SingleTurnDelegateResult, notifyOutcome func(string, string)) {
+func completeWorkspaceChatAnswer(st *store.Store, run *store.WorkspaceChatRun, result *nexus.SingleTurnDelegateResult, route *handoff.MaestroTurnRoute, notifyOutcome func(string, string)) {
 	if result == nil || strings.TrimSpace(result.Output) == "" {
 		if failWorkspaceChatRun(st, run, "delegated turn", "provider returned an empty answer") {
 			notifyOutcome(store.WorkspaceChatRunFailed, "resposta vazia")
 		}
 		return
 	}
-	won, err := st.CompleteWorkspaceChatRun(store.WorkspaceChatRun{
-		ID: run.ID, AgentID: result.AgentID, Provider: result.Provider, Profile: result.Profile, RuntimeID: result.RuntimeID,
-	}, result.Output, mustJSON(map[string]any{
+	facts := map[string]any{
 		"agent_id": result.AgentID, "provider": result.Provider, "profile": result.Profile,
 		"model": result.Model, "duration_ms": result.DurationMS, "runtime_id": result.RuntimeID, "run_id": run.ID,
-	}))
+	}
+	if route != nil {
+		facts["maestro"] = route
+	}
+	won, err := st.CompleteWorkspaceChatRun(store.WorkspaceChatRun{
+		ID: run.ID, AgentID: result.AgentID, Provider: result.Provider, Profile: result.Profile, RuntimeID: result.RuntimeID,
+	}, result.Output, mustJSON(facts))
 	if err != nil {
 		if failWorkspaceChatRun(st, run, "persist", "could not store the assistant answer") {
 			notifyOutcome(store.WorkspaceChatRunFailed, "falha ao salvar resposta")
