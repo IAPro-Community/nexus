@@ -365,13 +365,32 @@ func StateDir() (string, error) {
 	return candidates[0], nil
 }
 
-// ProfileRoot returns the profile root directory.
+// ProfileRoot returns the profile root directory. It refuses anything that is
+// not one folder below the provider: callers delete what it returns.
 func ProfileRoot(provider, name string) (string, error) {
+	if !IsPathElement(provider) {
+		return "", fmt.Errorf("invalid provider %q", provider)
+	}
+	if !IsPathElement(name) {
+		return "", fmt.Errorf("invalid profile name %q", name)
+	}
 	data, err := DataDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(data, "profiles", provider, name), nil
+}
+
+// ProviderRoot returns the folder that holds every account of a provider.
+func ProviderRoot(provider string) (string, error) {
+	if !IsPathElement(provider) {
+		return "", fmt.Errorf("invalid provider %q", provider)
+	}
+	data, err := DataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(data, "profiles", provider), nil
 }
 
 // ProfileHome returns the isolated home directory for a profile.
@@ -615,6 +634,9 @@ func ValidateProfileName(name string) error {
 			continue
 		}
 		return fmt.Errorf("invalid character %q in profile name (allowed: a-z, A-Z, 0-9, -, _, .)", string(ch))
+	}
+	if !IsPathElement(name) {
+		return errors.New("profile name cannot be made only of dots")
 	}
 	return nil
 }

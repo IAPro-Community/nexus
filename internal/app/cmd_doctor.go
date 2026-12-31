@@ -187,7 +187,10 @@ func securityCmd(args []string) error {
 	if len(args) > 0 && args[0] == "--json" {
 		var audits []security.SecurityAudit
 		for _, p := range ps {
-			home, _ := config.ProfileHome(p.Provider, p.Name)
+			home, err := config.ProfileHome(p.Provider, p.Name)
+			if err != nil {
+				return err
+			}
 			audits = append(audits, security.AuditProfile(p.Provider, p.Name, home, hostHome, cfg.IsolationPreset))
 		}
 		b, _ := json.MarshalIndent(audits, "", "  ")
@@ -197,7 +200,10 @@ func securityCmd(args []string) error {
 
 	fmt.Printf("Isolation Preset: %s\n\n", cfg.IsolationPreset)
 	for _, p := range ps {
-		home, _ := config.ProfileHome(p.Provider, p.Name)
+		home, err := config.ProfileHome(p.Provider, p.Name)
+		if err != nil {
+			return err
+		}
 		audit := security.AuditProfile(p.Provider, p.Name, home, hostHome, cfg.IsolationPreset)
 		fmt.Printf("Profile: %s\n", audit.Profile)
 		fmt.Println("  Shared:")

@@ -161,7 +161,10 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	if err != nil {
 		return model.Failure{Kind: model.FailureProvider, Message: "agy binary not found"}, err
 	}
-	root, _ := config.ProfileRoot(string(a.ID()), p.Name)
+	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	if err != nil {
+		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+	}
 	home := filepath.Join(root, "home")
 	cwd, _ := os.Getwd()
 
@@ -632,7 +635,10 @@ func (a *Adapter) snapshotBoundToProfile(p model.Profile, live model.UsageSnapsh
 
 func (a *Adapter) readCachedQuotaFiles(p model.Profile) (model.UsageSnapshot, bool) {
 	debug := os.Getenv("NEXUS_AGY_DEBUG") == "1" || os.Getenv("NEXUS_DEBUG") == "1"
-	root, _ := config.ProfileRoot(string(a.ID()), p.Name)
+	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	if err != nil {
+		return model.UsageSnapshot{}, false
+	}
 	home, _ := config.ProfileHome(string(a.ID()), p.Name)
 
 	// Resolve the authenticated email for this profile so we can reject

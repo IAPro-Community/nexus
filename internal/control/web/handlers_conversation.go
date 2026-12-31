@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -119,19 +120,12 @@ const (
 	attachmentMaxPixels       = int64(32_000_000)
 )
 
-// attachmentScopeChars restricts IDs used as storage path segments so a
+// attachmentScope restricts IDs used as storage path segments so a
 // hostile session or attachment ID can never escape the attachments dir.
+var attachmentScope = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
 func validAttachmentScope(value string) bool {
-	if value == "" || len(value) > 64 || value != filepath.Base(value) {
-		return false
-	}
-	for _, r := range value {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' {
-			continue
-		}
-		return false
-	}
-	return true
+	return attachmentScope.MatchString(value)
 }
 
 // validAttachmentID accepts only server-minted att_<ULID> IDs, so path

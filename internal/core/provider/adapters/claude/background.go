@@ -68,7 +68,7 @@ func recordedProcessAlive(pid int, start string) bool {
 }
 
 func profileConfigDirs() map[string]string {
-	root, err := config.ProfileRoot("claude", "")
+	root, err := config.ProviderRoot("claude")
 	if err != nil {
 		return nil
 	}

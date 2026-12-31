@@ -129,7 +129,10 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	if err != nil {
 		return model.Failure{Kind: model.FailureProvider, Message: "opencode binary not found"}, err
 	}
-	root, _ := config.ProfileRoot(string(a.ID()), p.Name)
+	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	if err != nil {
+		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+	}
 	home := filepath.Join(root, "home")
 	cwd, _ := os.Getwd()
 
@@ -157,7 +160,10 @@ func (a *Adapter) Login(ctx context.Context, p model.Profile) error {
 	if err != nil {
 		return fmt.Errorf("opencode binary not found: %w", err)
 	}
-	root, _ := config.ProfileRoot(string(a.ID()), p.Name)
+	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	if err != nil {
+		return err
+	}
 	home := filepath.Join(root, "home")
 	cwd, _ := os.Getwd()
 

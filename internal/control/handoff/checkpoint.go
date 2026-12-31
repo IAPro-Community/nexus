@@ -191,6 +191,9 @@ func captureMaestroContext(workspace string) MaestroContextPack {
 
 // SaveCheckpoint writes the checkpoint to persistent storage.
 func SaveCheckpoint(cp WorkCheckpoint) (string, error) {
+	if !config.IsPathElement(cp.CheckpointID) {
+		return "", fmt.Errorf("invalid checkpoint ID %q", cp.CheckpointID)
+	}
 	dataDir, err := config.DataDir()
 	if err != nil {
 		dataDir = filepath.Join(os.TempDir(), "ai-control")
@@ -216,6 +219,9 @@ func SaveCheckpoint(cp WorkCheckpoint) (string, error) {
 
 // RecordLineage appends a lineage entry to persistent records.
 func RecordLineage(rec LineageRecord) error {
+	if !config.IsPathElement(rec.LineageID) {
+		return fmt.Errorf("invalid lineage ID %q", rec.LineageID)
+	}
 	dataDir, err := config.DataDir()
 	if err != nil {
 		dataDir = filepath.Join(os.TempDir(), "ai-control")

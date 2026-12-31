@@ -20,7 +20,7 @@ type launchEnvelope struct {
 }
 
 func launchEnvelopePath(runtimeID string) (string, error) {
-	if strings.TrimSpace(runtimeID) == "" || filepath.Base(runtimeID) != runtimeID {
+	if strings.TrimSpace(runtimeID) == "" || !config.IsPathElement(runtimeID) {
 		return "", fmt.Errorf("invalid runtime ID for launch envelope")
 	}
 	dataDir, err := config.DataDir()

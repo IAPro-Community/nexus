@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/IAPro-Community/nexus/internal/core/config"
 )
 
 const (
@@ -62,8 +64,22 @@ func DialContext(ctx context.Context, runtimeID string) (net.Conn, error) {
 // used everywhere.
 const maxUnixSocketPathLen = 103
 
+// checkRuntimeID refuses an ID that could name something outside the folder
+// of the sockets. Listening and dialing fail before touching the disk.
+func checkRuntimeID(runtimeID string) error {
+	if !config.IsPathElement(runtimeID) {
+		return fmt.Errorf("invalid runtime ID %q", runtimeID)
+	}
+	return nil
+}
+
 // EndpointPath returns the canonical local socket / pipe path for a runtime.
+// Callers remove what it returns, so an ID that is not a plain name gets a
+// path inside the folder that no runtime uses.
 func EndpointPath(runtimeID string) string {
+	if !config.IsPathElement(runtimeID) {
+		runtimeID = "invalid-runtime-id"
+	}
 	if runtime.GOOS == "windows" {
 		return fmt.Sprintf(`\\.\pipe\nexus-control-%s`, runtimeID)
 	}

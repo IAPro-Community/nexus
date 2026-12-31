@@ -302,7 +302,10 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	if err != nil {
 		return model.Failure{Kind: model.FailureProvider, Message: "cursor agent binary not found"}, err
 	}
-	home, _ := config.ProfileHome(string(a.ID()), p.Name)
+	home, err := config.ProfileHome(string(a.ID()), p.Name)
+	if err != nil {
+		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+	}
 	cwd, _ := os.Getwd()
 	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, map[string]string{
 		"HOME": home, "CURSOR_HOME": home, "CURSOR_CONFIG_DIR": filepath.Join(home, ".cursor"),
@@ -351,7 +354,10 @@ func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.Accoun
 	if err != nil {
 		return info
 	}
-	home, _ := config.ProfileHome(string(a.ID()), p.Name)
+	home, err := config.ProfileHome(string(a.ID()), p.Name)
+	if err != nil {
+		return info
+	}
 	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, map[string]string{
 		"HOME": home, "CURSOR_HOME": home, "CURSOR_CONFIG_DIR": filepath.Join(home, ".cursor"), "PATH": runtime.EnhancedPATH(filepath.Dir(bin)),
 	}))

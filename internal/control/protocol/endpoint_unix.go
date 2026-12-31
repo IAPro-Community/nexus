@@ -14,6 +14,9 @@ import (
 
 // Listen creates the local server listener for a runtime.
 func Listen(runtimeID string) (net.Listener, error) {
+	if err := checkRuntimeID(runtimeID); err != nil {
+		return nil, err
+	}
 	path := EndpointPath(runtimeID)
 	dir := filepath.Dir(path)
 	if len(path) > maxUnixSocketPathLen {
@@ -43,6 +46,9 @@ func Listen(runtimeID string) (net.Listener, error) {
 }
 
 func dialEndpoint(ctx context.Context, runtimeID string) (net.Conn, error) {
+	if err := checkRuntimeID(runtimeID); err != nil {
+		return nil, err
+	}
 	path := EndpointPath(runtimeID)
 	if len(path) > maxUnixSocketPathLen {
 		return nil, fmt.Errorf("unix socket path exceeds %d bytes", maxUnixSocketPathLen)

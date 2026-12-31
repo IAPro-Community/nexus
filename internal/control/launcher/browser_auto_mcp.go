@@ -135,7 +135,7 @@ func writeBrowserProviderConfig(runtimeID, name string, cfg any) (string, error)
 	if err != nil {
 		return "", err
 	}
-	if runtimeID == "" || filepath.Base(runtimeID) != runtimeID || strings.ContainsAny(runtimeID, "/\\:") {
+	if !config.IsPathElement(runtimeID) {
 		return "", fmt.Errorf("invalid runtime scope")
 	}
 	dir := filepath.Join(dirRoot, "runtime", "browser-mcp", runtimeID)

@@ -827,6 +827,10 @@ func (h *APIHandler) handleProfileLogout(w http.ResponseWriter, r *http.Request)
 	}
 	prov := strings.TrimSpace(req.Provider)
 	name := strings.TrimSpace(req.Profile)
+	if _, err := config.ProfileRoot(prov, name); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid provider or profile")
+		return
+	}
 
 	p := model.Profile{Provider: prov, Name: name}
 	// The provider adapter registry (not the control driver registry) owns

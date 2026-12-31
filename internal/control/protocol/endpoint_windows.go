@@ -16,6 +16,9 @@ import (
 // Listen creates the local Windows Named Pipe listener for a runtime.
 // Uses owner-restricted security descriptor to prevent cross-user access on local machine.
 func Listen(runtimeID string) (net.Listener, error) {
+	if err := checkRuntimeID(runtimeID); err != nil {
+		return nil, err
+	}
 	path := EndpointPath(runtimeID)
 
 	cfg := &winio.PipeConfig{
@@ -33,6 +36,9 @@ func Listen(runtimeID string) (net.Listener, error) {
 }
 
 func dialEndpoint(ctx context.Context, runtimeID string) (net.Conn, error) {
+	if err := checkRuntimeID(runtimeID); err != nil {
+		return nil, err
+	}
 	return winio.DialPipeContext(ctx, EndpointPath(runtimeID))
 }
 

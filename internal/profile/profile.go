@@ -473,7 +473,10 @@ func Inspect(provider, name string) (*ProfileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	root, _ := config.ProfileRoot(provider, name)
+	root, err := config.ProfileRoot(provider, name)
+	if err != nil {
+		return nil, err
+	}
 	home, _ := config.ProfileHome(provider, name)
 	d, _ := config.GetDefaultProfile(provider)
 	cfgDir, _ := config.ConfigDir()

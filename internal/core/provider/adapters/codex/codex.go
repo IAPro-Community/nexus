@@ -187,7 +187,10 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	if err != nil {
 		return model.Failure{Kind: model.FailureProvider, Message: "codex binary not found"}, err
 	}
-	home, _ := config.ProfileHome(string(a.ID()), p.Name)
+	home, err := config.ProfileHome(string(a.ID()), p.Name)
+	if err != nil {
+		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+	}
 	// A quota probe holds the exclusive maintenance lock while the app-server
 	// starts. Launching right after a refresh (common on the first run, when
 	// the profile adopts the host login) must wait for it instead of failing
