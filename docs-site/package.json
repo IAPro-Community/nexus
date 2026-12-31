@@ -29,7 +29,7 @@
     "http-proxy-middleware": "2.0.12",
     "ws": "8.23.4",
     "webpack-bundle-analyzer": {
-      "ws": "7.5.15"
+      "ws": "7.5.16"
     },
     "domutils": "$domutils",
     "html-minifier-terser": "$html-minifier-terser",
