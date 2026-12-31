@@ -11,7 +11,7 @@ a `1.1.0-beta.1`, já com as correções de segurança de 31/12.
 
 - Vale para a pré-versão `v1.1.0-beta.2`, publicada como teste sem assinatura.
 - Vale para o código em `preview_channel.candidate_commit` do
-  `RELEASE_READINESS.json` (`36f2af7aaa278898327af6e0d45c4c5eb5a36fbd`), seguido apenas
+  `RELEASE_READINESS.json` (`85e2e175823e9780df96f1ef4ae6c195fcf01348`), seguido apenas
   de mudanças em `docs/` e `DEV/`.
 - Desde a `1.1.0-beta.1`, o NEX mudou no commit `2751e33d`, que corrige o corte
   ao trocar o modo pela bandeja.
@@ -33,6 +33,12 @@ A segunda geração, no commit `972ec159`, também não foi publicada: o GitHub 
 tinha máquina macOS arm64 disponível. O código passou a incluir a troca do
 terminal do Windows para o IAPro-SDK (`eb300bef`) e a correção da tela de sessão
 expirada no Desktop (`36f2af7a`), relatada pelo dono. O NEX não mudou.
+
+## Quarta geração
+
+A terceira geração, no commit `1d2def29`, não foi publicada: um teste novo do
+Desktop falhou na limpeza da pasta temporária no Windows. A correção (`85e2e175`)
+muda só o teste. O produto e o NEX não mudaram.
 
 ## Fora do alcance
 
