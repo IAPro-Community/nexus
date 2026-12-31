@@ -3,6 +3,13 @@
   "product": "IAPro Nexus",
   "character": "NEX",
   "release_target": "v1.0.1",
+  "preview_channel": {
+    "version": "v1.1.0-beta.1",
+    "authorized_by": "kivervinicius (owner)",
+    "authorized_at": "2026-12-30",
+    "record": "docs/design/nex/approval-records/NEX-UNSIGNED-PREVIEW-20261230.md",
+    "candidate_commit": "6c8bf38cb41ccc7d9d9b21818f8a298c3c7ce94f"
+  },
   "publication_policy": "ATOMIC_HUD_AND_SITE",
   "status": "BLOCKED",
   "public_site_allowed": false,
