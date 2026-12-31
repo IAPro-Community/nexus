@@ -267,9 +267,20 @@ func (s *Server) handleBrowserSession(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// browserScreen is what the stream needs from a browser session.
+type browserScreen interface {
+	SubscribeFrames() (<-chan []byte, func(), error)
+	Screenshot(context.Context) ([]byte, error)
+}
+
 // handleBrowserStream broadcasts CDP screencast frames to authenticated Nexus
 // clients. Chromium's DevTools URL is never sent to the frontend.
-func (s *Server) handleBrowserStream(w http.ResponseWriter, r *http.Request, session *browsercontrol.Session) {
+func (s *Server) handleBrowserStream(w http.ResponseWriter, r *http.Request, session browserScreen) {
+	viewer := s.auth.AuthenticateRequest(r)
+	if viewer == nil {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
 	upgrader := websocket.Upgrader{
 		ReadBufferSize:  1024,
 		WriteBufferSize: 32 * 1024,
@@ -286,6 +297,14 @@ func (s *Server) handleBrowserStream(w http.ResponseWriter, r *http.Request, ses
 		return
 	}
 	defer unsubscribe()
+	// Revoking or expiring the device must stop what it is already watching.
+	revoked, stopWatching, active := s.auth.WatchSession(viewer.ID)
+	if !active {
+		return
+	}
+	defer stopWatching()
+	expiry := time.NewTicker(time.Second)
+	defer expiry.Stop()
 	disconnected := make(chan struct{})
 	go func() {
 		defer close(disconnected)
@@ -314,6 +333,12 @@ func (s *Server) handleBrowserStream(w http.ResponseWriter, r *http.Request, ses
 			return
 		case <-disconnected:
 			return
+		case <-revoked:
+			return
+		case <-expiry.C:
+			if !s.auth.SessionActive(viewer.ID) {
+				return
+			}
 		case data, ok := <-frames:
 			if !ok {
 				return
