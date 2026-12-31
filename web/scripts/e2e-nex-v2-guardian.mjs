@@ -246,6 +246,14 @@ async function main() {
       }),
     );
 
+    // Equal times turn off Nex's nightly silence: this must not depend on the hour.
+    // The fixture clears the storage on every load, so this has to run after it.
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'nexus.nexV2.presenceState.v1',
+        JSON.stringify({ quietStart: '00:00', quietEnd: '00:00' }),
+      );
+    });
     await page.reload({ waitUntil: 'networkidle', timeout: 15000 });
     await page.waitForSelector('aside[role="status"]', { timeout: 5000 });
     const bubbleText = await page.locator('aside[role="status"]').innerText();
