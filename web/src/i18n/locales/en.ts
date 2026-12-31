@@ -798,7 +798,7 @@ export const en = {
       title: 'Shared observations',
       refresh: 'Refresh shares',
       note: 'Viewer-only grants for this project. The link reads observations; revoke takes effect immediately.',
-      ttlLabel: 'TTL in seconds (optional, max 7 days)',
+      ttlLabel: 'Lifetime in seconds (default and maximum: 7 days)',
       ttlInvalid: 'Use a positive whole number of seconds, up to 604800 (7 days).',
       create: 'Create viewer link',
       error: 'Shared observations error: {{message}}',

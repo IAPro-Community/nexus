@@ -169,7 +169,7 @@ func (r *ObservationShareRegistry) Authorize(grantID, projectID, agentID, action
 	if grant.ProjectID != strings.TrimSpace(projectID) {
 		return "cross-project access denied", false
 	}
-	if grant.AgentID != "" && strings.TrimSpace(agentID) != "" && grant.AgentID != strings.TrimSpace(agentID) {
+	if grant.AgentID != "" && grant.AgentID != strings.TrimSpace(agentID) {
 		return "agent outside grant scope", false
 	}
 	if action != ShareActionRead {

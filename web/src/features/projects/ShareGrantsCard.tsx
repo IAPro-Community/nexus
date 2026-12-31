@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Badge, Button, Card, Input } from '../../design-system';
 import { nexus } from '../../nexus/api';
 import type { ObservationShareGrant } from '../../types';
+import { useSessionRole } from '../../shared/useSessionRole';
 import {
   formatShareExpiry,
   parseShareTTLSeconds,
@@ -34,6 +35,8 @@ export const ShareGrantsCard: React.FC<{ projectId: string }> = ({ projectId }) 
   const [ttlError, setTtlError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // The list holds credentials, so the server gives it to controllers only.
+  const canManage = useSessionRole() === 'controller';
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -49,8 +52,8 @@ export const ShareGrantsCard: React.FC<{ projectId: string }> = ({ projectId }) 
   }, [projectId]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (canManage) void load();
+  }, [canManage, load]);
 
   const onCreate = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -74,6 +77,8 @@ export const ShareGrantsCard: React.FC<{ projectId: string }> = ({ projectId }) 
   };
 
   const ordered = sortShareGrants(grants);
+
+  if (!canManage) return null;
 
   return (
     <Card className={styles.card} data-testid="share-grants-card">

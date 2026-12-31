@@ -78,8 +78,8 @@ func persistShareGrant(st *store.Store, grant *nexus.ObservationShareGrant) erro
 // handleProjectShares dispatches /api/v1/projects/{id}/shares[/{grantID}].
 //
 // Grant management mutates state, so it keeps the standard authenticated +
-// CSRF path. Grants are viewer-only, optionally TTL-bounded (ttl_seconds,
-// max 7d) and are consumed through the unauthenticated shared read endpoint
+// CSRF path, for controller sessions only. Grants are viewer-only, TTL-bounded
+// (ttl_seconds, default and max 7d) and are consumed through the unauthenticated shared read endpoint
 // below. Every grant is persisted before it is returned: a grant the store
 // refused is revoked in the registry, never kept half-alive.
 func (h *NexusHandler) handleProjectShares(w http.ResponseWriter, r *http.Request) {
@@ -134,18 +134,16 @@ func (h *NexusHandler) handleProjectShares(w http.ResponseWriter, r *http.Reques
 				return
 			}
 		}
-		var (
-			grant *nexus.ObservationShareGrant
-		)
+		// A link nobody remembers must not stay open: without a lifetime it gets
+		// the longest one allowed.
+		ttl := nexus.ShareGrantMaxTTL
 		if body.TTLSeconds > 0 {
-			g, err := workspaceShares.GrantWithTTL(projectID, body.AgentID, time.Now(), time.Duration(body.TTLSeconds)*time.Second)
-			if err != nil {
-				writeError(w, http.StatusBadRequest, err.Error())
-				return
-			}
-			grant = g
-		} else {
-			grant = workspaceShares.Grant(projectID, body.AgentID, time.Now())
+			ttl = time.Duration(body.TTLSeconds) * time.Second
+		}
+		grant, err := workspaceShares.GrantWithTTL(projectID, body.AgentID, time.Now(), ttl)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
 		}
 		if err := persistShareGrant(st, grant); err != nil {
 			// Retire the un-persisted grant: an authorization that would

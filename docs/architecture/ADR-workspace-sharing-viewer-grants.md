@@ -33,3 +33,8 @@ Grants de leitura (`ObservationShareGrant`) com escopo `project_id` obrigatório
 - Persistir grants (evidence path assinado) — fase 2.
 - Expiração (TTL) opcional por grant.
 - Auditoria de acesso (log de reads por grant).
+
+## Atualização (31/12/2026)
+- Criar, listar e revogar grants é só para sessões que controlam o computador: o ID é a credencial.
+- Todo grant novo expira (padrão e máximo de 7 dias). Grants antigos sem prazo seguem válidos até a revogação.
+- Um grant restrito a um agente exige esse agente na leitura.

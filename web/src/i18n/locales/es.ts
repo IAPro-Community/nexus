@@ -813,7 +813,7 @@ export const es = {
       title: 'Observaciones compartidas',
       refresh: 'Actualizar compartidos',
       note: 'Grants de solo lectura para este proyecto. El enlace lee observaciones; revocar vale inmediatamente.',
-      ttlLabel: 'TTL en segundos (opcional, máx. 7 días)',
+      ttlLabel: 'Validez en segundos (por defecto y máximo: 7 días)',
       ttlInvalid: 'Usa un número entero positivo de segundos, hasta 604800 (7 días).',
       create: 'Crear enlace de visualización',
       error: 'Error en las observaciones compartidas: {{message}}',

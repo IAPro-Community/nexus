@@ -805,7 +805,7 @@ export const ptBR = {
       title: 'Observações compartilhadas',
       refresh: 'Atualizar compartilhamentos',
       note: 'Grants somente leitura para este projeto. O link lê observações; revogar vale imediatamente.',
-      ttlLabel: 'TTL em segundos (opcional, máx. 7 dias)',
+      ttlLabel: 'Validade em segundos (padrão e máximo: 7 dias)',
       ttlInvalid: 'Use um número inteiro positivo de segundos, até 604800 (7 dias).',
       create: 'Criar link de visualização',
       error: 'Erro nas observações compartilhadas: {{message}}',

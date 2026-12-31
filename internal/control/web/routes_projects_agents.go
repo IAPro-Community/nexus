@@ -145,9 +145,13 @@ func (s *Server) routeProject(h *NexusHandler) http.HandlerFunc {
 				return
 			}
 			h.handleProjectGitIndex(w, r)
-		case strings.Contains(r.URL.Path, "/shares/"):
-			h.handleProjectShares(w, r)
-		case strings.HasSuffix(r.URL.Path, "/shares"):
+		case strings.Contains(r.URL.Path, "/shares/"), strings.HasSuffix(r.URL.Path, "/shares"):
+			// A grant ID is a credential: reading the list would let a read-only
+			// device keep access after it is revoked.
+			if !sess.CanControl() {
+				writeError(w, http.StatusForbidden, "read-only session")
+				return
+			}
 			h.handleProjectShares(w, r)
 		case strings.HasSuffix(r.URL.Path, "/change-collisions"):
 			h.handleProjectChangeCollisions(w, r)
