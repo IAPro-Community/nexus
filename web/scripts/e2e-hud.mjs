@@ -260,16 +260,21 @@ async function main() {
       fullPage: true,
     });
 
-    // Exercise the detached React tree with a Wails user agent. Native window
-    // geometry and focus events still require a real desktop smoke test.
-    const popupContext = await browser.newContext({
-      userAgent: 'Mozilla/5.0 Wails',
-      viewport: { width: 380, height: 560 },
-    });
+    // The assistant inside the page HUD, in a short window. The desktop's own
+    // Nex window has its own end-to-end scripts.
+    const popupContext = await browser.newContext({ viewport: { width: 1280, height: 640 } });
     try {
       await seedFixtureProject(popupContext, bootstrapUrl, isolatedProjectPath);
       const popup = await popupContext.newPage();
-      await popup.goto(new URL('/?nativeHud=1&hudView=popover', apiOrigin).toString());
+      await popup.addInitScript(() => {
+        window.localStorage.setItem(
+          'iapro:nexus:hud:presentation:v1',
+          JSON.stringify({ version: 1, enabled: true }),
+        );
+        window.localStorage.setItem('iapro:welcome:v1:seen', '1');
+      });
+      await popup.goto(shellUrl.toString(), { waitUntil: 'domcontentloaded' });
+      await popup.getByRole('button', { name: /expandir nexus hud/i }).click();
       const assistant = popup.getByRole('button', { name: /assistente nex/i });
       await assistant.waitFor({ state: 'visible', timeout: 15000 });
       await assistant.click();
