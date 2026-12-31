@@ -68,3 +68,27 @@ func TestProjectApplicationServiceRejectsInvalidDirectories(t *testing.T) {
 		t.Fatalf("invalid paths persisted project records: %+v", projects)
 	}
 }
+
+// Choosing a folder that is already a project opens it; the person adding it
+// must not get a database constraint error.
+func TestProjectApplicationServiceCreateReturnsTheExistingProject(t *testing.T) {
+	n := openTestNexus(t)
+	service := NewProjectApplicationService(n)
+	dir := t.TempDir()
+
+	first, err := service.Create(context.Background(), "Original", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := service.Create(context.Background(), "Outro nome", dir+"/")
+	if err != nil {
+		t.Fatalf("adding the same folder again: %v", err)
+	}
+	if again.ID != first.ID || again.Name != "Original" {
+		t.Fatalf("got %s %q, want the existing project %s", again.ID, again.Name, first.ID)
+	}
+	projects, err := service.List(context.Background())
+	if err != nil || len(projects) != 1 {
+		t.Fatalf("projects = %d, err = %v; want one", len(projects), err)
+	}
+}

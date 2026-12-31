@@ -54,6 +54,10 @@ func (s *ProjectApplicationService) Create(ctx context.Context, name, path strin
 	if err != nil {
 		return store.Project{}, err
 	}
+	// Adding a folder that is already a project opens that project.
+	if existing, err := st.GetProjectByPath(canonical); err == nil {
+		return existing, nil
+	}
 	return st.CreateProject(store.Project{Name: name, CanonicalPath: canonical})
 }
 

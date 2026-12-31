@@ -1,5 +1,10 @@
 import type { Project } from '../types';
 
+/** Adding a folder that is already a project returns it: list it only once. */
+export function withProject(projects: Project[], added: Project): Project[] {
+  return [added, ...projects.filter((project) => project.id !== added.id)];
+}
+
 /**
  * Resolve which project is selected.
  * When currentId is set and the poll returns an empty list, return null instead of

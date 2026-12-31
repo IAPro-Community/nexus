@@ -143,7 +143,7 @@ import {
 } from './routes';
 import { buildDocumentTitle, isHonestNeedsUser } from './documentTitle';
 import { planFocusAttention, type RadarRuntimeItem } from './attentionRadarModel';
-import { resolveProjectSelection, resolveStaleProjectRoute } from './projectSelection';
+import { resolveProjectSelection, resolveStaleProjectRoute, withProject } from './projectSelection';
 import { searchEntries } from './commands/searchEntries';
 import { NEW_CONVERSATION } from '../shared/chatLink';
 import { useNexusData } from './useNexusData';
@@ -542,7 +542,7 @@ const NexusWorkspaceSessionBody: React.FC<{
     return (
       <ProjectHub
         onCreated={(project) => {
-          data.setProjects((current) => [project, ...current]);
+          data.setProjects((current) => withProject(current, project));
           setSelectedId(project.id);
           navigate(buildProjectRoute(project.id, 'overview'));
         }}
@@ -1659,7 +1659,7 @@ const WorkspaceCoordinator: React.FC<{
         refreshGlobal={data.refreshGlobal}
         onSelectProject={setProject}
         onProjectCreated={(created) => {
-          data.setProjects((current) => [created, ...current]);
+          data.setProjects((current) => withProject(current, created));
           setProject(created);
         }}
         onProjectUpdated={handleProjectUpdated}
@@ -2042,7 +2042,7 @@ const WorkspaceCoordinator: React.FC<{
       onClose={() => setRailOpen(false)}
       onSelect={setProject}
       onCreated={(created) => {
-        data.setProjects((current) => [created, ...current]);
+        data.setProjects((current) => withProject(current, created));
         setProject(created);
       }}
       onProjectUpdated={handleProjectUpdated}

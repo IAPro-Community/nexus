@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveProjectSelection, resolveStaleProjectRoute } from './projectSelection';
+import { resolveProjectSelection, resolveStaleProjectRoute, withProject } from './projectSelection';
 import type { Project } from '../types';
 
 const project = (id: string): Project => ({
@@ -50,4 +50,11 @@ describe('stale project route', () => {
 
   it('keeps routes without a project id', () =>
     expect(resolveStaleProjectRoute([project('a')], '')).toEqual({ kind: 'keep' }));
+});
+
+describe('adding a project', () => {
+  it('lists a folder added again only once, first', () => {
+    const list = withProject([project('a'), project('b')], project('b'));
+    expect(list.map((entry) => entry.id)).toEqual(['b', 'a']);
+  });
 });
