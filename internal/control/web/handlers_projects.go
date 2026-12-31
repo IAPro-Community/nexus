@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -358,8 +359,16 @@ func rejectSensitiveProjectPath(raw string) error {
 		return fmt.Errorf("invalid project path: %w", err)
 	}
 	for _, prefix := range sensitiveProjectPathPrefixes {
-		if candidate == prefix || strings.HasPrefix(candidate, prefix+"/") {
-			return fmt.Errorf("path %s is a system directory and cannot be registered as a project", prefix)
+		// The candidate has its links resolved, so compare with the resolved
+		// prefix too: on macOS /etc is a link to /private/etc.
+		forms := []string{prefix}
+		if resolved, err := filepath.EvalSymlinks(prefix); err == nil && resolved != prefix {
+			forms = append(forms, resolved)
+		}
+		for _, form := range forms {
+			if candidate == form || strings.HasPrefix(candidate, form+"/") {
+				return fmt.Errorf("path %s is a system directory and cannot be registered as a project", prefix)
+			}
 		}
 	}
 	return nil

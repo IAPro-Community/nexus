@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -48,6 +49,10 @@ func TestProjectCreationRejectsSensitivePaths(t *testing.T) {
 		{"proc", "/proc"},
 	}
 	for _, tc := range cases {
+		// macOS has no /boot, /proc or /root; a missing folder is refused earlier.
+		if _, err := os.Stat(tc.path); os.IsNotExist(err) {
+			continue
+		}
 		status, payload := createProjectBody(t, client, csrf, base, tc.name, tc.path)
 		if status != http.StatusBadRequest {
 			t.Fatalf("%s: status=%d payload=%v, want 400", tc.name, status, payload)
