@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.1.0 — em preparação (ainda não publicada)
+
+Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
+continua sendo a `1.1.0-beta.1`.
+
+### Novidades
+
+- **Primeiro uso:** guia em três passos, instalação do Claude ou do Codex pelo
+  instalador oficial e menu mais curto. "Abrir IA no terminal" virou a ação
+  principal do projeto.
+- **Chat do projeto:** conversas salvas com escolha de conta e modelo, resposta
+  ao vivo, cancelamento, custo por resposta e envio de imagens, documentos,
+  código e áudio.
+- **Celular:** telas refeitas, terminal com teclas de atalho, aviso quando um
+  agente pergunta algo e lista dos agentes de todos os projetos.
+- **Contas e cotas:** histórico de uso, previsão da cota, ordem de entrada das
+  contas e troca de conta antes do limite, quando você autoriza.
+- **Manager:** painel separado para gerir contas, custos e renovações da equipe.
+- **Git:** preparar arquivos e fazer commit pelo app, com comparação lado a lado.
+- **Nex 2.0:** é o HUD padrão do Desktop.
+- **Acesso remoto:** o computador fica acordado enquanto o acesso está ligado.
+- **Instalação:** instalador do Windows em três idiomas, pacote RPM e instalação
+  por `curl` no Linux.
+- **Maestro no chat (experimental):** preparo opcional da mensagem. Só aparece
+  com `NEXUS_EXPERIMENTAL_HARNESSES=1`.
+
+### Correções
+
+- O Flow recusa uma composição do Maestro feita para outro prompt e guarda a
+  escolha de agentes.
+- No celular, o terminal não perde nem repete letras.
+- No Linux, a janela do Desktop maximiza até o tamanho da tela, e o menu lateral
+  responde ao toque quando vira gaveta.
+- Adicionar uma pasta que já é projeto abre o projeto.
+- No macOS e no Windows, um agente em execução não aparece mais como encerrado.
+
+### Segurança
+
+- Nome de conta ou de runtime não sai mais da própria pasta. Antes, remover uma
+  conta chamada `..` apagava as contas de todos os provedores.
+- A configuração automática do Nex não revela mais se um arquivo existe no
+  computador.
+- Revisão completa dos alertas do CodeQL:
+  [registro](docs/validation/CODEQL_REVIEW_2026-12-31.md).
+
 ## IAPro-SDK convergence — 2026-12-03 (source, NO_GO)
 
 - Consume the SDK for HUD read-model DTOs and primary selection, quota view formatting/scoring (`CompactGroupSummary`, bars, labels, group sorting), capacity fingerprints/timing contracts and collection cadence, the measured-percent status rule, the Claude usage parser, message-only classification with reset-window parsing, flag alias normalization and the browser helper path.

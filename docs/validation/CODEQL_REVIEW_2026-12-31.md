@@ -32,3 +32,7 @@ corrigido em seguida. Os outros 55 foram lidos um a um e dispensados.
 | 1 | `composer_application.go` | Reached only after the session row with this exact ID was deleted; IDs are minted by the server. os.Remove on a folder works only when it is empty. | 257 |
 | 13 | `conductor.go`, `delegation.go`, `intent_router.go`, `mission_executor.go`, `review.go`, `run_application.go`, `runtime.go` | Capacity hint: len() of slices or maps already in memory plus a small constant. It cannot overflow a 64-bit int before memory runs out. | 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 187 |
 | 14 | `handlers_fs.go` | Folder picker of the owner: choosing any folder is the feature. Needs a session and is refused to remote devices (projectRegistrationAllowed). Returns names and git/tech hints, never file contents. mkdir also needs isWithinAllowedRoots. | 40, 41, 42, 43, 44, 45, 46, 47, 149, 150, 151, 152, 153, 154 |
+
+O alerta 26 (`host_log.go`) continuou aberto após a correção e foi dispensado:
+`HostLogPath` já confere o ID e usa um nome fixo quando ele é inválido
+(`TestHostLogPathStaysInTheLogFolder`).
