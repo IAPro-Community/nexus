@@ -215,6 +215,9 @@ export const PhoneTerminalScreen: React.FC<{
       setFeedback(t('mobile.missionPending'));
       return false;
     }
+    // Once the person types or presses a key, the offered Enter no longer
+    // belongs to the text that was pasted.
+    setMissingEnter('');
     return send(input);
   };
 
@@ -280,6 +283,7 @@ export const PhoneTerminalScreen: React.FC<{
   }, [bundleRef, directLabel, editing, typing]);
 
   const enterTimer = useRef(0);
+  const enterRetryRef = useRef(false);
   useEffect(() => {
     toggleCtrl(false);
     toggleAlt(false);
@@ -309,10 +313,19 @@ export const PhoneTerminalScreen: React.FC<{
   const next = sessions.find((session) => session.needsYou && session.runtimeId !== runtimeId);
   const finished = status === 'ended' || status === 'revoked' || status === 'unavailable';
 
-  // The text is already there: sending it again would repeat it.
+  // The text is already there: sending it again would repeat it. A second
+  // Enter would answer whatever the agent asks next, so one goes out at a time.
   const sendOnlyEnter = async () => {
-    const outcome = await terminal.deliver('\r').catch(() => 'failed' as const);
-    if (outcome !== 'delivered') return;
+    if (enterRetryRef.current) return;
+    enterRetryRef.current = true;
+    setSending(true);
+    const outcome = await terminal.deliver('\r').catch(() => 'unsent' as const);
+    enterRetryRef.current = false;
+    setSending(false);
+    if (outcome !== 'delivered') {
+      setFeedback(t(outcome === 'unconfirmed' ? 'mobile.unconfirmed' : 'mobile.inputNotSent'));
+      return;
+    }
     if (missingEnter) setDraft((current) => withoutDelivered(current, missingEnter));
     setMissingEnter('');
     setFeedback('');
@@ -482,7 +495,9 @@ export const PhoneTerminalScreen: React.FC<{
         </p>
         {missingEnter && typing ? (
           <div className={styles.enterRetry}>
-            <Button onClick={() => void sendOnlyEnter()}>{t('mobile.sendEnterOnly')}</Button>
+            <Button onClick={() => void sendOnlyEnter()} disabled={sending}>
+              {t('mobile.sendEnterOnly')}
+            </Button>
           </div>
         ) : null}
         {terminal.promotion?.role === 'STARTING' ? (

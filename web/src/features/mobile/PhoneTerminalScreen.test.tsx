@@ -70,9 +70,28 @@ vi.mock('./usePhoneTerminal', () => ({
 vi.mock('../work/FeatureTour', () => ({ FeatureTour: () => null }));
 vi.mock('./PhoneTerminalSwitcher', () => ({ PhoneTerminalSwitcher: () => null }));
 vi.mock('../voice/VoiceCaptureButton', () => ({ VoiceCaptureButton: () => null }));
-vi.mock('./TerminalKeyRow', () => ({
-  TerminalKeyRow: ({ children }: { children: React.ReactNode }) => children,
-}));
+vi.mock('./TerminalKeyRow', async () => {
+  const ReactModule = await import('react');
+  return {
+    TerminalKeyRow: ({
+      children,
+      onKey,
+    }: {
+      children: React.ReactNode;
+      onKey: (id: string) => void;
+    }) =>
+      ReactModule.createElement(
+        ReactModule.Fragment,
+        null,
+        ReactModule.createElement(
+          'button',
+          { type: 'button', onClick: () => onKey('enter'), 'data-testid': 'key-enter' },
+          'enter',
+        ),
+        children,
+      ),
+  };
+});
 vi.mock('./TerminalComposer', async () => {
   const ReactModule = await import('react');
   return {
@@ -157,6 +176,48 @@ describe('PhoneTerminalScreen delayed paste submit', () => {
     expect(testState.terminal.deliver).toHaveBeenCalledTimes(3);
     expect(button('pt-BR:mobile.sendEnterOnly')).toBeUndefined();
     expect(recentCommands()).toEqual(['echo locale-safe']);
+  });
+
+  const pasteWithoutEnter = async () => {
+    await show();
+    await act(async () => button('pt-BR:mobile.type')?.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="send"]')?.click());
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+  };
+  const button = (label: string) =>
+    Array.from(host.querySelectorAll('button')).find((item) => item.textContent === label);
+
+  it('sends a single Enter when the button is tapped twice', async () => {
+    testState.terminal.deliver
+      .mockResolvedValueOnce('delivered')
+      .mockResolvedValueOnce('unconfirmed')
+      .mockImplementation(() => new Promise(() => undefined));
+    await pasteWithoutEnter();
+    await act(async () => button('pt-BR:mobile.sendEnterOnly')?.click());
+    await act(async () => button('pt-BR:mobile.sendEnterOnly')?.click());
+    expect(testState.terminal.deliver).toHaveBeenCalledTimes(3);
+  });
+
+  it('withdraws the offer once the person presses a key on their own', async () => {
+    testState.terminal.deliver
+      .mockResolvedValueOnce('delivered')
+      .mockResolvedValueOnce('unconfirmed');
+    await pasteWithoutEnter();
+    expect(button('pt-BR:mobile.sendEnterOnly')).toBeDefined();
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[data-testid="key-enter"]')?.click(),
+    );
+    expect(button('pt-BR:mobile.sendEnterOnly')).toBeUndefined();
+  });
+
+  it('says so when the lone Enter is not confirmed either', async () => {
+    testState.terminal.deliver
+      .mockResolvedValueOnce('delivered')
+      .mockResolvedValueOnce('unsent')
+      .mockResolvedValueOnce('unconfirmed');
+    await pasteWithoutEnter();
+    await act(async () => button('pt-BR:mobile.sendEnterOnly')?.click());
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('pt-BR:mobile.unconfirmed');
   });
 
   it('still submits Enter when the locale changes during the paste delay', async () => {
