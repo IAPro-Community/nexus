@@ -206,3 +206,31 @@ Limites que continuam:
   gravadas e não aparecem, sem aviso.
 - O teste da trava de escrita é pulado onde o `bwrap` não funciona.
 
+## Etapa 6: voz
+
+| Item | Resultado |
+|---|---|
+| "Apague os agentes" abria a tela de Agentes | FAIL antes; PASS depois: só a ordem inteira vale |
+| Ditado no chat, Composer, esclarecimentos, Revisão e preparo de tarefa | PASS nos testes: o texto entra depois do que havia e nada é enviado |
+| Tempo, pausa, repetir o mesmo áudio, causa do erro | SIMULATED PASS: gravação real no navegador, com som gerado e provedor de voz simulado, em celular, tablet e desktop |
+| Provedor de voz real (Groq ou Cloudflare) e microfone físico | NOT TESTED: exigem chave e aparelho do dono |
+| Voz no Nex | NOT TESTED: depende do HUD da outra sessão |
+
+### Motor local (whisper.cpp v1.9.6, commit 96ec4d98)
+
+Medido neste computador (10 núcleos, carga entre 20 e 34, 4 linhas de execução)
+com 30 amostras do conjunto público FLEURS em português do Brasil, 414 s de
+fala. Fala lida e bem gravada: não representa ruído nem termos de programação.
+
+| Modelo | Palavras erradas | Tempo sobre a duração do áudio | Pico de memória | Tamanho |
+|---|---|---|---|---|
+| base | 13,0% | 0,29 | 282 MB | 148 MB |
+| small | 6,9% | 0,64 | 750 MB | 488 MB |
+
+SHA-256 medidos: base `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`,
+small `1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b`.
+
+O `small` passa no critério de qualidade. Ainda não está no produto: o projeto
+whisper.cpp não publica binário para Linux, então o Nexus precisa compilar e
+distribuir o seu junto do pacote.
+
