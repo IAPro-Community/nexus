@@ -119,4 +119,21 @@ describe('AgentTerminal while it keeps retrying', () => {
     }
     expect(Socket.made).toBe(6);
   });
+
+  it('keeps the last screen until the reattach has something to replay', async () => {
+    const attach = () =>
+      act(async () => {
+        Socket.last.onopen?.();
+        Socket.last.onmessage?.({ data: JSON.stringify({ type: 'replay_complete' }) });
+      });
+    await attach();
+    await drop(16_000);
+    terminal.write.mockClear();
+    await act(async () => Socket.last.onopen?.());
+    expect(terminal.write).not.toHaveBeenCalledWith('\x1bc');
+    await act(async () =>
+      Socket.last.onmessage?.({ data: JSON.stringify({ type: 'output', data: 'history' }) }),
+    );
+    expect(terminal.write.mock.calls[0]?.[0]).toBe('\x1bc');
+  });
 });

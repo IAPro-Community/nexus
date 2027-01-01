@@ -43,7 +43,7 @@ const testState = vi.hoisted(() => ({
     answerPromotion: vi.fn(() => true),
     cancelMissionAdmission: vi.fn(() => true),
     dismissPromotion: vi.fn(),
-    takePromotion: vi.fn(() => null),
+    takePromotion: vi.fn((): { role: string; code: string } | null => null),
   },
 }));
 
@@ -218,6 +218,16 @@ describe('PhoneTerminalScreen delayed paste submit', () => {
     await pasteWithoutEnter();
     await act(async () => button('pt-BR:mobile.sendEnterOnly')?.click());
     expect(host.querySelector('[role="status"]')?.textContent).toBe('pt-BR:mobile.unconfirmed');
+  });
+
+  it('does not offer the lone Enter when the computer refused it for a Mission', async () => {
+    testState.terminal.deliver.mockResolvedValueOnce('delivered').mockResolvedValueOnce('unsent');
+    testState.terminal.takePromotion
+      .mockReturnValueOnce(null)
+      .mockReturnValueOnce(null)
+      .mockReturnValueOnce({ role: 'BLOCKED', code: 'MISSION_ADMISSION_BLOCKED' });
+    await pasteWithoutEnter();
+    expect(button('pt-BR:mobile.sendEnterOnly')).toBeUndefined();
   });
 
   it('still submits Enter when the locale changes during the paste delay', async () => {

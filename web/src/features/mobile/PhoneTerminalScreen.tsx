@@ -316,6 +316,10 @@ export const PhoneTerminalScreen: React.FC<{
   // The text is already there: sending it again would repeat it. A second
   // Enter would answer whatever the agent asks next, so one goes out at a time.
   const sendOnlyEnter = async () => {
+    if (missionCheckRequired) {
+      setFeedback(t('mobile.missionPending'));
+      return;
+    }
     if (enterRetryRef.current) return;
     enterRetryRef.current = true;
     setSending(true);
@@ -378,10 +382,11 @@ export const PhoneTerminalScreen: React.FC<{
                 setFeedback(promotionFeedback(terminal.takePromotion()));
                 return;
               }
-              setMissingEnter(text);
-              setFeedback(
-                promotionFeedback(terminal.takePromotion()) || t('mobile.pasteNotSubmitted'),
-              );
+              // A refusal with a reason is not a lost Enter: offering it again
+              // would press past what the computer just decided.
+              const reason = promotionFeedback(terminal.takePromotion());
+              if (!reason) setMissingEnter(text);
+              setFeedback(reason || t('mobile.pasteNotSubmitted'));
             })
             .catch(() => {
               setMissingEnter(text);

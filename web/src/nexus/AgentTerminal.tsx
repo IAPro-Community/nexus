@@ -358,6 +358,16 @@ export const AgentTerminal: React.FC<{
     let openedOnce = false;
     // An open socket is not an attach: only the end of the replay proves one.
     let attachedOnce = false;
+    // A reattach replays historical ANSI commands, and applying them over the
+    // existing screen is not idempotent. The screen is cleared only when the
+    // replay arrives, so a failed attempt leaves the last output readable.
+    let replayPending = false;
+    const clearForReplay = () => {
+      if (!replayPending) return;
+      replayPending = false;
+      // RIS goes through the same ordered write queue as the replay.
+      resetTerminalForReplay(term);
+    };
     let stopReconnect = false;
     const roleRef: { current: TerminalRole } = { current: 'VIEW_ONLY' };
     // Buffers split control-RPC lines across output messages (see ProtocolScrubber).
@@ -729,12 +739,7 @@ export const AgentTerminal: React.FC<{
         lastFailureCode = '';
         setDiagnosticCode('');
         const isReconnect = openedOnce;
-        if (openedOnce) {
-          // A reattach replays historical ANSI commands. Applying them over
-          // the existing framebuffer is not idempotent. Queue RIS first so
-          // the replay starts from a clean parser/screen state.
-          resetTerminalForReplay(term);
-        }
+        replayPending = openedOnce;
         openedOnce = true;
         setRecovering(false);
         setConnection('CONNECTED');
@@ -814,6 +819,7 @@ export const AgentTerminal: React.FC<{
             }
           }
         } else if (payload.type === 'replay_complete') {
+          clearForReplay();
           attachedOnce = true;
           reconnectAttempt = 0;
           setSlowRetry(false);
@@ -825,6 +831,7 @@ export const AgentTerminal: React.FC<{
             refreshVisibleTerminal();
           });
         } else if (payload.type === 'output' && payload.data) {
+          clearForReplay();
           const cleaned = protocolScrubber.scrub(String(payload.data));
           if (cleaned) {
             ingestOutput(cleaned);
@@ -1535,6 +1542,7 @@ export const AgentTerminal: React.FC<{
   });
   const showConnectingStatus =
     connection === 'CONNECTING' && !showRecoverOverlay && connectingForMs >= 800;
+  const waitingSlowly = slowRetry && connection === 'CONNECTING' && !showRecoverOverlay;
   const windowChrome = chrome === 'window';
 
   const takeControl = () => {
@@ -1628,7 +1636,7 @@ export const AgentTerminal: React.FC<{
           {ptyTitle}
         </span>
       )}
-      {message && !showRecoverOverlay && (
+      {message && !showRecoverOverlay && !waitingSlowly && (
         <span className="nx-terminal-message">
           {connection === 'CONNECTING' ? (
             <RefreshCw size={12} className="nx-spin-slow" />
@@ -1639,21 +1647,6 @@ export const AgentTerminal: React.FC<{
           )}
           {message}
         </span>
-      )}
-      {slowRetry && connection === 'CONNECTING' && !showRecoverOverlay && (
-        <>
-          <button
-            type="button"
-            onClick={() =>
-              (containerRef.current as AgentTerminalHostElement | null)?.__triggerReconnect?.()
-            }
-          >
-            {t('terminal.retryNow')}
-          </button>
-          <button type="button" onClick={() => void handleManualStartOrRecover()}>
-            {t('terminal.startOrRecoverAgent')}
-          </button>
-        </>
       )}
       {showConnectingStatus && !message && (
         <span className="nx-terminal-message" role="status">
@@ -1890,6 +1883,21 @@ export const AgentTerminal: React.FC<{
         }}
       />
       <div className={styles.terminalViewport}>
+        {waitingSlowly && (
+          <div className={styles.retryBar} role="status">
+            <span>{message}</span>
+            <Button
+              onClick={() =>
+                (containerRef.current as AgentTerminalHostElement | null)?.__triggerReconnect?.()
+              }
+            >
+              {t('terminal.retryNow')}
+            </Button>
+            <Button onClick={() => void handleManualStartOrRecover()}>
+              {t('terminal.startOrRecoverAgent')}
+            </Button>
+          </div>
+        )}
         {searchOpen && (
           <TerminalSearchBar
             addon={searchAddonRef}
