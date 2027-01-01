@@ -387,6 +387,9 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 			args = append(args, workspaceMount...)
 		}
 		args = append(args, private.args...)
+		if online {
+			args = append(args, resolverArgs()...)
+		}
 		if bridgeSocket != "" {
 			if _, statErr := os.Stat(bridgeSocket); statErr == nil {
 				args = append(args, "--bind", bridgeSocket, bridgeSocket)

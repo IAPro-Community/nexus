@@ -65,3 +65,21 @@ func TestReadOnlyOnlineStartsAndStopsNoHelpers(t *testing.T) {
 		t.Fatalf("helpers set up for an online box: %v", args)
 	}
 }
+
+// The model is reached by name, and the list of name servers is usually a link
+// into a folder that the sandbox hides.
+func TestReadOnlyOnlineFindsTheNameServers(t *testing.T) {
+	servers, err := os.ReadFile("/etc/resolv.conf")
+	if runtime.GOOS != "linux" || !SandboxAvailable(SandboxReadOnlyOnline) || err != nil {
+		t.Skip("needs bubblewrap and name servers on Linux")
+	}
+	spec, args, env, err := BuildSandbox(SandboxReadOnlyOnline, t.TempDir(), "/bin/cat", []string{"/etc/resolv.conf"}, []string{"HOME=" + t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(spec.Binary, args...)
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != string(servers) {
+		t.Fatalf("the name servers are out of reach: %v\n%s", err, out)
+	}
+}

@@ -49,6 +49,16 @@ var volatileSystemDirs = []string{"/run", "/var/run", "/var/tmp"}
 // programs of NixOS and projects kept on removable disks.
 var reopenedSystemPaths = []string{"/run/current-system", "/run/media"}
 
+// resolverArgs reopen the list of name servers, which is usually a link into /run.
+// Without it a sandbox that keeps the network finds no address.
+func resolverArgs() []string {
+	resolved, err := filepath.EvalSymlinks("/etc/resolv.conf")
+	if err != nil {
+		return nil
+	}
+	return []string{"--ro-bind-try", resolved, resolved}
+}
+
 // privateView is what a sandboxed provider sees instead of the private paths.
 type privateView struct {
 	// args come before the mounts of the launch, which reopen what it needs.
