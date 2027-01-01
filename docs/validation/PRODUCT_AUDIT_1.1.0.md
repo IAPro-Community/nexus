@@ -56,7 +56,7 @@ depois de um teste que falhava e passou a passar.
 | D2 | Responder no terminal não invalidava a pergunta no celular; a segunda resposta era digitada na tela seguinte | Corrigido; o host recusa depois de digitação no terminal, e resposta livre com rascunho; testes no host e no serviço (SIMULATED PASS) |
 | C1 | Chat podia executar a mesma mensagem duas vezes se a tela falhasse ao recarregar depois do aceite | Corrigido; teste no hook |
 | C2 | Repetir pedido, criar agente ou conversa após queda de rede duplica | Pendente, sem reprodução |
-| C3 | Rascunho se perde ao trocar de conversa ou expirar a sessão | Pendente, sem reprodução |
+| C3 | Rascunho do chat se perdia ao trocar de conversa; os do terminal e da revisão, quando a sessão expira | Chat corrigido (em memória; teste). Terminal e revisão: apagar na expiração (24 h) é proteção de privacidade existente; **decisão do dono pendente** |
 | M1 | "Retomar o agente" no celular só navega | Pendente, sem reprodução |
 | M2 | Endereço do túnel muda com o app aberto e não há saída na tela | Pendente, sem reprodução |
 | M3 | Falha ao ler o papel esconde Responder e Parar | Pendente |

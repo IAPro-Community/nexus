@@ -36,6 +36,8 @@ export const ChatThread: React.FC<{
   onCreated: (session: WorkspaceChatSession) => void;
   onSessionUpdated?: (session: WorkspaceChatSession) => void;
   onChanged: () => void;
+  /** Told what is in the message field, to bring it back to this conversation. */
+  onDraft?: (text: string) => void;
   /** Written before this conversation was opened, such as in another project. */
   initialText?: string;
   projects?: { id: string; name: string }[];
@@ -49,6 +51,7 @@ export const ChatThread: React.FC<{
   onCreated,
   onSessionUpdated,
   onChanged,
+  onDraft,
   initialText = '',
   projects = [],
   onProject,
@@ -283,6 +286,12 @@ export const ChatThread: React.FC<{
     if (!firstText.current) return;
     runtime.thread.composer.setText(firstText.current);
     firstText.current = '';
+  }, [runtime]);
+  const draftListener = useRef(onDraft);
+  draftListener.current = onDraft;
+  useEffect(() => {
+    const composer = runtime.thread.composer;
+    return composer.subscribe(() => draftListener.current?.(composer.getState().text));
   }, [runtime]);
 
   // Writing is one step away: the field takes the focus unless something here has it.

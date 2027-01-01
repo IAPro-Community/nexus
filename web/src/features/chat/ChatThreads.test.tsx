@@ -284,4 +284,35 @@ describe('Chat conversations', () => {
     expect([...long]).toHaveLength(60);
     expect(long.endsWith('…')).toBe(true);
   });
+
+  it('keeps what was typed and not sent in each conversation', async () => {
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([
+      session('a', 'Primeira'),
+      session('b', 'Segunda'),
+    ]);
+    const field = () => host.querySelector('textarea') as HTMLTextAreaElement;
+    const type = (text: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
+          field(),
+          text,
+        );
+        field().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const go = async (title: string) => {
+      await act(async () => button(title).click());
+      await tick(5);
+    };
+    await render();
+    await go('Primeira');
+    await type('meio escrito');
+    await go('Segunda');
+    expect(field().value).toBe('');
+    await go('Primeira');
+    expect(field().value).toBe('meio escrito');
+    window.dispatchEvent(new CustomEvent('nexus:session-expired'));
+    await go('Segunda');
+    await go('Primeira');
+    expect(field().value).toBe('');
+  });
 });

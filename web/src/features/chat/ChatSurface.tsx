@@ -9,6 +9,7 @@ import { nexus, NexusAPIError, type SearchDirectory } from '../../nexus/api';
 import type { ProviderAccount } from '../../types';
 import { accountGlances } from '../usage/accountGlance';
 import { FeatureTour } from '../work/FeatureTour';
+import { keepUnsentText, unsentText } from './chatUnsent';
 import { ChatThread, type ProviderChoice } from './ChatThread';
 import type { ChatAccountOption } from './ChatControlsBar';
 import { ChatThreadRow } from './ChatThreadRow';
@@ -220,6 +221,7 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
         .slice(0, ELSEWHERE)
     : [];
   const current = sessions.find(({ id }) => id === thread.sessionId);
+  const unsentKey = `${projectId}:${thread.sessionId || 'new'}`;
 
   return (
     <div className={styles.surface} data-workspace-chat="v1" data-feature-tour-scope="chat">
@@ -311,7 +313,8 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
             session={current}
             providers={providers}
             accounts={accounts}
-            initialText={thread.draft}
+            initialText={thread.draft || unsentText(unsentKey)}
+            onDraft={(text) => keepUnsentText(unsentKey, text)}
             projects={projects}
             onProject={
               onOpenElsewhere && ((target, text) => onOpenElsewhere(target, NEW_CONVERSATION, text))
