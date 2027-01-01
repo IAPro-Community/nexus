@@ -439,3 +439,17 @@ func TestEachProviderBlockWarnsOnce(t *testing.T) {
 		}
 	}
 }
+
+// A reading that oscillates around the end of the quota is not a new block.
+func TestAccountWithoutWindowsWarnsOnceAroundZero(t *testing.T) {
+	m := NewQuotaDropMonitor(&notify.Recorder{}, events.NewBus(10), .30, .05)
+	warnings := 0
+	for _, remaining := range []float64{50, 0, 1, 0, 1, 0} {
+		if m.CheckAccount(ProviderAccount{Provider: "codex", Profile: "x", QuotaRemaining: remaining, QuotaTotal: 100, QuotaView: &quota.QuotaView{Status: "LIVE"}}) != nil {
+			warnings++
+		}
+	}
+	if warnings != 1 {
+		t.Fatalf("warned %d times", warnings)
+	}
+}

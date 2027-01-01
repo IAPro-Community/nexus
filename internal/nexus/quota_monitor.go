@@ -191,7 +191,7 @@ func (m *QuotaDropMonitor) CheckAccountWithPool(acc ProviderAccount, pool []Prov
 			}
 		}
 	}
-	if !acc.RateLimited {
+	if measured && !acc.RateLimited {
 		m.forgetBlock(acc)
 	}
 	// Preserve compatibility with callers that only provide the aggregate
