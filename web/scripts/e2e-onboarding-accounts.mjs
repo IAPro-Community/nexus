@@ -164,7 +164,9 @@ async function main() {
       if (route.request().method() !== 'GET') return route.continue();
       if (url.searchParams.get('scope') === 'all') {
         allRuntimeReads += 1;
-        return route.fulfill(json([runtime('rt-a', 'RUNNING'), runtime('rt-b', 'WAITING')]));
+        // A finished turn also waits; only an open question waits for the person.
+        const question = { ...runtime('rt-b', 'WAITING'), needs_you: true };
+        return route.fulfill(json([runtime('rt-a', 'RUNNING'), question]));
       }
       return route.fulfill(json([]));
     });
