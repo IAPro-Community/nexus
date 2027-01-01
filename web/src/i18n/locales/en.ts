@@ -784,7 +784,8 @@ export const en = {
       'The file where Nexus keeps projects and history may be damaged, out of disk space or changed by another version. Do not add the projects again: that does not bring the history back.',
     stepDoctor: 'In a terminal, find the cause with',
     stepBackup:
-      'If the file is damaged, keep a copy of it and restore the backup named in the result.',
+      'If the file is damaged, keep a copy of it. The command result says whether there is an automatic copy to use instead.',
+    failedAgain: 'It still did not work. Nothing was changed.',
     stepRestart: 'Restart Nexus and try again.',
     unreachableExplain:
       'Nexus did not answer as expected. Check that it is still open on the computer and try again.',
@@ -3731,6 +3732,8 @@ export const en = {
     quickConnectSuccess: '{{provider}} account connected successfully!',
   },
   flow: {
+    draftOutdated:
+      'The plan changed on another screen. The edits you had not saved were discarded.',
     saveConflict:
       'The plan was changed somewhere else, so your changes were not saved. Copy what you need and open the plan again.',
     maestroSection: 'Run with Maestro',
@@ -3884,7 +3887,7 @@ export const en = {
       state: 'Status',
       actions: 'Actions',
       draft: 'Draft',
-      approved: 'Approved, not run',
+      approved: 'Approved, ready to run',
       byMaestro: 'Maestro runs it.',
       deleteNamed: 'Delete {{title}}',
       runOf: 'Run {{id}}',
@@ -4154,13 +4157,15 @@ export const en = {
       verified_work_receipt: 'Verified result of a step',
     },
     runAgent: 'Agent of this run',
-    deliveryTitle: 'Not applied to your project yet',
+    deliveryTitle: 'Where the result is',
+    deliveryIncomplete:
+      'This is a large change and the list shows only part of it. The command brings everything in the result folder.',
     deliveryNotApplied:
-      'The code is ready in a separate folder. The project folder has not changed yet.',
+      'The code is ready in a separate folder. Nexus does not change the project folder: you choose when to bring the changes in.',
     deliveryFolder: 'Folder with the result',
     deliveryApply: 'Command to bring the changes',
     deliveryApplyHint:
-      'Check the files first. The command changes the project folder and does not commit.',
+      'Check the files first and commit anything you have not saved in the project. The command brings only the listed files and creates no commit. If the project changed in the same places, Git marks the conflicts inside the files.',
     copyFolder: 'Copy folder',
     copyCommand: 'Copy command',
     reason: {

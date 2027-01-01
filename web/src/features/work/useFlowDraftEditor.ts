@@ -47,6 +47,12 @@ function restoredDraft(plan: WorkPlan, key: string): FlowDraftModel | null {
   return usable ? draft : null;
 }
 
+/** Edits made on an earlier version would undo what was saved since then. */
+function outdatedDraft(plan: WorkPlan, key: string): boolean {
+  const stored = loadStoredFlowDraft(key);
+  return stored?.planId === plan.id && stored.revision < plan.current_revision;
+}
+
 const filled = (items: string[]) => items.map((item) => item.trim()).filter(Boolean);
 /** Lists are typed one item per line, so blank lines are left out when saving. */
 const withoutBlankLines = (flow: FlowDraftModel): FlowDraftModel => ({
@@ -87,7 +93,9 @@ export function useFlowDraftEditor(options: {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(() =>
+    outdatedDraft(initialPlan, draftKey) ? t('flow.draftOutdated') : '',
+  );
 
   const saved = useMemo(() => flowFromWorkPlan(plan), [plan]);
   const dirty = !same(draft, saved);

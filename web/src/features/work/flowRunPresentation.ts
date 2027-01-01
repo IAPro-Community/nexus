@@ -22,8 +22,9 @@ export const toneFor = (
   return 'default';
 };
 
+/** A failure of the AI alone says nothing about its account. */
 export const providerIssuePattern =
-  /provider|quota|budget|credential|auth|rate.?limit|resource|unauthorized|forbidden|insufficient|payment/i;
+  /quota|budget|credential|authenti|unauthorized|forbidden|rate.?limit|blocked resource|eligible account|insufficient|payment/i;
 
 export const readMissionTeamSelection = (plan: WorkPlan | null): MissionTeamSelection | null => {
   const raw = plan?.structured_facts?.['nexus.mission_team.selection'];

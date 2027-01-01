@@ -1,4 +1,11 @@
 {
+  "flow.phase.diagnosis": "Diagnosis",
+  "flow.phase.planning": "Planning",
+  "flow.phase.architecture": "Architecture",
+  "flow.phase.implementation": "Implementation",
+  "flow.phase.review": "Review",
+  "flow.phase.security_review": "Security Review",
+  "flow.phase.verification": "Verification",
   "hud.agent_finished": "finished its task",
   "hud.agent_error": "stopped with an error",
   "hud.open_to_review": "Open Nexus to review the result.",

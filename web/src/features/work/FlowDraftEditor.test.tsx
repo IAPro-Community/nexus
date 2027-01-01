@@ -169,6 +169,15 @@ it.each(['MAESTRO', 'NEXUS'] as const)(
   },
 );
 
+it('says so when unsaved edits belong to an earlier version', async () => {
+  const draft = { ...flowFromWorkPlan(base), title: 'Older edit' };
+  persistStoredFlowDraft(key, { planId: base.id, revision: 1, draft });
+  const { container, close } = await editor({ ...base, current_revision: 2 });
+  expect(container.textContent).toContain('As edições que você não tinha salvado');
+  expect(container.textContent).not.toContain('Older edit');
+  await close();
+});
+
 it('keeps local approval available on a normal Nexus plan', async () => {
   const { goal, close } = await editor({ ...base, execution_owner: 'NEXUS' });
   try {

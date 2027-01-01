@@ -13,7 +13,12 @@ import { FlowRunDelivery } from './FlowRunDelivery';
 import { flowDelivery } from './flowDelivery';
 import { FlowRunHeader } from './FlowRunHeader';
 import { packageRunState } from './flowRunModel';
-import { providerIssuePattern, readMissionTeamSelection, toneFor } from './flowRunPresentation';
+import {
+  providerIssuePattern,
+  readMissionTeamSelection,
+  terminalMissionStates,
+  toneFor,
+} from './flowRunPresentation';
 import { FlowRunProof } from './FlowRunProof';
 import { FlowRunReceipt } from './FlowRunReceipt';
 import { FlowRunStepExecution } from './FlowRunStepExecution';
@@ -122,7 +127,9 @@ export const FlowRunSurface: React.FC<{
           {run.paused_reason || t('flowRun.stoppedHint')}
         </InlineAlert>
       ) : null}
-      {flow.decided ? <InlineAlert tone="success">{t('flowRun.decided')}</InlineAlert> : null}
+      {flow.decided && !terminalMissionStates.has(run.state) ? (
+        <InlineAlert tone="success">{t('flowRun.decided')}</InlineAlert>
+      ) : null}
       {stopped && run.needs_human ? (
         <FlowRunDecision
           question={run.needs_human}

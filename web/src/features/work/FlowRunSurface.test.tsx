@@ -174,3 +174,18 @@ it('explains a pause without blaming the account and offers to redo the step', a
   expect(text).toContain('Server label');
   expect(node.querySelector('[data-intervention] button')?.textContent).not.toBe('Redo');
 });
+
+it('explains each answer on screen and moves the keyboard to the question', async () => {
+  const redo = { id: 'redo', label: 'Redo', operation: 'REDO_STEP' };
+  await show({
+    ...base,
+    state: 'BLOCKED_NEEDS_USER',
+    needs_human: { ...question, reason_code: 'PAUSED_DURING_STEP', task_id: 'b', options: [redo] },
+    package_runs: [{ ...base.package_runs[1], error_message: 'exit status 7' }],
+  } as unknown as MissionRun);
+  const button = node.querySelector('[data-mutation-action="resolve-intervention"]')!;
+  const hint = document.getElementById(button.getAttribute('aria-describedby') || '');
+  expect(hint?.textContent).toContain('usa mais do seu limite');
+  expect(document.activeElement).toBe(node.querySelector('[data-intervention]'));
+  expect(node.querySelector('details')?.textContent).toContain('exit status 7');
+});

@@ -28,6 +28,12 @@ export const FlowRunStepExecution: React.FC<{
       {step.error_message && !waitsForYou ? (
         <InlineAlert tone="danger">{step.error_message}</InlineAlert>
       ) : null}
+      {step.error_message && waitsForYou ? (
+        <details>
+          <summary>{t('flowRun.technical')}</summary>
+          <code>{step.error_message}</code>
+        </details>
+      ) : null}
       <SettingsRow label={t('flow.execution.agent')}>
         <b>{agentName || t('flowRun.notChosen')}</b>
       </SettingsRow>

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/ids"
+	"github.com/IAPro-Community/nexus/internal/localization"
 )
 
 const (
@@ -527,24 +528,11 @@ func implementationParallelGroup(kind MissionPhaseType) string {
 }
 
 func humanPhaseTitle(kind MissionPhaseType) string {
-	switch kind {
-	case PhaseDiagnosis:
-		return "Diagnosis"
-	case PhasePlanning:
-		return "Planning"
-	case PhaseArchitecture:
-		return "Architecture"
-	case PhaseImplementation:
-		return "Implementation"
-	case PhaseReview:
-		return "Review"
-	case PhaseSecurityReview:
-		return "Security Review"
-	case PhaseVerification:
-		return "Verification"
-	default:
-		return string(kind)
+	id := "flow.phase." + strings.ToLower(string(kind))
+	if title := localization.T(id); title != id {
+		return title
 	}
+	return string(kind)
 }
 
 func flowPolicyPreset(flow *FlowDefinition) MissionTeamPreset {

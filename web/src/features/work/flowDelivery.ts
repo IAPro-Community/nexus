@@ -6,7 +6,12 @@ export interface FlowDelivery {
   files: string[];
   /** Brings the changes to the project folder; empty where it was not tested. */
   command: string;
+  /** The server lists only the first files of a large change. */
+  incomplete: boolean;
 }
+
+const MAX_STEP_FILES = 256;
+const MAX_DELIVERY_FILES = 512;
 
 const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
@@ -41,15 +46,34 @@ export function flowDelivery(
     '';
   const files = single?.files ?? asStringArray(delivery?.changed_files);
   if (!folder || !files.length) return null;
-  const base = delivery?.base_revision || single?.base;
+  const base = delivery?.base_revision || single?.base || '';
+  const incomplete = files.length >= (single ? MAX_STEP_FILES : MAX_DELIVERY_FILES);
   // A Windows shell would corrupt binary files in the pipe.
   const posix = folder.startsWith('/') && projectPath?.startsWith('/');
   return {
     folder,
     files,
+    incomplete,
     command:
-      posix && base
-        ? `git -C ${quote(folder)} add -A && git -C ${quote(folder)} diff --cached --binary ${base} | git -C ${quote(projectPath as string)} apply --3way`
+      posix && /^[0-9a-f]{40,64}$/.test(base)
+        ? applyCommand(folder, projectPath as string, base, incomplete ? [] : files)
         : '',
   };
+}
+
+/**
+ * Only the listed files are brought: the folder belongs to an agent, and checks
+ * leave files of their own there. The options and the root of the repository keep
+ * the result the same whatever the person configured in Git and when the project
+ * is a folder inside the repository.
+ */
+function applyCommand(folder: string, project: string, base: string, files: string[]) {
+  const result = `git -C ${quote(folder)}`;
+  const only = files.length ? ` -- ${files.map(quote).join(' ')}` : '';
+  const diff =
+    'diff --cached --binary --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/';
+  return (
+    `${result} add -A && ${result.replace('git ', 'git --literal-pathspecs ')} ${diff} ${base}${only}` +
+    ` | git -C "$(git -C ${quote(project)} rev-parse --show-toplevel)" apply --3way`
+  );
 }

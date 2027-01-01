@@ -791,7 +791,8 @@ export const ptBR = {
       'O arquivo onde o Nexus guarda projetos e histórico pode estar danificado, sem espaço em disco ou ter sido alterado por outra versão. Não adicione os projetos de novo: isso não recupera o histórico.',
     stepDoctor: 'No terminal, veja a causa com',
     stepBackup:
-      'Se o arquivo estiver danificado, guarde uma cópia dele e restaure o backup indicado no resultado.',
+      'Se o arquivo estiver danificado, guarde uma cópia dele. O resultado do comando diz se há uma cópia automática para usar no lugar.',
+    failedAgain: 'Ainda não deu certo. Nada foi alterado.',
     stepRestart: 'Reinicie o Nexus e tente novamente.',
     unreachableExplain:
       'O Nexus não respondeu como esperado. Confira se ele continua aberto no computador e tente de novo.',
@@ -3762,6 +3763,8 @@ export const ptBR = {
     quickConnectSuccess: 'Conta de {{provider}} conectada com sucesso!',
   },
   flow: {
+    draftOutdated:
+      'O plano mudou em outra tela. As edições que você não tinha salvado foram descartadas.',
     saveConflict:
       'O plano foi alterado em outro lugar, então suas alterações não foram salvas. Copie o que precisar e abra o plano de novo.',
     maestroSection: 'Executar pelo Maestro',
@@ -3915,7 +3918,7 @@ export const ptBR = {
       state: 'Situação',
       actions: 'Ações',
       draft: 'Rascunho',
-      approved: 'Aprovado, não executado',
+      approved: 'Aprovado, pronto para executar',
       byMaestro: 'Quem executa é o Maestro.',
       deleteNamed: 'Excluir {{title}}',
       runOf: 'Execução {{id}}',
@@ -4191,13 +4194,15 @@ export const ptBR = {
       verified_work_receipt: 'Resultado verificado de uma etapa',
     },
     runAgent: 'Agente desta execução',
-    deliveryTitle: 'Falta aplicar no seu projeto',
+    deliveryTitle: 'Onde está o resultado',
+    deliveryIncomplete:
+      'A mudança é grande e esta lista mostra só uma parte. O comando traz tudo o que está na pasta do resultado.',
     deliveryNotApplied:
-      'O código está pronto em uma pasta separada. A pasta do projeto ainda não mudou.',
+      'O código está pronto em uma pasta separada. O Nexus não altera a pasta do projeto: você escolhe quando trazer as mudanças.',
     deliveryFolder: 'Pasta com o resultado',
     deliveryApply: 'Comando para trazer as mudanças',
     deliveryApplyHint:
-      'Confira os arquivos antes. O comando muda a pasta do projeto e não cria commit.',
+      'Confira os arquivos antes e faça um commit do que ainda não salvou no projeto. O comando traz só os arquivos listados e não cria commit. Se o projeto mudou nos mesmos trechos, o Git marca os conflitos dentro dos arquivos.',
     copyFolder: 'Copiar pasta',
     copyCommand: 'Copiar comando',
     reason: {

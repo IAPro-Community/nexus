@@ -18,12 +18,18 @@ export const ProjectsUnavailable: React.FC<{
   const { t } = useTranslation();
   const [retrying, setRetrying] = useState(false);
   const database = problem === 'database';
+  const [failedAgain, setFailedAgain] = useState(false);
+  // The button stays focusable while it works, so the keyboard keeps its place.
   const retry = async () => {
+    if (retrying) return;
     setRetrying(true);
+    setFailedAgain(false);
     try {
       await onRetry();
     } finally {
+      // Still on screen: the projects could not be read this time either.
       setRetrying(false);
+      setFailedAgain(true);
     }
   };
   return (
@@ -55,9 +61,10 @@ export const ProjectsUnavailable: React.FC<{
             <code>{detail}</code>
           </details>
         )}
-        <Button tone="brand" disabled={retrying} onClick={() => void retry()}>
+        <Button tone="brand" aria-disabled={retrying} onClick={() => void retry()}>
           {retrying ? t('projectsUnavailable.retrying') : t('common.errorBoundaryTryAgain')}
         </Button>
+        <p role="status">{failedAgain ? t('projectsUnavailable.failedAgain') : ''}</p>
       </Card>
     </main>
   );

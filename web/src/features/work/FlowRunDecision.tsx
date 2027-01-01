@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../design-system';
 import { asArray, asStringArray } from '../../lib/safeArray';
@@ -19,8 +19,13 @@ export const FlowRunDecision: React.FC<{
   // The server explains in English; the situations people meet are translated.
   const known = `flowRun.reason.${question.reason_code}`;
   const translated = question.reason_code ? t(known, { defaultValue: '' }) : '';
+  // The button that led here is gone, so the keyboard would start over.
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (document.activeElement === document.body) card.current?.focus({ preventScroll: true });
+  }, [question.id]);
   return (
-    <div data-intervention={question.id}>
+    <div ref={card} tabIndex={-1} className={styles.decision} data-intervention={question.id}>
       <SettingsCard title={t('flowRun.needsDecision')}>
         <div className={styles.fact}>
           {translated || question.question ? (
@@ -39,24 +44,28 @@ export const FlowRunDecision: React.FC<{
           ) : null}
         </div>
         {canAnswer && options.length ? (
-          <div className={styles.buttons}>
-            {options.map((option) => (
-              <Button
-                key={option.id}
-                tone={option === options[0] ? 'brand' : undefined}
-                title={
-                  t(`flowRun.optionHint.${option.operation}`, { defaultValue: '' }) || undefined
-                }
-                data-mutation-action="resolve-intervention"
-                disabled={Boolean(busy)}
-                onClick={() => onDecide(option.id)}
-              >
-                {busy === `decide:${option.id}`
-                  ? t('flowRun.answering')
-                  : t(`flowRun.option.${option.operation}`, { defaultValue: option.label })}
-              </Button>
-            ))}
-          </div>
+          <ul className={styles.answers}>
+            {options.map((option) => {
+              const hint = t(`flowRun.optionHint.${option.operation}`, { defaultValue: '' });
+              const hintId = `${question.id}-${option.id}-hint`;
+              return (
+                <li key={option.id}>
+                  <Button
+                    tone={option === options[0] ? 'brand' : undefined}
+                    aria-describedby={hint ? hintId : undefined}
+                    data-mutation-action="resolve-intervention"
+                    disabled={Boolean(busy)}
+                    onClick={() => onDecide(option.id)}
+                  >
+                    {busy === `decide:${option.id}`
+                      ? t('flowRun.answering')
+                      : t(`flowRun.option.${option.operation}`, { defaultValue: option.label })}
+                  </Button>
+                  {hint ? <span id={hintId}>{hint}</span> : null}
+                </li>
+              );
+            })}
+          </ul>
         ) : null}
       </SettingsCard>
     </div>

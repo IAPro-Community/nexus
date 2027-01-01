@@ -73,5 +73,6 @@ describe('flow run presentation projections', () => {
     expect(providerIssuePattern.test('quota exceeded')).toBe(true);
     expect(providerIssuePattern.test('provider unauthorized')).toBe(true);
     expect(providerIssuePattern.test('review complete')).toBe(false);
+    expect(providerIssuePattern.test('provider outcome is unknown')).toBe(false);
   });
 });

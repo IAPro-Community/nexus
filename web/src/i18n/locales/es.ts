@@ -799,7 +799,8 @@ export const es = {
       'El archivo donde Nexus guarda proyectos e historial puede estar dañado, sin espacio en disco o modificado por otra versión. No agregues los proyectos de nuevo: eso no recupera el historial.',
     stepDoctor: 'En una terminal, mira la causa con',
     stepBackup:
-      'Si el archivo está dañado, guarda una copia y restaura el backup indicado en el resultado.',
+      'Si el archivo está dañado, guarda una copia. El resultado del comando dice si hay una copia automática para usar en su lugar.',
+    failedAgain: 'Todavía no funcionó. No se cambió nada.',
     stepRestart: 'Reinicia Nexus e inténtalo de nuevo.',
     unreachableExplain:
       'Nexus no respondió como se esperaba. Comprueba que siga abierto en el equipo e inténtalo de nuevo.',
@@ -3784,6 +3785,8 @@ export const es = {
   },
 
   flow: {
+    draftOutdated:
+      'El plan cambió en otra pantalla. Se descartaron las ediciones que no habías guardado.',
     saveConflict:
       'El plan se modificó en otro lugar, así que tus cambios no se guardaron. Copia lo que necesites y abre el plan de nuevo.',
     maestroSection: 'Ejecutar con Maestro',
@@ -3937,7 +3940,7 @@ export const es = {
       state: 'Estado',
       actions: 'Acciones',
       draft: 'Borrador',
-      approved: 'Aprobado, no ejecutado',
+      approved: 'Aprobado, listo para ejecutar',
       byMaestro: 'Lo ejecuta Maestro.',
       deleteNamed: 'Eliminar {{title}}',
       runOf: 'Ejecución {{id}}',
@@ -4213,13 +4216,15 @@ export const es = {
       verified_work_receipt: 'Resultado verificado de una etapa',
     },
     runAgent: 'Agente de esta ejecución',
-    deliveryTitle: 'Falta aplicarlo en tu proyecto',
+    deliveryTitle: 'Dónde está el resultado',
+    deliveryIncomplete:
+      'El cambio es grande y esta lista muestra solo una parte. El comando trae todo lo que está en la carpeta del resultado.',
     deliveryNotApplied:
-      'El código está listo en una carpeta aparte. La carpeta del proyecto todavía no cambió.',
+      'El código está listo en una carpeta separada. Nexus no cambia la carpeta del proyecto: tú eliges cuándo traer los cambios.',
     deliveryFolder: 'Carpeta con el resultado',
     deliveryApply: 'Comando para traer los cambios',
     deliveryApplyHint:
-      'Revisa los archivos antes. El comando cambia la carpeta del proyecto y no crea un commit.',
+      'Revisa los archivos antes y haz un commit de lo que no hayas guardado en el proyecto. El comando trae solo los archivos de la lista y no crea un commit. Si el proyecto cambió en los mismos lugares, Git marca los conflictos dentro de los archivos.',
     copyFolder: 'Copiar carpeta',
     copyCommand: 'Copiar comando',
     reason: {

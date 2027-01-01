@@ -1,4 +1,11 @@
 {
+  "flow.phase.diagnosis": "Diagnóstico",
+  "flow.phase.planning": "Planificación",
+  "flow.phase.architecture": "Arquitectura",
+  "flow.phase.implementation": "Implementación",
+  "flow.phase.review": "Revisión",
+  "flow.phase.security_review": "Revisión de seguridad",
+  "flow.phase.verification": "Verificación",
   "hud.agent_finished": "terminó la tarea",
   "hud.agent_error": "se detuvo con un error",
   "hud.open_to_review": "Abre Nexus para revisar el resultado.",

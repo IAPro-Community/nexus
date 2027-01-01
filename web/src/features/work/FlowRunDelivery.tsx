@@ -27,7 +27,7 @@ export const FlowRunDelivery: React.FC<{ delivery: FlowDelivery }> = ({ delivery
   return (
     <div data-testid="flow-run-delivery">
       <SettingsCard title={t('flowRun.deliveryTitle')}>
-        <InlineAlert tone="warning">{t('flowRun.deliveryNotApplied')}</InlineAlert>
+        <InlineAlert tone="info">{t('flowRun.deliveryNotApplied')}</InlineAlert>
         <div className={styles.fact}>
           <h3>{t('flowRun.deliveryFolder')}</h3>
           <code>{delivery.folder}</code>
@@ -35,6 +35,7 @@ export const FlowRunDelivery: React.FC<{ delivery: FlowDelivery }> = ({ delivery
         <div className={styles.fact}>
           <h3>{t('flowRun.files')}</h3>
           <code>{delivery.files.join('\n')}</code>
+          {delivery.incomplete ? <p>{t('flowRun.deliveryIncomplete')}</p> : null}
         </div>
         {delivery.command ? (
           <div className={styles.fact}>
