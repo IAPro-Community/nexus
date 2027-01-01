@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, InlineAlert } from '../../design-system';
 import { SettingsCard } from '../../shared/SettingsCard';
 import styles from './FlowEditor.module.scss';
-import type { FlowDelivery } from './flowRunDelivery';
+import type { FlowDelivery } from './flowDelivery';
 
 /** Where the finished code is, because the project itself was not changed. */
 export const FlowRunDelivery: React.FC<{ delivery: FlowDelivery }> = ({ delivery }) => {

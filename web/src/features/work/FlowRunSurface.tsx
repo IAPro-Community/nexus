@@ -10,7 +10,7 @@ import { FeatureTour } from './FeatureTour';
 import styles from './FlowEditor.module.scss';
 import { FlowRunDecision } from './FlowRunDecision';
 import { FlowRunDelivery } from './FlowRunDelivery';
-import { flowDelivery } from './flowRunDelivery';
+import { flowDelivery } from './flowDelivery';
 import { FlowRunHeader } from './FlowRunHeader';
 import { packageRunState } from './flowRunModel';
 import { providerIssuePattern, readMissionTeamSelection, toneFor } from './flowRunPresentation';

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 import type { MissionRun } from '../../types';
-import { flowDelivery } from './flowRunDelivery';
+import { flowDelivery } from './flowDelivery';
 
 const run = (extra: object) => ({ state: 'COMPLETED_VERIFIED', ...extra }) as unknown as MissionRun;
 
