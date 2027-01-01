@@ -54,21 +54,25 @@ type privateView struct {
 	args []string
 	// hidden are the folders shown empty.
 	hidden []string
-	// assembled are the folders shown without their credentials.
+	// assembled are the folders shown without their credentials and sockets.
 	assembled []string
-	emptyDir  string
+	// socketsFirst come before args, and socketsLast after the folders of the
+	// launch, which bring their own sockets.
+	socketsFirst, socketsLast []string
 }
 
 // hidePrivatePaths hides the private paths. inPlace covers the files where they
 // are instead of assembling their folders, which would take the write access
-// away from a workspace that contains them.
-func hidePrivatePaths(executables []string, inPlace bool) (*privateView, error) {
+// away from a workspace that contains them. opened are the folders of the launch
+// and keep is a socket that it needs.
+func hidePrivatePaths(executables []string, inPlace bool, opened []string, keep string) (*privateView, error) {
 	empty, err := emptyFile()
 	if err != nil {
 		return nil, err
 	}
-	view := &privateView{emptyDir: filepath.Join(filepath.Dir(empty), "empty.d")}
-	if err := os.MkdirAll(view.emptyDir, 0o700); err != nil {
+	view := &privateView{}
+	emptyDir := filepath.Join(filepath.Dir(empty), "empty.d")
+	if err := os.MkdirAll(emptyDir, 0o700); err != nil {
 		return nil, fmt.Errorf("hide private files: %w", err)
 	}
 	var dirs, files []string
@@ -91,8 +95,24 @@ func hidePrivatePaths(executables []string, inPlace bool) (*privateView, error) 
 			view.hidden = append(view.hidden, resolved)
 		}
 	}
-	if !inPlace {
-		view.args, files, view.assembled = assembleFolders(home, files, view.hidden, empty)
+	var sockets []string
+	for _, path := range listeningSockets(keep) {
+		switch {
+		case insideAny(path, opened):
+			view.socketsLast = append(view.socketsLast, coverSocket(path, keep, "")...)
+		case !insideAny(path, append([]string{"/tmp", "/dev", "/proc"}, view.hidden...)):
+			sockets = append(sockets, path)
+		}
+	}
+	var covered []string
+	if inPlace {
+		files, covered = nil, files
+	}
+	assembly := assembleFolders(home, files, sockets, view.hidden, opened, empty)
+	files = append(covered, assembly.files...)
+	view.args, view.assembled = assembly.args, assembly.folders
+	for _, path := range assembly.firstSockets {
+		view.socketsFirst = append(view.socketsFirst, coverSocket(path, keep, emptyDir)...)
 	}
 	// Inside the assembled folders, so after them.
 	for _, dir := range view.hidden {
@@ -108,6 +128,9 @@ func hidePrivatePaths(executables []string, inPlace bool) (*privateView, error) 
 	}
 	for _, executable := range executables {
 		view.args = append(view.args, reopenExecutableArgs(executable, view.hidden)...)
+	}
+	for _, path := range assembly.lateSockets {
+		view.args = append(view.args, coverSocket(path, keep, "")...)
 	}
 	return view, nil
 }
@@ -152,56 +175,55 @@ func reopenExecutableArgs(executable string, hidden []string) []string {
 	return args
 }
 
-// newSocketAge is how long a socket of a read-only folder must exist to be
-// covered. bwrap refuses to start when one disappears while it mounts, and the
-// sockets that come and go are new ones. A socket created there after the launch
-// is not covered either.
+// newSocketAge is how long a socket or folder must exist to be expected to last.
 var newSocketAge = time.Minute
 
-// socketCoverArgs covers the sockets that other programs keep in folders that
-// stay visible. A profile home, for example, can hold the control socket of a
-// provider that runs without a sandbox. The first covers come before every other
-// mount, so that little time passes, and the last after the folders of the
-// launch, which bring their own sockets.
-func (v *privateView) socketCoverArgs(opened []string, keep string) (first, last []string) {
+func newSocket(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && time.Since(info.ModTime()) < newSocketAge
+}
+
+func newFolder(path string) bool {
+	created, ok := creationTime(path)
+	return ok && time.Since(created) < newSocketAge
+}
+
+// listeningSockets are the sockets in files where the programs of the machine
+// accept connections. A profile home, for example, can hold the control socket of
+// a provider that runs without a sandbox. One created after the launch, in a
+// folder that is not assembled, is not covered.
+func listeningSockets(keep string) []string {
 	file, err := os.Open("/proc/net/unix")
 	if err != nil {
-		return nil, nil
+		return nil
 	}
 	defer file.Close()
-	hidden := append([]string{"/tmp", "/dev", "/proc"}, v.hidden...)
-	seen := map[string]bool{}
+	var sockets []string
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
 		path := listeningSocketPath(scanner.Text())
-		if path == "" || path == keep || seen[path] {
+		if path == "" || path == keep || slices.Contains(sockets, path) {
 			continue
 		}
-		seen[path] = true
-		folder := filepath.Dir(path)
 		// A folder reached through a link was already handled by its real path.
 		if resolved, err := filepath.EvalSymlinks(path); err != nil || resolved != path {
 			continue
 		}
-		info, err := os.Lstat(path)
-		if err != nil || info.Mode()&os.ModeSocket == 0 {
-			continue
-		}
-		if insideAny(path, opened) {
-			last = append(last, "--ro-bind-try", throughFolder(folder, "/dev/null"), path)
-			continue
-		}
-		if insideAny(path, hidden) || slices.Contains(v.assembled, folder) || seen[folder] || time.Since(info.ModTime()) < newSocketAge {
-			continue
-		}
-		if folder != filepath.Dir(keep) && onlySockets(folder) {
-			seen[folder] = true
-			first = append(first, "--ro-bind-try", throughFolder(folder, v.emptyDir), folder)
-		} else {
-			first = append(first, "--ro-bind-try", throughFolder(folder, "/dev/null"), path)
+		if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSocket != 0 {
+			sockets = append(sockets, path)
 		}
 	}
-	return first, last
+	return sockets
+}
+
+// coverSocket covers a socket in place, or its folder with emptyDir when there is
+// nothing else in it.
+func coverSocket(path, keep, emptyDir string) []string {
+	folder := filepath.Dir(path)
+	if emptyDir != "" && folder != filepath.Dir(keep) && onlySockets(folder) {
+		return []string{"--ro-bind-try", throughFolder(folder, emptyDir), folder}
+	}
+	return []string{"--ro-bind-try", throughFolder(folder, "/dev/null"), path}
 }
 
 // throughFolder names target by a route that only exists while folder does, so

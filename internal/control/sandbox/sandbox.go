@@ -29,6 +29,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -240,7 +241,9 @@ type SandboxOptions struct {
 	BridgeSocket string
 }
 
-func workspaceContainsHome(workspace string) bool {
+// workspaceContainsPrivateFiles is true for the home, for a folder above it and
+// for the folder of a provider, such as ~/.claude.
+func workspaceContainsPrivateFiles(workspace string) bool {
 	home, err := filepath.EvalSymlinks(config.BaseHome())
 	if err != nil {
 		return false
@@ -248,7 +251,9 @@ func workspaceContainsHome(workspace string) bool {
 	if resolved, err := filepath.EvalSymlinks(workspace); err == nil {
 		workspace = resolved
 	}
-	return insideAny(home, []string{workspace})
+	return slices.ContainsFunc(privateHomeFiles, func(file string) bool {
+		return insideAny(filepath.Join(home, file), []string{workspace})
+	})
 }
 
 // launchedFiles are the programs to keep visible. The first argument counts only
@@ -353,20 +358,19 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 			mounts = append(mounts, mount)
 			opened = append(opened, mount.Path)
 		}
-		// A workspace that contains the home comes first, so that the private
-		// paths are hidden inside it too.
-		containsHome := workspaceContainsHome(absWorkspace)
-		private, err := hidePrivatePaths(launchedFiles(helperExe, providerBinary, providerArgs), containsHome)
+		// A workspace that contains private files comes first, so that they are
+		// hidden inside it too.
+		containsPrivate := workspaceContainsPrivateFiles(absWorkspace)
+		private, err := hidePrivatePaths(launchedFiles(helperExe, providerBinary, providerArgs), containsPrivate, opened, bridgeSocket)
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		socketsFirst, socketsLast := private.socketCoverArgs(opened, bridgeSocket)
-		args = append(args, socketsFirst...)
+		args = append(args, private.socketsFirst...)
 		workspaceMount := []string{"--ro-bind", absWorkspace, absWorkspace}
 		if mode == SandboxWorkspaceWrite {
 			workspaceMount[0] = "--bind"
 		}
-		if containsHome {
+		if containsPrivate {
 			args = append(args, workspaceMount...)
 		}
 		args = append(args, private.args...)
@@ -382,10 +386,10 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 				args = append(args, "--ro-bind", mount.Path, mount.Path)
 			}
 		}
-		if !containsHome {
+		if !containsPrivate {
 			args = append(args, workspaceMount...)
 		}
-		args = append(args, socketsLast...)
+		args = append(args, private.socketsLast...)
 		for _, dir := range private.assembled {
 			if !insideAny(dir, opened) {
 				args = append(args, "--remount-ro", dir)

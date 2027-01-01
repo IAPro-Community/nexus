@@ -1,10 +1,10 @@
 package sandbox
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -21,11 +21,41 @@ import (
 // maxAssembledEntries keeps the launch fast.
 const maxAssembledEntries = 400
 
-// assembleFolders returns the mounts of the folders that hold the files, and the
-// files that have to be covered in place, because their folder is too large or
-// is the home. A missing file counts: signing in may create it.
-func assembleFolders(home string, files, hidden []string, empty string) (args, inPlace, folders []string) {
-	secrets := map[string][]string{}
+// folderPlan is what must not appear in a folder.
+type folderPlan struct {
+	secrets []string
+	// omitted are the entries left out because of the sockets they hold.
+	omitted []string
+	sockets []string
+}
+
+// folderAssembly is the result of planning all the folders together.
+type folderAssembly struct {
+	args []string
+	// folders are the ones assembled.
+	folders []string
+	// files and lateSockets have to be covered in place, after args: their
+	// folder is the home, is too large or contains what the launch opens.
+	files       []string
+	lateSockets []string
+	// firstSockets are covered in place before every other mount.
+	firstSockets []string
+}
+
+// assembleFolders plans the folders that hold the files and those of the sockets
+// that cannot be covered in place. bwrap refuses to start when a socket
+// disappears before it is covered, and the ones that come and go are new; and a
+// cover made before the folder around it is assembled would be undone. A missing
+// file counts: signing in may create it.
+func assembleFolders(home string, files, sockets, hidden, opened []string, empty string) folderAssembly {
+	var result folderAssembly
+	plans := map[string]*folderPlan{}
+	plan := func(folder string) *folderPlan {
+		if plans[folder] == nil {
+			plans[folder] = &folderPlan{}
+		}
+		return plans[folder]
+	}
 	if resolved, err := filepath.EvalSymlinks(home); err == nil {
 		home = resolved
 	}
@@ -36,38 +66,60 @@ func assembleFolders(home string, files, hidden []string, empty string) (args, i
 		}
 		path = filepath.Join(folder, filepath.Base(path))
 		if target, err := filepath.EvalSymlinks(path); err == nil && target != path {
-			inPlace = append(inPlace, target)
+			result.files = append(result.files, target)
 			continue
 		}
 		if folder == home {
-			inPlace = append(inPlace, path)
+			result.files = append(result.files, path)
 			continue
 		}
-		if secrets[folder] == nil {
-			folders = append(folders, folder)
-		}
-		secrets[folder] = append(secrets[folder], filepath.Base(path))
+		plan(folder).secrets = append(plan(folder).secrets, filepath.Base(path))
 	}
-	// A folder comes before the ones inside it, which are mounted over it.
-	sort.Strings(folders)
+	// The folders with credentials come first, so that they fit in the limit.
+	order := slices.Sorted(maps.Keys(plans))
+	withSecrets := slices.Clone(order)
+	for _, path := range sockets {
+		folder, name := filepath.Dir(path), filepath.Base(path)
+		if !insideAny(folder, withSecrets) && !newSocket(path) {
+			result.firstSockets = append(result.firstSockets, path)
+			continue
+		}
+		for !slices.Contains(withSecrets, folder) && newFolder(folder) {
+			folder, name = filepath.Dir(folder), filepath.Base(folder)
+		}
+		if insideAny(home, []string{folder}) || slices.ContainsFunc(opened, func(dir string) bool { return insideAny(dir, []string{folder}) }) {
+			result.lateSockets = append(result.lateSockets, path)
+			continue
+		}
+		if plans[folder] == nil {
+			order = append(order, folder)
+		}
+		plan(folder).omitted = append(plan(folder).omitted, name)
+		plan(folder).sockets = append(plan(folder).sockets, path)
+	}
 	entries := 0
-	assembled := folders[:0]
-	for _, folder := range folders {
-		mounts, count, ok := assembleFolder(folder, secrets[folder], empty)
+	mounts := map[string][]string{}
+	for _, folder := range order {
+		args, count, ok := assembleFolder(folder, plans[folder], empty)
 		if !ok || entries+count > maxAssembledEntries {
-			for _, name := range secrets[folder] {
-				inPlace = append(inPlace, filepath.Join(folder, name))
+			for _, name := range plans[folder].secrets {
+				result.files = append(result.files, filepath.Join(folder, name))
 			}
+			result.lateSockets = append(result.lateSockets, plans[folder].sockets...)
 			continue
 		}
 		entries += count
-		args = append(args, mounts...)
-		assembled = append(assembled, folder)
+		mounts[folder] = args
 	}
-	return args, inPlace, assembled
+	// A folder comes before the ones inside it, which are mounted over it.
+	result.folders = slices.Sorted(maps.Keys(mounts))
+	for _, folder := range result.folders {
+		result.args = append(result.args, mounts[folder]...)
+	}
+	return result
 }
 
-func assembleFolder(folder string, secrets []string, empty string) (args []string, count int, ok bool) {
+func assembleFolder(folder string, plan *folderPlan, empty string) (args []string, count int, ok bool) {
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		return nil, 0, false
@@ -76,9 +128,10 @@ func assembleFolder(folder string, secrets []string, empty string) (args []strin
 	for _, entry := range entries {
 		path := filepath.Join(folder, entry.Name())
 		switch {
-		case slices.Contains(secrets, entry.Name()):
+		case slices.Contains(plan.secrets, entry.Name()):
 			args = append(args, "--ro-bind", empty, path)
-		case copyOfSecret(entry.Name(), secrets):
+		case copyOfSecret(entry.Name(), plan.secrets):
+		case slices.Contains(plan.omitted, entry.Name()):
 		case entry.Type()&os.ModeSocket != 0:
 		case entry.Type()&os.ModeSymlink != 0:
 			if target, err := os.Readlink(path); err == nil {
@@ -99,7 +152,8 @@ func copyOfSecret(name string, secrets []string) bool {
 
 // installRoot is the folder that a program in a hidden folder needs to run: its
 // package tree or the version that holds its bin folder. It is the program
-// itself when that folder is the hidden one.
+// itself when that folder is the hidden one or a home, such as the one of another
+// account, which holds much more than the program.
 func installRoot(executable string, hidden []string) string {
 	root := executable
 	if before, _, ok := strings.Cut(executable, "/node_modules/"); ok {
@@ -112,5 +166,16 @@ func installRoot(executable string, hidden []string) string {
 			return executable
 		}
 	}
+	if strings.HasPrefix(filepath.Base(root), ".") || looksLikeHome(root) {
+		return executable
+	}
 	return root
+}
+
+func looksLikeHome(folder string) bool {
+	return slices.ContainsFunc(slices.Concat(privateHomeDirs, privateHomeFiles), func(entry string) bool {
+		first, _, _ := strings.Cut(entry, "/")
+		_, err := os.Lstat(filepath.Join(folder, first))
+		return err == nil
+	})
 }

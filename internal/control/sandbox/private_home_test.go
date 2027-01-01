@@ -56,6 +56,31 @@ func (h *sandboxHome) command(workspace, path, binary string, args ...string) (*
 	return cmd, &out
 }
 
+// listen opens a socket where another program would accept connections.
+func (h *sandboxHome) listen(parts ...string) (string, net.Listener) {
+	h.t.Helper()
+	path := h.write("", parts...)
+	if err := os.Remove(path); err != nil {
+		h.t.Fatal(err)
+	}
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.t.Cleanup(func() { _ = listener.Close() })
+	return path, listener
+}
+
+// seen runs a script in the sandbox and returns what it printed.
+func (h *sandboxHome) seen(workspace, script string) string {
+	h.t.Helper()
+	cmd, out := h.command(workspace, "/usr/bin:/bin", "/bin/sh", "-c", script)
+	if err := cmd.Run(); err != nil {
+		h.t.Fatalf("the mission did not start: %v\n%s", err, out)
+	}
+	return out.String()
+}
+
 func waitForFile(t *testing.T, path string) {
 	t.Helper()
 	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
@@ -153,21 +178,9 @@ func TestBwrapSandboxDoesNotReopenAPathGivenAsArgument(t *testing.T) {
 func TestBwrapSandboxStartsWhenASocketDisappears(t *testing.T) {
 	coverNewSockets(t)
 	home := newSandboxHome(t)
-	listen := func(parts ...string) (string, net.Listener) {
-		path := home.write("", parts...)
-		if err := os.Remove(path); err != nil {
-			t.Fatal(err)
-		}
-		listener, err := net.Listen("unix", path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return path, listener
-	}
-	_, alone := listen("a", "x.sock")
-	gone, folder := listen("b", "c", "x.sock")
-	kept, stays := listen("e", "x.sock")
-	defer stays.Close()
+	_, alone := home.listen("a", "x.sock")
+	gone, folder := home.listen("b", "c", "x.sock")
+	kept, _ := home.listen("e", "x.sock")
 	cmd, out := home.command(physicalTempDir(t), "/usr/bin:/bin", "/bin/sh", "-c", "[ -S "+kept+" ] && echo socket; echo ABRIU")
 	_ = alone.Close()
 	_ = folder.Close()
@@ -176,6 +189,73 @@ func TestBwrapSandboxStartsWhenASocketDisappears(t *testing.T) {
 	}
 	if err := cmd.Run(); err != nil || strings.TrimSpace(out.String()) != "ABRIU" {
 		t.Fatalf("the mission must start without the sockets: %v\n%s", err, out)
+	}
+}
+
+// The folder is mounted again without its credential, which must not bring back a
+// socket that is deeper in it.
+func TestBwrapSandboxHidesASocketBelowTheFolderOfAProvider(t *testing.T) {
+	coverNewSockets(t)
+	home := newSandboxHome(t)
+	home.write("x", ".codex", "auth.json")
+	log := home.write("registro", ".codex", "control", "log.txt")
+	path, _ := home.listen(".codex", "control", "a.sock")
+	alone, _ := home.listen(".codex", "daemon", "b.sock")
+	out := home.seen(physicalTempDir(t), "ls "+path+" "+alone+"; cat "+log+"; true")
+	if strings.Contains(out, path+"\n") || strings.Contains(out, alone+"\n") || !strings.Contains(out, "registro") {
+		t.Fatalf("the sockets must be hidden and the rest of the folder visible:\n%s", out)
+	}
+}
+
+// A socket that has just been created may disappear at any moment, so its folder
+// is mounted without it: the mission starts either way and never reaches it.
+func TestBwrapSandboxHidesASocketThatHasJustBeenCreated(t *testing.T) {
+	home := newSandboxHome(t)
+	note := home.write("nota", ".omp", "run", "nota.txt")
+	age := newSocketAge
+	newSocketAge = time.Second
+	t.Cleanup(func() { newSocketAge = age })
+	time.Sleep(1100 * time.Millisecond)
+	stays, _ := home.listen(".omp", "run", "a.sock")
+	deep, _ := home.listen(".omp", "run", "new", "b.sock")
+	_, goes := home.listen(".omp", "run", "c.sock")
+	gone, closed := home.listen(".omp", "run", "other", "d.sock")
+	script := "for s in " + stays + " " + deep + "; do [ -S $s ] && echo socket; done; cat " + note
+	cmd, out := home.command(physicalTempDir(t), "/usr/bin:/bin", "/bin/sh", "-c", script)
+	_, _ = goes.Close(), closed.Close()
+	if err := os.RemoveAll(filepath.Dir(gone)); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Run(); err != nil || out.String() != "nota" {
+		t.Fatalf("the mission must start without the sockets: %v\n%s", err, out)
+	}
+}
+
+func TestBwrapSandboxHidesTheCredentialsOfAProviderFolderUsedAsWorkspace(t *testing.T) {
+	home := newSandboxHome(t)
+	home.write("SEGREDO", ".claude", ".credentials.json")
+	home.write("SEGREDO", ".codex", "auth.json")
+	home.write("comando", ".claude", "commands", "a.md")
+	out := home.seen(filepath.Join(home.dir, ".claude"), "cat .credentials.json ../.codex/auth.json commands/a.md; echo x > commands/b.md && echo gravou")
+	if strings.Contains(out, "SEGREDO") || !strings.Contains(out, "comando") || !strings.Contains(out, "gravou") {
+		t.Fatalf("the credential must stay hidden and the workspace writable:\n%s", out)
+	}
+}
+
+// Another account may hold the program, never what else is in its home.
+func TestBwrapSandboxDoesNotReopenTheHomeOfAnotherAccount(t *testing.T) {
+	home := newSandboxHome(t)
+	other := []string{"d", "profiles", "claude", "other", "home"}
+	in := func(content string, parts ...string) string {
+		return home.write(content, append(append([]string{}, other...), parts...)...)
+	}
+	secret := in("SEGREDO", ".local", "share", "opencode", "auth.json")
+	for _, program := range []string{in("#!/bin/sh\necho ABRIU; cat "+secret+"\n", ".local", "bin", "ia"), in("#!/bin/sh\necho ABRIU; cat "+secret+"\n", "bin", "ia")} {
+		cmd, out := home.command(physicalTempDir(t), "/usr/bin:/bin", program)
+		_ = cmd.Run()
+		if !strings.Contains(out.String(), "ABRIU") || strings.Contains(out.String(), "SEGREDO") {
+			t.Fatalf("%s must run without the rest of the home:\n%s", program, out)
+		}
 	}
 }
 
