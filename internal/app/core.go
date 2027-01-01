@@ -75,6 +75,7 @@ func NewCore(cfg CoreConfig) (*Core, error) {
 
 // Start launches the Nexus Control API server and signals Ready() when listening.
 func (c *Core) Start(ctx context.Context) error {
+	web.HoldTunnelToken() // before any child process can inherit it
 	if !c.cfg.ManagerInternal {
 		nexus.Default().StartQuotaMonitor(ctx)
 		nexus.Default().StartCapacityMonitor(ctx)

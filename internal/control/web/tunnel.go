@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
@@ -482,6 +483,29 @@ const (
 	tunnelHostnameEnv = "NEXUS_TUNNEL_HOSTNAME"
 )
 
+// heldTunnelToken keeps the token after it leaves the environment.
+var heldTunnelToken atomic.Pointer[string]
+
+// HoldTunnelToken moves the tunnel token out of the environment of this process.
+// Agents and terminals inherit that environment, and this credential publishes
+// an address on behalf of the owner. Call it once, before starting the server.
+func HoldTunnelToken() {
+	if token := strings.TrimSpace(os.Getenv(tunnelTokenEnv)); token != "" {
+		heldTunnelToken.Store(&token)
+		_ = os.Unsetenv(tunnelTokenEnv)
+	}
+}
+
+func tunnelTokenFromEnv() string {
+	if token := strings.TrimSpace(os.Getenv(tunnelTokenEnv)); token != "" {
+		return token
+	}
+	if held := heldTunnelToken.Load(); held != nil {
+		return *held
+	}
+	return ""
+}
+
 // NamedTunnelConfig describes a Cloudflare Named Tunnel: a stable public
 // hostname backed by a token minted in the Cloudflare dashboard. The hostname
 // is what makes a paired phone's PWA survive restarts.
@@ -529,7 +553,7 @@ func ValidateNamedTunnelHostname(raw string) (string, error) {
 // NamedTunnelConfigFromEnv reads the optional named-tunnel configuration.
 // Absent or partial configuration falls back to the saved config or Quick Tunnel.
 func NamedTunnelConfigFromEnv() (NamedTunnelConfig, bool) {
-	token := strings.TrimSpace(os.Getenv(tunnelTokenEnv))
+	token := tunnelTokenFromEnv()
 	host := strings.TrimSpace(os.Getenv(tunnelHostnameEnv))
 	if token == "" || host == "" {
 		return NamedTunnelConfig{}, false

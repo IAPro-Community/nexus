@@ -155,7 +155,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		if opts.RemotePresence != nil || opts.RemoteConnect != nil || opts.RemoteConnectOwner != nil {
 			return nil, errors.New("manager internal mode cannot start remote presence or Remote Connect")
 		}
-		if opts.TunnelHost != "" || remoteOriginConfigured() || os.Getenv("NEXUS_TUNNEL_TOKEN") != "" || os.Getenv("NEXUS_TUNNEL_HOSTNAME") != "" {
+		if opts.TunnelHost != "" || remoteOriginConfigured() || tunnelTokenFromEnv() != "" || os.Getenv("NEXUS_TUNNEL_HOSTNAME") != "" {
 			return nil, errors.New("manager internal mode cannot run with a public tunnel or remote origin")
 		}
 		var err error

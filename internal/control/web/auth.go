@@ -1060,7 +1060,7 @@ func (a *AuthManager) newSessionLocked(exposure ExposureMode) (*Session, bool) {
 // ExchangeAccessCode authenticates a remote browser that typed the short
 // pairing code displayed next to the tunnel QR link. The code inherits the
 // invitation's host binding, TTL and single-use semantics. Repeated failures
-// trip a global brute-force guard that revokes every pending invitation.
+// trip a global brute-force guard that retires every pending code.
 func (a *AuthManager) ExchangeAccessCode(code, host string) (*Session, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -1085,9 +1085,14 @@ func (a *AuthManager) ExchangeAccessCode(code, host string) (*Session, bool) {
 	if matchedToken == "" {
 		a.accessCodeFailures++
 		if a.accessCodeFailures >= accessCodeMaxFailures {
-			// Destroy every pending invitation so guessing cannot continue;
-			// the owner issues a fresh invite from Settings.
-			a.remoteInvitations = nil
+			// Retire the typed codes so guessing cannot continue. The links stay:
+			// they carry 256 random bits, and anyone who knows the address could
+			// otherwise stop the owner from pairing at all.
+			for token, grant := range a.remoteInvitations {
+				grant.AccessCode = ""
+				a.remoteInvitations[token] = grant
+			}
+			a.accessCodeFailures = 0
 		}
 		return nil, false
 	}

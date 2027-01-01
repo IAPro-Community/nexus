@@ -124,8 +124,8 @@ func TestExchangeAccessCodeRequiresActiveTunnel(t *testing.T) {
 	}
 }
 
-func TestExchangeAccessCodeBruteForceGuardRevokesInvitations(t *testing.T) {
-	auth, _, code := newAccessCodeFixture(t, "example.trycloudflare.com")
+func TestExchangeAccessCodeBruteForceGuardRetiresCodesAndKeepsLinks(t *testing.T) {
+	auth, token, code := newAccessCodeFixture(t, "example.trycloudflare.com")
 	defer func() { auth.SetTunnelActive(false) }()
 	for i := 0; i < accessCodeMaxFailures; i++ {
 		if _, ok := auth.ExchangeAccessCode("ZZZZZZZZ", "example.trycloudflare.com"); ok {
@@ -134,6 +134,19 @@ func TestExchangeAccessCodeBruteForceGuardRevokesInvitations(t *testing.T) {
 	}
 	if sess, ok := auth.ExchangeAccessCode(code, "example.trycloudflare.com"); ok || sess != nil {
 		t.Fatal("after the failure cap, even the real code must be revoked")
+	}
+	if sess, ok := auth.ExchangeAccessCode("", "example.trycloudflare.com"); ok || sess != nil {
+		t.Fatal("a retired code must not match an empty one")
+	}
+	_, next, err := auth.IssueTunnelInvitation("example.trycloudflare.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := auth.ExchangeAccessCode(next, "example.trycloudflare.com"); !ok {
+		t.Fatal("a code issued after the cap must work")
+	}
+	if grant, ok := auth.remoteInvitations[token]; !ok || grant.AccessCode != "" {
+		t.Fatal("strangers guessing codes must not cancel the link of the owner")
 	}
 }
 
