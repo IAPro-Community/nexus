@@ -1111,6 +1111,7 @@ export const en = {
     },
   },
   agents: {
+    seemsToNeedYou: 'Seems to wait for you',
     filterLabel: 'Filter by status',
     filter: {
       all: 'All',

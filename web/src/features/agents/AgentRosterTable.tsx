@@ -76,7 +76,9 @@ export const AgentRosterTable: React.FC<{
             const parking = parkingStatusKey(terminalOpen, action === 'stop');
             const badge =
               row.bucket === 'needsYou' ? (
-                <Badge tone="warning">{t('agents.needsYou')}</Badge>
+                <Badge tone="warning">
+                  {t(row.guessed ? 'agents.seemsToNeedYou' : 'agents.needsYou')}
+                </Badge>
               ) : (
                 <Badge tone={agentStatusTone(status)}>{translateStatus(status)}</Badge>
               );

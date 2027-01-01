@@ -26,13 +26,19 @@ describe('rosterRow', () => {
       action: 'stop',
     });
     expect(
-      rosterRow(agent('a', 'WORKING'), [session('a', { attention_kind: 'working' })]).bucket,
+      rosterRow(agent('a', 'WORKING'), [
+        session('a', { attention_kind: 'working', attention_source: 'SIGNALLED' }),
+      ]).bucket,
     ).toBe('working');
   });
 
   it('does not infer status from the text of the current task', () => {
     const row = rosterRow(agent('a', 'WORKING'), [
-      session('a', { attention_kind: 'working', last_task_summary: 'FAILED: still checking' }),
+      session('a', {
+        attention_kind: 'working',
+        attention_source: 'AUTHORITATIVE',
+        last_task_summary: 'FAILED: still checking',
+      }),
     ]);
     expect(row).toMatchObject({ bucket: 'working', status: 'WORKING' });
   });
@@ -53,6 +59,20 @@ describe('rosterRow', () => {
     expect(
       rosterRow(agent('a', 'WORKING'), [{ ...asking, attention_submitted_revision: 2 }]),
     ).toMatchObject({ bucket: 'active', task: 'Migração', answered: true });
+  });
+
+  it('says a question read on the screen only seems to wait', () => {
+    const question = {
+      attention_kind: 'needs_user' as const,
+      prompt_kind: 'yn' as const,
+      attention_context: 'Posso aplicar?',
+    };
+    expect(
+      rosterRow(agent('a'), [session('a', { ...question, attention_source: 'INFERRED' })]),
+    ).toMatchObject({ bucket: 'needsYou', guessed: true });
+    expect(
+      rosterRow(agent('a'), [session('a', { ...question, attention_source: 'SIGNALLED' })]),
+    ).toMatchObject({ bucket: 'needsYou', guessed: false });
   });
 
   it('keeps the account and folder of the last session of a stopped agent', () => {

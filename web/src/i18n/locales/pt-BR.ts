@@ -1118,6 +1118,7 @@ export const ptBR = {
     },
   },
   agents: {
+    seemsToNeedYou: 'Parece esperar você',
     filterLabel: 'Filtrar por situação',
     filter: {
       all: 'Todos',

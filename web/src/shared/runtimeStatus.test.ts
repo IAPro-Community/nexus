@@ -8,8 +8,21 @@ const runtime = (extra: Partial<RuntimeSession>) =>
 describe('runtimeStatus', () => {
   it('only says working with evidence of work', () => {
     expect(runtimeStatus(runtime({}))).toBe('ACTIVE');
-    expect(runtimeStatus(runtime({ attention_kind: 'working' }))).toBe('WORKING');
+    const reported = { attention_source: 'SIGNALLED' as const };
+    expect(runtimeStatus(runtime({ ...reported, attention_kind: 'working' }))).toBe('WORKING');
     expect(runtimeStatus(runtime({ state: 'STOPPING' }))).toBe('STOPPING');
+  });
+
+  it('does not take a state from what was only read on the screen', () => {
+    for (const kind of ['working', 'completed', 'error', 'idle'] as const) {
+      expect(runtimeStatus(runtime({ attention_kind: kind, attention_source: 'INFERRED' }))).toBe(
+        'ACTIVE',
+      );
+      expect(runtimeStatus(runtime({ attention_kind: kind }))).toBe('ACTIVE');
+    }
+    expect(
+      runtimeStatus(runtime({ attention_kind: 'completed', attention_source: 'AUTHORITATIVE' })),
+    ).toBe('COMPLETED');
   });
 
   it('stops waiting once the current question was answered', () => {

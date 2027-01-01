@@ -1,6 +1,6 @@
 import { isLiveRuntimeState } from '../../nexus/agentTerminalModel';
 import { asArray } from '../../lib/safeArray';
-import { waitsForAnswer } from '../../shared/runtimeStatus';
+import { runtimeStatus, waitsForAnswer } from '../../shared/runtimeStatus';
 import type {
   Agent,
   ChangeCollisionsReport,
@@ -27,7 +27,7 @@ export function projectActivity(projectId: string, runtimes: RuntimeSession[]) {
   );
   return {
     waiting: live.filter(waitsForAnswer).length,
-    working: live.filter((runtime) => runtime.attention_kind === 'working').length,
+    working: live.filter((runtime) => runtimeStatus(runtime) === 'WORKING').length,
   };
 }
 

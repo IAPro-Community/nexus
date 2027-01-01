@@ -1127,6 +1127,7 @@ export const es = {
     },
   },
   agents: {
+    seemsToNeedYou: 'Parece esperarte',
     filterLabel: 'Filtrar por estado',
     filter: {
       all: 'Todos',

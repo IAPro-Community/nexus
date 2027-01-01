@@ -20,7 +20,9 @@ describe('project rows', () => {
         attention_context: 'Continue?',
         prompt_kind: 'yn',
       }),
-      runtime({ runtime_id: '2', attention_kind: 'working' }),
+      runtime({ runtime_id: '2', attention_kind: 'working', attention_source: 'SIGNALLED' }),
+      // Words read on the screen do not make anyone "working".
+      runtime({ runtime_id: '6', attention_kind: 'working', attention_source: 'INFERRED' }),
       runtime({
         runtime_id: '3',
         attention_kind: 'needs_user',

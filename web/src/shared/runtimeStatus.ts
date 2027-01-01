@@ -1,12 +1,18 @@
 import type { RuntimeSession } from '../types';
 import { hasQuestion, needsYou } from './needsYou';
 
+/** The CLI itself, or its protocol, said what it is doing. */
+export function isReported(runtime: RuntimeSession): boolean {
+  return runtime.attention_source === 'SIGNALLED' || runtime.attention_source === 'AUTHORITATIVE';
+}
+
 /**
  * What a row says about a session. A running process alone does not prove
- * that the agent is working, so without that evidence it is only "active".
+ * that the agent is working, and words read on the screen prove nothing:
+ * without a report from the CLI the session is only "active".
  */
 export function runtimeStatus(runtime: RuntimeSession): string {
-  switch (runtime.attention_kind) {
+  switch (isReported(runtime) ? runtime.attention_kind : undefined) {
     case 'working':
       return 'WORKING';
     case 'completed':

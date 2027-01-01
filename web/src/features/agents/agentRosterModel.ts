@@ -1,6 +1,11 @@
 import { currentRuntimeForAgent } from '../../app/runtimeAgentMapping';
 import { wasAttentionAnswered } from '../../shared/attentionAnswered';
-import { asksSomething, runtimeStatus, waitsForAnswer } from '../../shared/runtimeStatus';
+import {
+  asksSomething,
+  isReported,
+  runtimeStatus,
+  waitsForAnswer,
+} from '../../shared/runtimeStatus';
 import type { Agent, RuntimeSession } from '../../types';
 
 export const ROSTER_BUCKETS = ['needsYou', 'working', 'active', 'problem', 'stopped'] as const;
@@ -16,6 +21,8 @@ export interface RosterRow {
   /** What the agent reported or asked; empty when it said nothing. */
   task: string;
   answered: boolean;
+  /** The question was read on the screen: the agent only seems to wait. */
+  guessed: boolean;
   /** Latest known session, live or not: where the account and folder come from. */
   runtime?: RuntimeSession;
   action: RosterAction;
@@ -54,6 +61,7 @@ export function rosterRow(agent: Agent, runtimes: RuntimeSession[]): RosterRow {
       status,
       task: '',
       answered: false,
+      guessed: false,
       runtime: latest,
       action: started ? 'stop' : status === 'RECOVERABLE' ? 'recover' : 'start',
     };
@@ -70,6 +78,7 @@ export function rosterRow(agent: Agent, runtimes: RuntimeSession[]): RosterRow {
       (waiting ? live.attention_context : live.last_task_summary || live.dynamic_title)?.trim() ||
       '',
     answered,
+    guessed: waiting && !isReported(live),
     runtime: live,
     action: 'stop',
   };

@@ -41,6 +41,18 @@ func TestAgentObservationHonorsEvidenceAndNeverPromotesTurnToMission(t *testing.
 	if got := projectAgentObservation("agent-1", "project-1", gen, sess, true); got.SignalSource != "UNKNOWN" {
 		t.Fatalf("control level does not prove event provenance: %+v", got)
 	}
+	// What was only read on the terminal screen is not a state of the agent.
+	for _, source := range []string{"", "INFERRED"} {
+		sess.AttentionSource = source
+		for _, kind := range []string{"needs_user", "working", "error", "completed", "idle"} {
+			sess.AttentionKind = kind
+			got := projectAgentObservation("agent-1", "project-1", gen, sess, true)
+			if got.AgentState != "unknown" || got.ReasonCode != "NO_REPORT_FROM_CLI" {
+				t.Fatalf("%q read as %q from %q: %+v", got.AgentState, kind, source, got)
+			}
+		}
+	}
+	sess.AttentionKind, sess.AttentionSource = "needs_user", "SIGNALLED" //nolint:misspell // persisted protocol enum
 	if got := projectAgentObservation("agent-1", "project-1", gen, sess, true); got.AgentState != "blocked" {
 		t.Fatalf("expected exact blocked state, got %+v", got)
 	}

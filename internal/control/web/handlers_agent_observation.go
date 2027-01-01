@@ -74,7 +74,12 @@ func projectAgentObservation(agentID, projectID string, gen *store.RuntimeGenera
 	case "AUTHORITATIVE", "SIGNALLED", "INFERRED": //nolint:misspell // SIGNALLED is a persisted registry protocol value.
 		view.SignalSource = sess.AttentionSource
 	}
-	switch strings.ToLower(sess.AttentionKind) {
+	kind := strings.ToLower(sess.AttentionKind)
+	if view.SignalSource != "AUTHORITATIVE" && view.SignalSource != "SIGNALLED" && kind != "" { //nolint:misspell // persisted protocol value
+		// Screen text is a hint for the attention queue, never the state.
+		kind = "unreported"
+	}
+	switch kind {
 	case "needs_user":
 		view.AgentState, view.ReasonCode = "blocked", "OBSERVED_NEEDS_USER"
 	case "working":
@@ -85,6 +90,8 @@ func projectAgentObservation(agentID, projectID string, gen *store.RuntimeGenera
 		view.AgentState, view.ReasonCode = "done", "OBSERVED_TURN_SETTLED_NOT_VERIFIED"
 	case "error":
 		view.AgentState, view.ReasonCode = "error", "OBSERVED_ERROR"
+	case "unreported":
+		view.ReasonCode = "NO_REPORT_FROM_CLI"
 	default:
 		view.ReasonCode = "NO_CLASSIFIABLE_AGENT_EVENT"
 	}
