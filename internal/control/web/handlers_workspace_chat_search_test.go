@@ -61,3 +61,12 @@ func TestWorkspaceChatListSearchesAndPages(t *testing.T) {
 		}
 	}
 }
+
+// Asking for more than the most brings the most, not the first page again.
+func TestWorkspaceChatListLimit(t *testing.T) {
+	for raw, want := range map[string]int{"": 50, "x": 50, "-1": 50, "0": 50, "100": 100, "550": 500} {
+		if got := chatListLimit(raw); got != want {
+			t.Fatalf("limit %q = %d, want %d", raw, got, want)
+		}
+	}
+}

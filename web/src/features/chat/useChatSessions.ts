@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { asArray } from '../../lib/safeArray';
 import { useVisibilityInterval } from '../../lib/useVisibilityInterval';
-import { nexus, type WorkspaceChatSession } from '../../nexus/api';
+import { nexus, NexusAPIError, type WorkspaceChatSession } from '../../nexus/api';
 
 const POLL_MS = 5000;
 const PAGE = 50;
+/** The most the computer lists at once. */
+const MOST = 500;
 
 /** The conversations of a project, most recent first. */
 export function useChatSessions(projectId: string) {
@@ -25,9 +27,18 @@ export function useChatSessions(projectId: string) {
         : nexus.listWorkspaceChatSessions(projectId));
       if (mine !== turn.current) return;
       const recent = asArray<WorkspaceChatSession>(list);
-      setHasOlder(recent.length >= limit);
+      setHasOlder(recent.length >= limit && limit < MOST);
       // One that is written again comes back as recent, with what is new.
       recent.forEach(({ id }) => opened.current.delete(id));
+      // The list cannot tell that one of the others is gone; asking by name can.
+      await Promise.all(
+        [...opened.current.keys()].map((id) =>
+          nexus.getWorkspaceChatSession(projectId, id).catch((cause: unknown) => {
+            if (cause instanceof NexusAPIError && cause.status === 404) opened.current.delete(id);
+          }),
+        ),
+      );
+      if (mine !== turn.current) return;
       setSessions([...recent, ...opened.current.values()]);
       setError('');
     } catch (cause) {

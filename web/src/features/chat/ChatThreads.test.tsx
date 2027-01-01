@@ -281,6 +281,32 @@ describe('Chat conversations', () => {
     expect(host.textContent).not.toContain('Nenhuma conversa com esse nome');
   });
 
+  it('takes a deleted conversation out of the search that found it', async () => {
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockImplementation(async (_project, options) =>
+      options?.q ? [{ ...session('old', 'Deploy antigo'), snippet: 'certificado' }] : [],
+    );
+    const remove = vi.spyOn(nexus, 'deleteWorkspaceChatSession').mockResolvedValue(null as never);
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockImplementation(async (_project, options) =>
+      options?.q
+        ? [{ ...session('old', 'Deploy antigo'), snippet: 'certificado' }]
+        : [session('a', 'Primeira')],
+    );
+    await render();
+    const field = host.querySelector('[data-tour="chat-search"] input') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+        field,
+        'certificado',
+      );
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await tick(500);
+    expect(host.textContent).toContain('Deploy antigo');
+    await deleteFirst();
+    expect(remove).toHaveBeenCalledWith('p', 'old');
+    expect(host.querySelector('aside')?.textContent).not.toContain('Deploy antigo');
+  });
+
   it('names a new conversation, keeps the text of a failed send and never runs it twice', async () => {
     vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([]);
     const create = vi
@@ -442,8 +468,13 @@ describe('Chat conversations', () => {
     await tick(5);
     expect(thread()).toContain('resposta de old');
     for (let poll = 0; poll < 3; poll += 1) await tick(5100);
-    expect(get).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain('Antiga');
+
+    // Deleted on another device: only asking for it by name can tell.
+    get.mockRejectedValue(new NexusAPIError(404, { error: 'x' }, 'x'));
+    await tick(5100);
+    await tick(5100);
+    expect(host.querySelector('aside')?.textContent).not.toContain('Antiga');
   });
 
   it('follows an answer another device started while the conversation was open', async () => {

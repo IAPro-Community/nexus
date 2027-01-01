@@ -48,6 +48,15 @@ func TestSearchWorkspaceChatSessionsLooksInsideMessages(t *testing.T) {
 	if !strings.Contains(snippet, "certificado venceu") || len([]rune(snippet)) > chatSnippetRunes+2 {
 		t.Fatalf("snippet = %q", snippet)
 	}
+	// Accented capitals are letters too.
+	accented := say("Índice quebrado", "")
+	shouted := say("Outro assunto", "A AÇÃO falhou")
+	for words, want := range map[string]string{"índice": accented, "ação": shouted} {
+		found, err = st.SearchWorkspaceChatSessions(project.ID, words, 50)
+		if err != nil || len(found) != 1 || found[0].ID != want {
+			t.Fatalf("search %q = %+v %v", words, found, err)
+		}
+	}
 	// The passage reads as text: the marks of the formatting stay out.
 	say("Formatada", "```sh\nmake publicar\n``` e **pronto** com `tag`")
 	found, err = st.SearchWorkspaceChatSessions(project.ID, "publicar", 50)

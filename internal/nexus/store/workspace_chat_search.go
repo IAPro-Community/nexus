@@ -1,10 +1,22 @@
 package store
 
 import (
+	"database/sql/driver"
 	"fmt"
 	"strings"
 	"unicode"
+
+	"modernc.org/sqlite"
 )
+
+// SQLite's own lower() and LIKE fold only ASCII, so "ação" would miss "AÇÃO".
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("nexus_lower", 1,
+		func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+			text, _ := args[0].(string)
+			return strings.ToLower(text), nil
+		})
+}
 
 // chatSnippetRunes is how much of a message is shown around what was searched.
 const chatSnippetRunes = 120
@@ -22,17 +34,16 @@ func (s *Store) SearchWorkspaceChatSessions(projectID, words string, limit int) 
 	if limit <= 0 {
 		limit = 50
 	}
-	pattern := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(words) + "%"
 	rows, err := s.db.Query(
 		`SELECT id,project_id,title,provider,COALESCE(profile,''),COALESCE(model,''),COALESCE(execution_mode,'SAFE'),via_maestro,status,created_at,updated_at,
-		   CASE WHEN title LIKE ?2 ESCAPE '\' THEN '' ELSE COALESCE((
-		     SELECT content FROM workspace_chat_turns t WHERE t.session_id=s.id AND t.content LIKE ?2 ESCAPE '\'
+		   CASE WHEN instr(nexus_lower(title), nexus_lower(?2)) > 0 THEN '' ELSE COALESCE((
+		     SELECT content FROM workspace_chat_turns t WHERE t.session_id=s.id AND instr(nexus_lower(t.content), nexus_lower(?2)) > 0
 		     ORDER BY t.sequence DESC LIMIT 1), '') END AS found
 		 FROM workspace_chat_sessions s
-		 WHERE project_id=?1 AND (title LIKE ?2 ESCAPE '\' OR EXISTS (
-		   SELECT 1 FROM workspace_chat_turns t WHERE t.session_id=s.id AND t.content LIKE ?2 ESCAPE '\'))
+		 WHERE project_id=?1 AND (instr(nexus_lower(title), nexus_lower(?2)) > 0 OR EXISTS (
+		   SELECT 1 FROM workspace_chat_turns t WHERE t.session_id=s.id AND instr(nexus_lower(t.content), nexus_lower(?2)) > 0))
 		 ORDER BY updated_at DESC LIMIT ?3`,
-		projectID, pattern, limit,
+		projectID, words, limit,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("search workspace chat sessions: %w", err)

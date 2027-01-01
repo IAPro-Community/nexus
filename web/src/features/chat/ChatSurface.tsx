@@ -194,6 +194,7 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
       nexus.deleteWorkspaceChatSession(projectId, id).then(
         () => {
           drop(id);
+          search.patch(id);
           setThread((open) => (open?.sessionId === id ? null : open));
         },
         (cause: unknown) => {
@@ -276,7 +277,11 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
                     show({ key: session.id, sessionId: session.id });
                   }}
                   onRename={(title) =>
-                    void change(nexus.renameWorkspaceChatSession(projectId, session.id, title))
+                    void change(
+                      nexus
+                        .renameWorkspaceChatSession(projectId, session.id, title)
+                        .then(() => search.patch(session.id, title)),
+                    )
                   }
                   onDelete={() => setDeleting(session.id)}
                   readOnly={readOnly}

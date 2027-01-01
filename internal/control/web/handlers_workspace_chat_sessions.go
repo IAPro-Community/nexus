@@ -47,6 +47,15 @@ func decodeWorkspaceChatBody(r *http.Request, into any) error {
 	return nil
 }
 
+// chatListLimit is how many conversations a request gets.
+func chatListLimit(raw string) int {
+	limit, err := strconv.Atoi(raw)
+	if err != nil || limit <= 0 {
+		return workspaceChatListPage
+	}
+	return min(limit, workspaceChatMaxListed)
+}
+
 // handleWorkspaceChatSessions serves the durable chat threads of one project:
 // GET lists threads, POST creates one.
 func (h *NexusHandler) handleWorkspaceChatSessions(w http.ResponseWriter, r *http.Request) {
@@ -64,10 +73,8 @@ func (h *NexusHandler) handleWorkspaceChatSessions(w http.ResponseWriter, r *htt
 	switch r.Method {
 	case http.MethodGet:
 		// ?q= looks inside the messages too; ?limit= asks for older ones.
-		limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
-		if err != nil || limit <= 0 || limit > workspaceChatMaxListed {
-			limit = workspaceChatListPage
-		}
+		limit := chatListLimit(r.URL.Query().Get("limit"))
+		var err error
 		var sessions []store.WorkspaceChatMatch
 		if words := strings.TrimSpace(r.URL.Query().Get("q")); words != "" {
 			sessions, err = st.SearchWorkspaceChatSessions(projectID, words, limit)
