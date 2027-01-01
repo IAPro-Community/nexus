@@ -32,6 +32,9 @@ export const JOURNEYS = [
   'resets',
   'work-journeys',
   'accessibility',
+  'first-run-import',
+  'onboarding-accounts',
+  'agent-groups-live-session',
 ];
 
 // Every theme takes over 20 minutes; these four had the findings or are the

@@ -129,8 +129,6 @@ async function main() {
   const subDir = path.join(projectPath, 'sub');
   rmSync(dataDir, { recursive: true, force: true });
   mkdirSync(subDir, { recursive: true });
-  // The first-use questions of zsh, in a home without settings, take the first keys.
-  process.env.SHELL = '/bin/bash';
   process.env.NEXUS_E2E_DATA_DIR = dataDir;
   process.env.NEXUS_E2E_PROJECT_PATH = projectPath;
 
