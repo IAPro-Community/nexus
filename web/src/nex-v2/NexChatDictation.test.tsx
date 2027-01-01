@@ -8,6 +8,7 @@ import { NexChatTab } from './NexChatTab';
 import { authedFetch } from './nexTransport';
 
 const voice = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn(), cancel: vi.fn() }));
+vi.unmock('./NexDictation');
 vi.mock('./nexTransport', () => ({ authedFetch: vi.fn() }));
 vi.mock('../features/voice/voiceCapture', async (original) => ({
   ...(await original<typeof import('../features/voice/voiceCapture')>()),

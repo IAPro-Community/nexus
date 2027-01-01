@@ -6,8 +6,6 @@ import i18n from './i18n';
 import { NexChatTab } from './NexChatTab';
 import { authedFetch } from './nexTransport';
 
-// The microphone asks for its own settings; NexChatDictation.test.tsx covers it.
-vi.mock('./NexDictation', () => ({ default: () => null }));
 vi.mock('./nexTransport', () => ({ authedFetch: vi.fn() }));
 const transport = vi.mocked(authedFetch);
 const projectId = 'project-1';
