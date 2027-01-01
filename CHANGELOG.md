@@ -42,6 +42,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 - **Terminal:** Ctrl+K, Ctrl+B, Ctrl+_ e F3 com modificador chegam à CLI, e
   Shift+Enter abre linha nova. Dentro do terminal, a busca de comandos é
   Ctrl+Shift+P e a barra de projetos é Ctrl+Shift+B.
+- **Terminal:** depois de uma queda de rede ou de o computador dormir, o terminal
+  volta sozinho e só diz que o processo parou quando o Nexus confirma.
 - **Desktop:** a janela entra de novo sozinha quando a sessão vence ou o serviço
   reinicia, em vez de parar em "Sessão Expirada ou Não Autenticada".
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a

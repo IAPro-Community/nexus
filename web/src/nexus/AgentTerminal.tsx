@@ -18,11 +18,11 @@ import { Terminal } from 'xterm';
 import { createTerminalBundle } from './terminalFactory';
 import { createTerminalFitController } from './terminalFitController';
 import { mayTakeFocus } from './terminalFocus';
+import { TERMINAL_SLOW_RETRY_MS, scheduleTerminalRetry, terminalRetryDelay } from './terminalRetry';
 import { FitAddon } from 'xterm-addon-fit';
 import { nexus } from './api';
 import { getDesktopAuthToken, getDesktopWebSocketBaseUrl } from '../api';
 import {
-  TERMINAL_MAX_RECONNECT_ATTEMPTS,
   TERMINAL_CONNECT_TIMEOUT_MS,
   TERMINAL_INITIAL_PROMPT_ACK_TIMEOUT_MS,
   agentTerminalWebSocketURL,
@@ -46,7 +46,6 @@ import {
   shouldAttemptAgentTerminalAttach,
   shouldShowTerminalRecoverOverlay,
   terminalAttachFailure,
-  terminalReconnectDelay,
   writeInitialPromptReceipt,
   writeTerminalMissionRecovery,
   type TerminalRole,
@@ -344,7 +343,7 @@ export const AgentTerminal: React.FC<{
     let disposed = false;
     let terminalTraceEnabled = false;
     let reconnectAttempt = 0;
-    let reconnectTimer: number | undefined;
+    let cancelReconnect: (() => void) | undefined;
     let connectTimeout: number | undefined;
     let initialPromptAckTimer: number | undefined;
     let openedOnce = false;
@@ -361,10 +360,8 @@ export const AgentTerminal: React.FC<{
       stopReconnect = false;
       reconnectAttempt = 0;
       lastError = '';
-      if (reconnectTimer !== undefined) {
-        window.clearTimeout(reconnectTimer);
-        reconnectTimer = undefined;
-      }
+      cancelReconnect?.();
+      cancelReconnect = undefined;
       connect();
     };
 
@@ -595,10 +592,8 @@ export const AgentTerminal: React.FC<{
           reconnectAttempts: reconnectAttempt,
         }),
       );
-      if (reconnectTimer !== undefined) {
-        window.clearTimeout(reconnectTimer);
-        reconnectTimer = undefined;
-      }
+      cancelReconnect?.();
+      cancelReconnect = undefined;
       setRecovering(false);
       setConnection('ERROR');
       const failure = terminalAttachFailure(detail, attachCode);
@@ -614,24 +609,25 @@ export const AgentTerminal: React.FC<{
     };
 
     const scheduleReconnect = (detail?: string) => {
-      if (disposed || stopReconnect || reconnectTimer !== undefined) return;
+      if (disposed || stopReconnect || cancelReconnect) return;
       if (detail && isFatalTerminalAttachError(detail)) {
         failPermanently(detail);
         return;
       }
-      if (!openedOnce && reconnectAttempt >= TERMINAL_MAX_RECONNECT_ATTEMPTS) {
+      const delay = terminalRetryDelay(reconnectAttempt, openedOnce);
+      if (delay === null) {
         failPermanently(detail);
         return;
       }
-      if (openedOnce && reconnectAttempt >= TERMINAL_MAX_RECONNECT_ATTEMPTS) {
-        failPermanently(detail || tRef.current('terminal.connectionLost'));
-        return;
-      }
-      const delay = terminalReconnectDelay(reconnectAttempt++);
+      reconnectAttempt += 1;
       setConnection('CONNECTING');
-      setMessage(tRef.current('terminal.reconnecting', { delay }));
-      reconnectTimer = window.setTimeout(() => {
-        reconnectTimer = undefined;
+      setMessage(
+        delay === TERMINAL_SLOW_RETRY_MS
+          ? tRef.current('terminal.connectionLost')
+          : tRef.current('terminal.reconnecting', { delay }),
+      );
+      cancelReconnect = scheduleTerminalRetry(() => {
+        cancelReconnect = undefined;
         connect();
       }, delay);
     };
@@ -858,10 +854,8 @@ export const AgentTerminal: React.FC<{
           setMessage(tRef.current('terminal.rebinding'));
           // Prevent reconnect on the old generation; remount against the new id.
           stopReconnect = true;
-          if (reconnectTimer !== undefined) {
-            window.clearTimeout(reconnectTimer);
-            reconnectTimer = undefined;
-          }
+          cancelReconnect?.();
+          cancelReconnect = undefined;
           try {
             closeTerminalClientSide(ws, 'runtime generation changed');
           } catch {
@@ -1232,7 +1226,7 @@ export const AgentTerminal: React.FC<{
       preserveInterruptedAdmissionPrompt();
       disposed = true;
       stopReconnect = true;
-      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+      cancelReconnect?.();
       if (connectTimeout !== undefined) window.clearTimeout(connectTimeout);
       clearInitialPromptAckTimer();
       if (openFrame !== undefined) window.cancelAnimationFrame(openFrame);

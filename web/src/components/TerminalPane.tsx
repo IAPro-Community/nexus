@@ -24,6 +24,7 @@ import { ProtocolScrubber, decodeTerminalSocketEnvelope } from '../nexus/termina
 import { refreshTerminalAfterActivation, streamTerminalOutput } from '../nexus/terminalOutput';
 import { createTerminalFitController } from '../nexus/terminalFitController';
 import { mayTakeFocus } from '../nexus/terminalFocus';
+import { scheduleTerminalRetry, terminalRetryDelay } from '../nexus/terminalRetry';
 import { observeTerminalPaneResize } from './terminalPaneResize';
 import { applyTerminalPaneLease } from './terminalPaneLease';
 import {
@@ -128,6 +129,8 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   const [diagnosticCode, setDiagnosticCode] = useState('');
   const [restarting, setRestarting] = useState(false);
   const [connectNonce, setConnectNonce] = useState(0);
+  // Survive the reattach, which rebuilds the terminal.
+  const reconnectRef = useRef({ attempt: 0, wasLive: false });
   const [fontSize, setFontSize] = useState<number>(() => getStoredTerminalFontSize());
   const initialFontSizeRef = useRef(fontSize);
   const [isScrolledUp, setIsScrolledUp] = useState(false);
@@ -207,6 +210,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     setErrorMsg('');
     setMissionAdmissionInProgress(false);
     setPromotionPrompt('');
+    let cancelRetry = () => {};
 
     // Shared construction path (review item 5): theme, fonts, scrollback,
     // link provider, search addon and keyboard semantics come from
@@ -421,6 +425,8 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           writeTerminalOutput(cleaned);
         }
       } else if (msg.type === 'lease') {
+        // Only a granted role proves the attach, not the open socket.
+        reconnectRef.current = { attempt: 0, wasLive: true };
         const nextRole = msg.role === 'CONTROL' ? 'CONTROL' : 'VIEW_ONLY';
         const wasWriterLease = ownsWriterLease;
         ownsWriterLease = nextRole === 'CONTROL';
@@ -601,8 +607,19 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
         ingestOutput(rest);
         writeTerminalOutput(rest);
       }
-      setErrorMsg((current) => current || tRef.current('terminal.hostNotRunning'));
+      // Only the backend's confirmation says the process stopped.
+      setErrorMsg(
+        (current) =>
+          current ||
+          tRef.current(hostDefinitelyDead ? 'terminal.hostNotRunning' : 'terminal.connectionLost'),
+      );
       setDisconnected(true);
+      if (hostDefinitelyDead) return;
+      const { attempt, wasLive } = reconnectRef.current;
+      const delay = terminalRetryDelay(attempt, wasLive);
+      if (delay === null) return;
+      reconnectRef.current.attempt = attempt + 1;
+      cancelRetry = scheduleTerminalRetry(() => setConnectNonce((n) => n + 1), delay);
     };
 
     ws.onerror = () => {
@@ -612,7 +629,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       setConnecting(false);
       setDiagnosticCode((current) => current || 'TERMINAL_TRANSPORT_ERROR');
       term.options.disableStdin = true;
-      setErrorMsg((current) => current || tRef.current('terminal.hostNotRunning'));
+      setErrorMsg((current) => current || tRef.current('terminal.connectionLost'));
       setDisconnected(true);
     };
 
@@ -681,6 +698,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
 
     return () => {
       disposed = true;
+      cancelRetry();
       window.clearTimeout(connectTimeout);
       fitController.dispose();
       try {
@@ -772,6 +790,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     setDisconnected(false);
     setErrorMsg('');
     setConnecting(true);
+    reconnectRef.current.attempt = 0;
     setConnectNonce((n) => n + 1);
   };
 

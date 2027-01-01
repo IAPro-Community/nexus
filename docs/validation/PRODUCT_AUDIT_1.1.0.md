@@ -38,6 +38,7 @@ depois de um teste que falhava e passou a passar.
 | T3 | Abrir terminal em outro computador toma o controle de quem digita | Corrigido; teste com duas sessões |
 | T4 | Terminal que reconecta ou assume o controle rouba o foco | Corrigido; teste no painel e na regra de foco |
 | T5 | Terminal: Ctrl+K, Ctrl+B, Ctrl+_ e Shift+F3 não chegavam à CLI; Shift+Enter enviava | Corrigido; testes por tecla |
+| T6 | Terminal: queda de rede não reconectava (ou desistia em 7 s) e dizia que o host não estava rodando | Corrigido; teste com queda, volta da rede e processo confirmado como parado |
 | D1 | Resposta a uma pergunta termina em `\n`; o envio normal usa `\r` | Pendente |
 | D2 | O terminal não confere se a pergunta ainda é a mesma | Pendente, sem reprodução |
 | C1 | Chat pode executar a mesma mensagem duas vezes | Pendente |
