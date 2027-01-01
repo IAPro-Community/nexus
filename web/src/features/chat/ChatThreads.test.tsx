@@ -245,6 +245,42 @@ describe('Chat conversations', () => {
     expect(host.querySelector('details pre')?.textContent).toBe('· Read notes.txt\nO valor é');
   });
 
+  it('finds words inside messages and brings older conversations', async () => {
+    const page = Array.from({ length: 50 }, (_, i) => session(`s${i}`, `Conversa ${i}`));
+    const list = vi
+      .spyOn(nexus, 'listWorkspaceChatSessions')
+      .mockImplementation(async (_project, options) =>
+        options?.q
+          ? [{ ...session('old', 'Deploy antigo'), snippet: '…o certificado venceu…' }]
+          : options?.limit === 100
+            ? [...page, session('s50', 'Conversa 50')]
+            : page,
+      );
+    await render();
+    const button = () =>
+      [...host.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('Mostrar conversas mais antigas'),
+      );
+    await act(async () => button()?.click());
+    await tick(50);
+    expect(host.textContent).toContain('Conversa 50');
+    expect(button()).toBeUndefined();
+
+    const field = host.querySelector('[data-tour="chat-search"] input') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+        field,
+        'certificado',
+      );
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await tick(500);
+    expect(list).toHaveBeenLastCalledWith(expect.anything(), { q: 'certificado' });
+    expect(host.textContent).toContain('Deploy antigo');
+    expect(host.textContent).toContain('o certificado venceu');
+    expect(host.textContent).not.toContain('Nenhuma conversa com esse nome');
+  });
+
   it('names a new conversation, keeps the text of a failed send and never runs it twice', async () => {
     vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([]);
     const create = vi

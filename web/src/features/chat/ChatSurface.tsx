@@ -15,6 +15,7 @@ import { keepUnsentText, unsentText } from './chatUnsent';
 import { ChatThread, type ProviderChoice } from './ChatThread';
 import type { ChatAccountOption } from './ChatControlsBar';
 import { ChatThreadRow } from './ChatThreadRow';
+import { useChatSearch } from './useChatSearch';
 import { useChatSessions } from './useChatSessions';
 import styles from './ChatSurface.module.scss';
 
@@ -52,10 +53,13 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
   draft = '',
 }) => {
   const { t } = useTranslation();
-  const { sessions, error, refresh, add, replace, drop } = useChatSessions(projectId);
+  const { sessions, error, refresh, add, replace, drop, hasOlder, showOlder } =
+    useChatSessions(projectId);
   const [thread, setThread] = useState<OpenThread | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const needle = query.trim().toLowerCase();
+  const search = useChatSearch(projectId, needle);
   const [deleting, setDeleting] = useState('');
   const [notFound, setNotFound] = useState('');
   const [providers, setProviders] = useState<ProviderChoice[]>([]);
@@ -217,10 +221,15 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
     );
   }
 
-  const needle = query.trim().toLowerCase();
-  const visible = sessions.filter(({ title }) =>
+  const titled = sessions.filter(({ title }) =>
     (title || t('workspaceChat.untitled')).toLowerCase().includes(needle),
   );
+  // After the titles, the conversations that only say the words inside.
+  const visible = [
+    ...titled,
+    ...search.matches.filter(({ id }) => !titled.some((session) => session.id === id)),
+  ];
+  const snippets = new Map(search.matches.map(({ id, snippet }) => [id, snippet]));
   const elsewhere = needle
     ? conversations
         .filter(
@@ -244,11 +253,13 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
             </Button>
           )}
           {sessions.length > 0 ? (
-            <SearchInput
-              value={query}
-              onChange={setQuery}
-              placeholder={t('workspaceChat.searchPlaceholder')}
-            />
+            <div data-tour="chat-search">
+              <SearchInput
+                value={query}
+                onChange={setQuery}
+                placeholder={t('workspaceChat.searchPlaceholder')}
+              />
+            </div>
           ) : null}
           {visible.length > 0 ? (
             <ul className={styles.list}>
@@ -256,12 +267,14 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
                 <ChatThreadRow
                   key={session.id}
                   session={session}
+                  note={snippets.get(session.id)}
                   current={session.id === thread.sessionId}
-                  onOpen={() =>
-                    session.id === thread.sessionId
-                      ? setListOpen(false)
-                      : show({ key: session.id, sessionId: session.id })
-                  }
+                  onOpen={() => {
+                    if (session.id === thread.sessionId) return setListOpen(false);
+                    // Found inside and older than the list: it has to be in it to open.
+                    if (!sessions.some(({ id }) => id === session.id)) add(session);
+                    show({ key: session.id, sessionId: session.id });
+                  }}
                   onRename={(title) =>
                     void change(nexus.renameWorkspaceChatSession(projectId, session.id, title))
                   }
@@ -272,9 +285,20 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
             </ul>
           ) : (
             <p className={styles.note}>
-              {t(sessions.length ? 'workspaceChat.noMatch' : 'workspaceChat.emptyDescription')}
+              {t(
+                search.searching
+                  ? 'workspaceChat.searching'
+                  : sessions.length
+                    ? 'workspaceChat.noMatch'
+                    : 'workspaceChat.emptyDescription',
+              )}
             </p>
           )}
+          {hasOlder && !needle ? (
+            <Button size="sm" onClick={showOlder}>
+              {t('workspaceChat.showOlder')}
+            </Button>
+          ) : null}
           {elsewhere.length > 0 && onOpenElsewhere ? (
             <section className={styles.elsewhere} aria-labelledby="nx-chat-elsewhere">
               <h2 id="nx-chat-elsewhere">{t('workspaceChat.elsewhere')}</h2>

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -14,6 +15,8 @@ import (
 
 const (
 	workspaceChatMaxTurns       = 500
+	workspaceChatListPage       = 50
+	workspaceChatMaxListed      = 500
 	workspaceChatMaxTitleRunes  = 200
 	workspaceChatMaxBodyBytes   = 1 << 20
 	workspaceChatMaxPromptRunes = 64 << 10
@@ -60,7 +63,21 @@ func (h *NexusHandler) handleWorkspaceChatSessions(w http.ResponseWriter, r *htt
 	}
 	switch r.Method {
 	case http.MethodGet:
-		sessions, err := st.ListWorkspaceChatSessions(projectID, 50)
+		// ?q= looks inside the messages too; ?limit= asks for older ones.
+		limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+		if err != nil || limit <= 0 || limit > workspaceChatMaxListed {
+			limit = workspaceChatListPage
+		}
+		var sessions []store.WorkspaceChatMatch
+		if words := strings.TrimSpace(r.URL.Query().Get("q")); words != "" {
+			sessions, err = st.SearchWorkspaceChatSessions(projectID, words, limit)
+		} else {
+			var listed []store.WorkspaceChatSession
+			listed, err = st.ListWorkspaceChatSessions(projectID, limit)
+			for _, session := range listed {
+				sessions = append(sessions, store.WorkspaceChatMatch{WorkspaceChatSession: session})
+			}
+		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -70,12 +87,12 @@ func (h *NexusHandler) handleWorkspaceChatSessions(w http.ResponseWriter, r *htt
 		// pretending the thread is idle. Each session carries its active run
 		// (if any) so the client can poll the real state by id.
 		type sessionWithRun struct {
-			store.WorkspaceChatSession
+			store.WorkspaceChatMatch
 			ActiveRun *store.WorkspaceChatRun `json:"active_run,omitempty"`
 		}
 		out := make([]sessionWithRun, 0, len(sessions))
 		for _, session := range sessions {
-			item := sessionWithRun{WorkspaceChatSession: session}
+			item := sessionWithRun{WorkspaceChatMatch: session}
 			if active, aerr := st.ActiveWorkspaceChatRun(session.ID); aerr == nil && active != nil {
 				item.ActiveRun = active
 			}

@@ -2024,6 +2024,9 @@ export const ptBR = {
     composerPlanBody:
       'Leia objetivo, critérios e decisões em uma página só, e troque para a conversa quando quiser.',
     composerPlanTitle: 'O plano do Composer virou um documento',
+    chatSearchTitle: 'Busque dentro das conversas',
+    chatSearchBody:
+      'A busca do chat agora também encontra palavras escritas nas mensagens e mostra o trecho.',
     chatConversationsTitle: 'Conversas organizadas no Chat',
     chatConversationsBody:
       'Envie imagens, documentos, código e áudio com a mensagem. Cada conversa guarda os arquivos, o agente, a conta e o modo, e a busca também encontra conversas de outros projetos. Uma conversa nova pode começar em qualquer projeto: escolha-o acima da mensagem.',
@@ -2273,6 +2276,8 @@ export const ptBR = {
     chatComposerTitle: 'Escreva a primeira pergunta',
     chatComposerBody:
       'Cada conversa ganha nome e guarda o próprio andamento, agente, conta, modelo e modo. Antes de enviar, veja a conta que vai executar.',
+    chatSearchTitle: 'Busca nas conversas',
+    chatSearchBody: 'Digite uma palavra: a lista mostra títulos e mensagens que a contêm.',
     chatTeamProposalTitle: 'Convide uma equipe pelo chat',
     chatTeamProposalBody:
       'Peça análise e revisão a agentes diferentes: o chat mostra papéis, dependências, limites e custo antes de você aprovar a execução.',
@@ -5606,6 +5611,8 @@ export const ptBR = {
     notSent: 'Esta mensagem não foi enviada',
     notSentHint: 'Você parou o envio. O texto e os arquivos continuam aqui.',
     linkNotFound: 'Esta conversa não existe mais. Abrimos a mais recente.',
+    showOlder: 'Mostrar conversas mais antigas',
+    searching: 'Buscando nas mensagens…',
     elsewhere: 'Em outros projetos',
     showControls: 'Agente, conta e modo',
     hideControls: 'Ocultar opções',

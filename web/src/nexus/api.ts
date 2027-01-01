@@ -214,6 +214,8 @@ export type WorkspaceChatSession = {
   updated_at: string;
   /** In-flight run of this thread, when one is QUEUED/RUNNING. */
   active_run?: WorkspaceChatRunView;
+  /** The part of a message a search found. */
+  snippet?: string;
 };
 
 export type SearchDirectory = {
@@ -326,8 +328,15 @@ export type WorkspaceChatRunView = {
 };
 
 export const nexus = {
-  listWorkspaceChatSessions: (projectId: string) =>
-    request<WorkspaceChatSession[]>(`/api/v1/projects/${projectId}/workspace-chat/sessions`),
+  /** `q` also looks inside the messages; `limit` brings older conversations. */
+  listWorkspaceChatSessions: (projectId: string, options?: { q?: string; limit?: number }) => {
+    const query = new URLSearchParams();
+    if (options?.q) query.set('q', options.q);
+    if (options?.limit) query.set('limit', String(options.limit));
+    return request<WorkspaceChatSession[]>(
+      `/api/v1/projects/${projectId}/workspace-chat/sessions${query.size ? `?${query}` : ''}`,
+    );
+  },
   createWorkspaceChatSession: (
     projectId: string,
     title?: string,

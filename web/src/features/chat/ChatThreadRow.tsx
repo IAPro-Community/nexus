@@ -15,7 +15,9 @@ export const ChatThreadRow: React.FC<{
   onDelete: () => void;
   /** A read-only device opens conversations and changes none. */
   readOnly?: boolean;
-}> = ({ session, current, onOpen, onRename, onDelete, readOnly = false }) => {
+  /** The words a search found inside the conversation. */
+  note?: string;
+}> = ({ session, current, onOpen, onRename, onDelete, readOnly = false, note }) => {
   const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
   const renaming = useRef(false);
@@ -42,6 +44,7 @@ export const ChatThreadRow: React.FC<{
               ? t('workspaceChat.answeringNow')
               : formatOpenedAgo(session.updated_at, i18n.language, '')}
           </span>
+          {note ? <small className={styles.found}>{note}</small> : null}
         </button>
       ) : (
         <form

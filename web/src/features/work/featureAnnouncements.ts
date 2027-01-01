@@ -429,6 +429,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'composer',
   },
   {
+    id: 'chat-search-content',
+    revision: 1,
+    surfaces: ['chat'],
+    openSurface: 'chat',
+    target: '[data-tour="chat-search"]',
+    title: 'discovery.chatSearchTitle',
+    summary: 'discovery.chatSearchBody',
+    tourStep: 'search',
+  },
+  {
     id: 'maestro-missions-screen',
     revision: 1,
     surfaces: ['maestro'],

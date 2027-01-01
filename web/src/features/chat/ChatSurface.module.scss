@@ -223,3 +223,10 @@
     color: var(--nx-muted);
   }
 }
+
+.found {
+  display: block;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-xs);
+  overflow-wrap: anywhere;
+}

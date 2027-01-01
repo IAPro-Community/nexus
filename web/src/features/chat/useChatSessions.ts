@@ -4,11 +4,15 @@ import { useVisibilityInterval } from '../../lib/useVisibilityInterval';
 import { nexus, type WorkspaceChatSession } from '../../nexus/api';
 
 const POLL_MS = 5000;
+const PAGE = 50;
 
 /** The conversations of a project, most recent first. */
 export function useChatSessions(projectId: string) {
   const [sessions, setSessions] = useState<WorkspaceChatSession[] | null>(null);
   const [error, setError] = useState('');
+  const [page, setPage] = useState({ projectId, limit: PAGE });
+  const limit = page.projectId === projectId ? page.limit : PAGE;
+  const [hasOlder, setHasOlder] = useState(false);
   const turn = useRef(0);
   // Older than the list holds, opened by a link: kept through the refreshes.
   const opened = useRef(new Map<string, WorkspaceChatSession>());
@@ -16,9 +20,12 @@ export function useChatSessions(projectId: string) {
   const refresh = useCallback(async () => {
     const mine = ++turn.current;
     try {
-      const list = await nexus.listWorkspaceChatSessions(projectId);
+      const list = await (limit > PAGE
+        ? nexus.listWorkspaceChatSessions(projectId, { limit })
+        : nexus.listWorkspaceChatSessions(projectId));
       if (mine !== turn.current) return;
       const recent = asArray<WorkspaceChatSession>(list);
+      setHasOlder(recent.length >= limit);
       // One that is written again comes back as recent, with what is new.
       recent.forEach(({ id }) => opened.current.delete(id));
       setSessions([...recent, ...opened.current.values()]);
@@ -26,7 +33,12 @@ export function useChatSessions(projectId: string) {
     } catch (cause) {
       if (mine === turn.current) setError(cause instanceof Error ? cause.message : String(cause));
     }
-  }, [projectId]);
+  }, [projectId, limit]);
+
+  const showOlder = useCallback(
+    () => setPage({ projectId, limit: limit + PAGE }),
+    [projectId, limit],
+  );
 
   useEffect(() => {
     opened.current.clear();
@@ -63,5 +75,5 @@ export function useChatSessions(projectId: string) {
     setSessions((current) => (current ?? []).filter((session) => session.id !== id));
   }, []);
 
-  return { sessions, error, refresh, add, replace, drop };
+  return { sessions, error, refresh, add, replace, drop, hasOlder, showOlder };
 }

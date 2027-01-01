@@ -2011,6 +2011,9 @@ export const en = {
     composerPlanBody:
       'Read goal, criteria and decisions on one page, and switch to the conversation whenever you want.',
     composerPlanTitle: 'The Composer plan is now a document',
+    chatSearchTitle: 'Search inside conversations',
+    chatSearchBody:
+      'Chat search now also finds words written in the messages and shows the passage.',
     chatConversationsTitle: 'Organized conversations in Chat',
     chatConversationsBody:
       'Send images, documents, code and audio with your message. Each conversation keeps its files, agent, account and mode, and search also finds conversations in other projects. A new conversation can start in any project: choose it above the message.',
@@ -2256,6 +2259,8 @@ export const en = {
     chatComposerTitle: 'Write your first question',
     chatComposerBody:
       'Each conversation gets a name and keeps its own progress, agent, account, model and mode. Before you send, see which account will run it.',
+    chatSearchTitle: 'Search the conversations',
+    chatSearchBody: 'Type a word: the list shows titles and messages that contain it.',
     chatTeamProposalTitle: 'Invite a team through the chat',
     chatTeamProposalBody:
       'Ask different agents to analyze and review: the chat shows roles, dependencies, limits and cost before you approve the run.',
@@ -5560,6 +5565,8 @@ export const en = {
     notSent: 'This message was not sent',
     notSentHint: 'You stopped it. The text and the files are still here.',
     linkNotFound: 'This conversation no longer exists. We opened the most recent one.',
+    showOlder: 'Show older conversations',
+    searching: 'Searching the messages…',
     elsewhere: 'In other projects',
     showControls: 'Agent, account and mode',
     hideControls: 'Hide options',

@@ -531,6 +531,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       title: 'tour.chatTeamProposalTitle',
       body: 'tour.chatTeamProposalBody',
     },
+    {
+      id: 'search',
+      target: '[data-tour="chat-search"]',
+      title: 'tour.chatSearchTitle',
+      body: 'tour.chatSearchBody',
+    },
   ],
 };
 
