@@ -317,7 +317,11 @@ func TestContainmentOrphanHelper(t *testing.T) {
 	}
 	defer devNull.Close()
 	dropOwnStdio(devNull)
-	if err := os.WriteFile(marker+".ready", []byte(fmt.Sprintf("%d\n", os.Getpid())), 0600); err != nil {
+	// Published complete: whoever waits for the file reads it as soon as it exists.
+	if err := os.WriteFile(marker+".writing", []byte(fmt.Sprintf("%d\n", os.Getpid())), 0600); err != nil {
+		os.Exit(5)
+	}
+	if err := os.Rename(marker+".writing", marker+".ready"); err != nil {
 		os.Exit(5)
 	}
 	stop := os.Getenv(orphanStopEnv)

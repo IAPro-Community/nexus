@@ -50,7 +50,11 @@ func (e *interruptedDispatchExecutor) Execute(_ context.Context, run *runner.Mis
 	if err != nil {
 		return runner.ExecutionResult{}, err
 	}
-	if err := os.WriteFile(e.markerPath, encoded, 0600); err != nil {
+	// Published complete: the parent reads it as soon as it exists.
+	if err := os.WriteFile(e.markerPath+".writing", encoded, 0600); err != nil {
+		return runner.ExecutionResult{}, err
+	}
+	if err := os.Rename(e.markerPath+".writing", e.markerPath); err != nil {
 		return runner.ExecutionResult{}, err
 	}
 	select {}
