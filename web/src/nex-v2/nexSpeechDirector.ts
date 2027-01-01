@@ -1,3 +1,4 @@
+import { NEAR_LIMIT_PERCENT } from '../lib/nearLimit';
 import type { NexFact, NexFactKind } from './motion/nexFacts';
 import type { NexTalkLevel } from './nexV2Types';
 
@@ -132,7 +133,8 @@ export class NexSpeechDirector {
     if (moment.working === 1) subjects.push('workingOne', 'workingOne');
     if (moment.working > 1) subjects.push('workingMany', 'workingMany');
     if (this.turns > 1) subjects.push('summary');
-    if (moment.lowestQuota !== null && moment.lowestQuota < 25) subjects.push('quota');
+    if (moment.lowestQuota !== null && moment.lowestQuota < NEAR_LIMIT_PERCENT)
+      subjects.push('quota');
     if (moment.weekday === 5 && moment.hour >= 15) subjects.push('friday');
     if (moment.now - this.pausedAt >= PAUSE_AFTER) subjects.push('pause', 'pause', 'pause');
     return subjects;

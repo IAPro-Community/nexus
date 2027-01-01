@@ -1,3 +1,4 @@
+import { NEAR_LIMIT_PERCENT } from '../lib/nearLimit';
 import type { NexOperationalMood } from './motion/nexBrain';
 import type { NexV2HudAlert, NexV2HudState, NexV2NotificationLevel } from './nexV2Types';
 
@@ -121,8 +122,8 @@ export type QuotaTone = 'ok' | 'warning' | 'critical' | 'unknown';
 
 export function resolveQuotaTone(percent: number | undefined | null): QuotaTone {
   if (typeof percent !== 'number' || !Number.isFinite(percent)) return 'unknown';
-  if (percent < 20) return 'critical';
-  if (percent <= 50) return 'warning';
+  if (percent <= 0) return 'critical';
+  if (percent < NEAR_LIMIT_PERCENT) return 'warning';
   return 'ok';
 }
 
@@ -150,7 +151,7 @@ export function alertQualifiesForNotificationLevel(
   if (severity === 'CRITICAL') return true;
   if (level === 'critical') return false;
   if (level === 'all') return true;
-  // Balanced ("important") mode: work-blocking attention, blocked missions, or <15% remaining quota.
+  // Balanced ("important") mode: work-blocking attention, blocked missions, or an account near its limit.
   if (
     alert.category === 'runtime_attention' ||
     alert.category === 'runtime_finished' ||
@@ -158,7 +159,9 @@ export function alertQualifiesForNotificationLevel(
   ) {
     return true;
   }
-  return typeof alert.remaining_percent === 'number' && alert.remaining_percent < 15;
+  return (
+    typeof alert.remaining_percent === 'number' && alert.remaining_percent < NEAR_LIMIT_PERCENT
+  );
 }
 
 /** What happened, in words; the server sends a code. */

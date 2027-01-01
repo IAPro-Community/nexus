@@ -1,3 +1,4 @@
+import { NEAR_LIMIT_PERCENT } from '../../lib/nearLimit';
 import { asArray } from '../../lib/safeArray';
 import type { EntryOrderItem, ProviderAccount } from '../../types';
 import { accountCapacity } from './accountCapacityModel';
@@ -13,8 +14,7 @@ import {
   type UsageWindowProjection,
 } from './usageModel';
 
-/** Below this share of the tightest window the account is worth a warning. */
-export const NEAR_LIMIT_PERCENT = 25;
+export { NEAR_LIMIT_PERCENT };
 
 /** Best first: also the order of the list. */
 const STATUS_ORDER = [

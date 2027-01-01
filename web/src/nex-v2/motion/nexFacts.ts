@@ -1,3 +1,4 @@
+import { NEAR_LIMIT_PERCENT } from '../../lib/nearLimit';
 import type { NexV2HudRuntimeAttention, NexV2HudState } from '../nexV2Types';
 import type { NexActId } from './nexActs';
 
@@ -32,7 +33,6 @@ export const FACT_ACTS: Readonly<Record<NexFactKind, NexActId>> = {
   quota_renewed: 'celebrate',
 };
 
-const LOW_PERCENT = 15;
 const RENEWED_PERCENT = 60;
 const RENEWED_JUMP = 30;
 const MAX_SEEN = 256;
@@ -135,7 +135,7 @@ export class NexFactTracker {
         provider: provider.display_name || provider.provider,
         percent: Math.round(percent),
       };
-      if (before >= LOW_PERCENT && percent < LOW_PERCENT)
+      if (before >= NEAR_LIMIT_PERCENT && percent < NEAR_LIMIT_PERCENT)
         facts.push({ ...fact, kind: 'quota_low' });
       else if (percent >= RENEWED_PERCENT && percent - before >= RENEWED_JUMP)
         facts.push({ ...fact, kind: 'quota_renewed' });

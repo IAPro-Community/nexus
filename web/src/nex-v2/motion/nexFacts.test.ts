@@ -63,8 +63,8 @@ it('notices when an agent starts, each time it starts', () => {
 it('notices a low quota and its return, not small swings', () => {
   const tracker = new NexFactTracker();
   kinds(tracker, { providers: [quota(40)] });
-  expect(kinds(tracker, { providers: [quota(20)] })).toEqual([]);
-  expect(kinds(tracker, { providers: [quota(14)] })).toEqual(['quota_low']);
+  expect(kinds(tracker, { providers: [quota(25)] })).toEqual([]);
+  expect(kinds(tracker, { providers: [quota(24)] })).toEqual(['quota_low']);
   expect(kinds(tracker, { providers: [quota(12)] })).toEqual([]);
   expect(kinds(tracker, { providers: [quota(100)] })).toEqual(['quota_renewed']);
 });
