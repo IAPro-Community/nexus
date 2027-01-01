@@ -29,7 +29,9 @@ type Store struct {
 // Open opens (creating if needed) the Nexus SQLite database at path and runs
 // all pending schema migrations idempotently.
 func Open(path string) (*Store, error) {
-	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)"
+	// Transactions take the write lock when they begin: one that starts by
+	// reading and only then writes is refused at once, without waiting.
+	dsn := path + "?_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open nexus store: %w", err)

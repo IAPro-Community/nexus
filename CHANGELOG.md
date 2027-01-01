@@ -85,6 +85,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   projeto e com os arquivos travados pelo sistema. Quando uma CLI não responde
   nesse modo (agy, por exemplo), a tela diz isso antes do envio, e uma falha
   traz o que a CLI respondeu.
+- **"database is locked":** gravar ao mesmo tempo que outro processo do Nexus
+  deixou de falhar na hora; a gravação espera a vez.
 - **Copiar código:** cada bloco de código de uma resposta tem seu botão, sem a
   quebra de linha final, que executaria o comando ao colar no terminal.
 - **Conta do chat:** a conta mostrada antes do envio leva em conta o
