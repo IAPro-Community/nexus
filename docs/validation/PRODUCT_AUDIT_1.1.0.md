@@ -51,6 +51,7 @@ depois de um teste que falhava e passou a passar.
 | T16 | O papel anunciado antes do anexo zerava o contador: repetição a cada 250 ms se o anexo falhasse | Corrigido; só `replay_complete` prova o anexo; testes nos dois terminais |
 | T17 | O terminal do agente limpava a tela ao abrir o socket, antes de haver replay: tentativa falha deixava a tela em branco | Corrigido; teste; capturas a 1440 e 1024 px |
 | T18 | Barra do terminal do agente corta ações em janelas pequenas (`nowrap`, anterior a esta etapa) | ABERTO; Etapa 7 |
+| T19 | Ação sobre a saída "abrir arquivo citado": precisa da pasta da sessão para não abrir o diff de outro worktree | PENDENTE; Etapa 7. Revisão e Chat já estão a um toque; "copiar a última resposta" é NOT APPLICABLE no terminal (não há limite verificável) |
 | D1 | Resposta a uma pergunta termina em `\n`; o envio normal usa `\r` | Pendente |
 | D2 | O terminal não confere se a pergunta ainda é a mesma | Pendente, sem reprodução |
 | C1 | Chat pode executar a mesma mensagem duas vezes | Pendente |
