@@ -1,11 +1,9 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowDown,
   ArrowDownToLine,
   ArrowLeft,
   ArrowRight,
-  ArrowUp,
   CornerDownLeft,
   SlidersHorizontal,
   Zap,
