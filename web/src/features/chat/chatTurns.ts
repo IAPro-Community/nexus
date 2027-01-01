@@ -4,20 +4,22 @@ import type { NexusConversationEvent } from '../conversation';
 import { attachmentsOf } from './chatFiles';
 import type { ChatAttachment } from '../../nexus/chatAttachments';
 
-// A request for a team is a conversational imperative that names multiple
-// agents/roles explicitly. Simple questions stay in the direct chat (no
-// proposal): the team path is opt-in by language, never a hidden heuristic.
+// A team is proposed only when the words ask for one: a verb of asking next to
+// the team, or another agent named. Mentioning a team is not asking for it.
+const TEAM_ASKED = [
+  /\b(quero|queria|preciso de|use|usa|monte|monta|crie|cria|forme|chame|quiero|necesito|crea|arma|want|need|create|assemble|build)\s+(uma|um|un|una|a|an)?\s*(equipe|time de agentes|equipo|team)\b/,
+  /\b(outro|outros|otro|otros|another|other)\s+(agente|agentes|agent|agents)\b/,
+  /\be a outro\b|\by a otro\b|\band another\b/,
+  /\b(orquestre|orquestra|orchestrate)\b.*\b(agentes|agents)\b/,
+];
+
 export function isTeamRequest(text: string): boolean {
   const normalized = text
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
-  const namesTeam =
-    /(equipe|team|colabor|outro agente|outros agentes|revisar a analise|analise e a outro|analisar os testes e a outro|agentes trabalhando|orquestr)/.test(
-      normalized,
-    );
-  const mentionsTwoRoles = /(analis|revis|test|implement|pesquis|explor)/.test(normalized);
-  return namesTeam && mentionsTwoRoles;
+  const work = /(analis|analy|revis|review|test|prueb|implement|pesquis|investig|explor)/;
+  return work.test(normalized) && TEAM_ASKED.some((pattern) => pattern.test(normalized));
 }
 
 const TITLE_LENGTH = 60;
