@@ -44,6 +44,8 @@ export function createTerminalBundle(options: TerminalFactoryOptions): TerminalB
   const { container, fontSize, disableStdin, onOpenSearch, onNewline } = options;
 
   const term = new Terminal({
+    // Search marks its matches with decorations, which xterm gates behind this.
+    allowProposedApi: true,
     disableStdin,
     // Block cursor + blink are the shared house style; TUIs read better with
     // a solid block than with a thin bar at small font sizes.
