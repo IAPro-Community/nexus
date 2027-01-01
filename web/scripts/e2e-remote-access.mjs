@@ -276,12 +276,28 @@ async function main() {
     assert.ok(hostCsrf, 'host session must carry a CSRF token');
 
     console.log('5. Starting the public tunnel...');
-    const started = await hostCall('/api/v1/tunnel/start', {
+    const requested = await hostCall('/api/v1/tunnel/start', {
       method: 'POST',
       csrf: hostCsrf,
       timeoutMs: 180000,
     });
-    assert.equal(started.status, 200, `tunnel start failed: ${JSON.stringify(started.body)}`);
+    assert.ok(
+      [200, 202].includes(requested.status),
+      `tunnel start failed: ${JSON.stringify(requested.body)}`,
+    );
+    // 202: the address is not published yet, and the status says when it is.
+    const started =
+      requested.status === 200
+        ? requested
+        : await waitFor(
+            'the tunnel address',
+            async () => {
+              const res = await hostCall('/api/v1/tunnel/status');
+              if (res.body?.error) throw new Error(res.body.error);
+              return res.body?.active && res.body.url ? res : null;
+            },
+            { timeout: 240000, interval: 2000 },
+          );
     const tunnelUrl = started.body && started.body.url;
     assert.ok(tunnelUrl && tunnelUrl.startsWith('https://'), 'tunnel must expose an HTTPS URL');
     // The operator-facing contract: the status must declare whether the

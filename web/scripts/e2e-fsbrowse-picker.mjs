@@ -10,7 +10,8 @@
 //
 // Env:
 //   NEXUS_E2E_SERVER_BINARY  override the server binary (default: build checkout)
-//   NEXUS_E2E_SERVER_CWD     server working directory (default: C:\Windows\System32)
+//   NEXUS_E2E_SERVER_CWD     server working directory (default: C:\Windows\System32,
+//                            or /usr/share outside Windows)
 //   NEXUS_E2E_ARTIFACTS_DIR  screenshot output directory
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -32,13 +33,16 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..');
 
 const mode = process.env.NEXUS_E2E_EXPECT === 'bug' ? 'bug' : 'fixed';
-const serverCwd = process.env.NEXUS_E2E_SERVER_CWD || 'C:\\Windows\\System32';
+const serverCwd =
+  process.env.NEXUS_E2E_SERVER_CWD ||
+  (process.platform === 'win32' ? 'C:\\Windows\\System32' : '/usr/share');
 const artifactsDir =
   process.env.NEXUS_E2E_ARTIFACTS_DIR ||
   path.resolve(repoRoot, '.tempmediaStorage', 'fsbrowse-picker');
 mkdirSync(artifactsDir, { recursive: true });
 
-const expectedHome = process.env.USERPROFILE || os.homedir();
+// A home of its own: the picker must not depend on, nor list, the real one.
+const expectedHome = path.join(os.tmpdir(), `nexus-fsbrowse-home-${process.pid}`);
 const samePath = (a, b) =>
   String(a)
     .toLowerCase()
@@ -63,11 +67,16 @@ async function main() {
   const projectPath = path.join(dataDir, 'project');
   rmSync(dataDir, { recursive: true, force: true });
   mkdirSync(projectPath, { recursive: true });
+  for (const folder of ['Documents', 'src']) {
+    mkdirSync(path.join(expectedHome, folder), { recursive: true });
+  }
   const projectGit = spawnSync('git', ['init', '-q', projectPath], { encoding: 'utf8' });
   assert.equal(projectGit.status, 0, `git init failed: ${projectGit.stderr || ''}`);
 
   const serverEnv = {
     ...process.env,
+    HOME: expectedHome,
+    USERPROFILE: expectedHome,
     NEXUS_DATA_DIR: dataDir,
     NEXUS_CONFIG_DIR: path.join(dataDir, 'config'),
     NEXUS_STATE_DIR: path.join(dataDir, 'state'),
@@ -180,7 +189,8 @@ async function main() {
       );
       const bookmarks = apiBody.bookmarks || [];
       assert.ok(bookmarks.length > 0, 'bookmarks must not be empty');
-      for (const bookmark of bookmarks) {
+      // Outside Windows the filesystem root is one of the shortcuts on purpose.
+      for (const bookmark of process.platform === 'win32' ? bookmarks : []) {
         assert.ok(
           !/^\/$/.test(String(bookmark.path)),
           `bookmark ${bookmark.label} must not point at the OS root`,
@@ -191,6 +201,12 @@ async function main() {
 
     // ── Level 2: real UI — open the picker modal on /projects ──────────────
     await page.goto(`${apiOrigin}/projects`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    // An installation with no project opens the first-run guide over the screen.
+    const closeGuide = page.getByRole('button', { name: 'Fechar Guia' });
+    await closeGuide
+      .waitFor({ state: 'visible', timeout: 10000 })
+      .then(() => closeGuide.click())
+      .catch(() => {});
     const browseButton = page.getByRole('button', { name: /Escolha a pasta/ }).first();
     await browseButton.waitFor({ state: 'visible', timeout: 20000 });
     await browseButton.click();
@@ -212,7 +228,7 @@ async function main() {
         `unexpected picker error: ${errorText}`,
       );
       assert.equal(
-        await bookmark('Home (~)').count(),
+        await bookmark('Pasta pessoal (~)').count(),
         0,
         'buggy build must expose no usable bookmarks',
       );
@@ -243,13 +259,15 @@ async function main() {
         `picker should open at ${expectedHome}, got ${shownPath}`,
       );
 
-      await bookmark('Home (~)').waitFor({ state: 'visible', timeout: 5000 });
-      await bookmark('Documents').waitFor({ state: 'visible', timeout: 5000 });
-      assert.equal(
-        await bookmark('Root (/)').count(),
-        0,
-        'fixed build must not expose the dead OS-root bookmark',
-      );
+      await bookmark('Pasta pessoal (~)').waitFor({ state: 'visible', timeout: 5000 });
+      await bookmark('Documentos').waitFor({ state: 'visible', timeout: 5000 });
+      if (process.platform === 'win32') {
+        assert.equal(
+          await bookmark('Raiz (/)').count(),
+          0,
+          'fixed build must not expose the dead OS-root bookmark',
+        );
+      }
       await dialog
         .getByRole('button', { name: /Abrir pasta src/i })
         .first()
@@ -261,7 +279,7 @@ async function main() {
       log('picker opened at', shownPath);
 
       // Bookmarks must navigate: click "Documents" and confirm the listing follows.
-      await bookmark('Documents').click();
+      await bookmark('Documentos').click();
       await page.waitForFunction(
         (expected) => {
           const input = document.querySelector('input[placeholder^="Digite um caminho"]');
@@ -331,6 +349,7 @@ async function main() {
     if (browser) await browser.close().catch(() => {});
     await killServer().catch(() => {});
     rmSync(dataDir, { recursive: true, force: true });
+    rmSync(expectedHome, { recursive: true, force: true });
   }
 }
 
