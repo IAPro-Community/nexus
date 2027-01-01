@@ -159,11 +159,15 @@ try {
             socket.close();
             resolve(sent);
           };
+          let typed = false;
           socket.onopen = () => socket.send(JSON.stringify({ type: 'lease_acquire' }));
           socket.onerror = () => done(false);
           socket.onmessage = (event) => {
             const message = JSON.parse(event.data);
-            if (message.type !== 'lease' || message.role === 'VIEW_ONLY') return;
+            // The server says who has the keyboard on attach and again when it
+            // is asked for: the line is typed once.
+            if (typed || message.type !== 'lease' || message.role === 'VIEW_ONLY') return;
+            typed = true;
             socket.send(JSON.stringify({ type: 'input', data: `${text}\r` }));
             setTimeout(() => done(true), 500);
           };

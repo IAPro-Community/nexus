@@ -257,6 +257,8 @@ await journey('J20', 'the terminal reconnects without repeating input', async ()
   const type = home.getByRole('button', { name: 'Digitar', exact: true });
   await until(async () => (await type.count()) && (await type.isEnabled()), 'control', 15_000);
   await type.tap();
+  // Keys typed before the computer grants the keyboard are not sent.
+  await home.locator('section[data-status="typing"]').waitFor();
   await home
     .getByRole('button', { name: 'Pronto' })
     .or(home.getByRole('button', { name: 'Concluir' }))
@@ -881,6 +883,20 @@ await journey('J31', 'an expired session is said on screen', async () => {
 await journey('J32', 'the computer sleeps and wakes with a terminal open', async () => {
   const target = agent('Emissor de notas');
   const page = await openPage({ start: '/agents' });
+  // Kept to say, on a failure, what the screen and the computer told each other.
+  const frames = [];
+  const note = (direction, payload) => {
+    const text = String(payload);
+    if (!/"type":"(data|output|replay)"/.test(text)) {
+      frames.push(`${new Date().toISOString().slice(11, 23)} ${direction} ${text.slice(0, 160)}`);
+    }
+  };
+  page.on('websocket', (socket) => {
+    note('open', socket.url().split('?')[0]);
+    socket.on('framesent', (frame) => note('>', frame.payload));
+    socket.on('framereceived', (frame) => note('<', frame.payload));
+    socket.on('close', () => note('close', ''));
+  });
   await (await search(page, 'emissor')).first().tap();
   const type = page.getByRole('button', { name: 'Digitar', exact: true });
   await until(async () => (await type.count()) && (await type.isEnabled()), 'control', 15_000);
@@ -902,10 +918,15 @@ await journey('J32', 'the computer sleeps and wakes with a terminal open', async
     40_000,
   );
   await type.tap();
+  // Keys typed before the computer grants the keyboard are not sent.
+  await page.locator('section[data-status="typing"]').waitFor();
   await page.locator('.xterm-helper-textarea').first().focus();
   await page.keyboard.type('acordei');
   await page.keyboard.press('Enter');
-  await until(() => target.typed().includes('acordei'), 'the typed line', 20_000);
+  await until(() => target.typed().includes('acordei'), 'the typed line', 20_000).catch((error) => {
+    console.log(frames.slice(-40).join('\n'));
+    throw error;
+  });
   await new Promise((resolve) => setTimeout(resolve, 1500));
   assert.equal(target.typed(), 'acordei\n');
   await page.locator('.xterm-rows').getByText('Analisando acordei').first().waitFor();

@@ -231,7 +231,16 @@ async function main() {
     waitUntil: 'domcontentloaded',
     timeout: 20000,
   });
-  await page.getByRole('heading', { name: 'Composer' }).waitFor({ timeout: 15000 });
+  try {
+    await page.getByRole('heading', { name: 'Composer' }).waitFor({ timeout: 15000 });
+  } catch (error) {
+    await page.screenshot({ path: path.join(outDir, 'composer-missing.png') });
+    const seen = (await page.locator('body').innerText()).slice(0, 1200);
+    console.log(`url ${page.url()}\npage errors ${pageErrors.join(' | ')}`);
+    console.log(`console ${consoleErrors.join(' | ')}\nrequests ${requestFailures.join(' | ')}`);
+    console.log(seen);
+    throw error;
+  }
   try {
     await page.getByRole('button', { name: /novo planejamento|new plan/i }).waitFor({
       timeout: 30000,
