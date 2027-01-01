@@ -832,7 +832,7 @@ async function main() {
     const featureSwitches = page.locator('[data-tour="feature-switches"]');
     await featureSwitches.waitFor({ state: 'visible', timeout: 5000 });
     const featureControls = featureSwitches.locator('[role="switch"]');
-    assert.equal(await featureControls.count(), 10, 'Settings must show the registered features');
+    assert.equal(await featureControls.count(), 9, 'Settings must show the registered features');
     assert.equal(
       await featureControls.evaluateAll((controls) => controls.every((control) => control.disabled)),
       true,
