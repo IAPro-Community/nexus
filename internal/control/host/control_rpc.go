@@ -301,8 +301,7 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 
 	var resp protocol.Response
 	var resizeRows, resizeCols int
-	var promptWrite []byte
-	var attentionResponseWrite []byte
+	var submitText []byte
 	var forwardWrite []byte
 	var controlCmd string
 	var auditEvents []events.Event
@@ -480,7 +479,7 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 			resp = protocol.NewErrorResponse("ATTENTION_RESPONSE_INVALID")
 			break
 		}
-		attentionResponseWrite = []byte(p.Text + "\n")
+		submitText = []byte(strings.TrimRight(p.Text, "\r\n"))
 		resp = protocol.NewControlResponse(protocol.ControlResult{
 			OK: true, Code: "ATTENTION_RESPONSE_SUBMITTED", RuntimeID: sh.session.RuntimeID,
 			Action: string(protocol.CmdRespondToAttention), State: string(sh.session.State),
@@ -493,8 +492,7 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 			resp = protocol.NewErrorResponse("prompt is required")
 			break
 		}
-		prompt := strings.TrimRight(p.Prompt, "\r\n") + "\r"
-		promptWrite = []byte(prompt)
+		submitText = []byte(strings.TrimRight(p.Prompt, "\r\n"))
 		sh.clearInputDraftLocked()
 		resp, _ = protocol.NewResponse("prompt_submitted")
 
@@ -682,14 +680,8 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 			resp.CorrelationID = req.ID
 		}
 	}
-	if len(promptWrite) > 0 {
-		if writeErr := sh.writeTerminalInput(promptWrite); writeErr != nil {
-			resp = protocol.NewErrorResponse("TERMINAL_INPUT_WRITE_FAILED")
-			resp.CorrelationID = req.ID
-		}
-	}
-	if len(attentionResponseWrite) > 0 {
-		if writeErr := sh.writeTerminalInput(attentionResponseWrite); writeErr != nil {
+	if len(submitText) > 0 {
+		if writeErr := sh.submitTerminalText(submitText); writeErr != nil {
 			resp = protocol.NewErrorResponse("TERMINAL_INPUT_WRITE_FAILED")
 			resp.CorrelationID = req.ID
 		}

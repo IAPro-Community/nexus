@@ -911,8 +911,8 @@ func TestCmdRespondToAttentionRoutesThroughActiveWriterAndReportsWriteFailure(t 
 		if !response.OK || response.Code != "ATTENTION_RESPONSE_SUBMITTED" || response.CorrelationID != request.ID {
 			t.Fatalf("response=%+v, want correlated attention acceptance", response)
 		}
-		if terminalInput.String() != "y\n" {
-			t.Fatalf("attention input=%q, want y newline", terminalInput.String())
+		if terminalInput.String() != "y\r" {
+			t.Fatalf("attention input=%q, want y and Enter", terminalInput.String())
 		}
 	})
 

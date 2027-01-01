@@ -52,7 +52,7 @@ depois de um teste que falhava e passou a passar.
 | T17 | O terminal do agente limpava a tela ao abrir o socket, antes de haver replay: tentativa falha deixava a tela em branco | Corrigido; teste; capturas a 1440 e 1024 px |
 | T18 | Barra do terminal do agente corta ações em janelas pequenas (`nowrap`, anterior a esta etapa) | ABERTO; Etapa 7 |
 | T19 | Ação sobre a saída "abrir arquivo citado": precisa da pasta da sessão para não abrir o diff de outro worktree | PENDENTE; Etapa 7. Revisão e Chat já estão a um toque; "copiar a última resposta" é NOT APPLICABLE no terminal (não há limite verificável) |
-| D1 | Resposta a uma pergunta termina em `\n`; o envio normal usa `\r` | Pendente |
+| D1 | Resposta a uma pergunta terminava em `\n`; e texto e Enter iam numa só escrita | Corrigido. Provado nos programas reais: `\n` não envia no Claude Code nem no Codex; `texto`+`\r` juntos não envia no Codex 0.180 (colagem); com 150 ms entre eles envia. Teste no host. Pelo Nexus real: pendente na Etapa 8 |
 | D2 | O terminal não confere se a pergunta ainda é a mesma | Pendente, sem reprodução |
 | C1 | Chat pode executar a mesma mensagem duas vezes | Pendente |
 | C2 | Repetir pedido, criar agente ou conversa após queda de rede duplica | Pendente, sem reprodução |

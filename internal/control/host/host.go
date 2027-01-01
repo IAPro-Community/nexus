@@ -572,6 +572,21 @@ func (sh *SessionHost) writeTerminalInput(data []byte) error {
 	return nil
 }
 
+// submitEnterGap keeps the Enter apart from the text. A program that reads both
+// at once takes the Enter as part of a paste and does not submit: Codex holds
+// it for about 120 ms after the last character.
+const submitEnterGap = 150 * time.Millisecond
+
+// submitTerminalText types the text and then presses Enter, as a person would.
+// Enter is a carriage return; a line feed only adds a line.
+func (sh *SessionHost) submitTerminalText(text []byte) error {
+	if err := sh.writeTerminalInput(text); err != nil {
+		return err
+	}
+	time.Sleep(submitEnterGap)
+	return sh.writeTerminalInput([]byte("\r"))
+}
+
 func (sh *SessionHost) normalizeShellPipeInputLocked(data []byte) []byte {
 	if runtime.GOOS != "windows" || !strings.EqualFold(sh.session.ProviderID, "shell") || sh.termBackend.SupportsRawMode() {
 		return data

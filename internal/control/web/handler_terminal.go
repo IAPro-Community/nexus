@@ -85,6 +85,9 @@ type terminalMissionAdmission struct {
 
 var admissionSessionCheckInterval = time.Second
 
+// submitEnterGap separates a prompt from its Enter; see the session host.
+const submitEnterGap = 150 * time.Millisecond
+
 // watchTerminalAdmissionSession keeps revocation and expiry observable after a
 // browser socket has closed. Mission admission outlives ordinary transport
 // loss, but it must still stop when the session is revoked or expires.
@@ -1042,7 +1045,13 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 				}
 				safeFallback := admission.fallbackToLead && accepted != nil && accepted.FallbackSafe && broker.IsWriter(agentID, ws)
 				if safeFallback && terminalPromptSafeForFallback(admission.prompt) {
-					fallbackErr := sendHostInput(admission.prompt + "\r")
+					// The Enter goes apart from the text, or the program reads
+					// both as a paste and does not submit.
+					fallbackErr := sendHostInput(admission.prompt)
+					if fallbackErr == nil {
+						time.Sleep(submitEnterGap)
+						fallbackErr = sendHostInput("\r")
+					}
 					if fallbackErr == nil {
 						if admission.delivery != nil {
 							admission.delivery.delivered = true

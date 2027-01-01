@@ -58,6 +58,9 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 - **Celular:** "Enviar só o Enter" manda um Enter, uma única vez, e sair da
   conta apaga os comandos guardados.
 - **Celular:** "Organizar teclas" coloca na frente as teclas que você usa.
+- **Pedidos e respostas:** o texto enviado pelo Nexus agora é confirmado no
+  agente. O Enter vai separado do texto (o Codex o tratava como parte de uma
+  colagem) e a resposta a uma pergunta usa a mesma tecla.
 - **Desktop:** a janela entra de novo sozinha quando a sessão vence ou o serviço
   reinicia, em vez de parar em "Sessão Expirada ou Não Autenticada".
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a
