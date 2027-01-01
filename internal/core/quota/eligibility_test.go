@@ -241,6 +241,31 @@ func TestEvaluateEligibilityGates(t *testing.T) {
 	}
 }
 
+func TestManualSelectionWithAnOldReading(t *testing.T) {
+	old, later, past := time.Now().Add(-2*DefaultTTL), time.Now().Add(time.Hour), time.Now().Add(-time.Minute)
+	view := func(status string, remaining float64, reset time.Time) QuotaView {
+		return QuotaView{
+			Provider: "claude", Status: status, Source: string(model.SourceOfficialAPI), FetchedAt: old, Available: remaining > 0,
+			ModelGroups: []ModelGroup{{Key: "claude", Windows: []Window{{Kind: "weekly", Status: "LIVE", Remaining: remaining, ResetTime: &reset}}}},
+		}
+	}
+	for name, tc := range map[string]struct {
+		view           QuotaView
+		manual, chosen bool
+	}{
+		"with capacity":         {view("CACHED", 60, later), true, true},
+		"automatic":             {view("CACHED", 60, later), false, false},
+		"exhausted until later": {view("CACHED", 0, later), true, false},
+		"exhausted but renewed": {view("CACHED", 0, past), true, true},
+		"old block":             {view("RATE_LIMITED", 30, later), true, true},
+	} {
+		got := EvaluateEligibility(EligibilityInput{View: tc.view, Authenticated: true, Health: "healthy", ExplicitSelection: tc.manual})
+		if got.Eligible != tc.chosen {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
 func TestBuildQuotaViewAndEligibilityPropagateAuthRequired(t *testing.T) {
 	view := BuildQuotaView(model.UsageSnapshot{
 		ProviderID:     "codex",

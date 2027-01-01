@@ -178,11 +178,14 @@ func (m *QuotaDropMonitor) CheckAccountWithPool(acc ProviderAccount, pool []Prov
 		displayName = fmt.Sprintf("%s (%s)", acc.Provider, acc.Profile)
 	}
 
+	measured, exhausted := false, false
 	for _, group := range acc.QuotaView.ModelGroups {
 		for _, window := range group.Windows {
 			if window.Kind == "unknown" || window.Kind == "" {
 				continue
 			}
+			measured = true
+			exhausted = exhausted || window.Remaining <= 0.1
 			if action := m.checkWindow(acc, group.Key, window, displayName, pool); action != nil {
 				return action
 			}
@@ -190,9 +193,10 @@ func (m *QuotaDropMonitor) CheckAccountWithPool(acc ProviderAccount, pool []Prov
 	}
 	// Preserve compatibility with callers that only provide the aggregate
 	// account fields, while all real QuotaView windows use independent keys.
-	if acc.QuotaTotal > 0 {
+	// With windows, it only serves a provider block that no window explains.
+	if acc.QuotaTotal > 0 && (!measured || (acc.RateLimited && !exhausted)) {
 		remaining := acc.QuotaRemaining / acc.QuotaTotal
-		window := quotaWindow{kind: "account", group: "account", remaining: remaining}
+		window := quotaWindow{kind: accountWindow, group: accountWindow, remaining: remaining}
 		return m.checkWindow(acc, window.group, window.toWindow(), displayName, pool)
 	}
 	return nil
@@ -206,6 +210,9 @@ func isTrustworthyQuotaStatus(status string) bool {
 		return false
 	}
 }
+
+// accountWindow names the reading of the account as a whole.
+const accountWindow = "account"
 
 type quotaWindow struct {
 	kind, group string
@@ -236,7 +243,9 @@ func (m *QuotaDropMonitor) checkWindow(acc ProviderAccount, group string, window
 		m.states[key] = st
 	}
 	st.LastChecked = now
-	if ratio > m.lowThreshold || ratio >= st.LastNotifiedRatio+0.15 {
+	// A blocked account is not an empty window: its windows keep their numbers.
+	blocked := acc.RateLimited && group == accountWindow
+	if !blocked && (ratio > m.lowThreshold || ratio >= st.LastNotifiedRatio+0.15) {
 		st.Exhausted = false
 		st.LastNotifiedRatio = ratio
 		m.persistLocked()
@@ -245,7 +254,7 @@ func (m *QuotaDropMonitor) checkWindow(acc ProviderAccount, group string, window
 	}
 	resetDesc := window.ResetDesc
 	pct := math.Round(ratio * 100)
-	if ratio <= 0.001 || acc.RateLimited {
+	if ratio <= 0.001 || blocked {
 		if st.Exhausted {
 			m.mu.Unlock()
 			return nil
@@ -266,6 +275,9 @@ func (m *QuotaDropMonitor) checkWindow(acc ProviderAccount, group string, window
 		}
 		action.AffectedRuntimeID = findActiveRuntime(acc.Provider, acc.Profile, acc.Scope)
 		action.Body = fmt.Sprintf("A quota de %s (%s · %s) atingiu 0%%.", displayName, group, window.Kind)
+		if blocked && ratio > 0.001 {
+			action.Body = fmt.Sprintf("O provedor bloqueou %s por limite de uso.", displayName)
+		}
 		if action.RecommendedDisplayName != "" {
 			action.Body += fmt.Sprintf(" Recomendado continuar com %s.", action.RecommendedDisplayName)
 		}

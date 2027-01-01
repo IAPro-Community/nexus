@@ -186,7 +186,7 @@ func (s *Store) ListLocalUsage(ctx context.Context, since time.Time) ([]LocalUsa
 		FROM (SELECT e.*,COALESCE((SELECT r.profile FROM local_usage_runs r
 			WHERE r.provider=e.provider AND r.session_hash=e.session_hash AND r.started_at<=e.observed_at
 			AND (r.ended_at=0 OR r.ended_at>=e.observed_at)
-			ORDER BY julianday(r.started_at) DESC, r.rowid DESC LIMIT 1),'') AS profile
+			ORDER BY r.started_at DESC, r.rowid DESC LIMIT 1),'') AS profile
 			FROM local_usage_events e WHERE e.observed_at>=?)
 		GROUP BY 1,2,3,4,5 ORDER BY 1`, localUsageBucketSeconds, since.Unix())
 	if err != nil {

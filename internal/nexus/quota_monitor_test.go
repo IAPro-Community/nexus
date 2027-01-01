@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -389,5 +390,39 @@ func TestQuotaDropMonitor_FailoverRecommendationAndAffectedRuntime(t *testing.T)
 	}
 	if act.RecommendedDisplayName != "Codex Work" {
 		t.Fatalf("expected display name 'Codex Work', got %s", act.RecommendedDisplayName)
+	}
+}
+
+func TestQuotaDropMonitor_WarnsOncePerCauseWithTheRealNumber(t *testing.T) {
+	account := func(blocked bool, remaining float64) ProviderAccount {
+		return ProviderAccount{
+			Provider: "claude", Profile: "test", RateLimited: blocked, QuotaRemaining: remaining / 100, QuotaTotal: 1,
+			QuotaView: &quota.QuotaView{Status: "LIVE", ModelGroups: []quota.ModelGroup{{
+				Key: "claude", Windows: []quota.Window{{Kind: "weekly", Status: "LIVE", Remaining: remaining}},
+			}}},
+		}
+	}
+	kinds := func(acc ProviderAccount) (out []string) {
+		monitor := NewQuotaDropMonitor(&notify.Recorder{}, events.NewBus(100), 0.30, 0.05)
+		for range 4 {
+			if act := monitor.CheckAccount(acc); act != nil {
+				out = append(out, act.Kind+" "+act.Window)
+			}
+		}
+		return out
+	}
+	low, empty := string(events.EventQuotaLow), string(events.EventQuotaExhausted)
+	for name, tc := range map[string]struct {
+		acc  ProviderAccount
+		want []string
+	}{
+		"low":               {account(false, 25), []string{low + " weekly"}},
+		"empty":             {account(false, 0), []string{empty + " weekly"}},
+		"empty and blocked": {account(true, 0), []string{empty + " weekly"}},
+		"blocked with room": {account(true, 60), []string{empty + " account"}},
+	} {
+		if got := kinds(tc.acc); !slices.Equal(got, tc.want) {
+			t.Errorf("%s = %v, want %v", name, got, tc.want)
+		}
 	}
 }

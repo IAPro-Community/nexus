@@ -156,6 +156,14 @@ func TestUsageIsAttributedOnlyToTheRunThatOwnedTheSession(t *testing.T) {
 	if got := profileOf(); got != "ia2" {
 		t.Fatalf("profile=%q", got)
 	}
+	// A longer run of the same session recorded later does not take the usage.
+	runs = append(runs, store.LocalUsageRun{RuntimeID: "older", Provider: "claude", SessionHash: Digest("s1"), Profile: "ia4", StartedAt: now.Add(-4 * time.Hour)})
+	if err := s.SaveLocalUsageRuns(t.Context(), runs); err != nil {
+		t.Fatal(err)
+	}
+	if got := profileOf(); got != "ia2" {
+		t.Fatalf("profile after an older run = %q", got)
+	}
 }
 
 func TestDisabledReadingStoresNothingAndClearForgetsEverything(t *testing.T) {

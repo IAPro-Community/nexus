@@ -85,6 +85,25 @@ func EvaluateEligibility(in EligibilityInput) Eligibility {
 	if !in.View.FetchedAt.IsZero() && !strings.EqualFold(in.View.Status, string(model.UsageUnsupported)) {
 		age := time.Since(in.View.FetchedAt)
 		if age < -time.Minute || age > DefaultTTL {
+			// Whoever picks the account by hand may use it with an old reading,
+			// unless that reading proves a limit that has not been renewed yet.
+			if in.ExplicitSelection && !exhaustionStillHolds(in.View, time.Now()) {
+				return Eligibility{
+					Eligible:         true,
+					Reason:           ReasonUnknownQuota,
+					Confidence:       "UNKNOWN",
+					CapacityEvidence: "UNKNOWN",
+					Message:          "Quota desatualizada; conta usada por escolha manual",
+				}
+			}
+			if in.ExplicitSelection {
+				return Eligibility{
+					Reason:           ReasonExhausted,
+					Confidence:       "UNKNOWN",
+					CapacityEvidence: "MEASURED",
+					Message:          "Limite esgotado até a próxima renovação",
+				}
+			}
 			return Eligibility{
 				Reason:           ReasonUnknownQuota,
 				Confidence:       "UNKNOWN",
@@ -128,6 +147,23 @@ func EvaluateEligibility(in EligibilityInput) Eligibility {
 		ExplicitSelection: in.ExplicitSelection,
 		Require5hWindows:  strings.EqualFold(in.View.Provider, "agy"),
 	}))
+}
+
+// exhaustionStillHolds reports a used-up window that renews only later. The
+// account is usable when another model group still has capacity.
+func exhaustionStillHolds(view QuotaView, now time.Time) bool {
+	if view.Available {
+		return false
+	}
+	for _, group := range view.ModelGroups {
+		for _, window := range group.Windows {
+			if window.Kind != "unknown" && window.Remaining <= 0 && window.ResetTime != nil && window.ResetTime.After(now) &&
+				!strings.EqualFold(window.Status, string(model.UsageUnknown)) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func evaluateSharedEligibility(in EligibilityInput, view sdkquota.QuotaView) sdkquota.Eligibility {

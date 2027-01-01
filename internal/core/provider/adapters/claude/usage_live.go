@@ -101,13 +101,10 @@ func (a *Adapter) getLiveUsage(ctx context.Context, p model.Profile, force bool)
 	windows, parseErr := sdkclaude.ParseUsage(body)
 	parsed := parseErr == nil
 	if resp.StatusCode == http.StatusTooManyRequests {
-		snap.Status = model.UsageRateLimited
-		snap.Source = model.SourceOfficialAPI
-		snap.Confidence = model.UsageConfidenceHigh
-		if parsed {
-			snap.Windows = windows
-		}
-		snap.Error = "Anthropic usage API rate limited the request"
+		// This endpoint limits how often usage may be asked. It says nothing about
+		// the account, which may have its whole quota left.
+		snap.DiagnosticCode = string(sdkproviders.ProbeRateLimited)
+		snap.Error = "Anthropic asked to check the usage less often"
 		return snap
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {

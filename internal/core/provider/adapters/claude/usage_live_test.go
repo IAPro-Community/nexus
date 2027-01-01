@@ -161,3 +161,20 @@ func writeClaudeOAuthFixture(t *testing.T, home, accessToken string) {
 }
 
 func formatMillis(at time.Time) string { return strconv.FormatInt(at.UnixMilli(), 10) }
+
+func TestClaudeUsageAskedTooOftenIsNotAnExhaustedAccount(t *testing.T) {
+	home := setupClaudeProfile(t, "busy")
+	writeClaudeOAuthFixture(t, home, "access-token")
+	originalClient := claudeUsageHTTPClient
+	t.Cleanup(func() { claudeUsageHTTPClient = originalClient })
+	claudeUsageHTTPClient = &http.Client{Transport: claudeRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusTooManyRequests, Header: make(http.Header), Request: req,
+			Body: io.NopCloser(strings.NewReader(`{"error":{"type":"rate_limit_error"}}`)),
+		}, nil
+	})}
+	snap := New().RefreshUsage(context.Background(), model.Profile{Provider: "claude", Name: "busy"})
+	if snap.Status != model.UsageUnknown || snap.DiagnosticCode != "RATE_LIMITED" || snap.Error == "" {
+		t.Fatalf("status=%s code=%q error=%q", snap.Status, snap.DiagnosticCode, snap.Error)
+	}
+}
