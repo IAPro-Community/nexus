@@ -116,7 +116,7 @@ func TestComparisonApplicationComparesIsolatedRunsAndPersistsHumanOnlyDecision(t
 	if decided.Decision != store.ComparisonSelectA || decided.DecidedAt == nil {
 		t.Fatalf("decision not persisted: %+v", decided.ComparisonLabRecord)
 	}
-	if _, err := os.Stat(filepath.Join(canonical, "alternative-a.txt")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(canonical, "alternative.txt")); !os.IsNotExist(err) {
 		t.Fatalf("comparison decision unexpectedly changed canonical project: %v", err)
 	}
 }
