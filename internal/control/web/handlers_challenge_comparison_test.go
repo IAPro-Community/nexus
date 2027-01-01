@@ -58,7 +58,7 @@ func TestChallengeComparisonReadsEachIsolatedFolder(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		config, _ := json.Marshal(map[string]string{"workspace": member.workspace})
+		config, _ := json.Marshal(map[string]string{"workspace": member.workspace, "provider": "codex", "profile": "pessoal"})
 		revision, err := st.AddRevision(agent.ID, string(config))
 		if err != nil {
 			t.Fatal(err)
@@ -89,6 +89,9 @@ func TestChallengeComparisonReadsEachIsolatedFolder(t *testing.T) {
 		t.Fatalf("view = %+v", view)
 	}
 	done, open, loose := view.Participants[0], view.Participants[1], view.Participants[2]
+	if done["account"] != "codex · pessoal" || done["name"] != "Feito" {
+		t.Fatalf("the account is told apart from the name: %v", done)
+	}
 	if done["isolated"] != true || done["files"] != float64(1) || done["additions"] != float64(2) {
 		t.Fatalf("committed work counts: %v", done)
 	}
@@ -102,5 +105,17 @@ func TestChallengeComparisonReadsEachIsolatedFolder(t *testing.T) {
 		if _, reported := participant["cost_microusd"]; reported || participant["cost_known"] != false {
 			t.Fatalf("an unreported cost stays unknown, never zero: %v", participant)
 		}
+	}
+}
+
+// A ledger that returned as many records as it was asked for may have more.
+func TestACutLedgerIsNotATotal(t *testing.T) {
+	price := int64(10)
+	records := []store.CostObservation{{CostMicroUSD: &price}, {CostMicroUSD: &price}}
+	var whole, cut challengeParticipant
+	sumChallengeCost(&whole, records, 3)
+	sumChallengeCost(&cut, records, 2)
+	if !whole.CostKnown || cut.CostKnown || cut.CostMicroUSD == nil || *cut.CostMicroUSD != 20 {
+		t.Fatalf("whole = %+v, cut = %+v", whole, cut)
 	}
 }

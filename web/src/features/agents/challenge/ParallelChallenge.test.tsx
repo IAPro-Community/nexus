@@ -61,6 +61,11 @@ describe('startChallenge', () => {
       ['a1', request.specification],
       ['a2', request.specification],
     ]);
+    // Agent names reach people a project is shared with: no account in them.
+    expect(vi.mocked(nexus.createAgent).mock.calls.map((call) => call[1])).toEqual([
+      `${request.name} · 1`,
+      `${request.name} · 2`,
+    ]);
     expect(result).toEqual({ groupId: 'g1', failed: [] });
   });
 
@@ -92,6 +97,7 @@ describe('ChallengeComparison', () => {
         {
           agent_id: 'a1',
           name: 'Um',
+          account: 'codex · pessoal',
           state: 'done',
           isolated: true,
           files: 2,
@@ -105,6 +111,7 @@ describe('ChallengeComparison', () => {
     await act(async () => root.render(<ChallengeComparison projectId="p" groupId="g1" />));
     const rows = [...host.querySelectorAll('tbody tr')].map((row) => row.textContent);
     expect(rows[0]).toContain('+10');
+    expect(rows[0]).toContain('codex · pessoal');
     expect(rows[0]).toContain('desconhecido');
     expect(rows[1]).toContain('sem pasta isolada');
     expect(host.textContent).not.toContain('US$');

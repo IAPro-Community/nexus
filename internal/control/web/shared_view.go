@@ -14,6 +14,8 @@ type sharedView struct {
 	Role         string                  `json:"role"`
 	Agents       []sharedAgent           `json:"agents"`
 	Observations []sharedCostObservation `json:"observations"`
+	// Truncated: older records exist, so a total of these is not the total.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 type sharedAgent struct {

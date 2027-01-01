@@ -200,7 +200,7 @@ func (h *NexusHandler) handleSharedObservations(w http.ResponseWriter, r *http.R
 	observations, err := svc.Observations(r.Context(), store.CostObservationFilter{
 		ProjectID: grant.ProjectID,
 		AgentID:   strings.TrimSpace(r.URL.Query().Get("agent_id")),
-		Limit:     200,
+		Limit:     costRecordLimit,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "observations unavailable")
@@ -223,5 +223,6 @@ func (h *NexusHandler) handleSharedObservations(w http.ResponseWriter, r *http.R
 		Role:         grant.Role,
 		Agents:       agents,
 		Observations: sharedCosts(observations),
+		Truncated:    len(observations) == costRecordLimit,
 	})
 }

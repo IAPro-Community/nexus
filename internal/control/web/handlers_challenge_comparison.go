@@ -11,11 +11,17 @@ import (
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
+// costRecordLimit is the most cost records one read of the ledger returns.
+const costRecordLimit = 1000
+
 // challengeParticipant is what one agent did with the shared specification.
 // Numbers are absent when they were not observed: absent is never zero.
 type challengeParticipant struct {
-	AgentID      string `json:"agent_id"`
-	Name         string `json:"name"`
+	AgentID string `json:"agent_id"`
+	Name    string `json:"name"`
+	// Account is the provider and profile it runs on. It is not part of the
+	// name, which also reaches people the project is shared with.
+	Account      string `json:"account,omitempty"`
 	State        string `json:"state"`
 	Folder       string `json:"folder,omitempty"`
 	Isolated     bool   `json:"isolated"`
@@ -70,6 +76,9 @@ func (h *NexusHandler) handleChallengeComparison(w http.ResponseWriter, r *http.
 			continue
 		}
 		item := challengeParticipant{AgentID: agent.ID, Name: agent.Name, State: "unknown"}
+		if provider, profile := agentAccount(st, agent); provider != "" {
+			item.Account = strings.Trim(provider+" · "+profile, " ·")
+		}
 		if observed, _, err := h.observeAgent(agent.ID, project.ID); err == nil && observed.ProcessState == "LIVE" {
 			item.State = observed.AgentState
 		}
@@ -110,10 +119,16 @@ func (h *NexusHandler) addChallengeCost(ctx context.Context, item *challengePart
 	if !ok {
 		return
 	}
-	records, err := svc.Observations(ctx, store.CostObservationFilter{ProjectID: projectID, AgentID: item.AgentID, Limit: 200})
+	records, err := svc.Observations(ctx, store.CostObservationFilter{ProjectID: projectID, AgentID: item.AgentID, Limit: costRecordLimit})
 	if err != nil {
 		return
 	}
+	sumChallengeCost(item, records, costRecordLimit)
+}
+
+// sumChallengeCost adds what has a price. A sum that misses records, because
+// they have none or because the ledger had more than it returned, is partial.
+func sumChallengeCost(item *challengeParticipant, records []store.CostObservation, limit int) {
 	var total int64
 	priced := 0
 	for _, record := range records {
@@ -129,7 +144,7 @@ func (h *NexusHandler) addChallengeCost(ctx context.Context, item *challengePart
 	}
 	item.CostMicroUSD = &total
 	// A partial sum is shown as such: the total is not known.
-	item.CostKnown = item.Unpriced == 0
+	item.CostKnown = item.Unpriced == 0 && len(records) < limit
 }
 
 // folderWork counts what the folder holds beyond the point it left the project:

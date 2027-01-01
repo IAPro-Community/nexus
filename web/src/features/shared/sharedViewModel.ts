@@ -20,6 +20,7 @@ export interface SharedView {
   role: string;
   agents: SharedAgent[] | null;
   observations: SharedCost[] | null;
+  truncated?: boolean;
 }
 
 export const SHARED_STATES = [

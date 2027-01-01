@@ -161,6 +161,7 @@ export interface Agent {
 export interface ChallengeParticipant {
   agent_id: string;
   name: string;
+  account?: string;
   state: string;
   folder?: string;
   isolated: boolean;

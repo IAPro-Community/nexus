@@ -91,7 +91,9 @@ export function SharedViewPage() {
                 {agents.map((agent) => (
                   <li key={agent.id} className={styles.agent}>
                     <span className={styles.name}>{agent.name}</span>
-                    <span className={styles.note}>{agent.role}</span>
+                    <span className={styles.note}>
+                      {t(`sharedView.roles.${agent.role}`, { defaultValue: agent.role })}
+                    </span>
                     <span className={styles.state} data-state={sharedState(agent.state)}>
                       {t(`sharedView.states.${sharedState(agent.state)}`)}
                     </span>
@@ -108,6 +110,7 @@ export function SharedViewPage() {
             {spend.unpriced > 0 && (
               <p className={styles.note}>{t('sharedView.unpriced', { count: spend.unpriced })}</p>
             )}
+            {view.truncated && <p className={styles.note}>{t('sharedView.partialCost')}</p>}
           </section>
         </>
       )}

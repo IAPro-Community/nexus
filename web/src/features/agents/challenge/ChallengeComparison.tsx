@@ -62,7 +62,10 @@ export function ChallengeComparison({
           <tbody>
             {asArray<ChallengeParticipant>(view?.participants).map((item) => (
               <tr key={item.agent_id}>
-                <th scope="row">{item.name}</th>
+                <th scope="row">
+                  {item.name}
+                  {item.account ? <span className={styles.account}>{item.account}</span> : null}
+                </th>
                 <td>
                   {t(`challenge.states.${STATES.includes(item.state) ? item.state : 'unknown'}`)}
                 </td>

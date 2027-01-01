@@ -46,6 +46,18 @@ describe('SharedViewPage', () => {
     expect(host.textContent).toContain('Espera uma pessoa');
     expect(host.textContent).toContain('1,50');
     expect(host.textContent).toContain('1 registro sem preço');
+    expect(host.textContent).toContain('Desenvolvimento');
+    expect(host.textContent).not.toContain('é parte do total');
+  });
+
+  it('does not present a cut ledger as the total', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ ...view, truncated: true }),
+    });
+    await render();
+    expect(host.textContent).toContain('é parte do total');
   });
 
   it('says that a revoked or expired link no longer works', async () => {

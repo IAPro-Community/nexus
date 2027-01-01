@@ -38,10 +38,11 @@ export async function startChallenge({
   });
   const members: string[] = [];
   const failed: string[] = [];
-  for (const account of accounts) {
+  for (const [index, account] of accounts.entries()) {
     const label = `${account.provider} · ${account.profile}`;
     try {
-      const agent = await nexus.createAgent(projectId, `${name} · ${label}`, mode?.role);
+      // Numbered, not named after the account: agent names reach shared links.
+      const agent = await nexus.createAgent(projectId, `${name} · ${index + 1}`, mode?.role);
       members.push(agent.id);
       // Saved as each one exists: closing the page leaves none of them loose.
       await nexus.updateAgentGroup(projectId, { ...group, agent_ids: [...members] });
