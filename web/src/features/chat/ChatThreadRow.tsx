@@ -13,7 +13,9 @@ export const ChatThreadRow: React.FC<{
   onOpen: () => void;
   onRename: (title: string) => void;
   onDelete: () => void;
-}> = ({ session, current, onOpen, onRename, onDelete }) => {
+  /** A read-only device opens conversations and changes none. */
+  readOnly?: boolean;
+}> = ({ session, current, onOpen, onRename, onDelete, readOnly = false }) => {
   const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
   const renaming = useRef(false);
@@ -61,44 +63,46 @@ export const ChatThreadRow: React.FC<{
           />
         </form>
       )}
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild>
-          <IconButton
-            label={t('workspaceChat.threadActions', { name: title })}
-            className={menu.trigger}
-          >
-            <MoreHorizontal size={16} aria-hidden="true" />
-          </IconButton>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            className={menu.menu}
-            side="bottom"
-            align="end"
-            onCloseAutoFocus={(event) => {
-              // The name field takes the focus instead of the menu button.
-              if (renaming.current) event.preventDefault();
-              renaming.current = false;
-            }}
-          >
-            <DropdownMenu.Item
-              className={menu.item}
-              onSelect={() => {
-                renaming.current = true;
-                // After the menu lets go of the focus, or the field would lose it at once.
-                window.setTimeout(() => setDraft(session.title), 0);
+      {readOnly ? null : (
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <IconButton
+              label={t('workspaceChat.threadActions', { name: title })}
+              className={menu.trigger}
+            >
+              <MoreHorizontal size={16} aria-hidden="true" />
+            </IconButton>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content
+              className={menu.menu}
+              side="bottom"
+              align="end"
+              onCloseAutoFocus={(event) => {
+                // The name field takes the focus instead of the menu button.
+                if (renaming.current) event.preventDefault();
+                renaming.current = false;
               }}
             >
-              <Pencil size={14} aria-hidden="true" />
-              {t('workspaceChat.renameThread')}
-            </DropdownMenu.Item>
-            <DropdownMenu.Item className={menu.item} data-tone="danger" onSelect={onDelete}>
-              <Trash2 size={14} aria-hidden="true" />
-              {t('workspaceChat.deleteThread')}
-            </DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+              <DropdownMenu.Item
+                className={menu.item}
+                onSelect={() => {
+                  renaming.current = true;
+                  // After the menu lets go of the focus, or the field would lose it at once.
+                  window.setTimeout(() => setDraft(session.title), 0);
+                }}
+              >
+                <Pencil size={14} aria-hidden="true" />
+                {t('workspaceChat.renameThread')}
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className={menu.item} data-tone="danger" onSelect={onDelete}>
+                <Trash2 size={14} aria-hidden="true" />
+                {t('workspaceChat.deleteThread')}
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      )}
     </li>
   );
 };

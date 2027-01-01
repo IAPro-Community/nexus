@@ -9,6 +9,7 @@ import { nexus, NexusAPIError, type SearchDirectory } from '../../nexus/api';
 import type { ProviderAccount } from '../../types';
 import { accountGlances } from '../usage/accountGlance';
 import { FeatureTour } from '../work/FeatureTour';
+import { useSessionRole } from '../../shared/useSessionRole';
 import { lastViewedChat, rememberViewedChat } from './chatLastViewed';
 import { keepUnsentText, unsentText } from './chatUnsent';
 import { ChatThread, type ProviderChoice } from './ChatThread';
@@ -60,6 +61,7 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
   const [providers, setProviders] = useState<ProviderChoice[]>([]);
   const [accounts, setAccounts] = useState<ChatAccountOption[]>([]);
   const drafts = useRef(0);
+  const readOnly = useSessionRole() === 'viewer';
 
   useEffect(() => {
     let current = true;
@@ -236,9 +238,11 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
       <h1 className="nx-sr-only">{t('nav.chat')}</h1>
       <div className={styles.layout} data-view={listOpen ? 'list' : 'thread'}>
         <aside className={styles.rail} aria-label={t('workspaceChat.threads')}>
-          <Button tone="brand" onClick={() => startNew()}>
-            <MessageSquarePlus size={15} aria-hidden="true" /> {t('workspaceChat.newThread')}
-          </Button>
+          {readOnly ? null : (
+            <Button tone="brand" onClick={() => startNew()}>
+              <MessageSquarePlus size={15} aria-hidden="true" /> {t('workspaceChat.newThread')}
+            </Button>
+          )}
           {sessions.length > 0 ? (
             <SearchInput
               value={query}
@@ -262,6 +266,7 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
                     void change(nexus.renameWorkspaceChatSession(projectId, session.id, title))
                   }
                   onDelete={() => setDeleting(session.id)}
+                  readOnly={readOnly}
                 />
               ))}
             </ul>
@@ -301,7 +306,7 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
               <ArrowLeft size={15} aria-hidden="true" /> {t('workspaceChat.showThreads')}
             </Button>
             <strong>{current?.title || t('workspaceChat.newThread')}</strong>
-            {current ? (
+            {current && !readOnly ? (
               <Button
                 className={styles.phoneNew}
                 tone="brand"

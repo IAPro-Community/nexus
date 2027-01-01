@@ -14,6 +14,9 @@ import {
 import { ChatSurface } from './ChatSurface';
 import { titleFrom } from './chatTurns';
 
+const role = vi.hoisted(() => ({ current: 'controller' }));
+vi.mock('../../shared/useSessionRole', () => ({ useSessionRole: () => role.current }));
+
 const NOW = '2026-01-01T10:00:00Z';
 const session = (id: string, title: string, run?: WorkspaceChatRunView): WorkspaceChatSession => ({
   id,
@@ -331,5 +334,18 @@ describe('Chat conversations', () => {
     root = createRoot(host);
     await render();
     expect(thread()).toContain('resposta de b');
+  });
+
+  it('shows a read-only device what was said, without ways to write', async () => {
+    window.localStorage.clear();
+    role.current = 'viewer';
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([session('a', 'Primeira')]);
+    await render();
+    expect(thread()).toContain('resposta de a');
+    expect(host.querySelector('textarea')?.disabled ?? true).toBe(true);
+    expect(host.textContent).toContain('somente leitura');
+    expect(host.textContent).not.toContain('Nova conversa');
+    expect(host.querySelector('button[aria-haspopup="menu"]')).toBeNull();
+    role.current = 'controller';
   });
 });

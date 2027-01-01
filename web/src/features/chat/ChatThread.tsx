@@ -9,6 +9,7 @@ import {
   type WorkspaceChatTurn,
 } from '../../nexus/api';
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
+import { useSessionRole } from '../../shared/useSessionRole';
 import { ConversationSurface, useNexusConversationRuntime } from '../conversation';
 import { ChatControlsBar, type ChatAccountOption } from './ChatControlsBar';
 import { ChatProjectChoice } from './ChatProjectChoice';
@@ -275,10 +276,12 @@ export const ChatThread: React.FC<{
   );
   // Another project was chosen and is opening: nothing is sent from this one.
   const [leaving, setLeaving] = useState(false);
+  // The server refuses writing from a read-only device; the screen says so.
+  const readOnly = useSessionRole() === 'viewer';
   const runtime = useNexusConversationRuntime({
     events,
     isRunning: working,
-    isDisabled: leaving,
+    isDisabled: leaving || readOnly,
     onSend,
   });
   const firstText = useRef(initialText);
@@ -313,6 +316,7 @@ export const ChatThread: React.FC<{
         messageExtra={messageExtra}
         composerTop={
           <>
+            {readOnly ? <InlineAlert tone="info">{t('mobile.viewerNotice')}</InlineAlert> : null}
             {!session && !working && onProject && projects.length > 1 ? (
               <ChatProjectChoice
                 projectId={projectId}
