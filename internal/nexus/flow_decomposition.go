@@ -583,20 +583,29 @@ func validatePlanReadiness(plan store.WorkPlan) []string {
 	problems := make([]string, 0)
 	for _, phase := range plan.Phases {
 		for _, pkg := range phase.Packages {
-			prefix := fmt.Sprintf("flow step %s", pkg.ID)
-			if strings.TrimSpace(pkg.Title) == "" {
-				problems = append(problems, prefix+" is missing a title")
-			}
-			if strings.TrimSpace(pkg.Goal) == "" {
-				problems = append(problems, prefix+" is missing an executable goal")
-			}
-			if len(nonEmptyStrings(pkg.AcceptanceCriteria)) == 0 {
-				problems = append(problems, prefix+" is missing acceptance criteria / Definition of Done")
-			}
-			if len(nonEmptyStrings(pkg.VerificationRequirements)) == 0 {
-				problems = append(problems, prefix+" is missing verification requirements")
+			for _, problem := range packageReadinessProblems(pkg) {
+				problems = append(problems, fmt.Sprintf("flow step %s %s", pkg.ID, problem))
 			}
 		}
+	}
+	return problems
+}
+
+// packageReadinessProblems is shared by the admission and by the preview, so a
+// plan is never shown as ready and then refused.
+func packageReadinessProblems(pkg store.WorkPackage) []string {
+	var problems []string
+	if strings.TrimSpace(pkg.Title) == "" {
+		problems = append(problems, "is missing a title")
+	}
+	if strings.TrimSpace(pkg.Goal) == "" {
+		problems = append(problems, "is missing an executable goal")
+	}
+	if len(nonEmptyStrings(pkg.AcceptanceCriteria)) == 0 {
+		problems = append(problems, "is missing acceptance criteria / Definition of Done")
+	}
+	if len(nonEmptyStrings(pkg.VerificationRequirements)) == 0 {
+		problems = append(problems, "is missing verification requirements")
 	}
 	return problems
 }

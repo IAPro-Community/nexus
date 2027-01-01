@@ -168,6 +168,10 @@ func (n *Nexus) previewPlanExecutionWithContract(ctx context.Context, st *store.
 	for _, phase := range plan.Phases {
 		for _, pkg := range phase.Packages {
 			step := n.previewWorkPackageExecution(st, project, phase.ID, pkg, agents, accounts, resourceErr, contract, autonomous)
+			if problems := packageReadinessProblems(pkg); len(problems) > 0 {
+				step.Ready = false
+				step.Blockers = append(step.Blockers, problems...)
+			}
 			preview.Steps = append(preview.Steps, step)
 			if !step.Ready {
 				preview.Ready = false

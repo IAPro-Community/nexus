@@ -30,6 +30,7 @@ import {
   createComposerSessionWithProgress,
   mapNetworkError,
 } from './composerBootstrapStream';
+import { saveComposerDraft } from './composerDraft';
 
 /**
  * Owns all Composer elaboration state, API orchestration and derived view
@@ -263,6 +264,7 @@ export function useComposerSession(project: Project) {
             },
           );
           show(next);
+          saveComposerDraft(project.id, {});
           setBootstrapActivity(null);
           await refreshSessions().catch(() => undefined);
         } catch (err) {
@@ -277,6 +279,7 @@ export function useComposerSession(project: Project) {
               controller.signal,
             );
             show(next);
+            saveComposerDraft(project.id, {});
             setBootstrapActivity(null);
             await refreshSessions().catch(() => undefined);
             return;

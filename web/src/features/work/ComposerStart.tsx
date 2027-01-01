@@ -1,9 +1,10 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineAlert, Select, Textarea } from '../../design-system';
 import type { ComposerSession } from '../../types';
 import { AgentActivity, type NexusActivityPayload } from '../conversation';
 import { ComposerAiProblem } from './ComposerAiProblem';
+import { readComposerDraft, saveComposerDraft } from './composerDraft';
 import { ComposerSessions } from './ComposerSessions';
 import { FeatureHint } from './FeatureHint';
 import { appendDictation } from '../voice/appendDictation';
@@ -50,10 +51,17 @@ export const ComposerStart: React.FC<{
   onDeleteSession,
 }) => {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<ComposerStartCreateArgs['mode']>('IDEA');
+  const [saved] = useState(() => readComposerDraft(projectId));
+  const [mode, setMode] = useState<ComposerStartCreateArgs['mode']>(
+    saved.source ? 'EXISTING_PROMPT' : 'IDEA',
+  );
   const [depth, setDepth] = useState<ComposerStartCreateArgs['interviewMode']>('STANDARD');
-  const [draft, setDraft] = useState('');
-  const [source, setSource] = useState('');
+  const [draft, setDraft] = useState(saved.goal ?? '');
+  const [source, setSource] = useState(saved.source ?? '');
+  useEffect(
+    () => saveComposerDraft(projectId, { goal: draft, source }),
+    [projectId, draft, source],
+  );
   const goalId = useId();
   const sourceId = useId();
   const depthId = useId();

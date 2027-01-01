@@ -3804,6 +3804,10 @@ export const en = {
         'It is not possible to confirm how much of your cost limit is left: part of the usage has no reported value.',
     },
     blocker: {
+      noTitle: 'The step has no title.',
+      noGoal: 'Say what will be done.',
+      noCriteria: 'Say when the step is done.',
+      noVerification: 'Add the command that checks the step.',
       noAccounts: 'No account was found. Connect one in Accounts.',
       noEligibleAccount: 'No available account fits this step.',
     },

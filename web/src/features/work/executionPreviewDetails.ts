@@ -13,6 +13,10 @@ const canonical = (reason: string): string =>
 const KNOWN: Record<string, string> = {
   'no provider accounts discovered': 'flow.blocker.noAccounts',
   'no eligible provider account for this step': 'flow.blocker.noEligibleAccount',
+  'is missing a title': 'flow.blocker.noTitle',
+  'is missing an executable goal': 'flow.blocker.noGoal',
+  'is missing acceptance criteria / definition of done': 'flow.blocker.noCriteria',
+  'is missing verification requirements': 'flow.blocker.noVerification',
 };
 /** Cost notices, recognized by how they begin. */
 const COST_NOTICES: [string, string][] = [

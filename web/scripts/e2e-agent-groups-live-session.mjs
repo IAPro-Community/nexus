@@ -174,14 +174,14 @@ async function main() {
     );
     assert.equal(
       fixtureResource.quota_view?.status,
-      'UNKNOWN',
-      'a newly created LIVE_HTTP profile without auth has no quota observation yet',
+      'UNSUPPORTED',
+      'OpenCode does not report a quota',
     );
     assert.equal(fixtureResource.eligibility?.eligible, false);
     assert.equal(
       fixtureResource.eligibility?.reason,
-      'UNKNOWN_QUOTA',
-      'unknown quota cannot be selected automatically before an explicit manual assignment',
+      'UNSUPPORTED_QUOTA',
+      'an account without a reported quota cannot be selected automatically before an explicit manual assignment',
     );
 
     const agentNames = ['Groups E2E Alpha', 'Groups E2E Beta'];

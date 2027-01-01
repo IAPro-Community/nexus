@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { nexus } from '../../nexus/api';
 import type { ComposerSessionView } from '../../types';
 import { useNexusAttachments, useNexusConversationRuntime } from '../conversation';
 import { mapNetworkError } from './composerBootstrapStream';
+import { readComposerDraft, saveComposerDraft } from './composerDraft';
 import type { useComposerSession } from './useComposerSession';
 
 /** The message field of an open plan: sending, images and stopping. */
@@ -83,6 +84,14 @@ export function useComposerThread(
     const field = runtime.thread.composer;
     if (!field.getState().text) field.setText(text);
   };
+
+  // Put the unsent message back after a reload, then follow what is typed.
+  useEffect(() => {
+    const field = runtime.thread.composer;
+    const { message } = readComposerDraft(sessionId);
+    if (message && !field.getState().text) field.setText(message);
+    return field.subscribe(() => saveComposerDraft(sessionId, { message: field.getState().text }));
+  }, [runtime, sessionId]);
 
   return useMemo(() => ({ runtime, attachments, running }), [runtime, attachments, running]);
 }

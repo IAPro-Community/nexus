@@ -70,6 +70,7 @@ func TestExecutionPreviewFallsBackToVerifiedProvider(t *testing.T) {
 			ID: "step", Title: "Build", Goal: "Build feature", Status: "READY",
 			Role: "implementer", AssignmentStrategy: "AUTO", ResourcePolicy: "BALANCED",
 			Provider: "opencode", Profile: "default",
+			AcceptanceCriteria: []string{"builds"}, VerificationRequirements: []string{"go test ./..."},
 		}},
 	}}, nil)
 	if err != nil {

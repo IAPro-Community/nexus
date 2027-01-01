@@ -85,6 +85,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  window.sessionStorage.clear();
   act(() => root.unmount());
   document.body.innerHTML = '';
   vi.restoreAllMocks();
@@ -137,6 +138,37 @@ describe('ComposerSurface', () => {
     await settle();
     expect(host.textContent).toContain('Objetivo b');
     expect(host.textContent).not.toContain('Objetivo a');
+  });
+
+  it('brings unsent text back after the screen is opened again', async () => {
+    const type = async (text: string) => {
+      const field = host.querySelector('textarea') as HTMLTextAreaElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
+          field,
+          text,
+        );
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await settle();
+    };
+    const reopen = async () => {
+      await act(async () => root.unmount());
+      root = createRoot(host);
+      await render(surface);
+    };
+    const list = vi.spyOn(nexus, 'listComposerSessions').mockResolvedValue([]);
+    await render(surface);
+    await type('Objetivo ainda não enviado');
+    await reopen();
+    expect(host.querySelector('textarea')?.value).toBe('Objetivo ainda não enviado');
+
+    list.mockResolvedValue([saved('a').session]);
+    vi.spyOn(nexus, 'getComposerSession').mockResolvedValue(saved('a'));
+    await reopen();
+    await type('Mensagem ainda não enviada');
+    await reopen();
+    expect(host.querySelector('textarea')?.value).toBe('Mensagem ainda não enviada');
   });
 
   it('asks for confirmation before finishing with open questions', async () => {

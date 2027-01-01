@@ -158,13 +158,13 @@ async function main() {
     const importButton = page.getByRole('button', { name: 'Importar sessões existentes' });
     await importButton.waitFor({ state: 'visible', timeout: 10000 });
     await page.getByRole('button', { name: 'Guia de primeiros passos' }).click();
-    await page.getByRole('button', { name: 'Avançar' }).click();
-    await page.getByRole('button', { name: 'Abrir Contas' }).click();
-    await page.waitForFunction(
-      () => document.activeElement?.hasAttribute('data-hub-account'),
-      null,
-      { timeout: 5000 },
-    );
+    // The guide starts at the folder and does not go on without one. Its account
+    // step is covered by e2e-noob-first-run.mjs.
+    const next = page.getByRole('button', { name: 'Avançar' });
+    await next.waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await next.isDisabled(), true, 'the guide must ask for a folder first');
+    await page.keyboard.press('Escape');
+    await next.waitFor({ state: 'hidden', timeout: 5000 });
     assert.equal(firstRunImportRequests, 0);
     assert.equal(quickConnectRequests, 0);
     await page.screenshot({ path: path.join(screenshotDir, 'hub-accounts.png') });

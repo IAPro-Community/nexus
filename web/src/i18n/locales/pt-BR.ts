@@ -3835,6 +3835,10 @@ export const ptBR = {
         'Não dá para confirmar quanto resta do seu limite de custo: parte do uso não tem valor informado.',
     },
     blocker: {
+      noTitle: 'Falta o título da etapa.',
+      noGoal: 'Falta dizer o que será feito.',
+      noCriteria: 'Falta dizer quando a etapa está pronta.',
+      noVerification: 'Falta o comando que verifica a etapa.',
       noAccounts: 'Nenhuma conta foi encontrada. Conecte uma em Contas.',
       noEligibleAccount: 'Nenhuma conta disponível atende a esta etapa.',
     },
