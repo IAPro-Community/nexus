@@ -31,10 +31,18 @@ if [ "$1" = app-server ]; then
   exit
 fi
 turn=0
+answer=''
+next=''
 for arg in "$@"; do
-  case "$arg" in exec) turn=1;; --image=*) echo "imagem recebida: $(basename "$(printf '%s' "$arg" | cut -d= -f2-)")";; esac
+  [ -n "$next" ] && { answer="$arg"; next=''; continue; }
+  case "$arg" in exec) turn=1;; --output-last-message) next=1;; esac
 done
 [ "$turn" = 1 ] || exit 1
+# A read-only turn asks for the final answer in a file, as the real CLI gives it.
+[ -n "$answer" ] && exec > >(tee "$answer")
+for arg in "$@"; do
+  case "$arg" in --image=*) echo "imagem recebida: $(basename "$(printf '%s' "$arg" | cut -d= -f2-)")";; esac
+done
 prompt="$*"
 # The history comes along: only the last order counts.
 ask="$(printf '%s' "$prompt" | grep -oE 'DEMORE|FALHE|SIGA' | tail -1)"

@@ -695,7 +695,8 @@ await journey('J28', 'version pill, one-tap new chat, compact attention deck and
   const pill = desktop.getByTestId('rail-version-pill');
   await pill.waitFor();
   const pillText = (await pill.textContent())?.trim() || '';
-  assert.match(pillText, /^v\d+\.\d+\.\d+/, `unexpected version pill text: ${pillText}`);
+  // A build from source has no number; a published one has.
+  assert.match(pillText, /^v(\d+\.\d+\.\d+|dev$)/, `unexpected version pill text: ${pillText}`);
   const deck = desktop.locator('[data-attention-deck]');
   if ((await deck.count()) > 0) {
     assert.equal(await desktop.locator('.nx-uui-notification').count(), 1, 'at most one expanded card');
