@@ -38,15 +38,19 @@ let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 const onTerminal = vi.fn();
 const refresh = vi.fn(() => Promise.resolve());
-const mount = (runtimes: RuntimeSession[] = [], agents = [agent]) =>
+const mount = (runtimes: RuntimeSession[] = [], agents = [agent], runtimesLoaded = true) =>
   act(async () =>
     root.render(
       <SessionsSurface
         projectId="p1"
         agents={agents}
         runtimes={runtimes}
+        runtimesLoaded={runtimesLoaded}
+        providers={[]}
+        profiles={[]}
         refresh={refresh}
         onTerminal={onTerminal}
+        onRuntimeTerminal={vi.fn()}
       />,
     ),
   );
@@ -142,5 +146,12 @@ describe('SessionsSurface', () => {
     await click('Mostrar registro');
     expect(container.textContent).toContain('Parte do registro não pôde ser lida');
     expect(container.textContent).not.toContain('Nada registrado');
+  });
+
+  it('does not call a session ended before the running ones are known', async () => {
+    await mount([], [agent], false);
+    expect(container.querySelector('[data-tour="sessions-list"]')).toBeNull();
+    expect(container.textContent).toContain('Lendo as sessões');
+    expect(button('Retomar a última conversa de Backend')).toBeUndefined();
   });
 });

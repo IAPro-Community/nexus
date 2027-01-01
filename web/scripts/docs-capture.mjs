@@ -1181,12 +1181,6 @@ try {
   });
   await page.waitForTimeout(2500);
   const candidates = [
-    {
-      id: 'VIS-004',
-      file: 'provider.png',
-      surface: 'web/provider',
-      pattern: /providers|provedores/i,
-    },
     { id: 'VIS-007', file: 'composer.png', surface: 'web/composer', pattern: /composer/i },
     { id: 'VIS-006', file: 'agents.png', surface: 'web/agents', pattern: /agents|agentes/i },
     {
@@ -1204,15 +1198,8 @@ try {
       await capture(candidate.id, candidate.file, candidate.surface);
     }
   }
-  const projectMatch = new URL(page.url()).pathname.match(/\/p\/([^/]+)/);
-  if (projectMatch) {
-    const providersUrl = new URL(`/p/${projectMatch[1]}/legacy-providers`, url);
-    await page.goto(providersUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForFunction(() => document.querySelector('.nx-os-shell')?.isConnected === true, {
-      timeout: 60000,
-    });
-    await capture('VIS-004', 'provider.png', 'web/provider');
-  }
+  await openProjectSurface('sessions');
+  await capture('VIS-004', 'sessions.png', 'web/sessions');
   if (!captures.some((c) => c.id === 'VIS-007')) {
     await openProjectSurface('work');
     await capture('VIS-007', 'composer.png', 'web/composer');

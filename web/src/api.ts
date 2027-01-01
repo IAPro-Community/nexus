@@ -634,17 +634,6 @@ export const api = {
     request<{ session: RuntimeSession; capabilities: EffectiveCapabilities | null }>(
       `/api/v1/runtimes/${id}`,
     ),
-  startRuntime: (
-    provider: string,
-    profile: string,
-    workspace: string,
-    args: string[] = [],
-    title?: string,
-  ) =>
-    request<RuntimeSession>('/api/v1/runtimes', {
-      method: 'POST',
-      body: JSON.stringify({ provider, profile, workspace, args, title }),
-    }),
   updateRuntimeTitle: (id: string, title: string) =>
     request<{ status: string; title: string }>(`/api/v1/runtimes/${id}/title`, {
       method: 'POST',
@@ -686,8 +675,4 @@ export const api = {
   getProfiles: () => request<ProfileInfo[]>('/api/v1/profiles'),
   getEvents: (runtimeId?: string) =>
     request<EventRecord[]>(`/api/v1/events${runtimeId ? `?runtime_id=${runtimeId}` : ''}`),
-  deleteRuntime: (id: string) =>
-    request<{ status: string }>(`/api/v1/runtimes/${id}`, { method: 'DELETE' }),
-  cleanRuntimes: () =>
-    request<{ cleaned: number; purged: number }>('/api/v1/runtimes', { method: 'DELETE' }),
 };

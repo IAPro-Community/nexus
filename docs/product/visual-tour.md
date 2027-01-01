@@ -16,8 +16,8 @@ repetir as capturas e quais plataformas ainda precisam de validação.
    quando não há uma conta de IA disponível.
    ![Janela de início de sessão de IA sem uma conta disponível](../assets/screenshots/direct-session.png)
 
-4. **Provedores** lista os recursos reconhecidos no provedor de demonstração.
-   ![Tabela de suporte a terminal, eventos e retomada de sessão](../assets/screenshots/provider.png)
+4. **Sessões** reúne o que está rodando e o que já terminou.
+   ![Tela de Sessões do projeto de demonstração](../assets/screenshots/sessions.png)
 
 5. **Terminais** mostra a saída do shell antes e depois da reconexão.
    A captura exige que o terminal devolva os dois marcadores de teste.

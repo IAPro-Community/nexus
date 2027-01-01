@@ -180,3 +180,13 @@ describe('side menu position', () => {
     expect(railSurfaceForRoute(parseRouteLocation(path))).toBe(surface);
   });
 });
+
+describe('retired screens', () => {
+  it.each([
+    ['legacy-runtimes', 'sessions'],
+    ['legacy-events', 'sessions'],
+    ['legacy-providers', 'resources'],
+  ])('sends the old %s address to %s', (old, current) => {
+    expect(parseRouteLocation(`/p/p1/${old}`)).toMatchObject({ kind: 'project', surface: current });
+  });
+});

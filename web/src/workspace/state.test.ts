@@ -189,4 +189,36 @@ describe('workspace persistence', () => {
     if (migrated.root.kind !== 'stack') throw new Error('expected stack');
     expect(migrated.root.tabs.map((tab) => tab.type)).toEqual(['overview', 'terminal']);
   });
+
+  it('turns a saved tab of a retired screen into the current one, once', () => {
+    const fallback = createWorkspace({ id: 'fallback', type: 'overview', title: 'Fallback' });
+    const raw = JSON.stringify({
+      version: 2,
+      root: {
+        kind: 'stack',
+        id: 's',
+        activeId: 'project:p1:legacy-runtimes',
+        tabs: [
+          {
+            id: 'project:p1:legacy-runtimes',
+            type: 'legacy-runtimes',
+            title: 'Runtime Control',
+            data: { projectId: 'p1' },
+          },
+          {
+            id: 'project:p1:sessions',
+            type: 'sessions',
+            title: 'Sessions',
+            logicalKey: 'project:p1:sessions',
+            data: { projectId: 'p1' },
+          },
+        ],
+      },
+    });
+    const restored = deserializeWorkspace(raw, fallback, 'p1');
+    if (restored.root.kind !== 'stack') throw new Error('expected stack');
+    const tabs = restored.root.tabs.filter((tab) => tab.type !== 'overview');
+    expect(tabs.map((tab) => tab.type)).toEqual(['sessions']);
+    expect(restored.root.activeId).toBe(tabs[0].id);
+  });
 });

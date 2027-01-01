@@ -1311,20 +1311,6 @@ const WorkspaceCoordinator: React.FC<{
         keywords: ['theme', 'accessibility'],
         run: () => openKind('settings'),
       },
-      {
-        id: 'runtime',
-        label: t('commands.open', { name: t('nav.runtimes') }),
-        group: t('commands.advanced'),
-        keywords: ['runtime', 'legacy'],
-        run: () => openKind('legacy-runtimes'),
-      },
-      {
-        id: 'providers',
-        label: t('commands.open', { name: t('nav.providers') }),
-        group: t('commands.advanced'),
-        keywords: ['provider'],
-        run: () => openKind('legacy-providers'),
-      },
       ...(COMPOSER_FLOW_ENABLED ? allFlowRuns : []).map((run) => ({
         id: `flow-run-${run.id}`,
         kind: 'mission' as const,
@@ -1668,14 +1654,12 @@ const WorkspaceCoordinator: React.FC<{
         project={project}
         projects={data.projects}
         agents={data.agents}
-        workspaces={data.workspaces}
         runtimes={data.runtimes}
         runtimesLoaded={runtimesReady}
         restoringWorkspace={autoRestore.restoring}
         flowRuns={allFlowRuns.filter((run) => !run.project_id || run.project_id === project.id)}
         providers={data.providers}
         profiles={data.profiles}
-        events={data.events}
         refreshAgents={() => data.refreshAgents(project.id)}
         refreshGlobal={data.refreshGlobal}
         onSelectProject={setProject}
@@ -1699,12 +1683,10 @@ const WorkspaceCoordinator: React.FC<{
       project,
       data.projects,
       data.agents,
-      data.workspaces,
       data.runtimes,
       data.reading.state,
       data.providers,
       data.profiles,
-      data.events,
       data.refreshAgents,
       data.refreshGlobal,
       allFlowRuns,

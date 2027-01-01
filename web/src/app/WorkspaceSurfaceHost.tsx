@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Network } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, EmptyState } from '../design-system';
@@ -10,13 +10,11 @@ import { nexus } from '../nexus/api';
 import { api } from '../api';
 import type {
   Agent,
-  EventRecord,
   ProfileInfo,
   Project,
   ProviderInfo,
   RuntimeSession,
   MissionRun,
-  Workspace,
 } from '../types';
 import type { WorkspaceSurface } from '../workspace/model';
 import { useTranslation } from 'react-i18next';
@@ -33,7 +31,6 @@ import {
 import { surfaceViewId } from '../workspace/model';
 import { useWorkspacePresentation } from '../workspace/WorkspacePresentationProvider';
 import { SurfaceLoadingFallback } from './SurfaceLoadingFallback';
-import { mapDurableActivity } from './activityModel';
 import { COMPOSER_FLOW_ENABLED, isExperimentalWorkspaceSurfaceBlocked } from './composerFlowFlag';
 
 // Lazy-loaded Surfaces to isolate heavy dependencies (xterm.js, DAG canvas, settings)
@@ -99,31 +96,12 @@ const UsageSurface = React.lazy(() =>
 const TerminalPane = React.lazy(() =>
   import('../components/TerminalPane').then((m) => ({ default: m.TerminalPane })),
 );
-const Dashboard = React.lazy(() =>
-  import('../components/Dashboard').then((m) => ({ default: m.Dashboard })),
-);
-const ProvidersView = React.lazy(() =>
-  import('../components/ProvidersView').then((m) => ({ default: m.ProvidersView })),
-);
-const EventsView = React.lazy(() =>
-  import('../components/EventsView').then((m) => ({ default: m.EventsView })),
-);
-const StartModal = React.lazy(() =>
-  import('../components/StartModal').then((m) => ({ default: m.StartModal })),
-);
-const HandoffModal = React.lazy(() =>
-  import('../components/HandoffModal').then((m) => ({ default: m.HandoffModal })),
-);
-const ContinueModal = React.lazy(() =>
-  import('../components/ContinueModal').then((m) => ({ default: m.ContinueModal })),
-);
 
 export const WorkspaceSurfaceHost: React.FC<{
   surface: WorkspaceSurface;
   project: Project;
   projects: Project[];
   agents: Agent[];
-  workspaces: Workspace[];
   runtimes: RuntimeSession[];
   /** True once the backend runtimes list has been hydrated at least once. */
   runtimesLoaded?: boolean;
@@ -131,7 +109,6 @@ export const WorkspaceSurfaceHost: React.FC<{
   flowRuns?: MissionRun[];
   providers: ProviderInfo[];
   profiles: ProfileInfo[];
-  events: EventRecord[];
   refreshAgents: () => Promise<void>;
   refreshGlobal: () => Promise<{ runtimes: RuntimeSession[] }>;
   onSelectProject: (project: Project) => void;
@@ -149,14 +126,12 @@ export const WorkspaceSurfaceHost: React.FC<{
   project,
   projects,
   agents,
-  workspaces,
   runtimes,
   runtimesLoaded = true,
   restoringWorkspace = false,
   flowRuns = [],
   providers,
   profiles,
-  events,
   refreshAgents,
   refreshGlobal,
   onSelectProject,
@@ -181,10 +156,6 @@ export const WorkspaceSurfaceHost: React.FC<{
     () => agents.find((item) => item.id === surface.data?.agentId),
     [agents, surface.data?.agentId],
   );
-  const [showStart, setShowStart] = useState(false);
-  const [handoff, setHandoff] = useState<RuntimeSession | null>(null);
-  const [cont, setCont] = useState<RuntimeSession | null>(null);
-  const [activityEvents, setActivityEvents] = useState<EventRecord[]>([]);
   const surfaceDataRef = useRef(surface.data || {});
   surfaceDataRef.current = surface.data || {};
 
@@ -215,22 +186,6 @@ export const WorkspaceSurfaceHost: React.FC<{
     t,
     updateSurfaceData,
   ]);
-
-  useEffect(() => {
-    if (surface.type !== 'legacy-events') return;
-    let active = true;
-    void nexus
-      .listProjectEvents(project.id)
-      .then((items) => {
-        if (active) setActivityEvents((items || []).map(mapDurableActivity));
-      })
-      .catch(() => {
-        if (active) setActivityEvents([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [project.id, surface.type]);
 
   const open = (kind: string) =>
     openSurface(projectSurface(project.id, kind as Parameters<typeof projectSurface>[1]));
@@ -644,29 +599,24 @@ export const WorkspaceSurfaceHost: React.FC<{
           projectId={project.id}
           agents={agents}
           runtimes={runtimes}
+          runtimesLoaded={runtimesLoaded}
+          providers={providers}
+          profiles={profiles}
           refresh={refreshAgents}
           onTerminal={terminal}
+          onRuntimeTerminal={(runtime) =>
+            openSurface({
+              id: `runtime:${runtime.runtime_id}:terminal`,
+              type: 'legacy-terminal',
+              title: runtime.title || runtime.runtime_id,
+              data: { runtimeId: runtime.runtime_id },
+            })
+          }
         />
       );
 
     if (surface.type === 'settings')
       return <SettingsSurface onTour={onTour} projectId={project.id} />;
-
-    if (surface.type === 'legacy-providers') {
-      return (
-        <div className="nx-legacy-surface">
-          <ProvidersView providers={providers} />
-        </div>
-      );
-    }
-
-    if (surface.type === 'legacy-events') {
-      return (
-        <div className="nx-legacy-surface">
-          <EventsView events={activityEvents.length > 0 ? activityEvents : events} />
-        </div>
-      );
-    }
 
     if (surface.type === 'legacy-terminal') {
       const runtime = runtimes.find((item) => item.runtime_id === surface.data?.runtimeId);
@@ -689,79 +639,6 @@ export const WorkspaceSurfaceHost: React.FC<{
             await refreshGlobal();
           }}
         />
-      );
-    }
-
-    if (surface.type === 'legacy-runtimes') {
-      return (
-        <div className="nx-legacy-surface">
-          <Dashboard
-            runtimes={runtimes}
-            providers={providers}
-            workspaces={workspaces}
-            activeWorkspace={project.canonical_path}
-            onOpenTerminal={(runtimeId) => {
-              const runtime = runtimes.find((item) => item.runtime_id === runtimeId);
-              openSurface({
-                id: `runtime:${runtimeId}:terminal`,
-                type: 'legacy-terminal',
-                title: runtime?.title || runtimeId,
-                data: { runtimeId },
-              });
-            }}
-            onOpenStartModal={() => setShowStart(true)}
-            onOpenHandoffModal={setHandoff}
-            onOpenContinueModal={setCont}
-            onStopRuntime={async (id) => {
-              await api.stopRuntime(id);
-              await refreshGlobal();
-            }}
-            onDeleteRuntime={async (id) => {
-              await api.deleteRuntime(id);
-              await refreshGlobal();
-            }}
-            onCleanInactive={async () => {
-              await api.cleanRuntimes();
-              await refreshGlobal();
-            }}
-          />
-          {showStart && (
-            <StartModal
-              providers={providers}
-              profiles={profiles}
-              workspace={project.canonical_path}
-              workspaces={workspaces}
-              onClose={() => setShowStart(false)}
-              onSuccess={async () => {
-                setShowStart(false);
-                await refreshGlobal();
-              }}
-            />
-          )}
-          {handoff && (
-            <HandoffModal
-              runtime={handoff}
-              profiles={profiles}
-              onClose={() => setHandoff(null)}
-              onSuccess={async () => {
-                setHandoff(null);
-                await refreshGlobal();
-              }}
-            />
-          )}
-          {cont && (
-            <ContinueModal
-              runtime={cont}
-              providers={providers}
-              profiles={profiles}
-              onClose={() => setCont(null)}
-              onSuccess={async () => {
-                setCont(null);
-                await refreshGlobal();
-              }}
-            />
-          )}
-        </div>
       );
     }
 

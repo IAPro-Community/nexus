@@ -2,8 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { History, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { api } from '../../api';
 import {
   Button,
+  ConfirmDialog,
   EmptyState,
   IconButton,
   InlineAlert,
@@ -12,9 +14,12 @@ import {
   Spinner,
 } from '../../design-system';
 import { asArray } from '../../lib/safeArray';
+import { isLiveRuntimeState } from '../../nexus/agentTerminalModel';
 import { nexus } from '../../nexus/api';
-import type { Agent, RuntimeSession } from '../../types';
+import type { Agent, ProfileInfo, ProviderInfo, RuntimeSession } from '../../types';
 import { FeatureTour } from '../work/FeatureTour';
+import { ContinueElsewhereDialog } from './ContinueElsewhereDialog';
+import { looseName, LooseSessions } from './LooseSessions';
 import { SessionLog } from './SessionLog';
 import { SessionsTable } from './SessionsTable';
 import {
@@ -24,18 +29,36 @@ import {
   type SessionFilter,
   type SessionRow,
 } from './sessionRowModel';
+import { SwitchAccountDialog } from './SwitchAccountDialog';
 import { useAgentSessions } from './useAgentSessions';
 import styles from './SessionsSurface.module.scss';
 
 const PAGE = 50;
 
+type Move = { kind: 'switch' | 'continue' | 'stop'; runtime: RuntimeSession; name: string };
+
 export const SessionsSurface: React.FC<{
   projectId: string;
   agents: Agent[];
   runtimes: RuntimeSession[];
+  /** Until then, no session can be told apart as running or ended. */
+  runtimesLoaded: boolean;
+  providers: ProviderInfo[];
+  profiles: ProfileInfo[];
   refresh: () => Promise<void>;
   onTerminal: (agent: Agent) => void;
-}> = ({ projectId, agents, runtimes, refresh, onTerminal }) => {
+  onRuntimeTerminal: (runtime: RuntimeSession) => void;
+}> = ({
+  projectId,
+  agents,
+  runtimes,
+  runtimesLoaded,
+  providers,
+  profiles,
+  refresh,
+  onTerminal,
+  onRuntimeTerminal,
+}) => {
   const { t } = useTranslation();
   const { details, missing, loading, reload } = useAgentSessions(
     asArray(agents),
@@ -46,9 +69,37 @@ export const SessionsSurface: React.FC<{
   const [limit, setLimit] = useState(PAGE);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [move, setMove] = useState<Move | null>(null);
 
-  const rows = useMemo(() => sessionRows(details, asArray(runtimes)), [details, runtimes]);
+  const rows = useMemo(
+    () => (runtimesLoaded ? sessionRows(details, asArray(runtimes)) : []),
+    [details, runtimes, runtimesLoaded],
+  );
   const visible = filterSessions(rows, filter, query);
+  const loose = asArray<RuntimeSession>(runtimes).filter(
+    (runtime) =>
+      !runtime.agent_id &&
+      (runtime.provider_id || runtime.provider) !== 'shell' &&
+      (!runtime.project_id || runtime.project_id === projectId) &&
+      (isLiveRuntimeState(runtime.state) || runtime.state === 'DETACHED'),
+  );
+
+  const moved = async () => {
+    setMove(null);
+    await refresh();
+    await reload();
+  };
+
+  const stop = async (runtime: RuntimeSession) => {
+    setMove(null);
+    setError('');
+    try {
+      await api.stopRuntime(runtime.runtime_id);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
 
   const act = async ({ action, agent, generation }: SessionRow) => {
     if (action === 'open') {
@@ -124,6 +175,10 @@ export const SessionsSurface: React.FC<{
               busy={busy}
               onAct={(row) => void act(row)}
               onCopyId={(row) => void copyId(row)}
+              onMove={(row, kind) =>
+                row.runtime &&
+                setMove({ kind, runtime: row.runtime, name: row.agent.name || row.agent.id })
+              }
             />
             {visible.length > limit ? (
               <Button className={styles.more} onClick={() => setLimit(limit + PAGE)}>
@@ -132,7 +187,7 @@ export const SessionsSurface: React.FC<{
             ) : null}
             <p className={styles.note}>{t('sessions.note')}</p>
           </>
-        ) : loading ? (
+        ) : loading || !runtimesLoaded ? (
           <Spinner label={t('sessions.loading')} />
         ) : rows.length > 0 ? (
           <EmptyState
@@ -156,6 +211,40 @@ export const SessionsSurface: React.FC<{
             hint={t('sessions.emptyHint')}
           />
         )}
+
+        <LooseSessions
+          runtimes={loose}
+          onTerminal={onRuntimeTerminal}
+          onMove={(runtime, kind) => setMove({ kind, runtime, name: looseName(runtime) })}
+        />
+
+        {move?.kind === 'switch' ? (
+          <SwitchAccountDialog
+            runtime={move.runtime}
+            name={move.name}
+            profiles={profiles}
+            onClose={() => setMove(null)}
+            onDone={moved}
+          />
+        ) : null}
+        {move?.kind === 'continue' ? (
+          <ContinueElsewhereDialog
+            runtime={move.runtime}
+            name={move.name}
+            providers={providers}
+            profiles={profiles}
+            onClose={() => setMove(null)}
+            onDone={moved}
+          />
+        ) : null}
+        <ConfirmDialog
+          open={move?.kind === 'stop'}
+          title={t('sessions.stopTitle', { name: move?.name ?? '' })}
+          description={t('sessions.stopBody')}
+          confirmLabel={t('sessions.stopConfirm')}
+          onConfirm={() => move && void stop(move.runtime)}
+          onCancel={() => setMove(null)}
+        />
 
         <SessionLog />
         <FeatureTour projectId={projectId} surface="sessions" />

@@ -470,7 +470,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'sessions-in-one-list',
-    revision: 1,
+    revision: 2,
     surfaces: ['sessions'],
     openSurface: 'sessions',
     target: '[data-tour="sessions-list"]',

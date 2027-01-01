@@ -1,0 +1,11 @@
+.body {
+  display: grid;
+  gap: var(--nx-space-3);
+  min-width: 0;
+}
+
+.hint {
+  margin: 0;
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-sm);
+}

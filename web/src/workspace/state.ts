@@ -6,6 +6,8 @@ import {
   type WorkspaceNode,
   type WorkspaceSurface,
 } from './model';
+import { RETIRED_SURFACES } from '../app/retiredSurfaces';
+import { projectSurface } from '../app/surfaces';
 
 function validNode(node: unknown, depth = 0): node is WorkspaceNode {
   // Imported or corrupted layouts must not be able to recurse forever or
@@ -65,17 +67,18 @@ const PROJECT_SURFACE_KINDS = new Set([
   'sessions',
   'settings',
   'resources',
-  'legacy-runtimes',
-  'legacy-providers',
-  'legacy-events',
 ]);
 
 function canonicalizeSurface(
   surface: WorkspaceSurface,
   fallbackProjectId?: string,
 ): WorkspaceSurface {
-  const norm = normalizeSurface(surface);
-  const projId = fallbackProjectId || norm.data?.projectId;
+  const saved = normalizeSurface(surface);
+  const projId = fallbackProjectId || saved.data?.projectId;
+  const current = RETIRED_SURFACES[saved.type];
+  // The saved id stays as an alias, so the tab that was active is still found.
+  const norm =
+    current && projId ? { ...projectSurface(projId, current), legacyId: saved.id } : saved;
 
   if (norm.id === 'project-overview' || (norm.type === 'overview' && projId)) {
     const effectiveProj = projId || 'default';

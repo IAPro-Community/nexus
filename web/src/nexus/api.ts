@@ -549,10 +549,6 @@ export const nexus = {
     request<{ layout: string; revision?: number; record?: unknown }>(
       `/api/v1/projects/${projectId}/layout`,
     ),
-  listProjectEvents: (projectId: string, limit = 50) =>
-    request<DurableActivityEvent[]>(
-      `/api/v1/projects/${encodeURIComponent(projectId)}/events?limit=${limit}`,
-    ),
   getContextReadiness: (projectId: string) =>
     request<import('../types').ContextReadiness>(`/api/v1/projects/${projectId}/context`),
   prepareContext: (projectId: string, createContext = false) =>

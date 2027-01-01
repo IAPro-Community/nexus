@@ -12,10 +12,7 @@ export type ProjectSurfaceKind =
   | 'sessions'
   | 'chat'
   | 'settings'
-  | 'resources'
-  | 'legacy-runtimes'
-  | 'legacy-providers'
-  | 'legacy-events';
+  | 'resources';
 
 const labels: Record<ProjectSurfaceKind, string> = {
   projects: 'Workspace Desktops',
@@ -30,23 +27,10 @@ const labels: Record<ProjectSurfaceKind, string> = {
   chat: 'Chat',
   settings: 'Settings',
   resources: 'Resources',
-  'legacy-runtimes': 'Runtime Control',
-  'legacy-providers': 'Providers',
-  'legacy-events': 'Events',
 };
 
 export function projectSurface(projectId: string, kind: ProjectSurfaceKind): WorkspaceSurface {
-  const key =
-    kind === 'projects'
-      ? 'desktopsTitle'
-      : kind === 'legacy-runtimes'
-        ? 'runtimes'
-        : kind === 'legacy-providers'
-          ? 'providers'
-          : kind === 'legacy-events'
-            ? 'events'
-            : kind;
-  const titleKey = kind === 'projects' ? 'projectManager.desktopsTitle' : `nav.${key}`;
+  const titleKey = kind === 'projects' ? 'projectManager.desktopsTitle' : `nav.${kind}`;
   const logicalKey = `project:${projectId}:${kind}`;
   return {
     id: logicalKey,

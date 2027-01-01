@@ -8,6 +8,7 @@ import {
   projectSurface,
   type ProjectSurfaceKind,
 } from './surfaces';
+import { RETIRED_SURFACES } from './retiredSurfaces';
 
 export type GlobalSurfaceKind = 'agents' | 'projects' | 'settings' | 'updates' | 'welcome';
 
@@ -40,9 +41,6 @@ export const validProjectSurfaces = new Set<ProjectSurfaceKind>([
   'chat',
   'settings',
   'resources',
-  'legacy-runtimes',
-  'legacy-providers',
-  'legacy-events',
 ]);
 
 export const validGlobalSurfaces = new Set<GlobalSurfaceKind>([
@@ -96,7 +94,8 @@ export function parseRouteLocation(pathname: string, _search = ''): ParsedRoute 
       };
     }
 
-    const surfaceParam = parts[2] ? decodeSegment(parts[2]) || 'overview' : 'overview';
+    const asked = parts[2] ? decodeSegment(parts[2]) || 'overview' : 'overview';
+    const surfaceParam = RETIRED_SURFACES[asked] ?? asked;
     const surface = validProjectSurfaces.has(surfaceParam as ProjectSurfaceKind)
       ? (surfaceParam as ProjectSurfaceKind)
       : 'overview';

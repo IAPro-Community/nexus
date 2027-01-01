@@ -180,9 +180,6 @@ const WorkspaceStackView: React.FC<{
     sessions: 'nav.sessions',
     settings: 'nav.settings',
     resources: 'nav.resources',
-    'legacy-runtimes': 'nav.runtimes',
-    'legacy-providers': 'nav.providers',
-    'legacy-events': 'nav.events',
   };
   const displayTitle = (surface: WorkspaceSurface) => {
     const key = surface.titleKey || legacyTitleKeys[surface.type];

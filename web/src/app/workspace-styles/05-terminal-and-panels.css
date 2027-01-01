@@ -298,13 +298,6 @@
   display: grid;
   gap: 10px;
 }
-.nx-legacy-surface {
-  width: 100%;
-  height: 100%;
-  overflow: auto;
-  padding: 14px;
-  background: var(--nx-bg);
-}
 .nx-agent-terminal-surface {
   width: 100%;
   height: 100%;

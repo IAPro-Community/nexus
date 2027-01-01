@@ -7,6 +7,7 @@ import { agentStatusTone } from '../../shared/agentStatusTone';
 import styles from '../../shared/listTable.module.scss';
 import { formatOpenedAgo } from '../../shared/relativeTime';
 import { runtimeStatus, waitsForAnswer } from '../../shared/runtimeStatus';
+import { SessionMoveMenu } from './SessionMoveMenu';
 import {
   formatDuration,
   sessionAccount,
@@ -25,7 +26,8 @@ export const SessionsTable: React.FC<{
   busy: string;
   onAct: (row: SessionRow) => void;
   onCopyId: (row: SessionRow) => void;
-}> = ({ rows, busy, onAct, onCopyId }) => {
+  onMove: (row: SessionRow, move: 'switch' | 'continue') => void;
+}> = ({ rows, busy, onAct, onCopyId, onMove }) => {
   const { t, i18n } = useTranslation();
 
   const badge = (row: SessionRow) => {
@@ -118,6 +120,13 @@ export const SessionsTable: React.FC<{
                         <Icon size={13} aria-hidden="true" />
                         <span className={styles.launchLabel}>{t(`sessions.${action}`)}</span>
                       </Button>
+                    ) : null}
+                    {row.runtime && action ? (
+                      <SessionMoveMenu
+                        name={name}
+                        onSwitch={row.live ? () => onMove(row, 'switch') : undefined}
+                        onContinue={() => onMove(row, 'continue')}
+                      />
                     ) : null}
                     {generation.provider_session ? (
                       <IconButton
