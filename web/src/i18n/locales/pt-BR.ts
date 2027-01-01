@@ -5722,7 +5722,9 @@ export const ptBR = {
     hideControls: 'Ocultar opções',
     quota: 'Limite: {{quota}}',
     reasonSafeMode:
-      'Esta CLI ainda não responde no modo seguro, que roda sem rede. Escolha outra conta ou o modo autônomo.',
+      'Esta CLI ainda não responde pelo chat, que roda sem rede. Escolha outra conta ou use-a num terminal.',
+    reasonNoWrite:
+      'Pelo chat, esta CLI ainda não altera arquivos. Escolha outra conta, use-a num terminal ou, só para perguntar, tente o modo Seguro.',
     reasonReadOnly:
       'Esta escolha não garante o modo Seguro. Escolha outro agente ou o modo Autônomo.',
     removeFile: 'Remover {{name}}',

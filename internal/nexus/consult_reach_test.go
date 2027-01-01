@@ -76,3 +76,30 @@ func TestConsultFailureSaysWhatTheCLISaid(t *testing.T) {
 		t.Fatalf("nothing was said: %v", got)
 	}
 }
+
+// Changing files from the chat runs confined and without network. Only a CLI
+// with a sandbox of its own, or one pointed at a model on this computer, can do
+// that; the others have to be refused before sending, not after.
+func TestOnlyConfinedAccountsChangeFilesFromTheChat(t *testing.T) {
+	t.Setenv("OPENAI_BASE_URL", "")
+	t.Setenv("OPENCODE_BASE_URL", "")
+	account := func(provider string) ProviderAccount {
+		return ProviderAccount{Provider: provider, Profile: "nexus-no-such-profile"}
+	}
+	var writing []string
+	for _, got := range accountsThatChangeFiles([]ProviderAccount{account("claude"), account("codex"), account("opencode"), account("agy")}) {
+		writing = append(writing, got.Provider)
+	}
+	if !slices.Equal(writing, []string{"codex"}) {
+		t.Fatalf("writing accounts = %v, want codex only", writing)
+	}
+	t.Setenv("OPENCODE_BASE_URL", "http://127.0.0.1:11434/v1")
+	local := accountsThatChangeFiles([]ProviderAccount{account("opencode")})
+	if providerSandboxCapable("opencode") != (len(local) == 1) {
+		t.Fatalf("a model server on this computer is reachable: %+v", local)
+	}
+	// No refusal may send the person to a way that fails as well.
+	if text := errNoAnswerInSafeMode("agy").Error(); strings.Contains(text, "autonomous") {
+		t.Fatalf("suggests a mode that refuses it too: %s", text)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -137,6 +138,9 @@ func (n *Nexus) singleTurnAlternatives(ctx context.Context, req SingleTurnDelega
 	if req.Consult {
 		accounts = accountsThatAnswerQuestions(accounts)
 	}
+	if !readOnly {
+		accounts = accountsThatChangeFiles(accounts)
+	}
 	req.ExplicitSelection = true
 	var first, others []SingleTurnAlternative
 	seen := map[string]bool{}
@@ -231,7 +235,31 @@ func reachesLocalModel(profileHome string) bool {
 }
 
 func errNoAnswerInSafeMode(provider string) error {
-	return fmt.Errorf("%s does not answer in safe mode yet: its protected run has no network. Choose another account or the autonomous mode", provider)
+	return fmt.Errorf("%s does not answer in safe mode yet: its protected run has no network. Choose another account, or use it in a terminal", provider)
+}
+
+// accountsThatChangeFiles keeps those whose delegated write can be confined and
+// still reach a model: a CLI with a sandbox of its own, or one whose box without
+// network reaches a model server on this computer.
+func accountsThatChangeFiles(accounts []ProviderAccount) []ProviderAccount {
+	out := make([]ProviderAccount, 0, len(accounts))
+	for _, account := range accounts {
+		provider := strings.ToLower(account.Provider)
+		providerSpec, ok := spec.Get(provider)
+		if !ok || len(providerSpec.AutoApproval) == 0 {
+			continue
+		}
+		home, _ := launcher.ProviderProfileHome(provider, account.Profile)
+		if providerSpec.AutonomousIsolationLevel() == spec.IsolationWorkspaceWriteNoNetwork ||
+			(providerSandboxCapable(provider) && reachesLocalModel(home)) {
+			out = append(out, account)
+		}
+	}
+	return out
+}
+
+func errNoWriteFromChat(provider string) error {
+	return fmt.Errorf("%s cannot change files from the chat yet: Nexus cannot confine its writes without cutting its network. Choose another account, or use it in a terminal", provider)
 }
 
 func accountsNamed(accounts []ProviderAccount, provider, profile string) []ProviderAccount {
@@ -272,16 +300,22 @@ func (n *Nexus) selectSingleTurnAccount(ctx context.Context, req SingleTurnDeleg
 	if err != nil {
 		return ProviderAccount{}, "", "", err
 	}
-	if req.Consult {
+	// Both kinds of turn run in a box: refuse before sending whoever cannot
+	// work inside it.
+	keep, refusal := accountsThatAnswerQuestions, errNoAnswerInSafeMode
+	if !readOnly {
+		keep, refusal = accountsThatChangeFiles, errNoWriteFromChat
+	}
+	if req.Consult || !readOnly {
 		wanted := accounts
-		accounts = accountsThatAnswerQuestions(accounts)
+		accounts = keep(accounts)
 		if selectorExplicit || explicitProvider != "" {
-			if named := accountsNamed(wanted, preferProvider, preferProfile); len(named) > 0 && len(accountsThatAnswerQuestions(named)) == 0 {
-				return ProviderAccount{}, "explicit_profile", "", errNoAnswerInSafeMode(named[0].Provider)
+			if named := accountsNamed(wanted, preferProvider, preferProfile); len(named) > 0 && len(keep(named)) == 0 {
+				return ProviderAccount{}, "explicit_profile", "", refusal(named[0].Provider)
 			}
 		}
 		if len(accounts) == 0 && len(wanted) > 0 {
-			return ProviderAccount{}, "none", "", errNoAnswerInSafeMode(wanted[0].Provider)
+			return ProviderAccount{}, "none", "", refusal(wanted[0].Provider)
 		}
 	}
 	policy := PolicyBalanced
@@ -467,11 +501,12 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 
 	contract := runner.DefaultAutonomyContract()
 	verifyIsolation := n.sandboxIsolationVerifier(selected.Provider, selected.Profile)
-	if readOnly && providerSandboxCapable(selected.Provider) {
+	if providerSandboxCapable(selected.Provider) {
 		// The admission record is the side-effect-free enforcement probe; a
 		// cached verdict from an earlier turn is reused.
 		if !n.sandboxEnforcementVerified(selected.Provider, selected.Profile) {
-			if _, probeErr := n.ProbeSandboxEnforcement(ctx, selected.Provider, selected.Profile); probeErr != nil && !req.Consult {
+			// A write that cannot be verified is refused by its contract below.
+			if _, probeErr := n.ProbeSandboxEnforcement(ctx, selected.Provider, selected.Profile); probeErr != nil && readOnly && !req.Consult {
 				return nil, fmt.Errorf("provider %s cannot start a verified read-only turn: %w", selected.Provider, probeErr)
 			}
 		}
@@ -544,6 +579,16 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 	if req.OnAgentReady != nil {
 		req.OnAgentReady(agent.ID)
 	}
+	answerFile := ""
+	if strings.EqualFold(selected.Provider, "codex") {
+		answerDir, err := os.MkdirTemp("", "nexus-answer-*")
+		if err != nil {
+			return nil, fmt.Errorf("prepare the answer file: %w", err)
+		}
+		defer os.RemoveAll(answerDir)
+		answerFile = filepath.Join(answerDir, "answer")
+		promptPolicy.AnswerFile = answerFile
+	}
 	execution, err := n.executeAgentPrompt(ctx, agent.ID, project.CanonicalPath, prompt, promptPolicy)
 	if err != nil {
 		return nil, fmt.Errorf("execute delegated turn with %s:%s: %w", selected.Provider, selected.Profile, err)
@@ -553,7 +598,7 @@ func (n *Nexus) DelegateSingleTurn(ctx context.Context, req SingleTurnDelegateRe
 	}
 	return &SingleTurnDelegateResult{
 		AgentID: agent.ID, Provider: selected.Provider, Profile: selected.Profile,
-		SkillIDs: append([]string(nil), skills...), Output: strings.TrimSpace(execution.Output),
+		SkillIDs: append([]string(nil), skills...), Output: consultAnswer(selected.Provider, execution.Output, answerFile),
 		Model:      execution.Model,
 		DurationMS: execution.DurationMS,
 		RuntimeID:  execution.RuntimeID,

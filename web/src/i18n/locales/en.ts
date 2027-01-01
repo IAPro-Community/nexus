@@ -5677,7 +5677,9 @@ export const en = {
     hideControls: 'Hide options',
     quota: 'Limit: {{quota}}',
     reasonSafeMode:
-      'This CLI does not answer in safe mode yet, which runs without a network. Pick another account or autonomous mode.',
+      'This CLI does not answer in the chat yet, which runs without a network. Pick another account or use it in a terminal.',
+    reasonNoWrite:
+      'This CLI cannot change files from the chat yet. Pick another account, use it in a terminal or, just to ask, try Safe mode.',
     reasonReadOnly:
       'This choice cannot guarantee Safe mode. Pick another agent or Autonomous mode.',
     removeFile: 'Remove {{name}}',

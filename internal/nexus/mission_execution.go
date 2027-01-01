@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -60,6 +61,9 @@ type agentPromptPolicy struct {
 	// VerifyIsolation answers whether the provider has a current verified OS
 	// sandbox enforcement record. Nil means "no OS-sandbox promotion".
 	VerifyIsolation isolationVerifier
+	// AnswerFile, when set, receives only the last message of a CLI that can
+	// write it aside, instead of the log of its terminal.
+	AnswerFile string
 }
 
 // providerDispatchNotAttemptedError marks failures that occurred before the
@@ -169,6 +173,7 @@ func (n *Nexus) executeAgentPrompt(ctx context.Context, agentID, workspace, prom
 	if err != nil {
 		return nil, err
 	}
+	kickoffArgs = withAnswerFile(cfg.Provider, kickoffArgs, policy.AnswerFile)
 
 	// OS sandbox: when the provider has no native verified sandbox and the
 	// host wrapper is available, wrap the launch so the effective boundary is
@@ -532,6 +537,15 @@ func missionIsolationCandidates(accounts, candidates []ProviderAccount, contract
 		return elig, rej, false
 	}
 	return poolElig, poolRej, true
+}
+
+// withAnswerFile asks codex to also write its last message to a file.
+func withAnswerFile(provider string, args []string, file string) []string {
+	at := slices.Index(args, "exec")
+	if file == "" || !strings.EqualFold(provider, "codex") || at < 0 {
+		return args
+	}
+	return slices.Insert(slices.Clone(args), at+1, "--output-last-message", file)
 }
 
 func missionProviderArgs(provider string, args []string, policy agentPromptPolicy) ([]string, error) {

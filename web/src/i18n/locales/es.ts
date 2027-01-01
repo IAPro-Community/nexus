@@ -5744,7 +5744,9 @@ export const es = {
     hideControls: 'Ocultar opciones',
     quota: 'Límite: {{quota}}',
     reasonSafeMode:
-      'Esta CLI todavía no responde en el modo seguro, que se ejecuta sin red. Elija otra cuenta o el modo autónomo.',
+      'Esta CLI todavía no responde en el chat, que se ejecuta sin red. Elige otra cuenta o úsala en un terminal.',
+    reasonNoWrite:
+      'Desde el chat, esta CLI todavía no modifica archivos. Elige otra cuenta, úsala en un terminal o, solo para preguntar, prueba el modo Seguro.',
     reasonReadOnly:
       'Esta opción no garantiza el modo Seguro. Elige otro agente o el modo Autónomo.',
     removeFile: 'Quitar {{name}}',

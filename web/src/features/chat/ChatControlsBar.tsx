@@ -125,15 +125,17 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
     ? ''
     : /answer in safe mode/.test(resolved?.reason ?? '')
       ? t('workspaceChat.reasonSafeMode')
-      : /read_only_review/.test(resolved?.reason ?? '')
-        ? t('workspaceChat.reasonReadOnly')
-        : /quota unknown/i.test(resolved?.reason ?? '') && !profile
-          ? t(
-              usable.length > 0
-                ? 'workspaceChat.reasonQuotaUnknown'
-                : 'workspaceChat.reasonNoAccount',
-            )
-          : resolved?.reason || '';
+      : /cannot change files from the chat/.test(resolved?.reason ?? '')
+        ? t('workspaceChat.reasonNoWrite')
+        : /read_only_review/.test(resolved?.reason ?? '')
+          ? t('workspaceChat.reasonReadOnly')
+          : /quota unknown/i.test(resolved?.reason ?? '') && !profile
+            ? t(
+                usable.length > 0
+                  ? 'workspaceChat.reasonQuotaUnknown'
+                  : 'workspaceChat.reasonNoAccount',
+              )
+            : resolved?.reason || '';
   const account = resolved?.eligible
     ? accounts.find(
         (item) =>

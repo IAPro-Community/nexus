@@ -268,8 +268,27 @@ describe('Chat per-conversation controls', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 250));
     });
-    expect(host.querySelector('[data-chat-reason]')?.textContent).toContain('modo seguro');
+    expect(host.querySelector('[data-chat-reason]')?.textContent).toContain('ainda não responde');
     expect(save).toHaveBeenCalled();
+  });
+
+  it('says why a CLI cannot change files from the chat before it is sent', async () => {
+    await twins({ provider: 'claude', profile: 'a' });
+    vi.mocked(nexus.resolveWorkspaceChatResource).mockResolvedValue({
+      provider: 'claude',
+      profile: 'a',
+      source: 'explicit_profile',
+      eligible: false,
+      execution_mode: 'YOLO',
+      reason: 'claude cannot change files from the chat yet: Nexus cannot confine its writes.',
+    } as never);
+    await change('Modo de execução', 'YOLO');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+    expect(host.querySelector('[data-chat-reason]')?.textContent).toContain(
+      'ainda não altera arquivos',
+    );
   });
 
   it('suggests the models the account lists, without limiting the field', async () => {
