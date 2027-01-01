@@ -104,6 +104,7 @@ export const ptBR = {
     all: 'Todos',
     clear: 'Limpar',
     close: 'Fechar',
+    copyCode: 'Copiar código',
     copied: 'Copiado para a área de transferência',
     copy: 'Copiar',
     copyFailed: 'Falha ao copiar',

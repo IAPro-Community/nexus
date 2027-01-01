@@ -239,6 +239,34 @@
   opacity: 1;
 }
 
+.codeBlock {
+  display: flex;
+  flex-direction: column;
+  margin: 0.5em 0;
+
+  pre {
+    margin-top: 0.25em;
+    margin-bottom: 0;
+  }
+}
+
+.codeCopy {
+  align-self: flex-end;
+  min-height: 24px;
+  padding: 1px 8px;
+  border: 1px solid var(--nx-border);
+  border-radius: 9999px;
+  background: var(--nx-surface-2);
+  color: var(--nx-text-muted);
+  font-size: var(--nx-font-size-3xs, 0.72rem);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--nx-accent);
+    color: var(--nx-accent);
+  }
+}
+
 .structuredPart {
   margin: 0;
   padding: 0.75rem 0.85rem;

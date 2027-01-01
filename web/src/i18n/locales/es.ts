@@ -105,6 +105,7 @@ export const es = {
     all: 'Todos',
     clear: 'Limpiar',
     close: 'Cerrar',
+    copyCode: 'Copiar código',
     copied: 'Copiado al portapapeles',
     copy: 'Copiar',
     copyFailed: 'Error al copiar',

@@ -56,6 +56,10 @@ describe('renderAssistantMarkdown', () => {
 
 describe('copying an answer', () => {
   it('is offered only when there is something to copy', () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: () => Promise.resolve() },
+      configurable: true,
+    });
     expect(renderToStaticMarkup(<AssistantMarkdown text="pronto" />)).toContain('<button');
     expect(renderToStaticMarkup(<AssistantMarkdown text=" " />)).not.toContain('<button');
   });

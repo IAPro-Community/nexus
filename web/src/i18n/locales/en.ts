@@ -103,6 +103,7 @@ export const en = {
     all: 'All',
     clear: 'Clear',
     close: 'Close',
+    copyCode: 'Copy code',
     copied: 'Copied to clipboard',
     copy: 'Copy',
     copyFailed: 'Copy failed',
