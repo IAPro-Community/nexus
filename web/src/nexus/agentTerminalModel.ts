@@ -22,6 +22,8 @@ export function agentTerminalWebSocketURL(
   const wsProto = protocol === 'https:' || protocol === 'wss:' ? 'wss:' : 'ws:';
   const base = `${wsProto}//${host}/api/v1/agents/${encodeURIComponent(agentId)}/terminal`;
   const params = new URLSearchParams();
+  // Opening takes no keyboard: it is asked for when the person types.
+  params.set('mode', 'view');
   const trimmedRuntime = (runtimeId || '').trim();
   if (trimmedRuntime) params.set('runtime_id', trimmedRuntime);
   const trimmedToken = (token || '').trim();

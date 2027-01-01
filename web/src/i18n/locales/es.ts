@@ -5428,6 +5428,7 @@ export const es = {
     executionRoleCertifyConfirm: 'Ejecutar certificación',
     modeAriaLabel: 'Modo de ejecución',
     switchMode: 'Cambiar modo a {{mode}}',
+    keyboardFree: 'ESCRIBE PARA TOMARLO',
     readOnlyNotice: 'Solo lectura: otro acceso está escribiendo en este terminal.',
     takeControl: 'Tomar control',
     takeControlTooltip: 'Tomar control del teclado',

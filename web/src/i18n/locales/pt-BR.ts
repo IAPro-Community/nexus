@@ -5407,6 +5407,7 @@ export const ptBR = {
     executionRoleCertifyConfirm: 'Executar certificação',
     modeAriaLabel: 'Modo de execução',
     switchMode: 'Alternar modo para {{mode}}',
+    keyboardFree: 'DIGITE PARA ASSUMIR',
     readOnlyNotice: 'Somente leitura: outro acesso está digitando neste terminal.',
     takeControl: 'Assumir controle',
     takeControlTooltip: 'Assumir controle do teclado',

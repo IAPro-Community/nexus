@@ -38,31 +38,31 @@ import {
 describe('Agent terminal model', () => {
   it('builds agent-scoped websocket URLs', () =>
     expect(agentTerminalWebSocketURL('https:', 'nexus.local', 'agt_1')).toBe(
-      'wss://nexus.local/api/v1/agents/agt_1/terminal',
+      'wss://nexus.local/api/v1/agents/agt_1/terminal?mode=view',
     ));
   it('appends runtime_id when focusing a specific radar runtime', () =>
     expect(agentTerminalWebSocketURL('http:', 'localhost:3000', 'agt_1', 'rt_9')).toBe(
-      'ws://localhost:3000/api/v1/agents/agt_1/terminal?runtime_id=rt_9',
+      'ws://localhost:3000/api/v1/agents/agt_1/terminal?mode=view&runtime_id=rt_9',
     ));
   it('appends auth token and runtime_id for desktop sessions', () =>
     expect(agentTerminalWebSocketURL('http:', 'localhost:3000', 'agt_1', 'rt_9', 'sess_abc')).toBe(
-      'ws://localhost:3000/api/v1/agents/agt_1/terminal?runtime_id=rt_9&token=sess_abc',
+      'ws://localhost:3000/api/v1/agents/agt_1/terminal?mode=view&runtime_id=rt_9&token=sess_abc',
     ));
   it('omits auth token on Cloudflare Quick Tunnel hosts (cookie-only)', () =>
     expect(
       agentTerminalWebSocketURL('https:', 'abc.trycloudflare.com', 'agt_1', 'rt_9', 'sess_abc'),
-    ).toBe('wss://abc.trycloudflare.com/api/v1/agents/agt_1/terminal?runtime_id=rt_9'));
+    ).toBe('wss://abc.trycloudflare.com/api/v1/agents/agt_1/terminal?mode=view&runtime_id=rt_9'));
   it('omits auth token on private --remote hosts (cookie-only)', () =>
     expect(
       agentTerminalWebSocketURL('http:', '192.168.1.10:13000', 'agt_1', 'rt_9', 'sess_abc'),
-    ).toBe('ws://192.168.1.10:13000/api/v1/agents/agt_1/terminal?runtime_id=rt_9'));
+    ).toBe('ws://192.168.1.10:13000/api/v1/agents/agt_1/terminal?mode=view&runtime_id=rt_9'));
   it('supports agent-scoped reattachment after a runtime generation changes', () =>
     expect(agentTerminalWebSocketURL('http:', 'localhost:3000', 'agt_1')).toBe(
-      'ws://localhost:3000/api/v1/agents/agt_1/terminal',
+      'ws://localhost:3000/api/v1/agents/agt_1/terminal?mode=view',
     ));
   it('uses ws on http and encodes AgentID', () =>
     expect(agentTerminalWebSocketURL('http:', 'localhost:8080', 'a b')).toBe(
-      'ws://localhost:8080/api/v1/agents/a%20b/terminal',
+      'ws://localhost:8080/api/v1/agents/a%20b/terminal?mode=view',
     ));
   it('only grants control for explicit CONTROL lease', () => {
     expect(normalizeTerminalRole('CONTROL')).toBe('CONTROL');

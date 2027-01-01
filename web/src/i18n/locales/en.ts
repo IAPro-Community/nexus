@@ -5388,6 +5388,7 @@ export const en = {
     executionRoleCertifyConfirm: 'Run certification',
     modeAriaLabel: 'Execution mode',
     switchMode: 'Switch mode to {{mode}}',
+    keyboardFree: 'TYPE TO TAKE OVER',
     readOnlyNotice: 'Read-only: someone else is typing in this terminal.',
     takeControl: 'Take control',
     takeControlTooltip: 'Take keyboard control',

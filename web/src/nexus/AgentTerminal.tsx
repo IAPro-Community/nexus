@@ -53,6 +53,7 @@ import {
   writeTerminalMissionRecovery,
   type TerminalRole,
 } from './agentTerminalModel';
+import { FreeKeyboard, isTypingKey } from './freeKeyboard';
 import { executionModeFromOptions, type AgentExecutionMode } from './agentExecutionMode';
 import {
   adjustTerminalFontSize,
@@ -170,6 +171,9 @@ export const AgentTerminal: React.FC<{
   const [message, setMessage] = useState('');
   const [diagnosticCode, setDiagnosticCode] = useState('');
   const [role, setRole] = useState<TerminalRole>('VIEW_ONLY');
+  // Nobody types here: this terminal takes the keyboard when the person does.
+  const [keyboardFree, setKeyboardFree] = useState(false);
+  const keyboardRef = useRef<FreeKeyboard | null>(null);
   const [ptyTitle, setPtyTitle] = useState('');
   const [recovering, setRecovering] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -370,6 +374,21 @@ export const AgentTerminal: React.FC<{
     };
     let stopReconnect = false;
     const roleRef: { current: TerminalRole } = { current: 'VIEW_ONLY' };
+    const keyboard = new FreeKeyboard(() => {
+      const socket = wsRef.current;
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'lease_acquire', if_free: true }));
+      }
+    });
+    keyboardRef.current = keyboard;
+    setKeyboardFree(false);
+    const typing = (event: KeyboardEvent) => {
+      if (isTypingKey(event)) keyboard.intend();
+    };
+    const writing = () => keyboard.intend();
+    container.addEventListener('keydown', typing, true);
+    container.addEventListener('paste', writing, true);
+    container.addEventListener('compositionstart', writing, true);
     // Buffers split control-RPC lines across output messages (see ProtocolScrubber).
     let protocolScrubber = new ProtocolScrubber();
     let lastError = '';
@@ -467,7 +486,7 @@ export const AgentTerminal: React.FC<{
       isDisposed: () => disposed,
       isSessionReady: () => openedOnce,
       isSurfaceActive: () => !panel || panel.dataset.active === 'true',
-      mayResize: () => roleRef.current === 'CONTROL',
+      mayResize: () => roleRef.current === 'CONTROL' || keyboard.isFree,
       isTransportOpen: () => wsRef.current?.readyState === WebSocket.OPEN,
       sendResize: (next) => wsRef.current?.send(JSON.stringify({ type: 'resize', ...next })),
       // A minimized window keeps its last valid grid: measuring a hidden
@@ -562,7 +581,7 @@ export const AgentTerminal: React.FC<{
         prompt &&
         promptId &&
         !sentInitialPromptIdsRef.current.has(promptId) &&
-        roleRef.current === 'CONTROL' &&
+        (roleRef.current === 'CONTROL' || keyboard.isFree) &&
         ws?.readyState === WebSocket.OPEN
       ) {
         const receipt = readInitialPromptReceipt(agentId, promptId);
@@ -573,6 +592,11 @@ export const AgentTerminal: React.FC<{
         }
         if (receipt === 'pending') {
           preserveUnconfirmedInitialPrompt(promptId);
+          return;
+        }
+        if (roleRef.current !== 'CONTROL') {
+          // The person asked for this when starting the agent.
+          keyboard.intend();
           return;
         }
         writeInitialPromptReceipt(agentId, promptId, 'pending');
@@ -731,6 +755,8 @@ export const AgentTerminal: React.FC<{
       }, TERMINAL_CONNECT_TIMEOUT_MS);
       roleRef.current = 'VIEW_ONLY';
       setRole('VIEW_ONLY');
+      keyboard.disconnected();
+      setKeyboardFree(false);
 
       ws.onopen = () => {
         if (connectTimeout !== undefined) window.clearTimeout(connectTimeout);
@@ -849,16 +875,22 @@ export const AgentTerminal: React.FC<{
           }
           const gainedControl = next === 'CONTROL' && roleRef.current !== 'CONTROL';
           roleRef.current = next;
-          if (gainedControl) {
+          let typed = '';
+          if (next === 'CONTROL') typed = keyboard.granted();
+          else if (payload.code === 'LEASE_FREE') keyboard.free();
+          else keyboard.taken();
+          setKeyboardFree(keyboard.isFree);
+          if (gainedControl || keyboard.isFree) {
             // A newly acquired writer must publish its own current PTY grid.
             // Read-only peers never resize another client's terminal.
             fitController.resetLastSentSize();
             fitAndResize(true);
           }
-          term.options.disableStdin = !terminalInputEnabled(next);
+          term.options.disableStdin = !(terminalInputEnabled(next) || keyboard.isFree);
           setRole(next);
+          if (typed) ws.send(JSON.stringify({ type: 'input', data: typed }));
           setMessage(
-            next === 'CONTROL'
+            next === 'CONTROL' || keyboard.isFree
               ? ''
               : payload.code === 'MISSION_ADMISSION_IN_PROGRESS'
                 ? tRef.current('terminal.promotion.admissionInputPaused')
@@ -866,7 +898,10 @@ export const AgentTerminal: React.FC<{
                   ? ''
                   : tRef.current('terminal.readOnlyNotice'),
           );
-          if (next === 'CONTROL' && (!panel || panel.dataset.active === 'true')) {
+          if (
+            (next === 'CONTROL' || keyboard.isFree) &&
+            (!panel || panel.dataset.active === 'true')
+          ) {
             window.requestAnimationFrame(() => {
               if (mayTakeFocus(container)) term.focus();
             });
@@ -1189,7 +1224,12 @@ export const AgentTerminal: React.FC<{
       }
       const ws = wsRef.current;
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      if (!terminalInputEnabled(roleRef.current)) return;
+      if (!terminalInputEnabled(roleRef.current)) {
+        if (shouldForwardTerminalInput(data, true)) {
+          keyboard.hold(stripEmbeddedTerminalMetadata(data, true));
+        }
+        return;
+      }
       if (terminalTraceEnabled) {
         const trace = terminalTraceShape(data);
         ws.send(
@@ -1247,6 +1287,9 @@ export const AgentTerminal: React.FC<{
 
     return () => {
       preserveInterruptedAdmissionPrompt();
+      container.removeEventListener('keydown', typing, true);
+      container.removeEventListener('paste', writing, true);
+      container.removeEventListener('compositionstart', writing, true);
       disposed = true;
       stopReconnect = true;
       cancelReconnect?.();
@@ -1400,8 +1443,27 @@ export const AgentTerminal: React.FC<{
     );
   };
 
+  /** Sends through the free keyboard: asked for now, delivered when granted. */
+  const typeWhenGranted = (data: string) => {
+    keyboardRef.current?.intend();
+    keyboardRef.current?.hold(data);
+  };
+
   const handleVoiceTranscript = (text: string) => {
-    sendVoiceTranscriptToTerminal(wsRef.current, role, text);
+    const socket = wsRef.current;
+    if (keyboardRef.current?.isFree && socket) {
+      sendVoiceTranscriptToTerminal(
+        {
+          readyState: socket.readyState,
+          url: socket.url,
+          send: (frame: string) => typeWhenGranted(String(JSON.parse(frame).data)),
+        },
+        'CONTROL',
+        text,
+      );
+    } else {
+      sendVoiceTranscriptToTerminal(socket, role, text);
+    }
     termRef.current?.focus();
   };
 
@@ -1409,7 +1471,8 @@ export const AgentTerminal: React.FC<{
     const trigger = skill.triggers?.[0] ? `${skill.triggers[0]} ` : `/${skill.id} `;
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'input', data: trigger }));
+      if (keyboardRef.current?.isFree) typeWhenGranted(trigger);
+      else ws.send(JSON.stringify({ type: 'input', data: trigger }));
       setAskOpen(false);
       termRef.current?.focus();
     }
@@ -1605,7 +1668,7 @@ export const AgentTerminal: React.FC<{
       {role === 'CONTROL' ? null : (
         <>
           <span className="nx-agent-terminal__lease" data-role="VIEW_ONLY">
-            {t('agents.viewOnlyLabel')}
+            {keyboardFree ? t('terminal.keyboardFree') : t('agents.viewOnlyLabel')}
           </span>
           {missionAdmissionInProgress ? (
             <button
@@ -1657,7 +1720,7 @@ export const AgentTerminal: React.FC<{
       <VoiceCaptureButton
         sessionKey={agentId + ':' + boundRuntimeId}
         context="terminal"
-        disabled={role !== 'CONTROL' || connection !== 'CONNECTED'}
+        disabled={!(role === 'CONTROL' || keyboardFree) || connection !== 'CONNECTED'}
         onTranscript={handleVoiceTranscript}
       />
       <Tooltip content={t('terminal.prepareInstruction', 'Preparar instrução para o Agente')}>
