@@ -136,14 +136,14 @@ func (qv *QuotaView) CompactGroupSummary() string {
 	if qv == nil {
 		return ""
 	}
-	shared := sdkView(*qv)
+	shared := displayView(*qv)
 	return shared.CompactGroupSummary()
 }
 
 // AllWindows returns a flat list of all windows across all groups.
 // Used by scheduler for multi-window bottleneck scoring.
 func (qv *QuotaView) AllWindows() []Window {
-	shared := sdkView(*qv)
+	shared := displayView(*qv)
 	return shared.AllWindows()
 }
 

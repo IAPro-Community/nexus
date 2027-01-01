@@ -6,6 +6,21 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
 )
 
+// groupForModel names the limit a model consumes. Claude's extra limits exist
+// only in the account's reading, named after the model family; the provider
+// catalog knows just the account-wide group.
+func groupForModel(providerSpec spec.Spec, modelName string, view QuotaView) (string, bool) {
+	if len(accountWideWindows(view)) > 0 {
+		name := strings.ToLower(modelName)
+		for _, group := range view.ModelGroups {
+			if group.Key != "" && strings.Contains(name, strings.ToLower(group.Key)) {
+				return group.Key, true
+			}
+		}
+	}
+	return providerSpec.ResolveGroupForModel(modelName)
+}
+
 // ModelGroupCapacity reports whether the requested model has capacity and
 // whether that conclusion has measured group evidence.
 func ModelGroupCapacity(provider, modelName string, view QuotaView) (available, known bool) {
@@ -16,7 +31,7 @@ func ModelGroupCapacity(provider, modelName string, view QuotaView) (available, 
 	if !ok {
 		return false, false
 	}
-	groupKey, mapped := providerSpec.ResolveGroupForModel(modelName)
+	groupKey, mapped := groupForModel(providerSpec, modelName, view)
 	if !mapped {
 		if len(providerSpec.ModelGroups) == 1 && len(view.ModelGroups) > 0 {
 			remaining, measured := view.ModelGroups[0].GroupRemaining()
@@ -24,7 +39,7 @@ func ModelGroupCapacity(provider, modelName string, view QuotaView) (available, 
 		}
 		return false, false
 	}
-	for _, group := range view.ModelGroups {
+	for _, group := range capacityGroups(view) {
 		if strings.EqualFold(group.Key, groupKey) {
 			remaining, measured := group.GroupRemaining()
 			return measured && remaining > 0, measured
@@ -49,13 +64,14 @@ func ModelGroupView(provider, modelName string, view QuotaView) QuotaView {
 	if !ok {
 		return view
 	}
-	groupKey, mapped := providerSpec.ResolveGroupForModel(modelName)
+	groupKey, mapped := groupForModel(providerSpec, modelName, view)
 	if !mapped {
 		return view
 	}
-	for i := range view.ModelGroups {
-		if strings.EqualFold(view.ModelGroups[i].Key, groupKey) {
-			view.ModelGroups = view.ModelGroups[i : i+1]
+	groups := capacityGroups(view)
+	for i := range groups {
+		if strings.EqualFold(groups[i].Key, groupKey) {
+			view.ModelGroups = groups[i : i+1]
 			return view
 		}
 	}

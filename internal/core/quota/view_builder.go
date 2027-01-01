@@ -76,6 +76,9 @@ func quotaViewFromSDK(shared sdkquota.QuotaView, sourceWindows []model.UsageWind
 			}
 		}
 	}
+	if len(accountWideWindows(view)) > 0 {
+		applySDKAvailability(&view, time.Now())
+	}
 	view.applyAuthRequiredDiagnostic()
 	return view
 }
