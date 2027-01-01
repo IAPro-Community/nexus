@@ -2036,7 +2036,7 @@ export const en = {
     extensionsBody: 'Choose tools once for your accounts. Each profile keeps its own sign-in.',
     mobileTerminalTitle: 'A terminal made for touch',
     mobileTerminalBody:
-      'Tap Type to write directly in the terminal, or Copy in the header to scroll and copy ranges comfortably. Open Text to review a message, dictate, or attach images and logs. Use More keys for navigation, dev symbols, and shortcuts for the active harness (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode, and Shell), and the lightning button for quick commands with explicit Insert or Send. Input pauses during Mission admission. Tap the name to search for another terminal, or the square to stop the agent. In quick commands, your saved and recent commands come first.',
+      'Tap Type to write directly in the terminal, or Copy in the header to scroll and copy ranges comfortably. Open Text to review a message, dictate, or attach images and logs. Use More keys for navigation, dev symbols, and shortcuts for the active harness (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode, and Shell), and the lightning button for quick commands with explicit Insert or Send. Input pauses during Mission admission. Tap the name to search for another terminal, or the square to stop the agent. In quick commands, your saved and recent commands come first. In More keys, Arrange keys puts the ones you use first.',
     mobileStartTitle: 'Start and review from your phone',
     mobileStartBody:
       'Tap New to choose project, account and request. To just talk, use Just chat in this project. On completed agents, View changes shows each file and verification evidence linked to the revision. Open a diff to request a change in the current file and check the receiving agent before sending. A refusal is shown separately from a connection failure; unsent requests stay on this device for up to 24 hours.',
@@ -4991,6 +4991,10 @@ export const en = {
       unavailable: 'This terminal belongs to another Nexus version',
     },
     keys: {
+      organize: 'Arrange keys',
+      moveEarlier: 'Move earlier',
+      moveLater: 'Move later',
+      restoreOrder: 'Restore the original order',
       more: 'More terminal keys',
       label: 'Terminal keys',
       tab: {

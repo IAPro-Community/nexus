@@ -57,6 +57,7 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   "Iniciar / Recuperar Agente". F3 com Shift, Alt ou Ctrl chega ao programa.
 - **Celular:** "Enviar só o Enter" manda um Enter, uma única vez, e sair da
   conta apaga os comandos guardados.
+- **Celular:** "Organizar teclas" coloca na frente as teclas que você usa.
 - **Desktop:** a janela entra de novo sozinha quando a sessão vence ou o serviço
   reinicia, em vez de parar em "Sessão Expirada ou Não Autenticada".
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a

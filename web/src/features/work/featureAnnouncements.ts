@@ -642,7 +642,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'mobile-terminal',
-    revision: 12,
+    revision: 13,
     surfaces: ['mobile-terminal'],
     openSurface: 'terminals',
     target: '[data-tour="mobile-terminal"]',

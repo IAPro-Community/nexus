@@ -162,4 +162,50 @@ describe('TerminalKeyRow', () => {
     expect(host.querySelector('button[aria-label="Tab"]')?.parentElement).toBe(row);
     expect(row.scrollLeft).toBe(0);
   });
+
+  const directRow = () =>
+    act(() =>
+      root.render(
+        <TerminalKeyRow editing={false} ctrl={false} onCtrl={vi.fn()} onKey={vi.fn()}>
+          <span data-slot>slot</span>
+        </TerminalKeyRow>,
+      ),
+    );
+  // The keys after the fixed ones, in the order the phone shows them.
+  const ownKeys = () => {
+    const row = host.querySelector('[data-slot]')!.parentElement!;
+    const after = Array.from(row.children);
+    return after
+      .slice(after.findIndex((child) => child.hasAttribute('data-slot')) + 1)
+      .map((child) => child.getAttribute('aria-label') || child.textContent);
+  };
+  const click = (label: string) =>
+    act(async () =>
+      Array.from(document.querySelectorAll('button'))
+        .find((item) => (item.getAttribute('aria-label') || item.textContent) === label)
+        ?.click(),
+    );
+
+  it('lets the person reorder the keys, and keeps the order', async () => {
+    localStorage.clear();
+    directRow();
+    expect(ownKeys().slice(0, 3)).toEqual(['mobile.keys.up', 'mobile.keys.down', 'Ctrl + C']);
+    await click('mobile.keys.more');
+    await click('mobile.keys.organize');
+    await click('mobile.keys.moveEarlier: Ctrl + C');
+    await click('mobile.keys.moveEarlier: Ctrl + C');
+    expect(ownKeys().slice(0, 3)).toEqual(['Ctrl + C', 'mobile.keys.up', 'mobile.keys.down']);
+
+    act(() => root.unmount());
+    root = createRoot(host);
+    directRow();
+    expect(ownKeys()[0]).toBe('Ctrl + C');
+  });
+
+  it('ignores a stored order it does not understand', () => {
+    localStorage.setItem('iapro:nexus:mobile-keys:v1', '["pageDown","gone",3]');
+    directRow();
+    expect(ownKeys().slice(0, 3)).toEqual(['Page Down', 'mobile.keys.up', 'mobile.keys.down']);
+    localStorage.clear();
+  });
 });

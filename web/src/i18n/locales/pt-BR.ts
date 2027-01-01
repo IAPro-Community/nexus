@@ -2050,7 +2050,7 @@ export const ptBR = {
       'Escolha uma vez quais ferramentas usar nas suas contas. Cada perfil mantém seu próprio login.',
     mobileTerminalTitle: 'Terminal feito para o toque',
     mobileTerminalBody:
-      'Toque em Digitar para escrever direto no terminal, ou em Copiar no topo para rolar e copiar trechos com tranquilidade. Abra Texto para revisar uma mensagem, ditar ou anexar imagens e logs. Use Mais teclas para navegação, símbolos dev e atalhos do harness ativo (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode e Shell), e o botão de raio para comandos rápidos com Inserir ou Enviar explícitos. A entrada fica pausada durante a admissão da Mission. Toque no nome para buscar outro terminal, ou no quadrado para parar o agente. Em comandos rápidos, os seus comandos salvos e recentes aparecem primeiro.',
+      'Toque em Digitar para escrever direto no terminal, ou em Copiar no topo para rolar e copiar trechos com tranquilidade. Abra Texto para revisar uma mensagem, ditar ou anexar imagens e logs. Use Mais teclas para navegação, símbolos dev e atalhos do harness ativo (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode e Shell), e o botão de raio para comandos rápidos com Inserir ou Enviar explícitos. A entrada fica pausada durante a admissão da Mission. Toque no nome para buscar outro terminal, ou no quadrado para parar o agente. Em comandos rápidos, os seus comandos salvos e recentes aparecem primeiro. Em Mais teclas, Organizar teclas coloca as que você usa primeiro.',
     mobileStartTitle: 'Iniciar e revisar pelo celular',
     mobileStartBody:
       'Toque em Novo para escolher projeto, conta e pedido. Para só conversar, use Só conversar neste projeto. Nos agentes concluídos, Ver alterações mostra cada arquivo e a evidência de verificação vinculada à revisão. Ao abrir um diff, peça um ajuste no arquivo atual e confira o agente de destino antes de enviar. Uma recusa aparece separada de uma falha de conexão; pedidos não enviados ficam neste aparelho por até 24 horas.',
@@ -5035,6 +5035,10 @@ export const ptBR = {
       unavailable: 'Este terminal é de outra versão do Nexus',
     },
     keys: {
+      organize: 'Organizar teclas',
+      moveEarlier: 'Mover para antes',
+      moveLater: 'Mover para depois',
+      restoreOrder: 'Restaurar a ordem original',
       more: 'Mais teclas do terminal',
       label: 'Teclas do terminal',
       tab: {

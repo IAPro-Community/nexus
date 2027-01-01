@@ -12,6 +12,9 @@ import {
 } from 'lucide-react';
 import { DEV_SYMBOLS, type TerminalKey } from './terminalKeys';
 import { resolveHarnessProfile, type HarnessShortcut } from './terminalProfiles';
+import { TerminalKeyOrderDialog } from './TerminalKeyOrderDialog';
+import { keyOrder, moveKey, restoreKeyOrder } from './terminalKeyOrder';
+import { useRowKeys } from './TerminalRowKeys';
 import styles from './PhoneTerminal.module.scss';
 
 type ExtraTab = 'nav' | 'symbols' | 'harness';
@@ -55,6 +58,10 @@ export const TerminalKeyRow: React.FC<{
   const tabRefs = useRef<Partial<Record<ExtraTab, HTMLButtonElement | null>>>({});
   const rowRef = useRef<HTMLDivElement>(null);
   const profile = resolveHarnessProfile(provider);
+  const [order, setOrder] = useState(keyOrder);
+  const [organizing, setOrganizing] = useState(false);
+  const rowKeys = useRowKeys({ alt, onAlt, onKey, onOpenCommands });
+  const shown = order.filter((id) => rowKeys[id]);
 
   // Both modes share one scrollable row: without this, the other mode's keys
   // open already scrolled, with the first ones out of a narrow screen.
@@ -149,35 +156,9 @@ export const TerminalKeyRow: React.FC<{
           {children}
           {!minimal && !editing && (
             <>
-              {key('up', t('mobile.keys.up'), <ArrowUp size={18} aria-hidden="true" />)}
-              {key('down', t('mobile.keys.down'), <ArrowDown size={18} aria-hidden="true" />)}
-              {key('interrupt', 'Ctrl + C', '^C')}
-              {key('shiftTab', 'Shift + Tab', '⇧ Tab')}
-              {key('pageUp', 'Page Up', 'PgUp')}
-              {key('pageDown', 'Page Down', 'PgDn')}
-              {onOpenCommands ? (
-                <button
-                  type="button"
-                  className={styles.key}
-                  aria-label={t('mobile.commandsSheet.open')}
-                  onPointerDown={preventBlur}
-                  onClick={onOpenCommands}
-                >
-                  <Zap size={18} strokeWidth={1.75} aria-hidden="true" />
-                </button>
-              ) : null}
-              {onAlt ? (
-                <button
-                  type="button"
-                  className={styles.key}
-                  aria-pressed={alt}
-                  onPointerDown={preventBlur}
-                  onClick={() => onAlt(!alt)}
-                >
-                  Alt
-                </button>
-              ) : null}
-              {key('shiftEnter', 'Shift + Enter', '⇧↵')}
+              {shown.map((id) => (
+                <React.Fragment key={id}>{rowKeys[id]?.node}</React.Fragment>
+              ))}
               {onHideKeyboard ? (
                 <button
                   type="button"
@@ -251,6 +232,14 @@ export const TerminalKeyRow: React.FC<{
                 {key('reverseSearch', 'Ctrl + R', '^R')}
                 {key('killLine', 'Ctrl + U', '^U')}
                 {key('killWord', 'Ctrl + W', '^W')}
+                <button
+                  type="button"
+                  className={styles.key}
+                  onPointerDown={preventBlur}
+                  onClick={() => setOrganizing(true)}
+                >
+                  {t('mobile.keys.organize')}
+                </button>
               </>
             ) : null}
             {extraTab === 'symbols' ? (
@@ -294,6 +283,13 @@ export const TerminalKeyRow: React.FC<{
           </div>
         </div>
       )}
+      <TerminalKeyOrderDialog
+        open={organizing}
+        items={shown.map((id) => ({ id, label: rowKeys[id]?.label ?? id }))}
+        onMove={(id, step) => setOrder((current) => moveKey(current, shown, id, step))}
+        onRestore={() => setOrder(restoreKeyOrder())}
+        onClose={() => setOrganizing(false)}
+      />
     </div>
   );
 };

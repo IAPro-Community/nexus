@@ -1,0 +1,26 @@
+.list {
+  display: grid;
+  gap: var(--nx-space-1);
+  margin: 0 0 var(--nx-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-1);
+  padding: var(--nx-space-1) var(--nx-space-2);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+}
+
+.move {
+  min-width: var(--nx-touch-min, 44px);
+  min-height: var(--nx-touch-min, 44px);
+}

@@ -2057,7 +2057,7 @@ export const es = {
       'Elige una vez las herramientas para tus cuentas. Cada perfil conserva su propio inicio de sesión.',
     mobileTerminalTitle: 'Un terminal hecho para tocar',
     mobileTerminalBody:
-      'Toca Escribir para escribir directamente en el terminal, o Copiar en la parte superior para desplazarte y copiar fragmentos con calma. Abre Texto para revisar un mensaje, dictar o adjuntar imágenes y logs. Usa Más teclas para navegación, símbolos dev y atajos del harness activo (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode y Shell), y el botón de rayo para comandos rápidos con Insertar o Enviar explícitos. La entrada se pausa durante la admisión de Mission. Toca el nombre para buscar otro terminal, o el cuadrado para detener el agente. En comandos rápidos, sus comandos guardados y recientes aparecen primero.',
+      'Toca Escribir para escribir directamente en el terminal, o Copiar en la parte superior para desplazarte y copiar fragmentos con calma. Abre Texto para revisar un mensaje, dictar o adjuntar imágenes y logs. Usa Más teclas para navegación, símbolos dev y atajos del harness activo (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode y Shell), y el botón de rayo para comandos rápidos con Insertar o Enviar explícitos. La entrada se pausa durante la admisión de Mission. Toca el nombre para buscar otro terminal, o el cuadrado para detener el agente. En comandos rápidos, sus comandos guardados y recientes aparecen primero. En Más teclas, Organizar teclas pone primero las que usa.',
     mobileStartTitle: 'Iniciar y revisar desde el móvil',
     mobileStartBody:
       'Toca Nuevo para elegir proyecto, cuenta y petición. Para solo conversar, usa Solo conversar en este proyecto. En los agentes completados, Ver cambios muestra cada archivo y la evidencia de verificación vinculada a la revisión. Abre un diff para pedir un ajuste en el archivo actual y verificar el agente de destino antes de enviar. El rechazo se muestra por separado de un fallo de conexión; las peticiones sin enviar quedan en este dispositivo hasta 24 horas.',
@@ -5055,6 +5055,10 @@ export const es = {
       unavailable: 'Este terminal es de otra versión de Nexus',
     },
     keys: {
+      organize: 'Organizar teclas',
+      moveEarlier: 'Mover antes',
+      moveLater: 'Mover después',
+      restoreOrder: 'Restaurar el orden original',
       more: 'Más teclas del terminal',
       label: 'Teclas del terminal',
       tab: {
