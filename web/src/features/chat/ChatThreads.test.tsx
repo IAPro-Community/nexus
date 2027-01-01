@@ -315,4 +315,21 @@ describe('Chat conversations', () => {
     await go('Primeira');
     expect(field().value).toBe('');
   });
+
+  it('reopens on the conversation that was on screen last', async () => {
+    window.localStorage.clear();
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([
+      session('a', 'Primeira'),
+      session('b', 'Segunda'),
+    ]);
+    await render();
+    await act(async () => button('Segunda').click());
+    await tick(5);
+
+    // Another tab and back: the surface is mounted again.
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await render();
+    expect(thread()).toContain('resposta de b');
+  });
 });

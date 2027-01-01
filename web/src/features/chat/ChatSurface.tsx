@@ -9,6 +9,7 @@ import { nexus, NexusAPIError, type SearchDirectory } from '../../nexus/api';
 import type { ProviderAccount } from '../../types';
 import { accountGlances } from '../usage/accountGlance';
 import { FeatureTour } from '../work/FeatureTour';
+import { lastViewedChat, rememberViewedChat } from './chatLastViewed';
 import { keepUnsentText, unsentText } from './chatUnsent';
 import { ChatThread, type ProviderChoice } from './ChatThread';
 import type { ChatAccountOption } from './ChatControlsBar';
@@ -129,12 +130,19 @@ export const ChatSurface: React.FC<ChatSurfaceProps> = ({
   // Opens on the conversation being answered, or on the most recent one.
   useEffect(() => {
     if (!sessions || thread || missing || startsNew) return;
+    const viewed = lastViewedChat(projectId);
     const first =
       sessions.find((session) => session.id === linked) ??
       sessions.find((session) => session.active_run) ??
+      sessions.find((session) => session.id === viewed) ??
       sessions[0];
     setThread(first ? { key: first.id, sessionId: first.id } : { key: 'new', sessionId: '' });
-  }, [linked, missing, sessions, startsNew, thread]);
+  }, [linked, missing, projectId, sessions, startsNew, thread]);
+
+  const shownId = thread?.sessionId;
+  useEffect(() => {
+    if (shownId) rememberViewedChat(projectId, shownId);
+  }, [projectId, shownId]);
 
   // A link followed while the chat is open. The answered one is not repeated:
   // the person may already have moved on to another conversation.
