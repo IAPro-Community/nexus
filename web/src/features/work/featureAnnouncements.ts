@@ -540,7 +540,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'workspace-sharing-viewer-grants',
-    revision: 1,
+    revision: 2,
     surfaces: ['projects'],
     openSurface: 'projects',
     target: '[data-tour="workspace-sharing-card"]',

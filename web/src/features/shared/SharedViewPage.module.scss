@@ -1,0 +1,97 @@
+.page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 44rem;
+  height: 100dvh;
+  overflow-y: auto;
+  margin: 0 auto;
+  padding: 1.5rem 1rem calc(1.5rem + env(safe-area-inset-bottom));
+  color: var(--nx-text);
+}
+
+.header {
+  margin-bottom: 1.5rem;
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: var(--nx-font-size-xs);
+  color: var(--nx-muted);
+}
+
+.project {
+  margin: 0.25rem 0;
+  font-size: var(--nx-font-size-2xl);
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0;
+  font-size: var(--nx-font-size-xs);
+  color: var(--nx-muted);
+}
+
+.alert {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--nx-border);
+  border-radius: 0.5rem;
+  background: var(--nx-surface);
+}
+
+.section {
+  margin-bottom: 1.5rem;
+
+  > h2 {
+    margin: 0 0 0.5rem;
+    font-size: var(--nx-font-size-base);
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--nx-border);
+  border-radius: 0.5rem;
+  background: var(--nx-surface);
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.state {
+  margin-inline-start: auto;
+  font-size: var(--nx-font-size-xs);
+  font-weight: 600;
+
+  &[data-state='blocked'] {
+    color: color-mix(in srgb, var(--nx-warning) 55%, var(--nx-text));
+  }
+
+  &[data-state='error'] {
+    color: color-mix(in srgb, var(--nx-danger) 55%, var(--nx-text));
+  }
+
+  &[data-state='working'] {
+    color: color-mix(in srgb, var(--nx-accent) 55%, var(--nx-text));
+  }
+}
+
+.total {
+  margin: 0;
+  font-size: var(--nx-font-size-lg);
+  font-variant-numeric: tabular-nums;
+}

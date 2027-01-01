@@ -880,6 +880,11 @@ export const ptBR = {
       prs: 'Pull requests',
     },
     shareGrants: {
+      agentLabel: 'O que compartilhar',
+      wholeProject: 'Projeto inteiro',
+      copyLink: 'Copiar link',
+      copied: 'Link copiado',
+      linkLabel: 'Link para copiar',
       title: 'Observações compartilhadas',
       refresh: 'Atualizar compartilhamentos',
       note: 'Grants somente leitura para este projeto. O link lê observações; revogar vale imediatamente.',
@@ -2089,6 +2094,29 @@ export const ptBR = {
     seven_day_fable: 'Fable semanal',
     seven_day_mythos: 'Mythos semanal',
   },
+  sharedView: {
+    title: 'Acompanhamento compartilhado',
+    readOnly: 'Somente leitura. Quem compartilhou pode encerrar este link a qualquer momento.',
+    loading: 'Carregando...',
+    gone: 'Este link não vale mais. Peça um novo a quem compartilhou.',
+    unreachable: 'Não foi possível falar com o computador. A tela tenta de novo sozinha.',
+    agents: 'Agentes',
+    noAgents: 'Nenhum agente neste compartilhamento.',
+    costs: 'Custo registrado',
+    noKnownCost: 'Sem custo informado',
+    unpriced: '{{count}} registros sem preço',
+    unpriced_one: '{{count}} registro sem preço',
+    unpriced_other: '{{count}} registros sem preço',
+    states: {
+      working: 'Trabalhando',
+      blocked: 'Espera uma pessoa',
+      idle: 'Parado, pronto',
+      done: 'Terminou a vez',
+      error: 'Com erro',
+      stopped: 'Desligado',
+      unknown: 'Sem informação',
+    },
+  },
   discovery: {
     agentInspectorTitle: 'Inspetor em janela',
     agentInspectorBody:
@@ -2279,7 +2307,7 @@ export const ptBR = {
       'Veja a branch, as mudanças e quem espera você em cada projeto. As demais ações ficam no menu de cada linha.',
     workspaceSharingTitle: 'Compartilhe observações com um link de visualização',
     workspaceSharingBody:
-      'Crie um link somente leitura com escopo do projeto, opcionalmente limitado por TTL, e revogue-o imediatamente a qualquer momento. O link lê apenas observações — sem preferências, contas ou identidades de providers.',
+      'Compartilhe o projeto ou um agente com um link somente leitura: quem abrir vê o estado dos agentes e o custo, sem conta, tarefa ou arquivo. Revogue quando quiser.',
     workspaceSnapshotsTitle: 'Snapshots nomeados do workspace',
     workspaceSnapshotsBody:
       'Salve e restaure a organização do workspace deste projeto sem reiniciar processos.',
@@ -2449,7 +2477,7 @@ export const ptBR = {
       'Veja a branch, as mudanças e quem espera você em cada projeto. As demais ações ficam no menu de cada linha.',
     workspaceSharingTitle: 'Crie um link de visualização',
     workspaceSharingBody:
-      'Abra Entrega e compartilhamento e crie um link em Observações compartilhadas. Ele é somente leitura, pode ter prazo e pode ser revogado a qualquer momento.',
+      'Abra Entrega e compartilhamento, escolha o projeto ou um agente, crie o link e use Copiar link. Quem abrir só acompanha, e você pode revogar a qualquer momento.',
     workspaceSnapshotsTitle: 'Salve uma organização do workspace',
     workspaceSnapshotsBody:
       'Dê um nome ao layout atual do projeto e restaure-o depois. A restauração altera apenas o workspace e não inicia processos.',

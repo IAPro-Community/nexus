@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Share2, Trash2 } from 'lucide-react';
+import { Copy, Share2, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, Card, Input } from '../../design-system';
+import { asArray } from '../../lib/safeArray';
 import { nexus } from '../../nexus/api';
-import type { ObservationShareGrant } from '../../types';
+import { sharedLink } from '../shared/sharedViewModel';
+import type { Agent, ObservationShareGrant } from '../../types';
 import { useSessionRole } from '../../shared/useSessionRole';
 import {
   formatShareExpiry,
@@ -33,6 +35,11 @@ export const ShareGrantsCard: React.FC<{ projectId: string }> = ({ projectId }) 
   const [grants, setGrants] = useState<ObservationShareGrant[]>([]);
   const [ttlInput, setTtlInput] = useState('');
   const [ttlError, setTtlError] = useState(false);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [agentId, setAgentId] = useState('');
+  /** Shown when the browser refuses to write the clipboard. */
+  const [manualLink, setManualLink] = useState('');
+  const [copied, setCopied] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   // The list holds credentials, so the server gives it to controllers only.
@@ -55,6 +62,27 @@ export const ShareGrantsCard: React.FC<{ projectId: string }> = ({ projectId }) 
     if (canManage) void load();
   }, [canManage, load]);
 
+  useEffect(() => {
+    if (!canManage) return;
+    setAgentId('');
+    nexus
+      .listAgents(projectId)
+      .then((list) => setAgents(asArray(list)))
+      .catch(() => setAgents([]));
+  }, [canManage, projectId]);
+
+  const copyLink = async (grant: ObservationShareGrant) => {
+    const link = sharedLink(window.location.origin, grant.id, grant.agent_id);
+    try {
+      await navigator.clipboard.writeText(link);
+      setManualLink('');
+      setCopied(grant.id);
+    } catch {
+      setCopied('');
+      setManualLink(link);
+    }
+  };
+
   const onCreate = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const ttl = parseShareTTLSeconds(ttlInput);
@@ -64,7 +92,10 @@ export const ShareGrantsCard: React.FC<{ projectId: string }> = ({ projectId }) 
     }
     setTtlError(false);
     nexus
-      .createProjectShare(projectId, ttl !== null ? { ttl_seconds: ttl } : {})
+      .createProjectShare(projectId, {
+        ...(ttl !== null && { ttl_seconds: ttl }),
+        ...(agentId && { agent_id: agentId }),
+      })
       .then(() => load())
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
   };
@@ -94,6 +125,22 @@ export const ShareGrantsCard: React.FC<{ projectId: string }> = ({ projectId }) 
       <p className={styles.note}>{t('projects.shareGrants.note')}</p>
 
       <form className={styles.createRow} onSubmit={onCreate}>
+        <label className={styles.ttlField} htmlFor="share-agent">
+          <span>{t('projects.shareGrants.agentLabel')}</span>
+          <select
+            id="share-agent"
+            className={styles.select}
+            value={agentId}
+            onChange={(event) => setAgentId(event.target.value)}
+          >
+            <option value="">{t('projects.shareGrants.wholeProject')}</option>
+            {agents.map((agent) => (
+              <option key={agent.id} value={agent.id}>
+                {agent.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className={styles.ttlField} htmlFor="share-ttl">
           <span>{t('projects.shareGrants.ttlLabel')}</span>
           <Input
@@ -127,6 +174,15 @@ export const ShareGrantsCard: React.FC<{ projectId: string }> = ({ projectId }) 
         </p>
       )}
 
+      {manualLink && (
+        <Input
+          readOnly
+          value={manualLink}
+          aria-label={t('projects.shareGrants.linkLabel')}
+          onChange={() => undefined}
+        />
+      )}
+
       {ordered.length === 0 && !loading && (
         <p className={styles.empty}>{t('projects.shareGrants.empty')}</p>
       )}
@@ -153,6 +209,18 @@ export const ShareGrantsCard: React.FC<{ projectId: string }> = ({ projectId }) 
                     })}`
                   : ''}
               </span>
+              {tone === 'active' && (
+                <button type="button" className={styles.copy} onClick={() => void copyLink(grant)}>
+                  <Copy size={14} aria-hidden="true" />
+                  <span>
+                    {t(
+                      copied === grant.id
+                        ? 'projects.shareGrants.copied'
+                        : 'projects.shareGrants.copyLink',
+                    )}
+                  </span>
+                </button>
+              )}
               {tone === 'active' && (
                 <button
                   type="button"

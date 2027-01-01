@@ -873,6 +873,11 @@ export const en = {
       prs: 'Pull requests',
     },
     shareGrants: {
+      agentLabel: 'What to share',
+      wholeProject: 'Whole project',
+      copyLink: 'Copy link',
+      copied: 'Link copied',
+      linkLabel: 'Link to copy',
       title: 'Shared observations',
       refresh: 'Refresh shares',
       note: 'Viewer-only grants for this project. The link reads observations; revoke takes effect immediately.',
@@ -2077,6 +2082,29 @@ export const en = {
     seven_day_fable: 'Weekly Fable',
     seven_day_mythos: 'Weekly Mythos',
   },
+  sharedView: {
+    title: 'Shared view',
+    readOnly: 'Read only. Whoever shared it can end this link at any time.',
+    loading: 'Loading...',
+    gone: 'This link no longer works. Ask whoever shared it for a new one.',
+    unreachable: 'The computer could not be reached. This page tries again by itself.',
+    agents: 'Agents',
+    noAgents: 'No agents in this share.',
+    costs: 'Recorded cost',
+    noKnownCost: 'No cost reported',
+    unpriced: '{{count}} records without a price',
+    unpriced_one: '{{count}} record without a price',
+    unpriced_other: '{{count}} records without a price',
+    states: {
+      working: 'Working',
+      blocked: 'Waiting for a person',
+      idle: 'Idle, ready',
+      done: 'Turn finished',
+      error: 'Error',
+      stopped: 'Stopped',
+      unknown: 'Unknown',
+    },
+  },
   discovery: {
     agentInspectorTitle: 'Inspector in a window',
     agentInspectorBody:
@@ -2264,7 +2292,7 @@ export const en = {
       'See the branch, the changes and who is waiting for you in each project. Other actions are in the menu of each row.',
     workspaceSharingTitle: 'Share observations with a viewer link',
     workspaceSharingBody:
-      'Create a read-only, project-scoped viewer link, optionally bounded by a TTL, and revoke it immediately at any time. The link reads observations only — no preferences, accounts or provider identities.',
+      'Share the project or one agent with a read-only link: whoever opens it sees agent states and cost, never an account, task or file. Revoke it any time.',
     workspaceSnapshotsTitle: 'Named workspace snapshots',
     workspaceSnapshotsBody:
       'Save and restore this project’s workspace arrangement without restarting processes.',
@@ -2432,7 +2460,7 @@ export const en = {
       'See the branch, the changes and who is waiting for you in each project. Other actions are in the menu of each row.',
     workspaceSharingTitle: 'Create a viewer link',
     workspaceSharingBody:
-      'Open Delivery and sharing and create a link under Shared observations. It is read-only, can have a time limit and can be revoked at any time.',
+      'Open Delivery and sharing, pick the project or one agent, create the link and use Copy link. Whoever opens it can only watch, and you can revoke it at any time.',
     workspaceSnapshotsTitle: 'Save a workspace arrangement',
     workspaceSnapshotsBody:
       'Name the current project layout and restore it later. Restoring changes workspace state only; it does not start processes.',
