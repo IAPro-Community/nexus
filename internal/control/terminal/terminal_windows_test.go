@@ -119,6 +119,10 @@ func TestWindowsRetiredGeminiUsesGenericTerminalPolicy(t *testing.T) {
 	}
 }
 
+// A cold PowerShell on a loaded runner has taken over ten seconds to print its
+// first line. The tests assert what arrives, not how fast.
+const powershellStartLimit = 60 * time.Second
+
 func TestWindowsBackendUsesConPTYForInteractiveProvidersAndForwardsArrowInputByDefault(t *testing.T) {
 	providers := []struct {
 		id                 string
@@ -188,7 +192,7 @@ func TestWindowsBackendUsesConPTYForInteractiveProvidersAndForwardsArrowInputByD
 				}
 			}()
 
-			timeout := time.NewTimer(10 * time.Second)
+			timeout := time.NewTimer(powershellStartLimit)
 			defer timeout.Stop()
 			var out strings.Builder
 		readLoop:
@@ -275,7 +279,7 @@ func TestWindowsBackendInteractiveConPTYOptIn(t *testing.T) {
 			}
 		}
 	}()
-	timeout := time.NewTimer(10 * time.Second)
+	timeout := time.NewTimer(powershellStartLimit)
 	defer timeout.Stop()
 	var out strings.Builder
 readLoop:
