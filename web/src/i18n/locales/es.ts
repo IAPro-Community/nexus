@@ -31,7 +31,7 @@ export const es = {
     inputMaskOff: 'Ocultar',
     inputSend: 'Enviar texto',
     agentsNote:
-      'Los agentes de Nexus reciben el Browser automáticamente. Crea accesos temporales para conexiones MCP manuales.',
+      'Los agentes de Nexus reciben el Browser automáticamente. Para un Codex abierto fuera de Nexus, genera un acceso temporal y pega el comando en su terminal.',
     agentsGenerate: 'Generar acceso temporal',
     agentsMcpConfig: 'Configuración MCP de un solo uso',
     agentsExpires: 'expira a las {{time}}',

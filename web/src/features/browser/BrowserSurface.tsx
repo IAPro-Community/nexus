@@ -27,6 +27,7 @@ import { formatLocaleTime } from '../../lib/localeDate';
 import type { Agent } from '../../types';
 import { asArray } from '../../lib/safeArray';
 import { nexus } from '../../nexus/api';
+import { agentConnectionCommand } from './agentConnectionCommand';
 import { handoffDesignInspectionToSelectedAgent } from './designInspectHandoff';
 import { VisualDiffPanel } from './VisualDiffPanel';
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
@@ -1219,7 +1220,7 @@ export const BrowserSurface: React.FC<{
     try {
       const result = await browserAPI.grant(session.id);
       setGrants((items) => [...items, result.grant]);
-      const command = `nexus mcp add nexus-browser --url '${result.mcp_url}' --bearer-token-env-var NEXUS_BROWSER_TOKEN\nexport NEXUS_BROWSER_TOKEN='${result.token}'`;
+      const command = agentConnectionCommand(result.mcp_url, result.token);
       setGrantFallback(command);
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         await navigator.clipboard.writeText(command);

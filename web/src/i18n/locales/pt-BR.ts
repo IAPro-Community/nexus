@@ -31,7 +31,7 @@ export const ptBR = {
     inputMaskOff: 'Ocultar',
     inputSend: 'Enviar texto',
     agentsNote:
-      'Agentes do Nexus recebem o Browser automaticamente. Crie acessos temporários para conexões MCP manuais.',
+      'Agentes do Nexus recebem o Browser automaticamente. Para um Codex aberto fora do Nexus, gere um acesso temporário e cole o comando no terminal dele.',
     agentsGenerate: 'Gerar acesso temporário',
     agentsMcpConfig: 'Configuração MCP de uso único',
     agentsExpires: 'expira às {{time}}',

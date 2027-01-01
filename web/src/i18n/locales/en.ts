@@ -30,7 +30,7 @@ export const en = {
     inputMaskOff: 'Hide',
     inputSend: 'Send text',
     agentsNote:
-      'Nexus agents receive the Browser automatically. Create temporary grants for manual MCP connections.',
+      'Nexus agents receive the Browser automatically. For a Codex opened outside Nexus, generate a temporary grant and paste the command in its terminal.',
     agentsGenerate: 'Generate temporary grant',
     agentsMcpConfig: 'Single-use MCP configuration',
     agentsExpires: 'expires at {{time}}',
