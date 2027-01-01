@@ -52,6 +52,7 @@ depois de um teste que falhava e passou a passar.
 | T17 | O terminal do agente limpava a tela ao abrir o socket, antes de haver replay: tentativa falha deixava a tela em branco | Corrigido; teste; capturas a 1440 e 1024 px |
 | T18 | Barra do terminal do agente corta ações em janelas pequenas (`nowrap`, anterior a esta etapa) | ABERTO; Etapa 7 |
 | T19 | Ação sobre a saída "abrir arquivo citado": precisa da pasta da sessão para não abrir o diff de outro worktree | PENDENTE; Etapa 7. Revisão e Chat já estão a um toque; "copiar a última resposta" é NOT APPLICABLE no terminal (não há limite verificável) |
+| T20 | Terminal fechado logo após abrir gerava erro de página (xterm 5.3); derrubou o roteiro de primeiro uso no CI | Corrigido; reproduzido em Chromium e WebKit, teste do contrato |
 | D1 | Resposta a uma pergunta terminava em `\n`; e texto e Enter iam numa só escrita | Corrigido. Provado nos programas reais: `\n` não envia no Claude Code nem no Codex; `texto`+`\r` juntos não envia no Codex 0.180 (colagem); com 150 ms entre eles envia. Teste no host. Pelo Nexus real: pendente na Etapa 8 |
 | D2 | Responder no terminal não invalidava a pergunta no celular; a segunda resposta era digitada na tela seguinte | Corrigido; o host recusa depois de digitação no terminal, e resposta livre com rascunho; testes no host e no serviço (SIMULATED PASS) |
 | C1 | Chat podia executar a mesma mensagem duas vezes se a tela falhasse ao recarregar depois do aceite | Corrigido; teste no hook |

@@ -89,11 +89,19 @@ export function createTerminalBundle(options: TerminalFactoryOptions): TerminalB
       } catch {
         // ignore
       }
-      try {
-        term.dispose();
-      } catch {
-        // ignore
-      }
+      // xterm adjusts its scroll area on a timer and on the next frame and
+      // cancels neither: torn down before them, it reads a screen that is
+      // gone. The element leaves the page now, the instance after that frame.
+      term.element?.remove();
+      window.setTimeout(() =>
+        window.requestAnimationFrame(() => {
+          try {
+            term.dispose();
+          } catch {
+            // ignore
+          }
+        }),
+      );
     },
   };
 }
