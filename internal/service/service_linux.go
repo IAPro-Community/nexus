@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -60,8 +61,49 @@ func Uninstall(ctx context.Context) error {
 	return nil
 }
 
+// protectSessions updates a unit written before sessions survived a restart.
+func protectSessions(ctx context.Context, runner CommandRunner, home string) error {
+	unitPath := systemdUnitPath(home)
+	data, err := os.ReadFile(unitPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read systemd unit: %w", err)
+	}
+	updated, changed := withSessionSafeKillMode(string(data))
+	if !changed {
+		return nil
+	}
+	temp := unitPath + ".tmp"
+	if err := os.WriteFile(temp, []byte(updated), 0o644); err != nil {
+		return fmt.Errorf("write systemd unit: %w", err)
+	}
+	if err := os.Rename(temp, unitPath); err != nil {
+		return fmt.Errorf("replace systemd unit: %w", err)
+	}
+	if out, err := runner.Run(ctx, "systemctl", "--user", "daemon-reload"); err != nil {
+		return fmt.Errorf("systemctl --user daemon-reload: %w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// ProtectSessionsOnStart lets the running service repair its own unit, so that
+// a restart made outside Nexus keeps the sessions too. It acts only when
+// systemd started this very process.
+func ProtectSessionsOnStart(ctx context.Context) error {
+	if os.Getenv("SYSTEMD_EXEC_PID") != strconv.Itoa(os.Getpid()) {
+		return nil
+	}
+	return protectSessions(ctx, defaultRunner, RealHomeDir())
+}
+
 // Restart restarts the installed systemd --user service.
 func Restart(ctx context.Context) error {
+	// Restarting with the old unit would end every open session.
+	if err := protectSessions(ctx, defaultRunner, RealHomeDir()); err != nil {
+		return err
+	}
 	out, err := defaultRunner.Run(ctx, "systemctl", "--user", "restart", ServiceName+".service")
 	if err != nil {
 		return fmt.Errorf("systemctl --user restart: %w (%s)", err, strings.TrimSpace(string(out)))

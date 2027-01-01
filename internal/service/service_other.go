@@ -28,3 +28,7 @@ func GetStatus(context.Context) Status {
 		InstallCommand: DefaultInstallCommand(),
 	}
 }
+
+// ProtectSessionsOnStart is only needed for systemd, which ends the whole
+// control group of a service.
+func ProtectSessionsOnStart(context.Context) error { return nil }

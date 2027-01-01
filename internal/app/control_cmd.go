@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/url"
 	"os"
 	"os/signal"
@@ -45,6 +46,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/nexus/promotion"
 	"github.com/IAPro-Community/nexus/internal/profile"
 	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
+	"github.com/IAPro-Community/nexus/internal/service"
 )
 
 func controlCmd(args []string) error {
@@ -162,6 +164,10 @@ func controlWebCmd(args []string) error {
 	if options.help {
 		controlWebHelp()
 		return nil
+	}
+
+	if err := service.ProtectSessionsOnStart(context.Background()); err != nil {
+		slog.Warn("Restarting the Nexus service may end open sessions", "error", err)
 	}
 
 	if !options.remote {

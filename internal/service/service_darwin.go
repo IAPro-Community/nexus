@@ -75,3 +75,7 @@ func GetStatus(ctx context.Context) Status {
 	}
 	return st
 }
+
+// ProtectSessionsOnStart is only needed for systemd, which ends the whole
+// control group of a service.
+func ProtectSessionsOnStart(context.Context) error { return nil }
