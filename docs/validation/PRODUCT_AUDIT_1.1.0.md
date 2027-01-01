@@ -184,3 +184,25 @@ comandos, passa pela remoção de segredos e existe só enquanto a execução ro
 Observado, fora desta etapa: uma conta Codex escolhida à mão é recusada quando
 a última leitura de cota está velha, antes de qualquer atualização.
 
+## Revisão independente da etapa 5
+
+Nenhum caminho encontrado para a caixa `readonly-online` escrever no projeto,
+executar comandos ou carregar configuração dele. Corrigidos com teste: botões de
+copiar código que sumiam; conversa apagada ou renomeada que continuava na lista;
+busca sem maiúscula acentuada; lista que encolhia depois de 500; erro e
+andamento que podiam mostrar conteúdo lido ou parte de um segredo; limpeza de
+auxiliares que podia derrubar os de uma missão ao lado; marca de rede falsa no
+ambiente da caixa nova.
+
+| Prova | Resultado |
+|---|---|
+| Claude real, modo Seguro, convidado a ler um arquivo fora do projeto | REAL E2E PASS: leitura recusada |
+
+Limites que continuam:
+
+- A recusa fora do projeto vem das permissões do próprio Claude. Uma regra de
+  liberação no perfil da conta vale também aqui.
+- A conversa mostra as 500 mensagens mais recentes; as anteriores ficam
+  gravadas e não aparecem, sem aviso.
+- O teste da trava de escrita é pulado onde o `bwrap` não funciona.
+

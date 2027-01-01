@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/IAPro-Community/nexus/internal/core/security"
 )
 
 // consultProgressRunes bounds what is kept of a turn still running.
@@ -82,7 +84,8 @@ func consultProgress(providerID, output string) string {
 	default:
 		text.WriteString(ansiSequence.ReplaceAllString(output, ""))
 	}
-	runes := []rune(strings.TrimSpace(text.String()))
+	// Before the cut: half a secret no longer looks like one.
+	runes := []rune(strings.TrimSpace(security.Redact(text.String())))
 	if len(runes) > consultProgressRunes {
 		runes = runes[len(runes)-consultProgressRunes:]
 	}
@@ -132,21 +135,33 @@ func consultAnswer(providerID, output, answerFile string) string {
 	return strings.TrimSpace(output)
 }
 
-// consultSaid is what the CLI said about a failure, out of its events.
+// consultSaid is what the CLI said about a failure. The events of claude and
+// codex are never handed over: they carry what the turn read.
 func consultSaid(providerID, output string) string {
-	if providerID == "claude" || providerID == "codex" {
-		for _, event := range consultEvents(output) {
-			switch {
-			case event.Type == "result" && event.IsError:
-				return event.Result
-			case event.Error.Message != "":
-				return event.Error.Message
-			case event.Type == "error":
-				if message, ok := event.Message.(string); ok {
-					return message
-				}
+	if providerID != "claude" && providerID != "codex" {
+		return output
+	}
+	said := ""
+	for _, event := range consultEvents(output) {
+		switch {
+		case event.Type == "result" && event.IsError:
+			said = event.Result
+		case event.Error.Message != "":
+			said = event.Error.Message
+		case event.Type == "error":
+			if message, ok := event.Message.(string); ok {
+				said = message
 			}
 		}
 	}
-	return output
+	if said != "" {
+		return said
+	}
+	var plain []string
+	for _, line := range strings.Split(output, "\n") {
+		if !strings.HasPrefix(line, "{") && strings.TrimSpace(line) != "" {
+			plain = append(plain, line)
+		}
+	}
+	return strings.Join(plain, "\n")
 }

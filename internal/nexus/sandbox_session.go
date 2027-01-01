@@ -174,7 +174,7 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 	if req.OnOutput != nil {
 		ctx = launcher.WithOutputWatcher(ctx, func(raw string) {
 			if progress := consultProgress(providerID, raw); progress != "" {
-				req.OnOutput(security.Redact(progress))
+				req.OnOutput(progress)
 			}
 		})
 	}

@@ -164,6 +164,8 @@ const (
 	// NetworkLoopbackOnly allows loopback traffic (including explicitly
 	// forwarded host ports) and denies every external destination.
 	NetworkLoopbackOnly NetworkPolicy = "loopback_only"
+	// NetworkOpen is the host network, used only by SandboxReadOnlyOnline.
+	NetworkOpen NetworkPolicy = "open"
 )
 
 // loopbackNoProxy matches every host so clients that honor NO_PROXY for
@@ -284,7 +286,7 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 			" --allow " + shellQuote(strings.Join(forwardPortsFormatted(opts.Forward), ",")) +
 			" --listen 127.0.0.1:" + fmt.Sprint(proxyPort) + " >/dev/null 2>&1 </dev/null &) ; "
 		bridgeSocket := strings.TrimSpace(opts.BridgeSocket)
-		if len(forwardPorts) > 0 && bridgeSocket != "" {
+		if !online && len(forwardPorts) > 0 && bridgeSocket != "" {
 			launch += "(setsid " + shellQuote(helperExe) + " " + prefix + " " + HelperLoopbackBridge +
 				" --ports " + shellQuote(strings.Join(intsToStrings(forwardPorts), ",")) +
 				" --socket " + shellQuote(bridgeSocket) +

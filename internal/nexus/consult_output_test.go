@@ -57,7 +57,31 @@ func TestConsultAnswerComesFromTheLastEvent(t *testing.T) {
 	if got := consultSaid("codex", codex); got != "stream disconnected" {
 		t.Fatalf("codex error = %q", got)
 	}
-	if got := consultSaid("codex", "Error: not logged in\n"); got != "Error: not logged in\n" {
+	if got := consultSaid("codex", "Error: not logged in\n"); got != "Error: not logged in" {
 		t.Fatalf("plain error = %q", got)
+	}
+}
+
+// A CLI that dies without saying why must not hand over its event stream: it
+// carries what the turn read. The last error is the one that ended it.
+func TestConsultFailureNeverHandsOverTheEventStream(t *testing.T) {
+	cut := "API connection lost\n" +
+		`{"type":"user","message":{"content":[{"type":"tool_result","content":"senha do banco"}]}}` + "\n"
+	if got := consultSaid("claude", cut); got != "API connection lost" {
+		t.Fatalf("claude said = %q", got)
+	}
+	retried := `{"type":"error","message":"Reconnecting... 1/5"}` + "\n" +
+		`{"type":"turn.failed","error":{"message":"usage limit reached"}}` + "\n"
+	if got := consultSaid("codex", retried); got != "usage limit reached" {
+		t.Fatalf("codex said = %q", got)
+	}
+}
+
+// Redaction comes before the cut: half a secret no longer looks like one.
+func TestConsultProgressRedactsBeforeCutting(t *testing.T) {
+	secret := "sk-ant-api03-" + strings.Repeat("A1b2", 20)
+	output := "token " + secret + strings.Repeat(" x", consultProgressRunes/2-20)
+	if got := consultProgress("opencode", output); strings.Contains(got, "A1b2A1b2") {
+		t.Fatalf("part of the secret is shown: %q", got[:120])
 	}
 }

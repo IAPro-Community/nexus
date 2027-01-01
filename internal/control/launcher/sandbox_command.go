@@ -47,7 +47,11 @@ func BuildSandboxedCommandWithOptions(ctx context.Context, d ProviderBuilder, pr
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	wrappedEnv = append(wrappedEnv, SandboxEnvMarker+"="+string(mode), NetworkEnvMarker+"="+string(NetworkLoopbackOnly))
+	network := NetworkLoopbackOnly
+	if mode == sandbox.SandboxReadOnlyOnline {
+		network = sandbox.NetworkOpen
+	}
+	wrappedEnv = append(wrappedEnv, SandboxEnvMarker+"="+string(mode), NetworkEnvMarker+"="+string(network))
 	cleanup := func() {}
 	if spec != nil && spec.Cleanup != nil {
 		cleanup = spec.Cleanup

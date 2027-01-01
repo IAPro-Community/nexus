@@ -48,3 +48,20 @@ func TestReadOnlyOnlineKeepsFilesLocked(t *testing.T) {
 		t.Fatal("the mode misreports what it guarantees")
 	}
 }
+
+// With the network open there are no helpers to start, so none to kill: the
+// cleanup of a question must not take down the ones of a mission beside it.
+func TestReadOnlyOnlineStartsAndStopsNoHelpers(t *testing.T) {
+	if runtime.GOOS != "linux" || !SandboxAvailable(SandboxReadOnlyOnline) {
+		t.Skip("needs bubblewrap on Linux")
+	}
+	spec, args, _, err := BuildSandboxWithOptions(SandboxReadOnlyOnline, t.TempDir(), "/bin/true", nil,
+		[]string{"HOME=" + t.TempDir()},
+		SandboxOptions{Forward: &LoopbackForward{Ports: []int{18080}}, BridgeSocket: "/nonexistent/bridge"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.Cleanup != nil || strings.Contains(strings.Join(args, " "), "setsid") {
+		t.Fatalf("helpers set up for an online box: %v", args)
+	}
+}
