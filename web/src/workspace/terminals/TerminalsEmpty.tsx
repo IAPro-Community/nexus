@@ -3,13 +3,14 @@ import { Plus, Sparkles, TerminalSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, EmptyState } from '../../design-system';
 import type { WorkspaceCreateActions } from '../WorkspaceRenderer';
+import { RunningTerminals } from './RunningTerminals';
 import styles from './TerminalsHost.module.scss';
 
 export const TerminalsEmpty: React.FC<{ createActions?: WorkspaceCreateActions }> = ({
   createActions,
 }) => {
   const { t } = useTranslation();
-  const { onNewAgent, onNewAISession } = createActions ?? {};
+  const { onNewAgent, onNewAISession, running } = createActions ?? {};
   return (
     <div className={`nx-terminals-empty ${styles.empty}`} role="status">
       <EmptyState
@@ -33,6 +34,7 @@ export const TerminalsEmpty: React.FC<{ createActions?: WorkspaceCreateActions }
           ) : undefined
         }
       />
+      {running?.length ? <RunningTerminals terminals={running} /> : null}
     </div>
   );
 };

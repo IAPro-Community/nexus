@@ -71,6 +71,7 @@ import {
 } from '../features/mobile/phoneTerminalRoute';
 import { mobileTabForRoute } from '../features/mobile/mobileNavModel';
 import { sweepExpiredDiffAskDrafts } from '../features/agents/diffAskDrafts';
+import { isLiveRuntimeState } from '../nexus/agentTerminalModel';
 import { sweepExpiredTerminalDrafts } from '../features/mobile/terminalDraft';
 import { usePushSubscriptionChangeListener } from '../shared/usePushNotifications';
 import { useAppBadge } from '../shared/useAppBadge';
@@ -1722,6 +1723,22 @@ const WorkspaceCoordinator: React.FC<{
         onProjectShell: () => {
           void shell();
         },
+        running: data.runtimes
+          .filter((item) => item.project_id === project.id && isLiveRuntimeState(item.state))
+          .map((item) => {
+            const agent = data.agents.find((entry) => entry.id === item.agent_id);
+            const title =
+              agent?.name || item.dynamic_title || item.title || item.provider_id || 'Terminal';
+            return {
+              id: item.runtime_id,
+              title,
+              open: () => {
+                if (agent) return terminal(agent, '', item.runtime_id);
+                open(projectShellSurface(project.id, item.runtime_id, title));
+                openTerminals();
+              },
+            };
+          }),
         restorableCount: autoRestore.restorableCount,
         restoringWorkspace: autoRestore.restoring,
         onRestoreWorkspace: autoRestore.restoreAll,

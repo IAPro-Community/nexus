@@ -2094,6 +2094,9 @@ export const ptBR = {
     reviewWindowTitle: 'Revise ao lado do terminal',
     reviewWindowBody:
       'A revisão reúne mudanças, testes e provas numa janela. Ela abre só para leitura; preparar arquivos e fazer commit exige liberar as alterações.',
+    runningHereTitle: 'Terminais iniciados em outro lugar',
+    runningHereBody:
+      'Se a tela Terminais abrir vazia, o que já está rodando no projeto, como um terminal iniciado no celular, aparece numa lista para abrir.',
     voiceLocalTitle: 'Ditado sem sair do computador',
     voiceLocalBody:
       'Baixe o modelo para transcrever aqui. O download só começa quando você confirma.',
@@ -2328,6 +2331,9 @@ export const ptBR = {
     reviewWindowTitle: 'Revise ao lado do terminal',
     reviewWindowBody:
       'A janela Revisão mostra mudanças, testes e provas ao lado dos terminais, só para leitura até você liberar. Clique no número de uma linha e envie várias notas de uma vez.',
+    runningHereTitle: 'Terminais iniciados em outro lugar',
+    runningHereBody:
+      'Se a tela Terminais abrir vazia, o que já está rodando no projeto, como um terminal iniciado no celular, aparece numa lista para abrir.',
     voiceLocalTitle: 'Ditado neste computador',
     voiceLocalBody:
       'Agora a transcrição pode ser feita aqui, sem enviar o áudio a um serviço. Baixe o modelo nas configurações de Voz.',
@@ -4375,6 +4381,9 @@ export const ptBR = {
   terminalsView: {
     layout: 'Disposição dos terminais',
     splitNeedsTwo: 'Abra dois terminais para dividir a área',
+    runningHere: 'Rodando neste projeto ({{count}})',
+    openRunning: 'Abrir {{name}}',
+    open: 'Abrir',
     newTerminal: 'Novo terminal',
     restoreAll: 'Restaurar tudo ({{count}})',
     restoring: 'Restaurando…',

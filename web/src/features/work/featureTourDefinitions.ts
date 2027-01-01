@@ -430,6 +430,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       body: 'tour.reviewWindowBody',
     },
     {
+      id: 'running',
+      target: '[data-tour="terminals-layout"]',
+      title: 'tour.runningHereTitle',
+      body: 'tour.runningHereBody',
+    },
+    {
       id: 'keys',
       target: '[data-tour="terminals-layout"]',
       title: 'tour.terminalKeysTitle',

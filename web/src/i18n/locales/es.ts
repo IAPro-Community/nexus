@@ -2104,6 +2104,9 @@ export const es = {
     reviewWindowTitle: 'Revisa junto al terminal',
     reviewWindowBody:
       'La revisión reúne cambios, pruebas y evidencias en una ventana. Se abre solo para lectura; preparar archivos y hacer commit exige permitir los cambios.',
+    runningHereTitle: 'Terminales iniciados en otro lugar',
+    runningHereBody:
+      'Si Terminales se abre vacía, lo que ya se ejecuta en el proyecto, como un terminal iniciado en el móvil, aparece en una lista para abrirlo.',
     voiceLocalTitle: 'Dictado sin salir del ordenador',
     voiceLocalBody:
       'Descarga el modelo para transcribir aquí. La descarga solo empieza cuando confirmas.',
@@ -2337,6 +2340,9 @@ export const es = {
     reviewWindowTitle: 'Revisa junto al terminal',
     reviewWindowBody:
       'La ventana Revisión muestra cambios, pruebas y evidencias junto a los terminales, solo para lectura hasta que lo permitas. Haz clic en el número de una línea y envía varias notas a la vez.',
+    runningHereTitle: 'Terminales iniciados en otro lugar',
+    runningHereBody:
+      'Si Terminales se abre vacía, lo que ya se ejecuta en el proyecto, como un terminal iniciado en el móvil, aparece en una lista para abrirlo.',
     voiceLocalTitle: 'Dictado en este ordenador',
     voiceLocalBody:
       'La transcripción ya puede hacerse aquí, sin enviar el audio a un servicio. Descarga el modelo en los ajustes de Voz.',
@@ -4398,6 +4404,9 @@ export const es = {
   terminalsView: {
     layout: 'Disposición de los terminales',
     splitNeedsTwo: 'Abre dos terminales para dividir el área',
+    runningHere: 'En ejecución en este proyecto ({{count}})',
+    openRunning: 'Abrir {{name}}',
+    open: 'Abrir',
     newTerminal: 'Nuevo terminal',
     restoreAll: 'Restaurar todo ({{count}})',
     restoring: 'Restaurando…',

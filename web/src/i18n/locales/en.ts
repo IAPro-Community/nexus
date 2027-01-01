@@ -2082,6 +2082,9 @@ export const en = {
     reviewWindowTitle: 'Review beside the terminal',
     reviewWindowBody:
       'The review brings changes, tests and proof into one window. It opens read only; staging and committing require you to allow changes.',
+    runningHereTitle: 'Terminals started elsewhere',
+    runningHereBody:
+      'If Terminals opens empty, what is already running in the project, such as a terminal started on the phone, is listed, ready to open.',
     voiceLocalTitle: 'Dictation that stays here',
     voiceLocalBody:
       'Download the model to transcribe here. The download starts only when you confirm.',
@@ -2313,6 +2316,9 @@ export const en = {
     reviewWindowTitle: 'Review beside the terminal',
     reviewWindowBody:
       'The Review window shows changes, tests and proof beside the terminals, read only until you allow changes. Click a line number and send several notes at once.',
+    runningHereTitle: 'Terminals started elsewhere',
+    runningHereBody:
+      'If Terminals opens empty, what is already running in the project, such as a terminal started on the phone, is listed, ready to open.',
     voiceLocalTitle: 'Dictation on this computer',
     voiceLocalBody:
       'Transcription can now happen here, without sending audio to a service. Download the model in Voice settings.',
@@ -4338,6 +4344,9 @@ export const en = {
   terminalsView: {
     layout: 'Terminal layout',
     splitNeedsTwo: 'Open two terminals to split the area',
+    runningHere: 'Running in this project ({{count}})',
+    openRunning: 'Open {{name}}',
+    open: 'Open',
     newTerminal: 'New terminal',
     restoreAll: 'Restore all ({{count}})',
     restoring: 'Restoring…',

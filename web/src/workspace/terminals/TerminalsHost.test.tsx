@@ -21,6 +21,7 @@ vi.mock('../WorkspaceProvider', () => ({
 }));
 vi.mock('../../features/work/FeatureTour', () => ({ FeatureTour: () => null }));
 
+import { TerminalsEmpty } from './TerminalsEmpty';
 import { TerminalsHost } from './TerminalsHost';
 
 const agent = (id: string, name: string, data: Record<string, string> = {}): WorkspaceSurface => ({
@@ -181,6 +182,20 @@ describe('Terminals', () => {
     show('SPLIT');
     expect(host.querySelectorAll('[role="tabpanel"]:not([hidden])')).toHaveLength(2);
     expect(host.querySelector('[role="separator"]')).not.toBeNull();
+  });
+
+  it('offers the terminals already running when this window shows none', () => {
+    const open = vi.fn();
+    act(() =>
+      root.render(
+        <TerminalsEmpty createActions={{ running: [{ id: 'rt-1', title: 'Backend', open }] }} />,
+      ),
+    );
+    const list = host.querySelector('[data-tour="terminals-running"]')!;
+    expect(list.textContent).toContain('terminalsView.runningHere');
+    expect(list.textContent).toContain('Backend');
+    click('terminalsView.openRunning Backend');
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('opens a terminal only when asked', () => {

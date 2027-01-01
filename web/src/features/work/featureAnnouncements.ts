@@ -449,6 +449,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'dictation',
   },
   {
+    id: 'terminals-running-here',
+    revision: 1,
+    surfaces: ['terminals'],
+    openSurface: 'terminals',
+    target: '[data-tour="terminals-layout"]',
+    title: 'discovery.runningHereTitle',
+    summary: 'discovery.runningHereBody',
+    tourStep: 'running',
+  },
+  {
     id: 'voice-local-transcription',
     revision: 1,
     surfaces: ['settings'],

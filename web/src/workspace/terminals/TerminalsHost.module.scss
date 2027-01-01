@@ -16,7 +16,45 @@
 .empty {
   display: grid;
   height: 100%;
-  place-content: center;
+  overflow: auto;
+  place-content: safe center;
+  justify-items: center;
+}
+
+.running {
+  width: min(32rem, 100%);
+  padding: var(--nx-space-3);
+
+  h2 {
+    margin: 0 0 var(--nx-space-2);
+    color: var(--nx-muted);
+    font-size: var(--nx-text-sm);
+    font-weight: 600;
+  }
+
+  ul {
+    display: grid;
+    gap: var(--nx-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--nx-space-3);
+    padding: var(--nx-space-2) var(--nx-space-3);
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius-md);
+  }
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .emptyActions {

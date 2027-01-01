@@ -50,7 +50,11 @@ const isPinnedProductTab = (surface: WorkspaceSurface) =>
   surface.type === 'terminals' ||
   surface.type === 'work';
 
+export type RunningTerminal = { id: string; title: string; open: () => void };
+
 export type WorkspaceCreateActions = {
+  /** Terminals of this project that are running, open here or not. */
+  running?: RunningTerminal[];
   projectId?: string;
   onNewAgent?: () => void;
   onNewAISession?: () => void;
