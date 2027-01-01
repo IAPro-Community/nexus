@@ -182,6 +182,9 @@ export async function startFixtureServer({
     NEXUS_STATE_DIR: path.join(isolatedDataDir, 'state'),
     AI_MANAGER_DATA_DIR: isolatedDataDir,
     NEXUS_E2E_PROJECT_PATH: isolatedProjectPath,
+    // Terminals must obey what a script types, whatever shell the person uses: a
+    // zsh without startup files opens its wizard and eats the first keys.
+    ...(process.platform === 'win32' ? {} : { SHELL: '/bin/bash' }),
     // Fixtures never read the transcripts of whoever runs them.
     NEXUS_LOCAL_USAGE: 'off',
     PATH: `${fakeBridgeDir}${path.delimiter}${process.env.PATH || ''}`,
