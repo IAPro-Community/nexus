@@ -674,6 +674,13 @@ func (h *NexusHandler) handlePlanRun(w http.ResponseWriter, r *http.Request) {
 		CostConfirmationToken: body.CostConfirmationToken,
 		ExecutionPreviewToken: body.ExecutionPreviewToken,
 	})
+	var active *nexus.ActiveMissionRunError
+	if errors.As(err, &active) {
+		writeJSON(w, http.StatusConflict, map[string]string{
+			"error": err.Error(), "code": "MISSION_ALREADY_RUNNING", "run_id": active.RunID,
+		})
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

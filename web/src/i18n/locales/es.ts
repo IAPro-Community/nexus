@@ -3798,6 +3798,8 @@ export const es = {
       unread: 'No se pudo leer quién coordina.',
     },
     review: {
+      alreadyRunning:
+        'Este plan ya está en ejecución. Abre la ejecución actual o cancélala antes de empezar otra.',
       title: 'Revisar antes de ejecutar',
       intro: 'Se usarán estos agentes y cuentas. Aún no empezó nada.',
       reading: 'Consultando agentes y cuentas…',
@@ -4194,6 +4196,41 @@ export const es = {
     },
   },
   flowRun: {
+    runAgent: 'Agente de esta ejecución',
+    deliveryTitle: 'Falta aplicarlo en tu proyecto',
+    deliveryNotApplied:
+      'El código está listo en una carpeta aparte. La carpeta del proyecto todavía no cambió.',
+    deliveryFolder: 'Carpeta con el resultado',
+    deliveryApply: 'Comando para traer los cambios',
+    deliveryApplyHint:
+      'Revisa los archivos antes. El comando cambia la carpeta del proyecto y no crea un commit.',
+    copyFolder: 'Copiar carpeta',
+    copyCommand: 'Copiar comando',
+    reason: {
+      PAUSED_DURING_STEP:
+        'Pausaste mientras el agente trabajaba en esta etapa. ¿Cómo quieres continuar?',
+      NO_CHANGES_PRODUCED: 'La etapa terminó sin cambiar ningún archivo. ¿Cómo quieres continuar?',
+      DISPATCH_OUTCOME_UNKNOWN:
+        'El agente se detuvo y no se sabe si terminó la etapa. ¿Cómo quieres continuar?',
+      PROVIDER_FAILURE_REPLAY_UNPROVEN:
+        'La IA falló en medio de la etapa. ¿Cómo quieres continuar?',
+      REVIEW_OUTCOME_UNKNOWN: 'La revisión se interrumpió antes de dar un resultado.',
+      NO_PROGRESS: 'La etapa se intentó varias veces sin avanzar.',
+    },
+    option: {
+      REDO_STEP: 'Rehacer la etapa',
+      CONFIRM_EXTERNAL_COMPLETION: 'Ya terminó, solo verificar',
+      ACCEPT_NO_CHANGES: 'No había nada que cambiar',
+      RETRY_REVIEW: 'Revisar de nuevo',
+      REPLAN_PACKAGE: 'Intentar de otra forma',
+      RETRY_SAFE_PACKAGE: 'Intentar de nuevo',
+      VERIFY_COMPLETED_WITHOUT_REPLAY: 'Verificar lo que se hizo',
+    },
+    optionHint: {
+      REDO_STEP:
+        'Empieza la etapa de nuevo y usa más de tu límite. Se conservan los archivos del intento anterior.',
+      CONFIRM_EXTERNAL_COMPLETION: 'No llama a la IA de nuevo. Las verificaciones se hacen igual.',
+    },
     team: 'Equipo',
     accountNotChosen: 'Aún sin elegir',
     skills: 'Skills',

@@ -3776,6 +3776,8 @@ export const ptBR = {
       unread: 'Não foi possível ler quem coordena.',
     },
     review: {
+      alreadyRunning:
+        'Este plano já está em execução. Abra a execução em andamento ou cancele-a antes de começar outra.',
       title: 'Conferir antes de executar',
       intro: 'Estes agentes e contas serão usados. Nada começou ainda.',
       reading: 'Consultando agentes e contas…',
@@ -4172,6 +4174,40 @@ export const ptBR = {
     },
   },
   flowRun: {
+    runAgent: 'Agente desta execução',
+    deliveryTitle: 'Falta aplicar no seu projeto',
+    deliveryNotApplied:
+      'O código está pronto em uma pasta separada. A pasta do projeto ainda não mudou.',
+    deliveryFolder: 'Pasta com o resultado',
+    deliveryApply: 'Comando para trazer as mudanças',
+    deliveryApplyHint:
+      'Confira os arquivos antes. O comando muda a pasta do projeto e não cria commit.',
+    copyFolder: 'Copiar pasta',
+    copyCommand: 'Copiar comando',
+    reason: {
+      PAUSED_DURING_STEP:
+        'Você pausou enquanto o agente trabalhava nesta etapa. Como quer continuar?',
+      NO_CHANGES_PRODUCED: 'A etapa terminou sem mudar nenhum arquivo. Como quer continuar?',
+      DISPATCH_OUTCOME_UNKNOWN:
+        'O agente parou e não dá para saber se ele terminou a etapa. Como quer continuar?',
+      PROVIDER_FAILURE_REPLAY_UNPROVEN: 'A IA falhou no meio da etapa. Como quer continuar?',
+      REVIEW_OUTCOME_UNKNOWN: 'A revisão foi interrompida antes de dar um resultado.',
+      NO_PROGRESS: 'A etapa foi tentada várias vezes sem avançar.',
+    },
+    option: {
+      REDO_STEP: 'Refazer a etapa',
+      CONFIRM_EXTERNAL_COMPLETION: 'Já terminou, só verificar',
+      ACCEPT_NO_CHANGES: 'Não havia nada a mudar',
+      RETRY_REVIEW: 'Revisar de novo',
+      REPLAN_PACKAGE: 'Tentar de outro jeito',
+      RETRY_SAFE_PACKAGE: 'Tentar de novo',
+      VERIFY_COMPLETED_WITHOUT_REPLAY: 'Verificar o que foi feito',
+    },
+    optionHint: {
+      REDO_STEP:
+        'Começa a etapa de novo e usa mais do seu limite. Os arquivos da tentativa anterior são mantidos.',
+      CONFIRM_EXTERNAL_COMPLETION: 'Não chama a IA de novo. As verificações ainda são feitas.',
+    },
     team: 'Equipe',
     accountNotChosen: 'Ainda não escolhida',
     skills: 'Skills',

@@ -1,8 +1,13 @@
+import { NexusRequestError } from '../../api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { nexusApi } from '../../nexus/api';
 import type { MissionRun, PlanExecutionPreview, WorkPlan } from '../../types';
 
+const activeRunId = (reason: unknown): string =>
+  reason instanceof NexusRequestError && reason.code === 'MISSION_ALREADY_RUNNING'
+    ? String((reason.payload as { run_id?: string }).run_id || '')
+    : '';
 const message = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
 
 /**
@@ -111,7 +116,17 @@ export function useFlowReview({
       setOpen(false);
       onRunCreated?.(run);
     } catch (reason) {
-      setError(message(reason));
+      const active = activeRunId(reason);
+      if (active) {
+        // Another screen already started this plan: show that run.
+        const run = await nexusApi.getRun(active).catch(() => null);
+        if (run) {
+          setOpen(false);
+          onRunCreated?.(run);
+          return;
+        }
+      }
+      setError(active ? t('flow.review.alreadyRunning') : message(reason));
     } finally {
       setBusy(false);
     }

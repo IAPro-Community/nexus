@@ -224,7 +224,7 @@ func (n *Nexus) startScheduledMissionRun(ctx context.Context, planID string, rev
 	if err := validateCostBudgetAdmission(ctx, st, frozen, options.CostConfirmationToken); err != nil {
 		return nil, err
 	}
-	return n.startMissionRunAtRevisionWithAdmission(ctx, frozen, revision, agentID, contract, true, preflight, preview)
+	return n.startMissionRunAtRevisionWithAdmission(ctx, frozen, revision, agentID, contract, true, false, preflight, preview)
 }
 
 func (n *Nexus) processMissionSchedules(ctx context.Context) error {

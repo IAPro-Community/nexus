@@ -254,6 +254,7 @@ type PackageRun struct {
 	DispatchID               string               `json:"dispatch_id,omitempty"`
 	DispatchState            DispatchState        `json:"dispatch_state,omitempty"`
 	ReplayProhibited         bool                 `json:"replay_prohibited,omitempty"`
+	NoChangesAccepted        bool                 `json:"no_changes_accepted,omitempty"`
 	DispatchStartedAt        *time.Time           `json:"dispatch_started_at,omitempty"`
 	DispatchFinishedAt       *time.Time           `json:"dispatch_finished_at,omitempty"`
 	Workspace                string               `json:"workspace,omitempty"`
@@ -302,6 +303,12 @@ const (
 	InterventionConfirmExternalOutcome       InterventionOperation = "CONFIRM_EXTERNAL_COMPLETION"
 	InterventionVerifyCompletedWithoutReplay InterventionOperation = "VERIFY_COMPLETED_WITHOUT_REPLAY"
 	InterventionRetryReview                  InterventionOperation = "RETRY_REVIEW"
+	// InterventionRedoStep runs the step again after a person decided that the
+	// interrupted or empty attempt does not count.
+	InterventionRedoStep InterventionOperation = "REDO_STEP"
+	// InterventionAcceptNoChanges verifies an implementation step that changed
+	// nothing, because a person confirmed there was nothing to change.
+	InterventionAcceptNoChanges InterventionOperation = "ACCEPT_NO_CHANGES"
 )
 
 type InterventionOption struct {

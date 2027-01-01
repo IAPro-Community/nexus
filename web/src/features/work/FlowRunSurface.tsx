@@ -9,6 +9,8 @@ import { ComposerHandoffSummary } from './ComposerHandoffSummary';
 import { FeatureTour } from './FeatureTour';
 import styles from './FlowEditor.module.scss';
 import { FlowRunDecision } from './FlowRunDecision';
+import { FlowRunDelivery } from './FlowRunDelivery';
+import { flowDelivery } from './flowRunDelivery';
 import { FlowRunHeader } from './FlowRunHeader';
 import { packageRunState } from './flowRunModel';
 import { providerIssuePattern, readMissionTeamSelection, toneFor } from './flowRunPresentation';
@@ -62,9 +64,17 @@ export const FlowRunSurface: React.FC<{
     .find((item) => item.id === selected?.package_id);
   const ids = steps.map((step) => step.package_id);
   const after = new Intl.ListFormat(i18n.language, { type: 'conjunction' });
-  const nameOf = (id: string) => agents.find((agent) => agent.id === id)?.name || id;
+  const nameOf = (id: string) =>
+    agents.find((agent) => agent.id === id)?.name || t('flowRun.runAgent');
   const stopped = run.state === 'BLOCKED_NEEDS_USER';
-  const reason = [error, run.paused_reason, ...steps.map((step) => step.error_message)].join(' ');
+  const delivery = flowDelivery(run, flow.bundle, project.canonical_path);
+  // Only a stop that was not explained otherwise can be a problem of the account.
+  const explained =
+    stopped &&
+    ['PAUSED_DURING_STEP', 'NO_CHANGES_PRODUCED'].includes(run.needs_human?.reason_code || '');
+  const reason = explained
+    ? error
+    : [error, run.paused_reason, ...steps.map((step) => step.error_message)].join(' ');
 
   const openAgent = async (id: string) => {
     setAgentError('');
@@ -120,13 +130,17 @@ export const FlowRunSurface: React.FC<{
         />
       ) : null}
 
+      {delivery ? <FlowRunDelivery delivery={delivery} /> : null}
+
       <div data-tour="flow-run-steps" className={styles.steps}>
         <FlowStepsRow
           label={t('flow.viewSteps')}
           selectedId={selected?.package_id}
           onSelect={setChosen}
           steps={steps.map((step, index) => {
-            const state = packageRunState(step.state);
+            const waitsForYou =
+              stopped && !run.needs_human?.resolved && run.needs_human?.task_id === step.package_id;
+            const state = waitsForYou ? 'BLOCKED' : packageRunState(step.state);
             const waits = dependencyNumbers(asStringArray(step.dependencies), ids);
             return {
               id: step.package_id,

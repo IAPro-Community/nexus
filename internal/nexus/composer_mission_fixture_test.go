@@ -142,10 +142,30 @@ Do not push, merge, deploy, or weaken existing authentication controls.`
 	if plan.Phases[0].Packages[0].ID != packageID {
 		t.Fatalf("semantic edit unexpectedly replaced package identity: got %q, want %q", plan.Phases[0].Packages[0].ID, packageID)
 	}
-	run, err := n.StartMissionRunApprovedWithOptions(
-		context.Background(), plan.ID, plan.CurrentRevision, "", contract, false,
-		MissionAdmissionOptions{ExecutionPreviewToken: preview.ApprovalToken},
-	)
+	// Two screens confirm the same plan at the same time: only one run starts.
+	type startResult struct {
+		run *runner.MissionRun
+		err error
+	}
+	results := make(chan startResult, 2)
+	for range 2 {
+		go func() {
+			started, startErr := n.StartMissionRunApprovedWithOptions(
+				context.Background(), plan.ID, plan.CurrentRevision, "", contract, false,
+				MissionAdmissionOptions{ExecutionPreviewToken: preview.ApprovalToken},
+			)
+			results <- startResult{started, startErr}
+		}()
+	}
+	first, second := <-results, <-results
+	if first.err != nil {
+		first, second = second, first
+	}
+	run, err := first.run, first.err
+	var active *ActiveMissionRunError
+	if err == nil && (!errors.As(second.err, &active) || active.RunID != run.ID) {
+		t.Fatalf("the second start returned %v, expected the run %s", second.err, run.ID)
+	}
 	if err != nil {
 		t.Fatalf("start approved MissionRun from current preview: %v", err)
 	}

@@ -343,7 +343,7 @@ func TestParallelGroupDowngradesReplayProhibitedCompletionWithoutIdentity(t *tes
 	if got := updated.PackageRuns[1].DispatchState; got != DispatchUnknownExternalOutcome {
 		t.Fatalf("completed dispatch without identity retained unsafe state %q", got)
 	}
-	if len(updated.NeedsHuman.Options) != 1 || updated.NeedsHuman.Options[0].Operation != InterventionConfirmExternalOutcome {
+	if got := operationsOf(updated.NeedsHuman.Options); got != "REDO_STEP CONFIRM_EXTERNAL_COMPLETION" {
 		t.Fatalf("missing identity offered an invalid completed-work option: %+v", updated.NeedsHuman.Options)
 	}
 }
@@ -568,7 +568,11 @@ func TestStaleDispatchIntentAtEntryWatchdogBlocksForReconciliation(t *testing.T)
 			if updated.State != StateBlockedNeedsUser || updated.NeedsHuman == nil || updated.NeedsHuman.TaskID != "pkg" {
 				t.Fatalf("stale intent did not retain a human reconciliation boundary: run=%+v package=%+v", updated, got)
 			}
-			if len(updated.NeedsHuman.Options) != 1 || updated.NeedsHuman.Options[0].Operation != tc.wantOperation {
+			want := string(tc.wantOperation)
+			if tc.wantOperation == InterventionConfirmExternalOutcome {
+				want = "REDO_STEP " + want
+			}
+			if operationsOf(updated.NeedsHuman.Options) != want {
 				t.Fatalf("stale intent offered the wrong recovery: %+v", updated.NeedsHuman.Options)
 			}
 			if tc.reviewIntent {

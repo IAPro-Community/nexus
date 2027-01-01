@@ -300,7 +300,7 @@ func TestDeferredFeaturePauseSkipsPersistenceAfterReenable(t *testing.T) {
 	}
 	pauseDone := make(chan error, 1)
 	_, pauseErr := n.beginManualMissionPause(context.Background(), runID, 10*time.Millisecond, func() {
-		pauseDone <- n.persistMissionPauseAfterJoin(runID, missionFeatureDisabledReason)
+		pauseDone <- n.persistMissionPauseAfterJoin(runID, missionFeatureDisabledReason, time.Now())
 	})
 	if pauseErr == nil {
 		t.Fatal("test did not create the delayed pause path")

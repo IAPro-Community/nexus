@@ -221,6 +221,24 @@ func (s *Store) GetMissionRun(id string) (*MissionRunRecord, error) {
 	return scanMissionRun(row)
 }
 
+// MissionRunStatesForPlan returns the state of every run of one plan, by run ID.
+func (s *Store) MissionRunStatesForPlan(planID string) (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT id, state FROM mission_runs WHERE plan_id=?`, planID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	states := map[string]string{}
+	for rows.Next() {
+		var id, state string
+		if err := rows.Scan(&id, &state); err != nil {
+			return nil, err
+		}
+		states[id] = state
+	}
+	return states, rows.Err()
+}
+
 func (s *Store) ListMissionRuns() ([]MissionRunRecord, error) {
 	rows, err := s.db.Query(`SELECT id,plan_id,project_id,state,payload_json,execution_owner,lease_owner,lease_token,lease_fence,lease_expires_at,heartbeat_at,created_at,updated_at FROM mission_runs ORDER BY updated_at DESC`)
 	if err != nil {

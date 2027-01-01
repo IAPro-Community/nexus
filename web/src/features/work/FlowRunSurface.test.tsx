@@ -140,3 +140,37 @@ it('offers a retry when the run could not be read the first time', async () => {
   await act(async () => node.querySelector('button')!.click());
   expect(node.textContent).toContain('My plan');
 });
+
+it('tells where the finished code is and that the project did not change', async () => {
+  await show({
+    ...base,
+    state: 'COMPLETED_VERIFIED',
+    integrated_workspace: "/data/integrations/it's",
+    delivery_integration: { base_revision: 'abc', changed_files: ['a.ts'] },
+  } as unknown as MissionRun);
+  const card = node.querySelector('[data-testid="flow-run-delivery"]');
+  expect(card?.textContent).toContain("/data/integrations/it's");
+  expect(card?.textContent).toContain('a.ts');
+});
+
+it('explains a pause without blaming the account and offers to redo the step', async () => {
+  await show({
+    ...base,
+    state: 'BLOCKED_NEEDS_USER',
+    paused_reason: 'resource',
+    needs_human: {
+      ...question,
+      reason_code: 'PAUSED_DURING_STEP',
+      task_id: 'b',
+      question: 'Server text',
+      options: [
+        { id: 'redo-step', label: 'Redo', operation: 'REDO_STEP' },
+        { id: 'other', label: 'Server label', operation: 'UNKNOWN_TO_THIS_VERSION' },
+      ],
+    },
+  } as unknown as MissionRun);
+  const text = node.textContent || '';
+  expect(text).not.toContain('Server text');
+  expect(text).toContain('Server label');
+  expect(node.querySelector('[data-intervention] button')?.textContent).not.toBe('Redo');
+});

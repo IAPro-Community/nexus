@@ -244,6 +244,7 @@ func (n *Nexus) ResolveMissionInterventionWithOutcome(ctx context.Context, runID
 			ctx, runID, interventionID, version, optionID, resolvedBy,
 			func(transitionCtx context.Context, current *runner.MissionRun, option runner.InterventionOption) error {
 				if option.Operation != runner.InterventionRetryReview &&
+					option.Operation != runner.InterventionRedoStep &&
 					option.Operation != runner.InterventionConfirmExternalOutcome &&
 					option.Operation != runner.InterventionVerifyCompletedWithoutReplay {
 					return nil

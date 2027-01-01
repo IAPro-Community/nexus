@@ -127,7 +127,10 @@ export function useFlowLibrary(projectId: string) {
     });
 
   const waiting = useMemo(() => {
-    const used = new Set((runs || []).map((run) => run.plan_id));
+    // A canceled run leaves the plan without a result: it can run again.
+    const used = new Set(
+      (runs || []).filter((run) => run.state !== 'CANCELED_BY_USER').map((run) => run.plan_id),
+    );
     // If the runs could not be read, an approved plan may already have run: only
     // drafts are certain to be waiting.
     return plans.filter(

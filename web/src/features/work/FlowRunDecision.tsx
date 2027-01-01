@@ -16,18 +16,21 @@ export const FlowRunDecision: React.FC<{
   const { t } = useTranslation();
   const options = asArray<InterventionOption>(question.options);
   const advice = asStringArray(question.recommended_actions);
+  // The server explains in English; the situations people meet are translated.
+  const known = `flowRun.reason.${question.reason_code}`;
+  const translated = question.reason_code ? t(known, { defaultValue: '' }) : '';
   return (
     <div data-intervention={question.id}>
       <SettingsCard title={t('flowRun.needsDecision')}>
         <div className={styles.fact}>
-          {question.question ? (
+          {translated || question.question ? (
             <p>
-              <strong>{question.question}</strong>
+              <strong>{translated || question.question}</strong>
             </p>
           ) : null}
           {question.context ? <p>{question.context}</p> : null}
-          {question.impact ? <p>{question.impact}</p> : null}
-          {advice.length ? (
+          {!translated && question.impact ? <p>{question.impact}</p> : null}
+          {!translated && advice.length ? (
             <ul>
               {advice.map((item) => (
                 <li key={item}>{item}</li>
@@ -40,12 +43,17 @@ export const FlowRunDecision: React.FC<{
             {options.map((option) => (
               <Button
                 key={option.id}
-                tone="brand"
+                tone={option === options[0] ? 'brand' : undefined}
+                title={
+                  t(`flowRun.optionHint.${option.operation}`, { defaultValue: '' }) || undefined
+                }
                 data-mutation-action="resolve-intervention"
                 disabled={Boolean(busy)}
                 onClick={() => onDecide(option.id)}
               >
-                {busy === `decide:${option.id}` ? t('flowRun.answering') : option.label}
+                {busy === `decide:${option.id}`
+                  ? t('flowRun.answering')
+                  : t(`flowRun.option.${option.operation}`, { defaultValue: option.label })}
               </Button>
             ))}
           </div>

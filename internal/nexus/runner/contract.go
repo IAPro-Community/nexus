@@ -116,6 +116,8 @@ func DefaultAutonomyContract() AutonomyContract {
 			InterventionConfirmExternalOutcome,
 			InterventionVerifyCompletedWithoutReplay,
 			InterventionRetryReview,
+			InterventionRedoStep,
+			InterventionAcceptNoChanges,
 		},
 	}
 }
@@ -130,13 +132,15 @@ func (c AutonomyContract) AllowsHumanOperation(operation InterventionOperation) 
 			return true
 		}
 	}
-	// RETRY_REVIEW was added after durable Mission contracts had already been
-	// stored. Treat the exact former default operation set as the old default,
-	// while keeping purposefully restricted contracts restricted.
-	if operation == InterventionRetryReview && isLegacyDefaultHumanOperations(allowed) {
-		return true
+	// These operations were added after durable Mission contracts had already
+	// been stored. Treat the exact former default operation sets as the old
+	// default, while keeping purposefully restricted contracts restricted.
+	switch operation {
+	case InterventionRetryReview, InterventionRedoStep, InterventionAcceptNoChanges:
+		return isLegacyDefaultHumanOperations(allowed)
+	default:
+		return false
 	}
-	return false
 }
 
 func isLegacyDefaultHumanOperations(allowed []InterventionOperation) bool {
@@ -151,10 +155,16 @@ func isLegacyDefaultHumanOperations(allowed []InterventionOperation) bool {
 		InterventionConfirmExternalOutcome,
 		InterventionVerifyCompletedWithoutReplay,
 	}
-	if exactInterventionOperationSet(allowed, legacySeptemberDefaults[:]) || exactInterventionOperationSet(allowed, legacyOctoberDefaults[:]) {
-		return true
+	legacyDecemberDefaults := [...]InterventionOperation{
+		InterventionRetrySafePackage,
+		InterventionReplanPackage,
+		InterventionConfirmExternalOutcome,
+		InterventionVerifyCompletedWithoutReplay,
+		InterventionRetryReview,
 	}
-	return false
+	return exactInterventionOperationSet(allowed, legacySeptemberDefaults[:]) ||
+		exactInterventionOperationSet(allowed, legacyOctoberDefaults[:]) ||
+		exactInterventionOperationSet(allowed, legacyDecemberDefaults[:])
 }
 
 func exactInterventionOperationSet(allowed, expected []InterventionOperation) bool {

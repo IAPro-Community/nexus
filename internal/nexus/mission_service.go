@@ -495,6 +495,9 @@ func (n *Nexus) StartMissionRun(ctx context.Context, planID, defaultAgentID stri
 	var run *runner.MissionRun
 	workerStartAttempted := false
 	err = withMissionFeatureAdmission(ctx, func() error {
+		if startErr := requireNoActiveMissionRun(st, plan.ID); startErr != nil {
+			return startErr
+		}
 		var startErr error
 		run, startErr = n.Runner().StartMissionRun(ctx, spec, project.CanonicalPath, contract, defaultAgentID)
 		if startErr != nil || !autonomous {
@@ -601,7 +604,7 @@ func (n *Nexus) StartMissionRunApprovedWithOptions(ctx context.Context, planID s
 	if err := validateCostBudgetAdmission(ctx, st, plan, options.CostConfirmationToken); err != nil {
 		return nil, missionAdmissionError("cost_budget", err.Error())
 	}
-	return n.startMissionRunAtRevisionWithAdmission(ctx, plan, approvedRevision, defaultAgentID, contract, autonomous, preflight, preview)
+	return n.startMissionRunAtRevisionWithAdmission(ctx, plan, approvedRevision, defaultAgentID, contract, autonomous, true, preflight, preview)
 }
 
 func validateApprovedExecutionPreview(preview *PlanExecutionPreview, planID string, approvedRevision int) error {
@@ -660,7 +663,7 @@ func validateCostBudgetAdmission(ctx context.Context, st *store.Store, plan *sto
 	return nil
 }
 
-func (n *Nexus) startMissionRunAtRevisionWithAdmission(ctx context.Context, plan *store.WorkPlan, revision int, defaultAgentID string, contract runner.AutonomyContract, autonomous bool, preflight *FlowPreflightReport, preview *PlanExecutionPreview) (*runner.MissionRun, error) {
+func (n *Nexus) startMissionRunAtRevisionWithAdmission(ctx context.Context, plan *store.WorkPlan, revision int, defaultAgentID string, contract runner.AutonomyContract, autonomous, exclusive bool, preflight *FlowPreflightReport, preview *PlanExecutionPreview) (*runner.MissionRun, error) {
 	if err := RequireAdvancedFeature(FeatureMissions); err != nil {
 		return nil, err
 	}
@@ -703,6 +706,11 @@ func (n *Nexus) startMissionRunAtRevisionWithAdmission(ctx context.Context, plan
 	var run *runner.MissionRun
 	workerStartAttempted := false
 	err = withMissionFeatureAdmission(ctx, func() error {
+		if exclusive {
+			if startErr := requireNoActiveMissionRun(st, plan.ID); startErr != nil {
+				return startErr
+			}
+		}
 		var startErr error
 		run, startErr = n.Runner().StartMissionRun(ctx, spec, project.CanonicalPath, contract, defaultAgentID)
 		if startErr != nil || !autonomous {
@@ -1296,8 +1304,9 @@ func waitMissionWorker(ctx context.Context, worker *missionWorker) error {
 }
 
 func (n *Nexus) PauseMissionRun(ctx context.Context, runID, reason string) (*runner.MissionRun, error) {
+	requestedAt := time.Now()
 	releaseManualPause, err := n.beginManualMissionPause(ctx, runID, manualMissionStepStopTimeout, func() {
-		if pauseErr := n.persistMissionPauseAfterJoin(runID, reason); pauseErr != nil {
+		if pauseErr := n.persistMissionPauseAfterJoin(runID, reason, requestedAt); pauseErr != nil {
 			slog.Warn("deferred Mission pause did not persist", "run", runID, "error", security.Redact(pauseErr.Error()))
 		}
 	})
@@ -1311,7 +1320,7 @@ func (n *Nexus) PauseMissionRun(ctx context.Context, runID, reason string) (*run
 	pauseCtx, cancelPause := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancelPause()
 	beforePause := func(transitionCtx context.Context, run *runner.MissionRun) error {
-		return n.confirmMissionRunRuntimesStoppedForRun(transitionCtx, run)
+		return n.confirmMissionPaused(transitionCtx, run, reason, requestedAt)
 	}
 	if reason == missionFeatureDisabledReason || reason == leftoverMissionReason {
 		var run *runner.MissionRun
@@ -1330,12 +1339,12 @@ func (n *Nexus) PauseMissionRun(ctx context.Context, runID, reason string) (*run
 	return n.pauseMissionRunStateWithBeforeTransition(pauseCtx, runID, reason, beforePause)
 }
 
-func (n *Nexus) persistMissionPauseAfterJoin(runID, reason string) error {
+func (n *Nexus) persistMissionPauseAfterJoin(runID, reason string, requestedAt time.Time) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	persist := func() error {
 		beforePause := func(transitionCtx context.Context, run *runner.MissionRun) error {
-			return n.confirmMissionRunRuntimesStoppedForRun(transitionCtx, run)
+			return n.confirmMissionPaused(transitionCtx, run, reason, requestedAt)
 		}
 		paused, err := n.pauseMissionRunStateWithBeforeTransition(ctx, runID, reason, beforePause)
 		if err != nil {
@@ -1355,6 +1364,18 @@ func (n *Nexus) persistMissionPauseAfterJoin(runID, reason string) error {
 		}
 		return persist()
 	})
+}
+
+// confirmMissionPaused proves that the provider stopped and, when this pause is
+// what interrupted a step, says so instead of blaming the provider.
+func (n *Nexus) confirmMissionPaused(ctx context.Context, run *runner.MissionRun, reason string, requestedAt time.Time) error {
+	if err := n.confirmMissionRunRuntimesStoppedForRun(ctx, run); err != nil {
+		return err
+	}
+	if run.NeedsHuman != nil && !run.NeedsHuman.Timestamp.Before(requestedAt) {
+		runner.ExplainPausedStep(run, reason)
+	}
+	return nil
 }
 
 func (n *Nexus) pauseMissionRunStateWithBeforeTransition(ctx context.Context, runID, reason string, before runner.BeforeRunTransition) (*runner.MissionRun, error) {

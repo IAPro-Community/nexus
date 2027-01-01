@@ -3745,6 +3745,8 @@ export const en = {
       unread: 'Could not read who coordinates.',
     },
     review: {
+      alreadyRunning:
+        'This plan is already running. Open the current run or cancel it before starting another.',
       title: 'Check before running',
       intro: 'These agents and accounts will be used. Nothing has started yet.',
       reading: 'Checking agents and accounts…',
@@ -4135,6 +4137,42 @@ export const en = {
     },
   },
   flowRun: {
+    runAgent: 'Agent of this run',
+    deliveryTitle: 'Not applied to your project yet',
+    deliveryNotApplied:
+      'The code is ready in a separate folder. The project folder has not changed yet.',
+    deliveryFolder: 'Folder with the result',
+    deliveryApply: 'Command to bring the changes',
+    deliveryApplyHint:
+      'Check the files first. The command changes the project folder and does not commit.',
+    copyFolder: 'Copy folder',
+    copyCommand: 'Copy command',
+    reason: {
+      PAUSED_DURING_STEP:
+        'You paused while the agent was working on this step. How do you want to continue?',
+      NO_CHANGES_PRODUCED:
+        'The step finished without changing any file. How do you want to continue?',
+      DISPATCH_OUTCOME_UNKNOWN:
+        'The agent stopped and it is not known whether it finished the step. How do you want to continue?',
+      PROVIDER_FAILURE_REPLAY_UNPROVEN:
+        'The AI failed in the middle of the step. How do you want to continue?',
+      REVIEW_OUTCOME_UNKNOWN: 'The review was interrupted before giving a result.',
+      NO_PROGRESS: 'The step was tried several times without progress.',
+    },
+    option: {
+      REDO_STEP: 'Redo the step',
+      CONFIRM_EXTERNAL_COMPLETION: 'It had finished, just check',
+      ACCEPT_NO_CHANGES: 'There was nothing to change',
+      RETRY_REVIEW: 'Review again',
+      REPLAN_PACKAGE: 'Try another way',
+      RETRY_SAFE_PACKAGE: 'Try again',
+      VERIFY_COMPLETED_WITHOUT_REPLAY: 'Check what was done',
+    },
+    optionHint: {
+      REDO_STEP:
+        'Starts the step again and uses more of your limit. The files of the previous attempt are kept.',
+      CONFIRM_EXTERNAL_COMPLETION: 'Does not call the AI again. The checks still run.',
+    },
     team: 'Team',
     accountNotChosen: 'Not chosen yet',
     skills: 'Skills',

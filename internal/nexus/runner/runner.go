@@ -661,6 +661,12 @@ func (r *MissionRunner) ExecuteNextStep(ctx context.Context, runID string) (*Mis
 			}
 		}
 	case StateTesting:
+		if implementedNothing(opCtx, pkg) {
+			message := "The step finished without changing any file."
+			pkg.ErrorMessage = message
+			r.blockNeedsHuman(run, pkg, ReasonNoChangesProduced, message, "Redo the step, or accept it because there was nothing to change?", nil)
+			break
+		}
 		verificationCommands := run.Contract.VerificationCommands
 		if len(pkg.VerificationRequirements) > 0 {
 			verificationCommands = pkg.VerificationRequirements
@@ -894,8 +900,11 @@ func interventionOptions(reasonCode string, pkg *PackageRun) []InterventionOptio
 		if pkg.ReviewReplayProhibited {
 			return []InterventionOption{{ID: "retry-review", Operation: InterventionRetryReview, Label: "Retry independent review", PackageID: packageID}}
 		}
+		if reasonCode == ReasonNoChangesProduced {
+			return noChangesOptions(packageID)
+		}
 		if pkg.DispatchState == DispatchFailed && pkg.ReplayProhibited {
-			return []InterventionOption{{ID: "confirm-external-completion", Operation: InterventionConfirmExternalOutcome, Label: "Confirm external completion", PackageID: packageID}}
+			return uncertainAttemptOptions(packageID)
 		}
 		if pkg.ReplayProhibited && pkg.DispatchState == DispatchCompleted {
 			if strings.TrimSpace(pkg.DispatchID) == "" || strings.TrimSpace(pkg.AssignedRuntime) == "" {
@@ -906,7 +915,7 @@ func interventionOptions(reasonCode string, pkg *PackageRun) []InterventionOptio
 	}
 	switch reasonCode {
 	case "DISPATCH_OUTCOME_UNKNOWN":
-		return []InterventionOption{{ID: "confirm-external-completion", Operation: InterventionConfirmExternalOutcome, Label: "Confirm external completion", PackageID: packageID}}
+		return uncertainAttemptOptions(packageID)
 	case "REVIEW_OUTCOME_UNKNOWN":
 		return []InterventionOption{{ID: "retry-review", Operation: InterventionRetryReview, Label: "Retry independent review", PackageID: packageID}}
 	case "NO_PROGRESS":
@@ -1213,6 +1222,7 @@ func (r *MissionRunner) pauseRun(ctx context.Context, runID, reason string, pres
 	if isTerminalRunState(run.State) {
 		return nil, fmt.Errorf("cannot pause terminal mission run %s", run.State)
 	}
+	explanation := interventionReason(run)
 	if before != nil {
 		if err := before(ctx, run); err != nil {
 			return run, err
@@ -1224,6 +1234,12 @@ func (r *MissionRunner) pauseRun(ctx context.Context, runID, reason string, pres
 	if run.State == StateBlockedNeedsUser {
 		// A runtime stop can leave an unresolved intervention. Keep its durable
 		// blocker intact so ResumeRun cannot silently turn it into a replay.
+		if interventionReason(run) != explanation {
+			// The hook explained the blocker; see ExplainPausedStep.
+			if err := r.saveRun(ctx, run); err != nil {
+				return nil, err
+			}
+		}
 		return run, nil
 	}
 	run.State = StatePaused
@@ -1366,7 +1382,7 @@ func (r *MissionRunner) resolveIntervention(ctx context.Context, runID, interven
 	if err := applyInterventionOption(pkg, option); err != nil {
 		return nil, false, err
 	}
-	if (option.Operation == InterventionRetrySafePackage || option.Operation == InterventionReplanPackage) && !packageDependenciesVerified(run, pkg) {
+	if (option.Operation == InterventionRetrySafePackage || option.Operation == InterventionReplanPackage || option.Operation == InterventionRedoStep) && !packageDependenciesVerified(run, pkg) {
 		// Queue the resumed package behind its dependencies. refreshDependencyStates
 		// will make it runnable again after every prerequisite reaches VERIFIED.
 		pkg.State = StatePending
@@ -1469,6 +1485,14 @@ func applyInterventionOption(pkg *PackageRun, option InterventionOption) error {
 		pkg.ErrorMessage = ""
 		pkg.FailureKind = model.FailureNone
 		pkg.ResultSummary = "External outcome explicitly confirmed by a human; package verification is still required."
+	case InterventionRedoStep:
+		return redoStep(pkg)
+	case InterventionAcceptNoChanges:
+		if pkg.State != StateTesting || pkg.DispatchState != DispatchCompleted {
+			return fmt.Errorf("%w: package %s is not waiting to be accepted", ErrInterventionPolicyDenied, pkg.PackageID)
+		}
+		pkg.NoChangesAccepted = true
+		pkg.ErrorMessage = ""
 	case InterventionVerifyCompletedWithoutReplay:
 		eligibleState := pkg.State == StateAllocating || pkg.State == StateCompiling || pkg.State == StateExecuting || pkg.State == StateTesting || pkg.State == StateReviewing || pkg.State == StateRemediating
 		if !eligibleState || !pkg.ReplayProhibited || pkg.DispatchState != DispatchCompleted || strings.TrimSpace(pkg.DispatchID) == "" || strings.TrimSpace(pkg.AssignedRuntime) == "" {
