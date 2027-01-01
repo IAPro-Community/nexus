@@ -180,6 +180,10 @@ func (m *QuotaDropMonitor) CheckAccountWithPool(acc ProviderAccount, pool []Prov
 		displayName = fmt.Sprintf("%s (%s)", acc.Provider, acc.Profile)
 	}
 
+	// Before the windows, because a warning about one of them ends the reading.
+	if !acc.RateLimited {
+		m.forgetBlock(acc)
+	}
 	measured, exhausted := false, false
 	for _, group := range acc.QuotaView.ModelGroups {
 		for _, window := range group.Windows {
@@ -193,9 +197,6 @@ func (m *QuotaDropMonitor) CheckAccountWithPool(acc ProviderAccount, pool []Prov
 			}
 		}
 	}
-	if !acc.RateLimited {
-		m.forgetBlock(acc, measured)
-	}
 	// Preserve compatibility with callers that only provide the aggregate
 	// account fields, while all real QuotaView windows use independent keys.
 	// With windows, it only serves a provider block that no window explains.
@@ -207,19 +208,18 @@ func (m *QuotaDropMonitor) CheckAccountWithPool(acc ProviderAccount, pool []Prov
 	return nil
 }
 
-// forgetBlock lets the next provider block warn again once this one has ended. An
-// account without measured windows keeps the number already warned about.
-func (m *QuotaDropMonitor) forgetBlock(acc ProviderAccount, measured bool) {
+// forgetBlock lets the next provider block warn again once this one has ended. The
+// number already warned about is kept, when the account has one.
+func (m *QuotaDropMonitor) forgetBlock(acc ProviderAccount) {
 	key := fmt.Sprintf("%s:%s:%s", accountKey(acc), accountWindow, accountWindow)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	st := m.states[key]
-	if st == nil || !st.Exhausted || acc.QuotaRemaining <= 0 || (!measured && !st.Blocked) {
+	if st == nil || !st.Blocked || (acc.QuotaTotal > 0 && acc.QuotaRemaining <= 0) {
 		return
 	}
-	st.Exhausted, st.Blocked = false, false
-	st.LastNotifiedRatio = 1
-	if !measured && acc.QuotaTotal > 0 {
+	st.Exhausted, st.Blocked, st.LastNotifiedRatio = false, false, 1
+	if acc.QuotaTotal > 0 {
 		st.LastNotifiedRatio = acc.QuotaRemaining / acc.QuotaTotal
 	}
 	m.persistLocked()
@@ -278,11 +278,16 @@ func (m *QuotaDropMonitor) checkWindow(acc ProviderAccount, group string, window
 	resetDesc := window.ResetDesc
 	pct := math.Round(ratio * 100)
 	if ratio <= 0.001 || blocked {
+		newlyBlocked := blocked && !st.Blocked
+		st.Blocked = st.Blocked || blocked
 		if st.Exhausted {
+			if newlyBlocked {
+				m.persistLocked()
+			}
 			m.mu.Unlock()
 			return nil
 		}
-		st.Exhausted, st.Blocked = true, blocked
+		st.Exhausted = true
 		st.LastNotifiedRatio = 0
 		m.persistLocked()
 		m.mu.Unlock()

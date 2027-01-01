@@ -455,11 +455,22 @@ func TestAccountWithoutWindowsWarnsOnceAroundZero(t *testing.T) {
 }
 
 func TestEachProviderBlockWarnsOnceWithoutWindows(t *testing.T) {
-	m := NewQuotaDropMonitor(&notify.Recorder{}, events.NewBus(10), .30, .05)
-	for i, step := range []struct{ blocked, warns bool }{{true, true}, {true, false}, {false, false}, {true, true}, {false, false}, {true, true}} {
-		account := ProviderAccount{Provider: "codex", Profile: "x", RateLimited: step.blocked, QuotaRemaining: 10, QuotaTotal: 100, QuotaView: &quota.QuotaView{Status: "LIVE"}}
-		if got := m.CheckAccount(account) != nil; got != step.warns {
-			t.Fatalf("reading %d (blocked %v) warned = %v", i, step.blocked, got)
+	// The background service has no number for these accounts: 0 of 1 while
+	// blocked and 0 of 0 when not. Other callers may have one.
+	for name, numbers := range map[string]struct{ blocked, free [2]float64 }{
+		"background service": {[2]float64{0, 1}, [2]float64{0, 0}},
+		"with a number":      {[2]float64{10, 100}, [2]float64{10, 100}},
+	} {
+		m := NewQuotaDropMonitor(&notify.Recorder{}, events.NewBus(10), .30, .05)
+		for i, step := range []struct{ blocked, warns bool }{{true, true}, {true, false}, {false, false}, {true, true}, {false, false}, {true, true}} {
+			number := numbers.free
+			if step.blocked {
+				number = numbers.blocked
+			}
+			account := ProviderAccount{Provider: "codex", Profile: "x", RateLimited: step.blocked, QuotaRemaining: number[0], QuotaTotal: number[1], QuotaView: &quota.QuotaView{Status: "LIVE"}}
+			if got := m.CheckAccount(account) != nil; got != step.warns {
+				t.Fatalf("%s: reading %d (blocked %v) warned = %v", name, i, step.blocked, got)
+			}
 		}
 	}
 }
