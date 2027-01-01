@@ -619,6 +619,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'parallel-challenge',
   },
   {
+    id: 'browser-studio-links',
+    revision: 1,
+    surfaces: ['browser-inspector'],
+    openSurface: 'terminals',
+    target: '[data-tour="browser-studio-links"]',
+    title: 'discovery.browserStudioLinksTitle',
+    summary: 'discovery.browserStudioLinksBody',
+    tourStep: 'browser-studio-links',
+  },
+  {
     id: 'focus-queue',
     revision: 1,
     surfaces: ['notifications'],

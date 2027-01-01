@@ -29,6 +29,7 @@ import { asArray } from '../../lib/safeArray';
 import { nexus } from '../../nexus/api';
 import { agentConnectionCommand } from './agentConnectionCommand';
 import { handoffDesignInspectionToSelectedAgent } from './designInspectHandoff';
+import { BrowserStudioLinks } from './BrowserStudioLinks';
 import { VisualDiffPanel } from './VisualDiffPanel';
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
 import type { VisualDiffRequest, VisualDiffResult } from './visualDiffModel';
@@ -304,6 +305,9 @@ export const BrowserSurface: React.FC<{
   initialUrl?: string;
   onSessionReady?: (id: string) => void;
   onUrlChange?: (url: string) => void;
+  /** Absent where the workspace cannot open these beside the browser. */
+  onInspectAgent?: (agent: Agent) => void;
+  onReview?: () => void;
 }> = ({
   projectId,
   profileId,
@@ -311,6 +315,8 @@ export const BrowserSurface: React.FC<{
   initialUrl = 'http://localhost:3000',
   onSessionReady,
   onUrlChange,
+  onInspectAgent,
+  onReview,
 }) => {
   const { DESIGN_INSPECT_ENABLED, DEVICE_PREVIEW_ENABLED, VISUAL_DIFF_ENABLED } =
     useOptionalFeatures();
@@ -1596,6 +1602,12 @@ export const BrowserSurface: React.FC<{
             )}
           </button>
         </div>
+        <BrowserStudioLinks
+          agents={projectAgents}
+          selectedId={selectedAgentId}
+          onInspectAgent={onInspectAgent}
+          onReview={onReview}
+        />
       </div>
 
       {/* Alerta de Intervenção Humana (Handoff) */}

@@ -2127,6 +2127,10 @@ export const es = {
       unknown: 'Sin información',
     },
   },
+  browserStudio: {
+    inspectorOf: 'Inspector de {{name}}',
+    changes: 'Cambios en el código',
+  },
   challenge: {
     title: 'Desafío paralelo',
     intro:
@@ -2168,6 +2172,9 @@ export const es = {
     },
   },
   discovery: {
+    browserStudioLinksTitle: 'De la página al agente y al código',
+    browserStudioLinksBody:
+      'En la barra del navegador, abre el inspector del agente o los cambios en el código junto a la página que pruebas.',
     parallelChallengeTitle: 'Desafío paralelo',
     parallelChallengeBody:
       'Da la misma especificación a agentes de cuentas distintas, cada uno en su copia del proyecto, y compara cambios y coste. Nada se junta solo.',
@@ -2395,6 +2402,9 @@ export const es = {
       'Inspeccione cambios del repositorio o worktree desde el panel y envíe comentarios dirigidos directamente al agente elegido.',
   },
   tour: {
+    browserStudioLinksTitle: 'De la página al agente y al código',
+    browserStudioLinksBody:
+      'En la barra del navegador, abre el inspector del agente o los cambios en el código junto a la página que pruebas.',
     parallelChallengeTitle: 'Desafío paralelo',
     parallelChallengeBody:
       'Da la misma especificación a agentes de cuentas distintas, cada uno en su copia del proyecto, y compara cambios y coste. Nada se junta solo.',

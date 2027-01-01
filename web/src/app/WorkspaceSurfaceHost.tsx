@@ -23,6 +23,7 @@ import { providerProfileLabel } from '../features/usage/loginCommand';
 import {
   agentConfigSurface,
   inspectorSurface,
+  reviewSurface,
   agentTerminalSurface,
   flowRunSurface,
   projectSurface,
@@ -225,6 +226,11 @@ export const WorkspaceSurfaceHost: React.FC<{
     openSurface(projectSurface(project.id, 'terminals'));
   };
 
+  const keepReview = () => {
+    openSurface(reviewSurface(project.id, t('review.title')));
+    openSurface(projectSurface(project.id, 'terminals'));
+  };
+
   const renderSurfaceContent = () => {
     if (!COMPOSER_FLOW_ENABLED && isExperimentalWorkspaceSurfaceBlocked(surface)) {
       return (
@@ -353,6 +359,8 @@ export const WorkspaceSurfaceHost: React.FC<{
         <BrowserSurface
           projectId={project.id}
           profileId={surface.id}
+          onInspectAgent={onPhoneTerminal ? undefined : keepInspector}
+          onReview={onPhoneTerminal ? undefined : keepReview}
           initialUrl={surface.data?.initialUrl}
           initialSessionId={surface.data?.browserSessionId}
           onSessionReady={(id) => {

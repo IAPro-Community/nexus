@@ -328,6 +328,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
   ],
   'browser-inspector': [
     {
+      id: 'browser-studio-links',
+      target: '[data-tour="browser-studio-links"]',
+      title: 'tour.browserStudioLinksTitle',
+      body: 'tour.browserStudioLinksBody',
+    },
+    {
       id: 'selected-element',
       target: '[data-tour="browser-inspector-entry"]',
       title: 'tour.browserInspectTitle',

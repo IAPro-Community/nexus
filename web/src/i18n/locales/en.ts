@@ -2105,6 +2105,10 @@ export const en = {
       unknown: 'Unknown',
     },
   },
+  browserStudio: {
+    inspectorOf: 'Inspector of {{name}}',
+    changes: 'Code changes',
+  },
   challenge: {
     title: 'Parallel challenge',
     intro:
@@ -2146,6 +2150,9 @@ export const en = {
     },
   },
   discovery: {
+    browserStudioLinksTitle: 'From the page to the agent and the code',
+    browserStudioLinksBody:
+      'In the browser bar, open the agent inspector or the code changes beside the page you are testing.',
     parallelChallengeTitle: 'Parallel challenge',
     parallelChallengeBody:
       'Give the same specification to agents of different accounts, each in its own copy of the project, and compare changes and cost. Nothing is merged by itself.',
@@ -2371,6 +2378,9 @@ export const en = {
       'Inspect repository or worktree changes inline and send focused review feedback directly to the selected agent.',
   },
   tour: {
+    browserStudioLinksTitle: 'From the page to the agent and the code',
+    browserStudioLinksBody:
+      'In the browser bar, open the agent inspector or the code changes beside the page you are testing.',
     parallelChallengeTitle: 'Parallel challenge',
     parallelChallengeBody:
       'Give the same specification to agents of different accounts, each in its own copy of the project, and compare changes and cost. Nothing is merged by itself.',

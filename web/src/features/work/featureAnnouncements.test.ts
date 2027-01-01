@@ -42,6 +42,7 @@ const sourcePaths = [
   '../usage/ManagerReportsPanel.tsx',
   '../agents/AgentsSurface.tsx',
   '../agents/AgentsToolbar.tsx',
+  '../browser/BrowserStudioLinks.tsx',
   '../agents/AgentRosterTable.tsx',
   '../agents/AgentRowMenu.tsx',
   '../../workspace/terminals/TerminalsToolbar.tsx',

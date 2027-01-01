@@ -40,6 +40,7 @@ const sourceFiles = [
   '../mobile/AgentInbox.tsx',
   '../mobile/PhoneTerminalScreen.tsx',
   '../browser/BrowserSurface.tsx',
+  '../browser/BrowserStudioLinks.tsx',
   '../agents/AgentsSurface.tsx',
   '../agents/AgentsToolbar.tsx',
   '../agents/AgentRosterTable.tsx',
