@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 func backupsOf(t *testing.T, file string) []string {
@@ -39,7 +40,7 @@ func TestOpenBacksUpBeforeMigratingAndKeepsTheData(t *testing.T) {
 		t.Fatal(err)
 	}
 	backups := backupsOf(t, file)
-	if len(backups) != 1 || !strings.HasSuffix(backups[0], ".before-v9000.bak") {
+	if len(backups) != 1 || !strings.Contains(backups[0], ".before-v9000-") {
 		t.Fatalf("backups = %v", backups)
 	}
 	if health := InspectDatabase(backups[0]); health.Problem != "" || health.Version != newestMigration(migrationsFS) {
@@ -58,8 +59,13 @@ func TestOpenBacksUpBeforeMigratingAndKeepsTheData(t *testing.T) {
 
 func TestMigrationBackupsDoNotAccumulate(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "nexus.db")
-	for _, version := range []string{"0101", "0102", "0103"} {
-		if err := os.WriteFile(file+".before-v"+version+".bak", nil, 0o600); err != nil {
+	for i, version := range []string{"0101", "0102", "0103"} {
+		name := file + ".before-v" + version + ".bak"
+		if err := os.WriteFile(name, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		when := time.Now().Add(time.Duration(i-5) * time.Hour)
+		if err := os.Chtimes(name, when, when); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -134,5 +140,54 @@ func TestOpenKeepsTheDatabasePrivate(t *testing.T) {
 		if err != nil || info.Mode().Perm() != 0o600 {
 			t.Fatalf("%s: mode %v, %v", name, info.Mode(), err)
 		}
+	}
+}
+
+// Someone who undid an update, kept working and updates again needs a copy of
+// the work done since.
+func TestUpdatingAgainBacksUpTheCurrentData(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "nexus.db")
+	s, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	later := fstest.MapFS{"migrations/9000_later.sql": &fstest.MapFile{Data: []byte("SELECT 1;")}}
+	s.backupBeforeMigration(file, later)
+	weeksAgo := time.Now().Add(-500 * time.Hour)
+	first := backupsOf(t, file)[0]
+	if err := os.Rename(first, file+".before-v9000.bak"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(file+".before-v9000.bak", weeksAgo, weeksAgo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec("CREATE TABLE weeks(v TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	s.backupBeforeMigration(file, later)
+	newest := NewestMigrationBackup(file)
+	copied, err := Open(newest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copied.Close()
+	if _, err := copied.db.Exec("SELECT * FROM weeks"); err != nil {
+		t.Fatalf("the newest copy %s does not have the recent work: %v", newest, err)
+	}
+}
+
+func TestInspectDatabaseInAFolderWithURLCharacters(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "proj#1 50%", "nexus.db")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	if health := InspectDatabase(file); health.Problem != "" || health.Version != newestMigration(migrationsFS) {
+		t.Fatalf("health = %+v", health)
 	}
 }

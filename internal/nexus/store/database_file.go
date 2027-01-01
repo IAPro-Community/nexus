@@ -9,13 +9,16 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // keptMigrationBackups is how many copies made before a migration are kept.
 const keptMigrationBackups = 2
+
+const repeatedBackupInterval = time.Hour
 
 // DatabaseHealth describes the database file without changing it.
 type DatabaseHealth struct {
@@ -30,6 +33,9 @@ type DatabaseHealth struct {
 // NewerThanProgram reports a database already changed by a later version.
 func (h DatabaseHealth) NewerThanProgram() bool { return h.Version > h.Supported }
 
+// uriPath keeps these characters of a folder name from ending the path.
+var uriPath = strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23")
+
 // InspectDatabase checks the file read-only: it never creates or migrates it.
 func InspectDatabase(file string) DatabaseHealth {
 	health := DatabaseHealth{Supported: newestMigration(migrationsFS)}
@@ -40,7 +46,7 @@ func InspectDatabase(file string) DatabaseHealth {
 		return health
 	}
 	health.Exists = true
-	db, err := sql.Open("sqlite", "file:"+file+"?mode=ro&_pragma=busy_timeout(5000)")
+	db, err := sql.Open("sqlite", "file:"+uriPath.Replace(file)+"?mode=ro&_pragma=busy_timeout(5000)")
 	if err != nil {
 		health.Problem = err.Error()
 		return health
@@ -89,10 +95,15 @@ func (s *Store) backupBeforeMigration(file string, files fs.FS) {
 	if applied == newest {
 		return
 	}
-	backup := fmt.Sprintf("%s.before-v%04d.bak", file, newest)
-	if _, err := os.Stat(backup); err == nil {
-		return
+	// The date tells apart the copies of a version that was undone and applied
+	// again. A start that keeps failing does not make a copy each time.
+	sameVersion, _ := filepath.Glob(fmt.Sprintf("%s.before-v%04d*.bak", file, newest))
+	for _, earlier := range sameVersion {
+		if info, err := os.Stat(earlier); err == nil && time.Since(info.ModTime()) < repeatedBackupInterval {
+			return
+		}
 	}
+	backup := fmt.Sprintf("%s.before-v%04d-%s.bak", file, newest, time.Now().UTC().Format("20060102T150405"))
 	partial := fmt.Sprintf("%s.%d.partial", backup, os.Getpid())
 	_ = os.Remove(partial)
 	defer os.Remove(partial)
@@ -112,12 +123,29 @@ func (s *Store) backupBeforeMigration(file string, files fs.FS) {
 	pruneMigrationBackups(file)
 }
 
+// NewestMigrationBackup is the last copy made before a migration, or empty.
+func NewestMigrationBackup(file string) string {
+	backups, _ := filepath.Glob(file + ".before-v*.bak")
+	if len(backups) == 0 {
+		return ""
+	}
+	return slices.MaxFunc(backups, func(a, b string) int { return modified(a).Compare(modified(b)) })
+}
+
+func modified(file string) time.Time {
+	info, err := os.Stat(file)
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
+}
+
 func pruneMigrationBackups(file string) {
 	backups, err := filepath.Glob(file + ".before-v*.bak")
 	if err != nil {
 		return
 	}
-	sort.Strings(backups)
+	slices.SortStableFunc(backups, func(a, b string) int { return modified(a).Compare(modified(b)) })
 	for len(backups) > keptMigrationBackups {
 		if err := os.Remove(backups[0]); err != nil {
 			slog.Warn("Nexus could not remove an old database backup", "file", backups[0], "error", err)

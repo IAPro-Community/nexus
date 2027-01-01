@@ -29,7 +29,14 @@ func TestDatabaseCheckTellsDamageFromANewInstallation(t *testing.T) {
 	if err := os.WriteFile(file, []byte(strings.Repeat("damaged ", 500)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := checkDatabase(); got.Status != Fail || !strings.Contains(got.Remediation, ".before-v") {
+	if got := checkDatabase(); got.Status != Fail || !strings.Contains(got.Remediation, "no automatic copy") {
 		t.Fatalf("damaged database = %+v", got)
+	}
+	backup := file + ".before-v0101.bak"
+	if err := os.WriteFile(backup, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := checkDatabase(); !strings.Contains(got.Remediation, backup) {
+		t.Fatalf("damaged database with a copy = %+v", got)
 	}
 }

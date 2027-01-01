@@ -242,6 +242,14 @@ func checkDirectory(id string, resolver func() (string, error)) Check {
 	return Check{ID: id, Status: Pass, Summary: "directory is available: " + path}
 }
 
+func databaseRemediation(file string) string {
+	const keep = "nothing was deleted; stop Nexus, keep a copy of this file and "
+	if backup := store.NewestMigrationBackup(file); backup != "" {
+		return keep + "put this automatic copy in its place, without the changes made after it: " + backup
+	}
+	return keep + "restore your own backup; Nexus has no automatic copy"
+}
+
 // checkDatabase tells a damaged or newer database apart from a new installation.
 func checkDatabase() Check {
 	const id = "database"
@@ -253,7 +261,7 @@ func checkDatabase() Check {
 	health := store.InspectDatabase(file)
 	switch {
 	case health.Problem != "":
-		return Check{ID: id, Status: Fail, Summary: "database cannot be used: " + file + ": " + health.Problem, Remediation: "nothing was deleted; stop Nexus, keep a copy of this file and restore the newest " + filepath.Base(file) + ".before-v*.bak or your own backup"}
+		return Check{ID: id, Status: Fail, Summary: "database cannot be used: " + file + ": " + health.Problem, Remediation: databaseRemediation(file)}
 	case !health.Exists:
 		return Check{ID: id, Status: Warn, Summary: "database does not exist yet: " + file, Remediation: "start Nexus once to create it"}
 	case health.NewerThanProgram():
