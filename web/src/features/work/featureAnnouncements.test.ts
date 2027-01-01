@@ -200,7 +200,7 @@ describe('release-aware contextual feature discovery', () => {
   it('invites previous mobile readers to discover terminal recovery and direct typing', () => {
     const item = featureAnnouncements.find((entry) => entry.id === 'mobile-terminal');
     expect(item).toMatchObject({
-      revision: 11,
+      revision: 12,
       openSurface: 'terminals',
       phoneOnly: true,
       tourStep: 'watch-and-type',

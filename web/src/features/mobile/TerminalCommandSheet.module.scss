@@ -186,3 +186,10 @@
     cursor: not-allowed;
   }
 }
+
+.heading {
+  margin: var(--nx-space-2) 0;
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-2xs);
+  text-transform: uppercase;
+}

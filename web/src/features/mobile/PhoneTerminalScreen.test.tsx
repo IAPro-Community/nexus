@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PhoneTerminalScreen } from './PhoneTerminalScreen';
 import { markHandledTerminalPromotion } from './terminalDraft';
+import { recentCommands } from './terminalCommandMemory';
 
 const testState = vi.hoisted(() => ({
   locale: 'pt-BR',
@@ -137,6 +138,25 @@ describe('PhoneTerminalScreen delayed paste submit', () => {
     act(() => root.unmount());
     host.remove();
     vi.useRealTimers();
+  });
+
+  it('offers to send only the Enter when the text arrived and the Enter did not', async () => {
+    testState.terminal.deliver
+      .mockResolvedValueOnce('delivered')
+      .mockResolvedValueOnce('unconfirmed')
+      .mockResolvedValueOnce('delivered');
+    await show();
+    const button = (label: string) =>
+      Array.from(host.querySelectorAll('button')).find((item) => item.textContent === label);
+    expect(button('pt-BR:mobile.sendEnterOnly')).toBeUndefined();
+    await act(async () => button('pt-BR:mobile.type')?.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="send"]')?.click());
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    await act(async () => button('pt-BR:mobile.sendEnterOnly')?.click());
+    expect(testState.terminal.deliver).toHaveBeenLastCalledWith('\r');
+    expect(testState.terminal.deliver).toHaveBeenCalledTimes(3);
+    expect(button('pt-BR:mobile.sendEnterOnly')).toBeUndefined();
+    expect(recentCommands()).toEqual(['echo locale-safe']);
   });
 
   it('still submits Enter when the locale changes during the paste delay', async () => {

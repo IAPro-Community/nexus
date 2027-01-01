@@ -429,6 +429,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       title: 'tour.reviewWindowTitle',
       body: 'tour.reviewWindowBody',
     },
+    {
+      id: 'keys',
+      target: '[data-tour="terminals-layout"]',
+      title: 'tour.terminalKeysTitle',
+      body: 'tour.terminalKeysBody',
+    },
   ],
   workspace: [
     {

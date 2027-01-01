@@ -1998,6 +1998,9 @@ export const es = {
     seven_day_mythos: 'Mythos semanal',
   },
   discovery: {
+    terminalKeysTitle: 'Terminal: teclas, búsqueda y reconexión',
+    terminalKeysBody:
+      'Las teclas de la CLI llegan a la CLI y Shift+Enter abre una línea nueva. Ctrl+F busca en el historial. Dentro del terminal, Ctrl+Shift+P abre la búsqueda de comandos y Ctrl+Shift+B muestra los proyectos. Tras un corte el terminal vuelve solo, y abrirlo en otro dispositivo no le quita el teclado a quien escribe.',
     reviewWindowTitle: 'Revisa junto al terminal',
     reviewWindowBody:
       'La revisión reúne cambios, pruebas y evidencias en una ventana. Se abre solo para lectura; preparar archivos y hacer commit exige permitir los cambios.',
@@ -2054,7 +2057,7 @@ export const es = {
       'Elige una vez las herramientas para tus cuentas. Cada perfil conserva su propio inicio de sesión.',
     mobileTerminalTitle: 'Un terminal hecho para tocar',
     mobileTerminalBody:
-      'Toca Escribir para escribir directamente en el terminal, o Copiar en la parte superior para desplazarte y copiar fragmentos con calma. Abre Texto para revisar un mensaje, dictar o adjuntar imágenes y logs. Usa Más teclas para navegación, símbolos dev y atajos del harness activo (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode y Shell), y el botón de rayo para comandos rápidos con Insertar o Enviar explícitos. La entrada se pausa durante la admisión de Mission. Toca el nombre para buscar otro terminal, o el cuadrado para detener el agente.',
+      'Toca Escribir para escribir directamente en el terminal, o Copiar en la parte superior para desplazarte y copiar fragmentos con calma. Abre Texto para revisar un mensaje, dictar o adjuntar imágenes y logs. Usa Más teclas para navegación, símbolos dev y atajos del harness activo (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode y Shell), y el botón de rayo para comandos rápidos con Insertar o Enviar explícitos. La entrada se pausa durante la admisión de Mission. Toca el nombre para buscar otro terminal, o el cuadrado para detener el agente. En comandos rápidos, sus comandos guardados y recientes aparecen primero.',
     mobileStartTitle: 'Iniciar y revisar desde el móvil',
     mobileStartBody:
       'Toca Nuevo para elegir proyecto, cuenta y petición. Para solo conversar, usa Solo conversar en este proyecto. En los agentes completados, Ver cambios muestra cada archivo y la evidencia de verificación vinculada a la revisión. Abre un diff para pedir un ajuste en el archivo actual y verificar el agente de destino antes de enviar. El rechazo se muestra por separado de un fallo de conexión; las peticiones sin enviar quedan en este dispositivo hasta 24 horas.',
@@ -2201,6 +2204,9 @@ export const es = {
       'Inspeccione cambios del repositorio o worktree desde el panel y envíe comentarios dirigidos directamente al agente elegido.',
   },
   tour: {
+    terminalKeysTitle: 'Terminal: teclas, búsqueda y reconexión',
+    terminalKeysBody:
+      'Las teclas de la CLI llegan a la CLI y Shift+Enter abre una línea nueva. Ctrl+F busca en el historial. Dentro del terminal, Ctrl+Shift+P abre la búsqueda de comandos y Ctrl+Shift+B muestra los proyectos. Tras un corte el terminal vuelve solo, y abrirlo en otro dispositivo no le quita el teclado a quien escribe.',
     mobileSearchTitle: 'Encuentra cualquier cosa',
     mobileSearchBody:
       'Escribe el nombre de un agente, conversación, proyecto o misión. La búsqueda cubre todos los proyectos y quien te espera aparece primero. Con el nombre escrito, también puedes detener el agente o abrir una conversación nueva en el proyecto.',
@@ -2245,7 +2251,7 @@ export const es = {
       'Elige una vez las herramientas para tus cuentas. Cada perfil conserva su propio inicio de sesión.',
     mobileTerminalTitle: 'Un terminal hecho para tocar',
     mobileTerminalBody:
-      'Escribir toma el control. El botón Copiar abre un lector para desplazarte y copiar líneas en cualquier momento. Más teclas ofrece navegación, símbolos dev y atajos por harness; el botón de rayo lista comandos rápidos (Insertar o Enviar). Texto permite editar, dictar y adjuntar archivos. Listo devuelve el control al ordenador.',
+      'Escribir toma el control. El botón Copiar abre un lector para desplazarte y copiar líneas en cualquier momento. Más teclas ofrece navegación, símbolos dev y atajos por harness; el botón de rayo lista comandos rápidos (Insertar o Enviar). Texto permite editar, dictar y adjuntar archivos. Listo devuelve el control al ordenador. En comandos rápidos, sus comandos guardados y recientes aparecen primero.',
     terminalMissionRecoveryTitle: 'Retomar o cancelar la admisión de Mission',
     terminalMissionRecoveryBody:
       'Si el terminal se reconecta mientras se admite una Mission, Nexus muestra el estado actual y permite cancelarla explícitamente. La solicitud nunca se reenvía automáticamente.',
@@ -4924,6 +4930,12 @@ export const es = {
       empty: 'No hay líneas que coincidan.',
     },
     commandsSheet: {
+      suggested: 'Sugeridos',
+      mine: 'Mis comandos',
+      saved: 'Guardado',
+      recent: 'Reciente',
+      save: 'Guardar comando',
+      forget: 'Quitar de guardados',
       open: 'Comandos rápidos',
       title: 'Comandos y atajos',
       harnessesLabel: 'Harnesses compatibles',
@@ -5065,6 +5077,7 @@ export const es = {
       'Sin confirmación de que el ordenador lo recibiera. El texto sigue aquí: revise la pantalla antes de enviarlo de nuevo.',
     inputNotSent:
       'El terminal no aceptó el envío. El texto sigue en el editor; compruebe la conexión y el control del terminal antes de intentarlo de nuevo.',
+    sendEnterOnly: 'Enviar solo Enter',
     pasteNotSubmitted:
       'El texto se insertó, pero Enter no se confirmó. Revise el terminal antes de enviarlo de nuevo.',
     directInput: 'Escritura directa en el terminal',

@@ -11,6 +11,7 @@ import {
   type HarnessId,
   type HarnessShortcut,
 } from './terminalProfiles';
+import { TerminalOwnCommands } from './TerminalOwnCommands';
 import styles from './TerminalCommandSheet.module.scss';
 
 type SheetTab = 'commands' | 'shortcuts' | 'skills' | 'files';
@@ -231,6 +232,14 @@ export const TerminalCommandSheet: React.FC<{
           className={styles.body}
         >
           {loading ? <Spinner /> : null}
+          {!loading && tab === 'commands' ? (
+            <TerminalOwnCommands
+              needle={needle}
+              canSendDirect={canSendDirect}
+              onInsert={pickInsert}
+              onSend={pickSend}
+            />
+          ) : null}
           {!loading && tab === 'commands' ? (
             filteredCommands.length === 0 ? (
               <EmptyState title={t('mobile.commandsSheet.empty')} />

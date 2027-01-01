@@ -20,6 +20,7 @@ import { PhoneTerminalSwitcher, type PhoneTerminalSession } from './PhoneTermina
 import { connectPhoneInput } from './phoneTerminalInput';
 import { TerminalComposer } from './TerminalComposer';
 import { TerminalKeyRow } from './TerminalKeyRow';
+import { rememberCommand } from './terminalCommandMemory';
 import { useTerminalDraft, withoutDelivered } from './terminalDraft';
 import {
   altSequence,
@@ -94,6 +95,7 @@ export const PhoneTerminalScreen: React.FC<{
   const [draft, setDraft] = useTerminalDraft(draftKey, initialPrompt, onInitialPromptStored);
   const [editing, setEditing] = useState(Boolean(initialPrompt));
   const [feedback, setFeedback] = useState('');
+  const [missingEnter, setMissingEnter] = useState('');
   const [enterPending, setEnterPending] = useState(false);
   const [sending, setSending] = useState(false);
   const [acquiring, setAcquiring] = useState(false);
@@ -307,6 +309,15 @@ export const PhoneTerminalScreen: React.FC<{
   const next = sessions.find((session) => session.needsYou && session.runtimeId !== runtimeId);
   const finished = status === 'ended' || status === 'revoked' || status === 'unavailable';
 
+  // The text is already there: sending it again would repeat it.
+  const sendOnlyEnter = async () => {
+    const outcome = await terminal.deliver('\r').catch(() => 'failed' as const);
+    if (outcome !== 'delivered') return;
+    if (missingEnter) setDraft((current) => withoutDelivered(current, missingEnter));
+    setMissingEnter('');
+    setFeedback('');
+  };
+
   const sendDraft = async (submit: boolean, overrideText?: string) => {
     if (missionCheckRequired) {
       setFeedback(t('mobile.missionPending'));
@@ -321,6 +332,7 @@ export const PhoneTerminalScreen: React.FC<{
     }
     if (sending) return;
     terminal.takePromotion();
+    setMissingEnter('');
     setSending(true);
     let enterScheduled = false;
     try {
@@ -338,6 +350,7 @@ export const PhoneTerminalScreen: React.FC<{
       toggleCtrl(false);
       toggleAlt(false);
       if (submit) {
+        rememberCommand(text);
         enterScheduled = true;
         enterPendingRef.current = true;
         setEnterPending(true);
@@ -352,11 +365,15 @@ export const PhoneTerminalScreen: React.FC<{
                 setFeedback(promotionFeedback(terminal.takePromotion()));
                 return;
               }
+              setMissingEnter(text);
               setFeedback(
                 promotionFeedback(terminal.takePromotion()) || t('mobile.pasteNotSubmitted'),
               );
             })
-            .catch(() => setFeedback(t('mobile.pasteNotSubmitted')))
+            .catch(() => {
+              setMissingEnter(text);
+              setFeedback(t('mobile.pasteNotSubmitted'));
+            })
             .finally(() => {
               enterPendingRef.current = false;
               setEnterPending(false);
@@ -463,6 +480,11 @@ export const PhoneTerminalScreen: React.FC<{
         <p className={styles.feedback} role="status" aria-live="polite" aria-atomic="true">
           {feedback}
         </p>
+        {missingEnter && typing ? (
+          <div className={styles.enterRetry}>
+            <Button onClick={() => void sendOnlyEnter()}>{t('mobile.sendEnterOnly')}</Button>
+          </div>
+        ) : null}
         {terminal.promotion?.role === 'STARTING' ? (
           <Button
             data-tour="terminal-mission-cancel"

@@ -28,6 +28,16 @@ export interface FeatureAnnouncement {
 
 export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   {
+    id: 'terminal-keys-search',
+    revision: 1,
+    surfaces: ['terminals'],
+    openSurface: 'terminals',
+    target: '[data-tour="terminals-layout"]',
+    title: 'discovery.terminalKeysTitle',
+    summary: 'discovery.terminalKeysBody',
+    tourStep: 'keys',
+  },
+  {
     id: 'review-window',
     revision: 1,
     surfaces: ['terminals'],
@@ -632,7 +642,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'mobile-terminal',
-    revision: 11,
+    revision: 12,
     surfaces: ['mobile-terminal'],
     openSurface: 'terminals',
     target: '[data-tour="mobile-terminal"]',

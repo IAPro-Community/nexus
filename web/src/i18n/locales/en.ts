@@ -1978,6 +1978,9 @@ export const en = {
     seven_day_mythos: 'Weekly Mythos',
   },
   discovery: {
+    terminalKeysTitle: 'Terminal: keys, search and reconnection',
+    terminalKeysBody:
+      'CLI keys reach the CLI and Shift+Enter starts a new line. Ctrl+F searches the history. Inside a terminal, Ctrl+Shift+P opens the command search and Ctrl+Shift+B shows the projects. After a drop the terminal comes back by itself, and opening it on another device does not take the keyboard from whoever is typing.',
     reviewWindowTitle: 'Review beside the terminal',
     reviewWindowBody:
       'The review brings changes, tests and proof into one window. It opens read only; staging and committing require you to allow changes.',
@@ -2033,7 +2036,7 @@ export const en = {
     extensionsBody: 'Choose tools once for your accounts. Each profile keeps its own sign-in.',
     mobileTerminalTitle: 'A terminal made for touch',
     mobileTerminalBody:
-      'Tap Type to write directly in the terminal, or Copy in the header to scroll and copy ranges comfortably. Open Text to review a message, dictate, or attach images and logs. Use More keys for navigation, dev symbols, and shortcuts for the active harness (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode, and Shell), and the lightning button for quick commands with explicit Insert or Send. Input pauses during Mission admission. Tap the name to search for another terminal, or the square to stop the agent.',
+      'Tap Type to write directly in the terminal, or Copy in the header to scroll and copy ranges comfortably. Open Text to review a message, dictate, or attach images and logs. Use More keys for navigation, dev symbols, and shortcuts for the active harness (Codex, Claude, AGY, Gemini, OpenCode, Cursor, ZCode, and Shell), and the lightning button for quick commands with explicit Insert or Send. Input pauses during Mission admission. Tap the name to search for another terminal, or the square to stop the agent. In quick commands, your saved and recent commands come first.',
     mobileStartTitle: 'Start and review from your phone',
     mobileStartBody:
       'Tap New to choose project, account and request. To just talk, use Just chat in this project. On completed agents, View changes shows each file and verification evidence linked to the revision. Open a diff to request a change in the current file and check the receiving agent before sending. A refusal is shown separately from a connection failure; unsent requests stay on this device for up to 24 hours.',
@@ -2179,6 +2182,9 @@ export const en = {
       'Inspect repository or worktree changes inline and send focused review feedback directly to the selected agent.',
   },
   tour: {
+    terminalKeysTitle: 'Terminal: keys, search and reconnection',
+    terminalKeysBody:
+      'CLI keys reach the CLI and Shift+Enter starts a new line. Ctrl+F searches the history. Inside a terminal, Ctrl+Shift+P opens the command search and Ctrl+Shift+B shows the projects. After a drop the terminal comes back by itself, and opening it on another device does not take the keyboard from whoever is typing.',
     mobileSearchTitle: 'Find anything',
     mobileSearchBody:
       'Type the name of an agent, chat, project or mission. Search covers every project, and whoever waits for you comes first. Once you type a name, you can also stop the agent or open a new conversation in the project.',
@@ -2222,7 +2228,7 @@ export const en = {
     extensionsBody: 'Choose tools once for your accounts. Each profile keeps its own sign-in.',
     mobileTerminalTitle: 'A terminal made for touch',
     mobileTerminalBody:
-      'Type takes control. The Copy button opens a reader where you can scroll and copy lines anytime. More keys holds navigation, dev symbols, and per-harness shortcuts; the lightning button lists quick commands (Insert or Send). Text lets you edit, dictate, and attach files. Done returns control to the computer.',
+      'Type takes control. The Copy button opens a reader where you can scroll and copy lines anytime. More keys holds navigation, dev symbols, and per-harness shortcuts; the lightning button lists quick commands (Insert or Send). Text lets you edit, dictate, and attach files. Done returns control to the computer. In quick commands, your saved and recent commands come first.',
     terminalMissionRecoveryTitle: 'Resume or cancel Mission admission',
     terminalMissionRecoveryBody:
       'If the terminal reconnects while a Mission is being admitted, Nexus shows its current state and lets you cancel explicitly. The request is never resent automatically.',
@@ -4860,6 +4866,12 @@ export const en = {
       empty: 'No matching lines.',
     },
     commandsSheet: {
+      suggested: 'Suggested',
+      mine: 'My commands',
+      saved: 'Saved',
+      recent: 'Recent',
+      save: 'Save command',
+      forget: 'Remove from saved',
       open: 'Quick commands',
       title: 'Commands and shortcuts',
       harnessesLabel: 'Supported harnesses',
@@ -5000,6 +5012,7 @@ export const en = {
       'No confirmation that the computer received it. Your text is still here: check the screen before sending again.',
     inputNotSent:
       'The terminal did not accept the send. Your text is still in the editor; check the connection and terminal control before trying again.',
+    sendEnterOnly: 'Send only Enter',
     pasteNotSubmitted:
       'The text was inserted, but Enter was not confirmed. Check the terminal before sending again.',
     directInput: 'Type directly in the terminal',

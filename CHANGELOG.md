@@ -46,6 +46,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   volta sozinho e só diz que o processo parou quando o Nexus confirma.
 - **Terminal:** a busca no histórico marca o que encontra (antes não fazia nada) e
   existe também no terminal do agente; colar que falha agora avisa.
+- **Celular:** comandos salvos e recentes nos comandos rápidos, e "Enviar só o
+  Enter" quando o texto chegou mas o Enter não foi confirmado.
 - **Desktop:** a janela entra de novo sozinha quando a sessão vence ou o serviço
   reinicia, em vez de parar em "Sessão Expirada ou Não Autenticada".
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a
