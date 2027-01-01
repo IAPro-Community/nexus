@@ -75,3 +75,12 @@ export function ensureNexusBinary(repoRoot, options = {}) {
   }
   return binPath;
 }
+
+/**
+ * The shell of the fixture terminals. A script that sets SHELL meant it. The
+ * person's own shell is replaced: a zsh without startup files opens its wizard
+ * and eats the first keys a script types.
+ */
+export function fixtureShell(current, login) {
+  return current && current !== login ? current : '/bin/bash';
+}

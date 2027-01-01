@@ -5,10 +5,15 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit } from 'playwright';
-import { ensureNexusBinary, fixtureFeatureEnvironment, nexusBinaryPath } from './e2e-platform.mjs';
+import {
+  ensureNexusBinary,
+  fixtureFeatureEnvironment,
+  fixtureShell,
+  nexusBinaryPath,
+} from './e2e-platform.mjs';
 import { terminateProcess as baseTerminateProcess } from './process-termination.mjs';
 import { cleanupIsolatedHosts as cleanupHosts } from './e2e-cleanup.mjs';
 
@@ -182,9 +187,9 @@ export async function startFixtureServer({
     NEXUS_STATE_DIR: path.join(isolatedDataDir, 'state'),
     AI_MANAGER_DATA_DIR: isolatedDataDir,
     NEXUS_E2E_PROJECT_PATH: isolatedProjectPath,
-    // Terminals must obey what a script types, whatever shell the person uses: a
-    // zsh without startup files opens its wizard and eats the first keys.
-    ...(process.platform === 'win32' ? {} : { SHELL: '/bin/bash' }),
+    ...(process.platform === 'win32'
+      ? {}
+      : { SHELL: fixtureShell(process.env.SHELL, userInfo().shell) }),
     // Fixtures never read the transcripts of whoever runs them.
     NEXUS_LOCAL_USAGE: 'off',
     PATH: `${fakeBridgeDir}${path.delimiter}${process.env.PATH || ''}`,
