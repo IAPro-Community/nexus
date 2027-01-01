@@ -5780,6 +5780,16 @@ export const es = {
     explicitlyAllowed: 'Explícitamente permitido',
   },
   notifications: {
+    notice: {
+      project: 'Proyecto',
+      completedTitle: 'Tarea terminada',
+      completedBody: 'La tarea terminó.',
+      errorTitle: 'Error en la terminal',
+      errorBody: 'La terminal informó un error.',
+      approvalTitle: 'Se necesita aprobación',
+      questionTitle: 'Confirmación pendiente',
+      waitingBody: 'El agente espera su respuesta.',
+    },
     recent: 'Notificaciones recientes',
     openTerminal: 'Abrir terminal',
     dismiss: 'Descartar notificación',

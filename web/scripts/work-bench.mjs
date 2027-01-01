@@ -86,7 +86,8 @@ case "$kind" in
     case "$reply" in y*) touch "$out.done"; echo "Executando ação aprovada";; *) echo "Pesquisando outra opção";; esac;;
   ask) read -r -p "$text " reply; printf '%s' "$reply" > "$out.answer"; echo "Analisando a resposta";;
   error) echo "error: $text";;
-  done) echo "Tudo pronto! $text";;
+  # A finished task is one the CLI reports; the words on the screen prove nothing.
+  done) echo "Tudo pronto! $text"; printf '\033]7501;state=done\a';;
   idle) printf '> ';;
   *) echo "Analisando $text";;
 esac

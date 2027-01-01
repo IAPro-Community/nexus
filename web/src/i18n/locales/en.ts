@@ -5711,6 +5711,16 @@ export const en = {
     explicitlyAllowed: 'Explicitly allowed',
   },
   notifications: {
+    notice: {
+      project: 'Project',
+      completedTitle: 'Task finished',
+      completedBody: 'The task was finished.',
+      errorTitle: 'Terminal error',
+      errorBody: 'The terminal reported an error.',
+      approvalTitle: 'Approval needed',
+      questionTitle: 'Confirmation pending',
+      waitingBody: 'The agent is waiting for your answer.',
+    },
     recent: 'Recent notifications',
     openTerminal: 'Open terminal',
     dismiss: 'Dismiss notification',

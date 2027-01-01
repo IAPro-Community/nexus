@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import type { EventRecord, RuntimeSession } from '../types';
 
 export type InAppNotificationAction = {
@@ -134,19 +135,21 @@ export function notificationFromRuntime(runtime: RuntimeSession): InAppNotificat
     runtime.attention_context ||
     runtime.last_task_summary ||
     runtime.dynamic_title ||
-    (reason === 'TASK_COMPLETED'
-      ? 'A tarefa foi concluída.'
-      : reason === 'ERROR'
-        ? 'O terminal reportou um erro.'
-        : 'O agente espera sua resposta.');
+    i18n.t(
+      reason === 'TASK_COMPLETED'
+        ? 'notifications.notice.completedBody'
+        : reason === 'ERROR'
+          ? 'notifications.notice.errorBody'
+          : 'notifications.notice.waitingBody',
+    );
 
-  const projectName = runtime.project_name || 'Projeto';
+  const projectName = runtime.project_name || i18n.t('notifications.notice.project');
   if (reason === 'TASK_COMPLETED') {
     return {
       id: `${runtime.runtime_id}:${reason}:${message}`,
       runtimeId: runtime.runtime_id,
       projectName,
-      title: 'Tarefa concluída',
+      title: i18n.t('notifications.notice.completedTitle'),
       message,
       tone: 'success',
     };
@@ -156,7 +159,7 @@ export function notificationFromRuntime(runtime: RuntimeSession): InAppNotificat
       id: `${runtime.runtime_id}:${reason}:${message}`,
       runtimeId: runtime.runtime_id,
       projectName,
-      title: 'Erro no terminal',
+      title: i18n.t('notifications.notice.errorTitle'),
       message,
       tone: 'danger',
     };
@@ -165,7 +168,11 @@ export function notificationFromRuntime(runtime: RuntimeSession): InAppNotificat
     id: `${runtime.runtime_id}:${reason}:${message}`,
     runtimeId: runtime.runtime_id,
     projectName,
-    title: reason === 'APPROVAL' ? 'Aprovação necessária' : 'Confirmação pendente',
+    title: i18n.t(
+      reason === 'APPROVAL'
+        ? 'notifications.notice.approvalTitle'
+        : 'notifications.notice.questionTitle',
+    ),
     message,
     tone: 'warning',
   };

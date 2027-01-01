@@ -5757,6 +5757,16 @@ export const ptBR = {
     explicitlyAllowed: 'Explicitamente permitido',
   },
   notifications: {
+    notice: {
+      project: 'Projeto',
+      completedTitle: 'Tarefa concluída',
+      completedBody: 'A tarefa foi concluída.',
+      errorTitle: 'Erro no terminal',
+      errorBody: 'O terminal reportou um erro.',
+      approvalTitle: 'Aprovação necessária',
+      questionTitle: 'Confirmação pendente',
+      waitingBody: 'O agente espera sua resposta.',
+    },
     recent: 'Notificações recentes',
     openTerminal: 'Abrir terminal',
     dismiss: 'Dispensar notificação',

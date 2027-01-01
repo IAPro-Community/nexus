@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import i18n from '../i18n';
 import {
   notificationFromQuotaEvent,
   isAgentQuestion,
@@ -27,6 +28,20 @@ describe('notificationFromRuntime', () => {
         attention_context: 'Build finalizado.',
       }),
     ).toMatchObject({ title: 'Tarefa concluída', tone: 'success', message: 'Build finalizado.' });
+  });
+
+  it('writes the notice in the language of the person', async () => {
+    await i18n.changeLanguage('en');
+    try {
+      expect(
+        notificationFromRuntime({ ...runtime, attention_reason: 'TASK_COMPLETED' }),
+      ).toMatchObject({ title: 'Task finished', message: 'The task was finished.' });
+      expect(notificationFromRuntime({ ...runtime, attention_reason: 'ERROR' })).toMatchObject({
+        title: 'Terminal error',
+      });
+    } finally {
+      await i18n.changeLanguage('pt-BR');
+    }
   });
 
   it('creates a warning notification for interactive attention', () => {
