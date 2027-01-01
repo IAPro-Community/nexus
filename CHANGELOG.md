@@ -67,6 +67,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   reenvio quando só a atualização da tela falha (evita executar duas vezes).
 - **Chat:** o que foi digitado e não enviado volta ao reabrir a conversa.
 - **Celular:** "Retomar o agente" retoma de verdade e abre o terminal novo.
+- **Celular:** uma falha ao ler a permissão não esconde mais Responder e Parar
+  até a tela ser recarregada.
 - **Desktop:** a janela entra de novo sozinha quando a sessão vence ou o serviço
   reinicia, em vez de parar em "Sessão Expirada ou Não Autenticada".
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a
