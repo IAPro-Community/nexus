@@ -22,6 +22,7 @@ import {
 } from './components/ProductUpdatesCenter';
 import { useVisibleViewport } from '../shared/useVisibleViewport';
 import type { SystemUpdateInfo } from './useSystemInfo';
+import { needsYou } from '../shared/needsYou';
 import styles from './NexusShell.module.scss';
 import type { SettingsSection } from '../features/settings/settingsSections';
 import type { NoticePlacement } from '../notifications/InAppNotificationCenter';
@@ -138,14 +139,7 @@ export const NexusShell: React.FC<{
 
   const hasAttentionAlerts =
     (COMPOSER_FLOW_ENABLED && missionNeedsCount > 0) ||
-    runtimes.some(
-      (rt) =>
-        rt.attention_kind === 'needs_user' ||
-        rt.attention_reason === 'QUESTION' ||
-        rt.attention_reason === 'APPROVAL' ||
-        rt.attention_reason === 'ERROR' ||
-        rt.state === 'FAILED',
-    );
+    runtimes.some((rt) => needsYou(rt) || rt.attention_reason === 'ERROR' || rt.state === 'FAILED');
 
   const isOnPage = (runtime: RuntimeSession) =>
     Boolean(questionsOnPage) &&

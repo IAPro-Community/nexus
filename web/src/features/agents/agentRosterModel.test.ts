@@ -40,6 +40,7 @@ describe('rosterRow', () => {
   it('shows the pending question, and stops asking once it was answered', () => {
     const asking = session('a', {
       attention_kind: 'needs_user',
+      prompt_kind: 'yn',
       attention_context: 'Posso aplicar?',
       attention_revision: 2,
       last_task_summary: 'Migração',
@@ -94,7 +95,11 @@ describe('roster list', () => {
     rosterRow(agent('failed', 'FAILED'), []),
     rosterRow(agent('busy'), [session('busy', { attention_kind: 'working' })]),
     rosterRow(agent('asks'), [
-      session('asks', { attention_kind: 'needs_user', attention_context: 'Qual banco?' }),
+      session('asks', {
+        attention_kind: 'needs_user',
+        prompt_kind: 'yn',
+        attention_context: 'Qual banco?',
+      }),
     ]),
   ];
 

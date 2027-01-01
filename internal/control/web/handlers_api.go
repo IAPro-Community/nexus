@@ -147,6 +147,8 @@ func sanitizeSession(s registry.RuntimeSession) registry.RuntimeSession {
 	s.Args = nil
 	s.Binary = ""
 	s.AttentionSubmission = nil
+	needsYou := s.NeedsYou()
+	s.NeedsYouNow = &needsYou
 	return s
 }
 

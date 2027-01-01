@@ -116,10 +116,12 @@ type RuntimeSession struct {
 	AttentionSource            string               `json:"attention_source,omitempty"`
 	AttentionInteractionID     string               `json:"attention_interaction_id,omitempty"`
 	AttentionOptions           []AttentionOption    `json:"attention_options,omitempty"`
-	ProjectID                  string               `json:"project_id,omitempty"`
-	ProjectName                string               `json:"project_name,omitempty"`
-	LastTaskSummary            string               `json:"last_task_summary,omitempty"`
-	DynamicTitle               string               `json:"dynamic_title,omitempty"`
+	// NeedsYouNow is the answer of NeedsYou, sent to clients; never stored.
+	NeedsYouNow     *bool  `json:"needs_you,omitempty"`
+	ProjectID       string `json:"project_id,omitempty"`
+	ProjectName     string `json:"project_name,omitempty"`
+	LastTaskSummary string `json:"last_task_summary,omitempty"`
+	DynamicTitle    string `json:"dynamic_title,omitempty"`
 }
 
 // IsActive reports whether the state is an operational lifecycle state.

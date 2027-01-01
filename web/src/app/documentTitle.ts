@@ -1,5 +1,6 @@
 import type { RuntimeSession } from '../types';
 import { sanitizeAttentionText } from '../components/attentionText';
+import { hasQuestion } from '../shared/needsYou';
 
 export type AttentionPromptKind = 'yn' | 'choice' | 'free_text' | 'native_status' | 'none' | '';
 
@@ -15,21 +16,7 @@ export function isActiveAttentionRuntime(runtime: RuntimeSession): boolean {
 }
 
 export function isHonestNeedsUser(runtime: RuntimeSession): boolean {
-  if (!isActiveAttentionRuntime(runtime)) return false;
-  const context = honestContext(runtime);
-  if (!context) return false;
-  if (runtime.attention_kind === 'needs_user') {
-    return (
-      runtime.prompt_kind === 'yn' ||
-      runtime.prompt_kind === 'choice' ||
-      runtime.prompt_kind === 'free_text' ||
-      runtime.prompt_kind === 'native_status'
-    );
-  }
-  // Explicit working/idle/completed/error clears a previous QUESTION reason.
-  // Only legacy payloads without attention_kind may infer a wait from reason.
-  if (runtime.attention_kind) return false;
-  return runtime.attention_reason === 'QUESTION' || runtime.attention_reason === 'APPROVAL';
+  return hasQuestion(runtime);
 }
 
 /** Per-runtime key used to suppress re-notify of the same wait on one terminal. */

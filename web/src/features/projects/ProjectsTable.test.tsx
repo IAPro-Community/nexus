@@ -19,7 +19,13 @@ const render = (counts: ReadonlyMap<string, number> | null, git: [string, Projec
       git={new Map(git)}
       agentCounts={counts}
       runtimes={[
-        { project_id: 'a', state: 'RUNNING', attention_kind: 'needs_user' } as RuntimeSession,
+        {
+          project_id: 'a',
+          state: 'RUNNING',
+          attention_kind: 'needs_user',
+          attention_context: 'Continue?',
+          prompt_kind: 'yn',
+        } as RuntimeSession,
       ]}
       canRemove
       onOpen={noop}

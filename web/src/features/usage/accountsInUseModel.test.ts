@@ -20,7 +20,14 @@ describe('groupAccountsInUse', () => {
     expect(
       groupAccountsInUse([
         runtime({ runtime_id: '1' }),
-        runtime({ runtime_id: '2', state: 'WAITING', project_id: 'p1' }),
+        runtime({
+          runtime_id: '2',
+          state: 'WAITING',
+          attention_kind: 'needs_user',
+          attention_context: 'Continue?',
+          prompt_kind: 'yn',
+          project_id: 'p1',
+        }),
         runtime({ runtime_id: '3', provider_id: 'agy', profile_id: 'main' }),
       ]),
     ).toEqual({

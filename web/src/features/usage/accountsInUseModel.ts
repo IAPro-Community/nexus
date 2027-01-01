@@ -1,3 +1,4 @@
+import { needsYou } from '../../shared/needsYou';
 import type { RuntimeSession } from '../../types';
 import { asArray } from '../../lib/safeArray';
 
@@ -9,7 +10,6 @@ const ACTIVE_STATES = new Set<RuntimeSession['state']>([
   'DETACHED',
   'HANDOFF',
 ]);
-const NEEDS_USER_STATES = new Set<RuntimeSession['state']>(['WAITING', 'APPROVAL']);
 
 export type AccountInUse = { sessions: number; needsUser: number };
 
@@ -27,7 +27,7 @@ export function groupAccountsInUse(
     if (!provider || !profile) continue;
     const entry = (accounts[accountKey(provider, profile)] ??= { sessions: 0, needsUser: 0 });
     entry.sessions += 1;
-    if (NEEDS_USER_STATES.has(runtime.state)) entry.needsUser += 1;
+    if (needsYou(runtime)) entry.needsUser += 1;
   }
   return accounts;
 }

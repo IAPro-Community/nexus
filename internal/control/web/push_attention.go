@@ -130,29 +130,9 @@ func snapshotFromAttention(item *runner.AttentionItem) attentionSnapshot {
 	}
 }
 
-// runtimeNeedsUser is the criterion of the web interface (isHonestNeedsUser):
-// a notification must never announce something the screen does not show.
-func runtimeNeedsUser(sess registry.RuntimeSession) bool {
-	if !sess.IsActive() || cleanPushText(sess.AttentionContext, pushQuestionSize) == "" {
-		return false
-	}
-	// Already answered; the agent has not reacted yet.
-	if sess.AttentionRevision > 0 && sess.AttentionSubmittedRevision >= sess.AttentionRevision {
-		return false
-	}
-	switch sess.AttentionKind {
-	case "needs_user":
-		switch sess.PromptKind {
-		case "yn", "choice", "free_text", "native_status":
-			return true
-		}
-		return false
-	case "":
-		return sess.AttentionReason == "QUESTION" || sess.AttentionReason == "APPROVAL"
-	default:
-		return false
-	}
-}
+// runtimeNeedsUser is the shared rule: a notification must never announce
+// something the screen does not show.
+func runtimeNeedsUser(sess registry.RuntimeSession) bool { return sess.NeedsYou() }
 
 // namedPendingAgents keeps the runtimes that wait for the user, titled with
 // the agent's own name as in the interface.

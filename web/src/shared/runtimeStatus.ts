@@ -1,5 +1,5 @@
 import type { RuntimeSession } from '../types';
-import { wasAttentionAnswered } from './attentionAnswered';
+import { hasQuestion, needsYou } from './needsYou';
 
 /**
  * What a row says about a session. A running process alone does not prove
@@ -22,16 +22,12 @@ export function runtimeStatus(runtime: RuntimeSession): string {
 
 /** The session stopped on a question, answered or not. */
 export function asksSomething(runtime: RuntimeSession): boolean {
-  return (
-    runtime.attention_kind === 'needs_user' ||
-    runtime.state === 'APPROVAL' ||
-    runtime.state === 'WAITING'
-  );
+  return hasQuestion(runtime);
 }
 
 /** The session waits for a person and nobody has answered yet. */
 export function waitsForAnswer(runtime: RuntimeSession): boolean {
-  return asksSomething(runtime) && !wasAttentionAnswered(runtime);
+  return needsYou(runtime);
 }
 
 export function folderName(path: string): string {

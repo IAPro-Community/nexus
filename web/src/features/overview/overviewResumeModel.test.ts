@@ -38,7 +38,14 @@ describe('buildOverviewResume', () => {
       [
         runtime({ runtime_id: 'recent', state: 'DETACHED', started_at: '2026-09-07T14:00:00Z' }),
         runtime({ runtime_id: 'active', state: 'RUNNING', started_at: '2026-09-07T13:00:00Z' }),
-        runtime({ runtime_id: 'needs', state: 'WAITING', started_at: '2026-09-07T12:00:00Z' }),
+        runtime({
+          runtime_id: 'needs',
+          state: 'WAITING',
+          attention_kind: 'needs_user',
+          attention_context: 'Continue?',
+          prompt_kind: 'yn',
+          started_at: '2026-09-07T12:00:00Z',
+        }),
         runtime({ runtime_id: 'failed', state: 'FAILED', started_at: '2026-09-07T11:00:00Z' }),
       ],
       [],
@@ -89,7 +96,12 @@ describe('what waits for the user', () => {
   const project = { id: 'project', canonical_path: '/workspace' } as Project;
 
   it('counts open questions and Flow stops of this project only', () => {
-    const waiting = { attention_kind: 'needs_user', project_id: 'project' } as const;
+    const waiting = {
+      attention_kind: 'needs_user',
+      attention_context: 'Continue?',
+      prompt_kind: 'yn',
+      project_id: 'project',
+    } as const;
     const runtimes = [
       runtime({ runtime_id: 'open', ...waiting, attention_revision: 3 }),
       runtime({

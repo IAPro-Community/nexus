@@ -14,10 +14,27 @@ const runtime = (over: Partial<RuntimeSession>) =>
 describe('project rows', () => {
   it('counts only live sessions of the project', () => {
     const runtimes = [
-      runtime({ runtime_id: '1', attention_kind: 'needs_user' }),
+      runtime({
+        runtime_id: '1',
+        attention_kind: 'needs_user',
+        attention_context: 'Continue?',
+        prompt_kind: 'yn',
+      }),
       runtime({ runtime_id: '2', attention_kind: 'working' }),
-      runtime({ runtime_id: '3', attention_kind: 'needs_user', state: 'STOPPED' }),
-      runtime({ runtime_id: '4', attention_kind: 'needs_user', project_id: 'b' }),
+      runtime({
+        runtime_id: '3',
+        attention_kind: 'needs_user',
+        attention_context: 'Continue?',
+        prompt_kind: 'yn',
+        state: 'STOPPED',
+      }),
+      runtime({
+        runtime_id: '4',
+        attention_kind: 'needs_user',
+        attention_context: 'Continue?',
+        prompt_kind: 'yn',
+        project_id: 'b',
+      }),
       // Running alone does not prove that anyone is working.
       runtime({ runtime_id: '5' }),
     ];

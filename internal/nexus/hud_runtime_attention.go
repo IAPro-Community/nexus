@@ -36,25 +36,11 @@ func BuildHUDRuntimeAttention(sessions []registry.RuntimeSession, projectID stri
 		if projectID != "" && session.ProjectID != projectID {
 			continue
 		}
-		if session.State != registry.StateWaiting && session.State != registry.StateApproval {
-			continue
-		}
-		if strings.TrimSpace(session.AttentionContext) == "" {
+		if !session.NeedsYou() {
 			continue
 		}
 		kind := strings.ToLower(strings.TrimSpace(session.PromptKind))
-		// native_status: the agent itself said that it waits, without telling how
-		// to answer from outside the terminal.
-		if kind != "yn" && kind != "choice" && kind != "free_text" && kind != "native_status" {
-			continue
-		}
 		reason := strings.ToUpper(strings.TrimSpace(session.AttentionReason))
-		if session.AttentionKind != "needs_user" && reason != "QUESTION" && reason != "APPROVAL" {
-			continue
-		}
-		if session.AttentionRevision > 0 && session.AttentionSubmittedRevision >= session.AttentionRevision {
-			continue // answered; the agent has not reacted yet
-		}
 		if session.RuntimeID == "" || !session.HostLive() {
 			continue
 		}

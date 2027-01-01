@@ -48,7 +48,11 @@ const session = (agentId: string, extra: Partial<RuntimeSession>) =>
   }) as RuntimeSession;
 const runtimes = [
   session('a2', { attention_kind: 'working', last_task_summary: 'Login com chave' }),
-  session('a3', { attention_kind: 'needs_user', attention_context: 'Aplico a migração?' }),
+  session('a3', {
+    attention_kind: 'needs_user',
+    prompt_kind: 'yn',
+    attention_context: 'Aplico a migração?',
+  }),
 ];
 const group = { id: 'g1', name: 'Entrega', agent_ids: ['a2', 'a1'], task: 'Login' } as AgentGroup;
 

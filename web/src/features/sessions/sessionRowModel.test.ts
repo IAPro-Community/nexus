@@ -102,7 +102,16 @@ describe('session rows', () => {
         detail([generation({ id: 'active', runtime_id: 'rt2' })], {}, 'a2'),
         detail([generation({ id: 'waiting', runtime_id: 'rt3' })], {}, 'a3'),
       ],
-      [runtime({ runtime_id: 'rt2' }), runtime({ runtime_id: 'rt3', state: 'APPROVAL' })],
+      [
+        runtime({ runtime_id: 'rt2' }),
+        runtime({
+          runtime_id: 'rt3',
+          state: 'APPROVAL',
+          attention_kind: 'needs_user',
+          attention_context: 'Continue?',
+          prompt_kind: 'yn',
+        }),
+      ],
     );
     expect(rows.map((row) => row.id)).toEqual(['waiting', 'active', 'ended']);
   });

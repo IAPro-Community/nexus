@@ -54,6 +54,8 @@ export interface RuntimeSession {
   attention_revision?: number;
   attention_generation?: string;
   attention_submitted_revision?: number;
+  /** Set by the server: a live question that nobody has answered yet. */
+  needs_you?: boolean;
   attention_source?: 'INFERRED' | 'SIGNALLED' | 'AUTHORITATIVE';
   attention_interaction_id?: string;
   attention_options?: Array<{ option_id: string; name: string }>;

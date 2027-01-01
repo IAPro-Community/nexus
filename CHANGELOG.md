@@ -73,6 +73,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   reconectar oferecem "Reabrir pelo Connect".
 - **Terminal:** fechar um terminal logo depois de abrir não gera mais erro na
   página.
+- **Atenção:** "Precisa de você" tem um critério só, no servidor, para telas,
+  avisos e HUD: uma pergunta ativa, legível e ainda sem resposta.
 - **Desktop:** a janela entra de novo sozinha quando a sessão vence ou o serviço
   reinicia, em vez de parar em "Sessão Expirada ou Não Autenticada".
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a

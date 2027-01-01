@@ -13,7 +13,12 @@ describe('runtimeStatus', () => {
   });
 
   it('stops waiting once the current question was answered', () => {
-    const asking = runtime({ attention_kind: 'needs_user', attention_revision: 3 });
+    const asking = runtime({
+      attention_kind: 'needs_user',
+      attention_context: 'Continue?',
+      prompt_kind: 'yn',
+      attention_revision: 3,
+    });
     expect(waitsForAnswer(asking)).toBe(true);
     expect(waitsForAnswer({ ...asking, attention_submitted_revision: 3 })).toBe(false);
     expect(waitsForAnswer(runtime({}))).toBe(false);
