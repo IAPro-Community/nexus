@@ -4178,6 +4178,18 @@ export const ptBR = {
     },
   },
   flowRun: {
+    missingItem: {
+      global_verification: 'Verificação do resultado completo',
+      global_verification_passed: 'Verificação do resultado completo sem falhas',
+      mission_completed_verified: 'Execução concluída',
+      unresolved_human_intervention: 'Uma decisão sua',
+      validation_chain_verified: 'Registro das verificações conferido',
+      validation_entries: 'Registro das verificações',
+      validation_failure: 'Uma verificação falhou',
+      validation_pass: 'Uma verificação aprovada',
+      work_receipt: 'Resultado de uma etapa',
+      verified_work_receipt: 'Resultado verificado de uma etapa',
+    },
     runAgent: 'Agente desta execução',
     deliveryTitle: 'Falta aplicar no seu projeto',
     deliveryNotApplied:

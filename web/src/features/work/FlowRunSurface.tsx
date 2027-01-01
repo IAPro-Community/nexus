@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, IconButton, InlineAlert, Spinner } from '../../design-system';
 import { nexusApi } from '../../nexus/api';
-import type { Agent, Project } from '../../types';
+import type { Agent, PackageRun, Project } from '../../types';
 import { asArray, asStringArray } from '../../lib/safeArray';
 import { ComposerHandoffSummary } from './ComposerHandoffSummary';
 import { FeatureTour } from './FeatureTour';
@@ -67,6 +67,8 @@ export const FlowRunSurface: React.FC<{
   const nameOf = (id: string) =>
     agents.find((agent) => agent.id === id)?.name || t('flowRun.runAgent');
   const stopped = run.state === 'BLOCKED_NEEDS_USER';
+  const waitsForYou = (step: PackageRun) =>
+    stopped && !run.needs_human?.resolved && run.needs_human?.task_id === step.package_id;
   const delivery = flowDelivery(run, flow.bundle, project.canonical_path);
   // Only a stop that was not explained otherwise can be a problem of the account.
   const explained =
@@ -138,9 +140,7 @@ export const FlowRunSurface: React.FC<{
           selectedId={selected?.package_id}
           onSelect={setChosen}
           steps={steps.map((step, index) => {
-            const waitsForYou =
-              stopped && !run.needs_human?.resolved && run.needs_human?.task_id === step.package_id;
-            const state = waitsForYou ? 'BLOCKED' : packageRunState(step.state);
+            const state = waitsForYou(step) ? 'BLOCKED' : packageRunState(step.state);
             const waits = dependencyNumbers(asStringArray(step.dependencies), ids);
             return {
               id: step.package_id,
@@ -173,6 +173,7 @@ export const FlowRunSurface: React.FC<{
             </FlowStepDetails>
             <FlowRunStepExecution
               step={selected}
+              waitsForYou={waitsForYou(selected)}
               agentName={selected.assigned_agent ? nameOf(selected.assigned_agent) : ''}
               onOpenAgent={
                 selected.assigned_agent && onOpenAgent

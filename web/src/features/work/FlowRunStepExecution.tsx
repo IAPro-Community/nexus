@@ -12,10 +12,12 @@ import { readExecutionSummary, readSelectedResource, toneFor } from './flowRunPr
 export const FlowRunStepExecution: React.FC<{
   step: PackageRun;
   agentName: string;
+  /** The decision card above already says why it stopped. */
+  waitsForYou?: boolean;
   onOpenAgent?: () => void;
-}> = ({ step, agentName, onOpenAgent }) => {
+}> = ({ step, agentName, waitsForYou, onOpenAgent }) => {
   const { t } = useTranslation();
-  const state = packageRunState(step.state);
+  const state = waitsForYou ? 'BLOCKED' : packageRunState(step.state);
   const resource = readSelectedResource(step);
   const summary = readExecutionSummary(step);
   return (
@@ -23,7 +25,9 @@ export const FlowRunStepExecution: React.FC<{
       title={t('flow.execution.title')}
       badge={<Badge tone={toneFor(state)}>{t(`flow.state.${state}`)}</Badge>}
     >
-      {step.error_message ? <InlineAlert tone="danger">{step.error_message}</InlineAlert> : null}
+      {step.error_message && !waitsForYou ? (
+        <InlineAlert tone="danger">{step.error_message}</InlineAlert>
+      ) : null}
       <SettingsRow label={t('flow.execution.agent')}>
         <b>{agentName || t('flowRun.notChosen')}</b>
       </SettingsRow>

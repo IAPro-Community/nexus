@@ -4200,6 +4200,18 @@ export const es = {
     },
   },
   flowRun: {
+    missingItem: {
+      global_verification: 'Verificación del resultado completo',
+      global_verification_passed: 'Verificación del resultado completo sin fallos',
+      mission_completed_verified: 'Ejecución terminada',
+      unresolved_human_intervention: 'Una decisión tuya',
+      validation_chain_verified: 'Registro de las verificaciones confirmado',
+      validation_entries: 'Registro de las verificaciones',
+      validation_failure: 'Una verificación falló',
+      validation_pass: 'Una verificación aprobada',
+      work_receipt: 'Resultado de una etapa',
+      verified_work_receipt: 'Resultado verificado de una etapa',
+    },
     runAgent: 'Agente de esta ejecución',
     deliveryTitle: 'Falta aplicarlo en tu proyecto',
     deliveryNotApplied:

@@ -297,6 +297,15 @@ type autonomousAtomicFixFixtureExecutor struct {
 	nexus *Nexus
 }
 
+// Execute makes the fix the mission asks for; its checks fail without it.
+func (e *autonomousAtomicFixFixtureExecutor) Execute(ctx context.Context, run *runner.MissionRun, pkg *runner.PackageRun, prompt string) (runner.ExecutionResult, error) {
+	fixed := "package atomicfix\n\nfunc Value() string { return \"fixed\" }\n"
+	if err := os.WriteFile(filepath.Join(pkg.Workspace, "atomic_fix.go"), []byte(fixed), 0o600); err != nil {
+		return runner.ExecutionResult{}, err
+	}
+	return e.composerMissionFixtureExecutor.Execute(ctx, run, pkg, prompt)
+}
+
 func (e *autonomousAtomicFixFixtureExecutor) RecordValidationEvidence(ctx context.Context, run *runner.MissionRun, pkg *runner.PackageRun, results []runner.VerificationResult) error {
 	return e.nexus.recordMissionValidationEvidence(ctx, run, "mission/p5-atomic-direct/package/"+pkg.PackageID, strings.Join(pkg.VerificationRequirements, " && "), results, "codex", "fixture", "fixture-model", pkg.Attempt)
 }
@@ -310,7 +319,7 @@ func initAtomicFixExecutionRepo(t *testing.T) string {
 	root := t.TempDir()
 	files := map[string]string{
 		"go.mod":             "module fixture.local/atomicfix\n\ngo 1.21\n",
-		"atomic_fix.go":      "package atomicfix\n\nfunc Value() string { return \"fixed\" }\n",
+		"atomic_fix.go":      "package atomicfix\n\nfunc Value() string { return \"broken\" }\n",
 		"atomic_fix_test.go": "package atomicfix\n\nimport \"testing\"\n\nfunc TestValue(t *testing.T) { if Value() != \"fixed\" { t.Fatal(\"unexpected value\") } }\n",
 	}
 	for name, contents := range files {

@@ -21,7 +21,8 @@ export const FlowRunReceipt: React.FC<{ receipt?: WorkReceipt }> = ({ receipt })
     <>
       <div className={styles.fact} data-flow-receipt={receipt.status}>
         <h3>{t(receipt.status === 'VERIFIED' ? 'flowRun.resultVerified' : 'flowRun.result')}</h3>
-        <p>{receipt.summary}</p>
+        {/* The server fills an empty summary with the name of its own state. */}
+        {/ ended in [A-Z_]+$/.test(receipt.summary) ? null : <p>{receipt.summary}</p>}
       </div>
       <div className={styles.fact}>
         <h3>{t('flowRun.files')}</h3>

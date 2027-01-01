@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
@@ -41,11 +42,7 @@ func implementedNothing(ctx context.Context, pkg *PackageRun) bool {
 	if pkg.NoChangesAccepted || pkg.ContextCapsule == nil || strings.TrimSpace(pkg.ContextCapsule.Head) == "" {
 		return false
 	}
-	required := false
-	for _, evidence := range pkg.RequiredEvidence {
-		required = required || evidence == implementedEvidence
-	}
-	if !required {
+	if !mustImplement(pkg) {
 		return false
 	}
 	head := gitText(ctx, pkg.Workspace, "rev-parse", "HEAD")
@@ -53,6 +50,16 @@ func implementedNothing(ctx context.Context, pkg *PackageRun) bool {
 		return false
 	}
 	return len(changedSinceSnapshot(pkg.ContextCapsule.BaselineWorkspaceSnapshot, workspaceMutationSnapshot(ctx, pkg.Workspace))) == 0
+}
+
+// mustImplement is true for steps whose purpose is to change files. Plans made by
+// hand or by Composer carry only the role.
+func mustImplement(pkg *PackageRun) bool {
+	if slices.Contains(pkg.RequiredEvidence, implementedEvidence) {
+		return true
+	}
+	kind := strings.TrimSpace(pkg.PhaseType)
+	return strings.EqualFold(kind, phaseImplementation) || (kind == "" && strings.EqualFold(strings.TrimSpace(pkg.Role), "implementer"))
 }
 
 // redoStep discards the record of the attempt, never the files: an Agent made

@@ -4141,6 +4141,18 @@ export const en = {
     },
   },
   flowRun: {
+    missingItem: {
+      global_verification: 'Check of the whole result',
+      global_verification_passed: 'Check of the whole result without failures',
+      mission_completed_verified: 'Finished run',
+      unresolved_human_intervention: 'A decision of yours',
+      validation_chain_verified: 'Confirmed record of the checks',
+      validation_entries: 'Record of the checks',
+      validation_failure: 'A check failed',
+      validation_pass: 'A passed check',
+      work_receipt: 'Result of a step',
+      verified_work_receipt: 'Verified result of a step',
+    },
     runAgent: 'Agent of this run',
     deliveryTitle: 'Not applied to your project yet',
     deliveryNotApplied:

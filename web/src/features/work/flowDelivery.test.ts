@@ -18,6 +18,20 @@ it('shows nothing while there is no verified code to apply', () => {
   expect(flowDelivery(run(ready), null, 'C:\\p')?.command).toBe('');
 });
 
+it('uses the folder of the step when there was nothing to bring together', () => {
+  const step = (workspace: string, file: string, head: string) => ({
+    workspace,
+    context_capsule: { head },
+    work_receipt: { changed_files: [file] },
+  });
+  const steps = [step('/w/a', 'a.ts', 'abc'), step('/w/a', 'b.ts', 'def')];
+  const found = flowDelivery(run({ workspace: '/p', package_runs: steps }), null, '/p');
+  expect(found).toMatchObject({ folder: '/w/a', files: ['a.ts', 'b.ts'] });
+  expect(found?.command).toContain(' --binary abc ');
+  const inProject = [step('/p', 'a.ts', 'abc')];
+  expect(flowDelivery(run({ workspace: '/p', package_runs: inProject }), null, '/p')).toBeNull();
+});
+
 it.skipIf(process.platform === 'win32')('gives a command that brings new and changed files', () => {
   const root = mkdtempSync(path.join(tmpdir(), "entrega d'agua "));
   const project = path.join(root, 'projeto');

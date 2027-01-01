@@ -1,5 +1,5 @@
-import type { MissionEvidenceBundle, MissionRun } from '../../types';
-import { asStringArray } from '../../lib/safeArray';
+import type { MissionEvidenceBundle, MissionRun, PackageRun } from '../../types';
+import { asArray, asStringArray } from '../../lib/safeArray';
 
 export interface FlowDelivery {
   folder: string;
@@ -10,6 +10,20 @@ export interface FlowDelivery {
 
 const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
+/** With one folder there is nothing to bring together: that folder is the result. */
+function singleWorkspace(run: MissionRun) {
+  const steps = asArray<PackageRun>(run.package_runs).filter(
+    (step) => step.workspace && step.workspace !== run.workspace && step.work_receipt,
+  );
+  const folders = new Set(steps.map((step) => step.workspace as string));
+  if (folders.size !== 1) return null;
+  return {
+    folder: [...folders][0],
+    files: [...new Set(steps.flatMap((step) => asStringArray(step.work_receipt?.changed_files)))],
+    base: steps[0].context_capsule?.head,
+  };
+}
+
 /** The verified code of a finished run, which waits in a folder of its own. */
 export function flowDelivery(
   run: MissionRun,
@@ -18,11 +32,16 @@ export function flowDelivery(
 ): FlowDelivery | null {
   if (run.state !== 'COMPLETED_VERIFIED') return null;
   const delivery = run.delivery_integration ?? bundle?.delivery_integration;
+  const single = delivery ? null : singleWorkspace(run);
   const folder =
-    run.integrated_workspace || bundle?.integrated_workspace || delivery?.workspace || '';
-  const files = asStringArray(delivery?.changed_files);
+    run.integrated_workspace ||
+    bundle?.integrated_workspace ||
+    delivery?.workspace ||
+    single?.folder ||
+    '';
+  const files = single?.files ?? asStringArray(delivery?.changed_files);
   if (!folder || !files.length) return null;
-  const base = delivery?.base_revision;
+  const base = delivery?.base_revision || single?.base;
   // A Windows shell would corrupt binary files in the pipe.
   const posix = folder.startsWith('/') && projectPath?.startsWith('/');
   return {

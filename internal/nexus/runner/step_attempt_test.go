@@ -160,3 +160,21 @@ func TestStoredDefaultContractsAllowRedo(t *testing.T) {
 		t.Fatal("a restricted contract was widened")
 	}
 }
+
+func TestOnlyStepsThatMustChangeFilesAreAskedAboutIt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		pkg  PackageRun
+		want bool
+	}{
+		"composer step":  {PackageRun{Role: "implementer"}, true},
+		"typed step":     {PackageRun{Role: "developer", PhaseType: "implementation"}, true},
+		"team evidence":  {PackageRun{RequiredEvidence: []string{implementedEvidence}}, true},
+		"documentation":  {PackageRun{Role: "writer"}, false},
+		"review":         {PackageRun{Role: "implementer", PhaseType: phaseReview}, false},
+		"no description": {PackageRun{}, false},
+	} {
+		if got := mustImplement(&tc.pkg); got != tc.want {
+			t.Errorf("%s = %t", name, got)
+		}
+	}
+}

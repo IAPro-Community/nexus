@@ -26,6 +26,12 @@ export const FlowRunProof: React.FC<{
   const { t } = useTranslation();
   const requests = asArray<CoordinationRequest>(run.coordination_requests);
   const missing = asStringArray(bundle?.missing_evidence);
+  const missingLabel = (item: string) => {
+    const [code, id] = item.split(':');
+    const label = t(`flowRun.missingItem.${code}`, { defaultValue: code });
+    const title = asArray<PackageRun>(run.package_runs).find((s) => s.package_id === id)?.title;
+    return id ? `${label}: ${title || id}` : label;
+  };
   const summary = readExecutionSummary(step);
   const chain = bundle?.validation?.chain_verified;
   return (
@@ -59,7 +65,7 @@ export const FlowRunProof: React.FC<{
               <h3>{t('flowRun.missing')}</h3>
               <ul>
                 {missing.map((item) => (
-                  <li key={item}>{item}</li>
+                  <li key={item}>{missingLabel(item)}</li>
                 ))}
               </ul>
             </div>
