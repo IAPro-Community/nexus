@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useId } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, Input, Select } from '../../design-system';
@@ -63,6 +63,7 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
   onMaestro,
 }) => {
   const { t } = useTranslation();
+  const modelListId = useId();
   const quotaText = useQuotaText();
   // On a phone the message comes first; the choices are one tap away.
   const phone = useCompactViewport();
@@ -173,7 +174,13 @@ export const ChatControlsBar: React.FC<ChatControlsBarProps> = ({
             aria-label={t('workspaceChat.accountPreference')}
             options={accountOptions}
           />
+          <datalist id={modelListId}>
+            {asArray<string>(resolved?.models).map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
           <Input
+            list={modelListId}
             value={model}
             disabled={disabled}
             maxLength={120}

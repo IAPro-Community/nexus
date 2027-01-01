@@ -271,4 +271,26 @@ describe('Chat per-conversation controls', () => {
     expect(host.querySelector('[data-chat-reason]')?.textContent).toContain('modo seguro');
     expect(save).toHaveBeenCalled();
   });
+
+  it('suggests the models the account lists, without limiting the field', async () => {
+    await twins({ provider: 'codex', profile: 'ia2' });
+    vi.mocked(nexus.resolveWorkspaceChatResource).mockResolvedValue({
+      provider: 'codex',
+      profile: 'ia2',
+      source: 'explicit_profile',
+      eligible: true,
+      execution_mode: 'SAFE',
+      models: ['gpt-a', 'gpt-b'],
+    } as never);
+    await change('Modo de execução', 'YOLO');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+    const field = control('Modelo desta conversa') as unknown as HTMLInputElement;
+    const list = host.querySelector(`datalist[id="${field.getAttribute('list')}"]`);
+    expect([...(list?.querySelectorAll('option') ?? [])].map((o) => o.value)).toEqual([
+      'gpt-a',
+      'gpt-b',
+    ]);
+  });
 });

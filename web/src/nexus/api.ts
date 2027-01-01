@@ -245,6 +245,8 @@ export type WorkspaceChatResolvedResource = {
   reason?: string;
   /** Absent while the Maestro experiment is off on the server. */
   maestro?: 'ready' | 'unavailable' | string;
+  /** Model names worth offering for this account. */
+  models?: string[] | null;
   /** Accounts that can run this turn when chosen by hand. */
   alternatives?: { provider: string; profile: string }[] | null;
 };

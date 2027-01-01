@@ -420,5 +420,9 @@ func (h *NexusHandler) handleWorkspaceChatResolve(w http.ResponseWriter, r *http
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, chatResolvedView{SingleTurnResolvedResource: resolved, Maestro: chatMaestroState()})
+	writeJSON(w, http.StatusOK, chatResolvedView{
+		SingleTurnResolvedResource: resolved,
+		Maestro:                    chatMaestroState(),
+		Models:                     chatModelsFor(resolved.Provider, resolved.Profile),
+	})
 }

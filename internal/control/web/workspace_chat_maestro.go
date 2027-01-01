@@ -40,6 +40,8 @@ func chatMaestroState() string {
 type chatResolvedView struct {
 	*nexus.SingleTurnResolvedResource
 	Maestro string `json:"maestro,omitempty"`
+	// Models are names worth offering for this account; others can be typed.
+	Models []string `json:"models,omitempty"`
 }
 
 func chatMaestroRoute(ctx context.Context, st *store.Store, sessionID, message string) (handoff.MaestroTurnRoute, error) {
