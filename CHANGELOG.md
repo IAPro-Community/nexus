@@ -80,6 +80,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 - **Rede:** repetir um pedido a um agente, a criação de agente ou de conversa
   depois de perder a resposta não duplica a ação.
 - **Chat:** reabre na conversa que estava na tela, em cada projeto.
+- **Contas:** a troca automática mantém o aviso de retomada não verificada, e
+  "perto do limite" é o mesmo em todo lugar (menos de 25% restantes).
 - **Desktop:** a janela entra de novo sozinha quando a sessão vence ou o serviço
   reinicia, em vez de parar em "Sessão Expirada ou Não Autenticada".
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a

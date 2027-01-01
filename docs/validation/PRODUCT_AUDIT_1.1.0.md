@@ -118,7 +118,7 @@ depende de aparelho físico.
 | Terminal | 5 | 7 | Falta repetir com Codex e OpenCode reais | Alta |
 | Chat do projeto | 5 | 5 | C1, C3; provedores sem resposta no modo seguro | Alta |
 | Agentes | 7 | 8 | Falta repetir com queda real de processo | Média |
-| Várias contas | 7 | 7 | Dois limiares de "perto do limite" | Média |
+| Várias contas | 7 | 8 | Falta prova com troca real de conta | Média |
 | Composer | 6 | 6 | Sobreposição com Flow; sem exercício | Baixa |
 | Flow | 6 | 6 | Sem exercício | Baixa |
 | Gestão de projetos | 7 | 7 | Telas `legacy-*` ainda no ar | Média |

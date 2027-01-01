@@ -7,12 +7,13 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/control/notify"
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 )
 
 // Below this share of its tightest window an account is worth a line. It is
 // the same limit as in the accounts screen (NEAR_LIMIT_PERCENT).
-const lowAccountPercent = 25
+const lowAccountPercent = quota.NearLimitPercent
 
 type finishedAgentView struct {
 	Key         string    `json:"key"`

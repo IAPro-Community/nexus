@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/security"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
@@ -346,7 +347,7 @@ func formatNexQuotaQuery(state nexus.HUDState, language string) nexAssistantCore
 			}
 			if window.RemainingPercent != nil {
 				remaining := *window.RemainingPercent
-				if remaining <= 20 {
+				if remaining < quota.NearLimitPercent {
 					low++
 				}
 				suffix := " restante"

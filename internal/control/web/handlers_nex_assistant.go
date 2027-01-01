@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/security"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/intelligence"
@@ -368,7 +369,7 @@ func formatNexQuotaReplyForLanguage(state nexus.HUDState, language string) strin
 		pct := ""
 		if p.LimitingWindow != nil && p.LimitingWindow.RemainingPercent != nil {
 			remaining := *p.LimitingWindow.RemainingPercent
-			if remaining <= 20 {
+			if remaining < quota.NearLimitPercent {
 				lowQuota++
 			}
 			pct = fmt.Sprintf("%.0f%%", remaining)

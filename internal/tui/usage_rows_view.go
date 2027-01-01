@@ -122,7 +122,7 @@ func percentColor(percent float64) string {
 	switch {
 	case percent <= 0:
 		return "203"
-	case percent <= 20:
+	case percent < quota.NearLimitPercent:
 		return "214"
 	default:
 		return "42"
