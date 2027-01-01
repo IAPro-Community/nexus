@@ -56,7 +56,7 @@ depois de um teste que falhava e passou a passar.
 | D1 | Resposta a uma pergunta terminava em `\n`; e texto e Enter iam numa só escrita | Corrigido. Provado nos programas reais: `\n` não envia no Claude Code nem no Codex; `texto`+`\r` juntos não envia no Codex 0.180 (colagem); com 150 ms entre eles envia. Teste no host. Pelo Nexus real: pendente na Etapa 8 |
 | D2 | Responder no terminal não invalidava a pergunta no celular; a segunda resposta era digitada na tela seguinte | Corrigido; o host recusa depois de digitação no terminal, e resposta livre com rascunho; testes no host e no serviço (SIMULATED PASS) |
 | C1 | Chat podia executar a mesma mensagem duas vezes se a tela falhasse ao recarregar depois do aceite | Corrigido; teste no hook |
-| C2 | Repetir pedido, criar agente ou conversa após queda de rede duplica | Pendente, sem reprodução |
+| C2 | Repetir após queda de rede duplicava pedido, agente ou conversa | Corrigido; mesmo identificador em um ponto do cliente e recusa no servidor (testes) |
 | C3 | Rascunho do chat se perdia ao trocar de conversa; os do terminal e da revisão, quando a sessão expira | Chat corrigido (em memória; teste). Terminal e revisão: apagar na expiração (24 h) é proteção de privacidade existente; **decisão do dono pendente** |
 | M1 | No celular, "Retomar o agente" só navegava | Corrigido; 2 testes |
 | M2 | Endereço do túnel muda com o app aberto e não há saída na tela | Botão na lista e no terminal; teste (SIMULATED PASS). Troca real de endereço: etapa 8 |

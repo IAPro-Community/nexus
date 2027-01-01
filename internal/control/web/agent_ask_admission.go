@@ -19,7 +19,8 @@ type askAdmission struct {
 }
 
 // admitAsk returns false after answering the request itself: a repeat gets the
-// first answer, or is told that the delivery cannot be confirmed.
+// first answer, or is told that the delivery cannot be confirmed. The first
+// argument scopes the ID: an agent, or a kind of creation in a project.
 func (h *NexusHandler) admitAsk(w http.ResponseWriter, agentID, requestID string, request any) (askAdmission, bool) {
 	if requestID == "" {
 		return askAdmission{}, true

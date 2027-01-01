@@ -92,18 +92,25 @@ func (h *NexusHandler) handleAgentCreate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var body struct {
-		Name string `json:"name"`
-		Role string `json:"role"`
+		Name      string `json:"name"`
+		Role      string `json:"role"`
+		RequestID string `json:"request_id,omitempty"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil || strings.TrimSpace(body.Name) == "" {
 		writeError(w, http.StatusBadRequest, "name is required")
 		return
 	}
+	admission, ok := h.admitAsk(w, "create-agent:"+projectID, body.RequestID, []string{body.Name, body.Role})
+	if !ok {
+		return
+	}
 	agent, err := h.agents.Create(r.Context(), projectID, body.Name, body.Role)
 	if err != nil {
+		admission.failed(err)
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	admission.delivered(agent)
 	writeJSON(w, http.StatusCreated, agent)
 }
 

@@ -360,6 +360,7 @@ describe('direct Agent and Project Shell API routes', () => {
     expect(JSON.parse(String(init.body))).toEqual({
       prompt: 'fix the tests',
       start_if_needed: false,
+      request_id: expect.stringMatching(/^[0-9a-f]{32}$/),
     });
 
     // With skills
@@ -370,6 +371,7 @@ describe('direct Agent and Project Shell API routes', () => {
       start_if_needed: true,
       skill_ids: ['skill-sec'],
       scope: 'NEXT_PROMPT',
+      request_id: expect.stringMatching(/^[0-9a-f]{32}$/),
     });
   });
 

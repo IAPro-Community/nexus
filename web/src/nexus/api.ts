@@ -1,5 +1,6 @@
 /* Nexus product API client (projects, agents, layouts, config). */
 
+import { repeatable } from './repeatable';
 import {
   Project,
   Agent,
@@ -333,18 +334,22 @@ export const nexus = {
       execution_mode?: string;
       via_maestro?: boolean;
     },
-  ) =>
-    request<WorkspaceChatSession>(`/api/v1/projects/${projectId}/workspace-chat/sessions`, {
-      method: 'POST',
-      body: JSON.stringify({
-        title,
-        provider,
-        ...(controls?.profile ? { profile: controls.profile } : {}),
-        ...(controls?.model ? { model: controls.model } : {}),
-        ...(controls?.execution_mode ? { execution_mode: controls.execution_mode } : {}),
-        ...(controls?.via_maestro ? { via_maestro: true } : {}),
+  ) => {
+    const body = {
+      title,
+      provider,
+      ...(controls?.profile ? { profile: controls.profile } : {}),
+      ...(controls?.model ? { model: controls.model } : {}),
+      ...(controls?.execution_mode ? { execution_mode: controls.execution_mode } : {}),
+      ...(controls?.via_maestro ? { via_maestro: true } : {}),
+    };
+    return repeatable(JSON.stringify(['chat', projectId, body]), (requestId) =>
+      request<WorkspaceChatSession>(`/api/v1/projects/${projectId}/workspace-chat/sessions`, {
+        method: 'POST',
+        body: JSON.stringify({ ...body, request_id: requestId }),
       }),
-    }),
+    );
+  },
   getWorkspaceChatSession: (projectId: string, sessionId: string) =>
     request<WorkspaceChatSession>(
       `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}`,
@@ -832,10 +837,12 @@ export const nexus = {
       { method: 'DELETE' },
     ),
   createAgent: (projectId: string, name: string, role?: string) =>
-    request<Agent>(`/api/v1/projects/${projectId}/agents`, {
-      method: 'POST',
-      body: JSON.stringify({ name, role }),
-    }),
+    repeatable(JSON.stringify(['agent', projectId, name, role]), (requestId) =>
+      request<Agent>(`/api/v1/projects/${projectId}/agents`, {
+        method: 'POST',
+        body: JSON.stringify({ name, role, request_id: requestId }),
+      }),
+    ),
   getAgent: (id: string) => request<AgentDetail>(`/api/v1/agents/${id}`),
   getAgentObservation: (projectId: string, agentId: string) =>
     request<AgentObservation>(
@@ -897,7 +904,6 @@ export const nexus = {
     requestId?: string,
   ) => {
     const body: Record<string, unknown> = { prompt, start_if_needed: startIfNeeded };
-    if (requestId) body.request_id = requestId;
     if (skillIds && skillIds.length > 0) {
       body.skill_ids = skillIds;
       body.scope = 'NEXT_PROMPT';
@@ -906,13 +912,13 @@ export const nexus = {
       body.project_id = prepared.projectId;
       body.context_fingerprint_id = prepared.contextFingerprintId;
     }
-    return request<{ agent_id: string; runtime_id: string; started: boolean; accepted: boolean }>(
-      `/api/v1/agents/${id}/ask`,
-      {
-        method: 'POST',
-        body: JSON.stringify(body),
-      },
-    );
+    const send = (key: string) =>
+      request<{ agent_id: string; runtime_id: string; started: boolean; accepted: boolean }>(
+        `/api/v1/agents/${id}/ask`,
+        { method: 'POST', body: JSON.stringify({ ...body, request_id: key }) },
+      );
+    // A screen that keeps the text across reloads keeps its own ID with it.
+    return requestId ? send(requestId) : repeatable(JSON.stringify(['ask', id, body]), send);
   },
   startProjectShell: (
     projectId: string,

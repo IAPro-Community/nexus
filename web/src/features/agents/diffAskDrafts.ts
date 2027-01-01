@@ -1,3 +1,6 @@
+import { newRequestId } from '../../lib/requestId';
+
+export { newRequestId };
 import { DIFF_ASK_DRAFT_STORAGE_PREFIX } from '../../shared/localStorageNamespace';
 
 // Unsent adjustment requests of this phone. They may quote code, so they stay in
@@ -14,12 +17,6 @@ export interface DiffAskDraft {
 
 export const diffAskDraftKey = (scope: string, agentId: string, file = ''): string =>
   PREFIX + JSON.stringify([scope, agentId, file]);
-
-// randomUUID needs a secure context, which a LAN address over HTTP is not.
-export const newRequestId = (): string =>
-  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('');
 
 function ownKeys(): string[] {
   return Object.keys(window.localStorage).filter((key) => key.startsWith(PREFIX));

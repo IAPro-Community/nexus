@@ -90,6 +90,7 @@ func (h *NexusHandler) handleWorkspaceChatSessions(w http.ResponseWriter, r *htt
 			Model         string `json:"model"`
 			ExecutionMode string `json:"execution_mode"`
 			ViaMaestro    bool   `json:"via_maestro"`
+			RequestID     string `json:"request_id,omitempty"`
 		}
 		if err := decodeWorkspaceChatBody(r, &body); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -97,6 +98,12 @@ func (h *NexusHandler) handleWorkspaceChatSessions(w http.ResponseWriter, r *htt
 		}
 		if body.ViaMaestro && !chatMaestroEnabled() {
 			writeError(w, http.StatusBadRequest, chatMaestroOff)
+			return
+		}
+		requested := body
+		requested.RequestID = ""
+		admission, ok := h.admitAsk(w, "create-chat:"+projectID, body.RequestID, requested)
+		if !ok {
 			return
 		}
 		session, err := st.CreateWorkspaceChatSession(store.WorkspaceChatSession{
@@ -109,9 +116,11 @@ func (h *NexusHandler) handleWorkspaceChatSessions(w http.ResponseWriter, r *htt
 			ViaMaestro:    body.ViaMaestro,
 		})
 		if err != nil {
+			admission.failed(err)
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		admission.delivered(session)
 		writeJSON(w, http.StatusCreated, session)
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "GET or POST required")
