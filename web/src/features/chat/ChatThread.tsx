@@ -1,13 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineAlert } from '../../design-system';
 import { asArray } from '../../lib/safeArray';
-import {
-  nexus,
-  type WorkspaceChatResolvedResource,
-  type WorkspaceChatSession,
-  type WorkspaceChatTurn,
-} from '../../nexus/api';
+import { nexus, type WorkspaceChatSession, type WorkspaceChatTurn } from '../../nexus/api';
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
 import { useSessionRole } from '../../shared/useSessionRole';
 import { ConversationSurface, useNexusConversationRuntime } from '../conversation';
@@ -17,10 +12,11 @@ import { ChatRunStatus } from './ChatRunStatus';
 import { ChatPendingFiles } from './ChatPendingFiles';
 import { ChatTeamProposalCard } from './ChatTeamProposalCard';
 import { ChatTeamTracker } from './ChatTeamTracker';
-import { ChatTurnFiles } from './ChatTurnFiles';
 import { ACCEPTED_FILES } from './chatFiles';
-import { filesByTurn, isTeamRequest, titleFrom, turnsToEvents } from './chatTurns';
+import { isTeamRequest, titleFrom } from './chatTurns';
 import { RefusedFileError, UntranscribedAudioError, useChatFiles } from './useChatFiles';
+import { useChatAccountPreview } from './useChatAccountPreview';
+import { useChatTranscript } from './useChatTranscript';
 import { useChatRun } from './useChatRun';
 import { useChatTeam } from './useChatTeam';
 import styles from './ChatThread.module.scss';
@@ -70,7 +66,6 @@ export const ChatThread: React.FC<{
     session?.execution_mode === 'YOLO' ? 'YOLO' : 'SAFE',
   );
   const [viaMaestro, setViaMaestro] = useState(session?.via_maestro === true);
-  const [resolved, setResolved] = useState<WorkspaceChatResolvedResource | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const sessionId = useRef(session?.id ?? '');
   const alive = useRef(true);
@@ -134,30 +129,6 @@ export const ChatThread: React.FC<{
     setMode(nextMode);
     persistControls(next);
   };
-
-  useEffect(() => {
-    if (!nexus.resolveWorkspaceChatResource) return;
-    let active = true;
-    const timer = window.setTimeout(() => {
-      void nexus
-        .resolveWorkspaceChatResource(projectId, sessionId.current, {
-          provider,
-          profile,
-          model,
-          execution_mode: mode,
-        })
-        .then((result) => {
-          if (active && result) setResolved(result);
-        })
-        .catch(() => {
-          if (active) setResolved(null);
-        });
-    }, 150);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [projectId, provider, profile, model, mode]);
 
   const reload = useCallback(
     async (id: string) => {
@@ -228,6 +199,17 @@ export const ChatThread: React.FC<{
     reload,
     onChanged,
   });
+
+  const { resolved, onText } = useChatAccountPreview({
+    projectId,
+    sessionId,
+    provider,
+    profile,
+    model,
+    mode,
+    providers,
+    busy: chat.busy,
+  });
   // Someone else wrote in this conversation: read it again, but never over a
   // message of this screen still on its way.
   const readAt = useRef(session?.updated_at);
@@ -261,31 +243,13 @@ export const ChatThread: React.FC<{
     else await ask(text);
   };
 
-  const events = useMemo(() => {
-    const name = (id: string) => providers.find(({ value }) => value === id)?.label ?? id;
-    const known = turnsToEvents(turns, t, name);
-    return chat.pending
-      ? [
-          ...known,
-          {
-            id: 'pending',
-            sessionId: sessionId.current,
-            sequence: Number.MAX_SAFE_INTEGER,
-            kind: 'user' as const,
-            content: chat.pending,
-            createdAt: new Date().toISOString(),
-          },
-        ]
-      : known;
-  }, [turns, chat.pending, providers, t]);
-  const sentFiles = useMemo(() => filesByTurn(turns), [turns]);
-  const messageExtra = useCallback(
-    (id: string) => {
-      const files = sentFiles.get(id);
-      return files ? <ChatTurnFiles projectId={projectId} files={files} /> : null;
-    },
-    [projectId, sentFiles],
-  );
+  const { events, messageExtra } = useChatTranscript({
+    projectId,
+    sessionId,
+    turns,
+    pending: chat.pending,
+    providers,
+  });
   // Another project was chosen and is opening: nothing is sent from this one.
   const [leaving, setLeaving] = useState(false);
   // The server refuses writing from a read-only device; the screen says so.
@@ -312,8 +276,12 @@ export const ChatThread: React.FC<{
   };
   useEffect(() => {
     const composer = runtime.thread.composer;
-    return composer.subscribe(() => draftListener.current?.(composer.getState().text));
-  }, [runtime]);
+    return composer.subscribe(() => {
+      const text = composer.getState().text;
+      draftListener.current?.(text);
+      onText(text);
+    });
+  }, [runtime, onText]);
 
   // Writing is one step away: the field takes the focus unless something here has it.
   useEffect(() => {

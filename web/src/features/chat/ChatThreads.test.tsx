@@ -411,4 +411,36 @@ describe('Chat conversations', () => {
     await tick(5100);
     expect(host.textContent).toContain('Parar resposta');
   });
+
+  it('asks again which account runs when the message names a provider, and after an answer', async () => {
+    window.localStorage.clear();
+    vi.mocked(nexus.listProviderInstallations).mockResolvedValue([
+      { id: 'codex', display_name: 'Codex', installed: true } as never,
+    ]);
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([session('a', 'Primeira')]);
+    const resolve = vi
+      .spyOn(nexus, 'resolveWorkspaceChatResource')
+      .mockResolvedValue(null as never);
+    await render();
+    await tick(200);
+    const sent = () => resolve.mock.calls.map(([, , controls]) => controls.content ?? '');
+    expect(sent().join('')).toBe('');
+
+    const field = host.querySelector('textarea') as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
+        field,
+        'pergunte ao codex o que mudou',
+      );
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await tick(800);
+    expect(sent().at(-1)).toBe('pergunte ao codex o que mudou');
+
+    const before = resolve.mock.calls.length;
+    vi.spyOn(nexus, 'startWorkspaceChatRun').mockResolvedValue(run('a', 'COMPLETED'));
+    await send('oi');
+    await tick(200);
+    expect(resolve.mock.calls.length).toBeGreaterThan(before);
+  });
 });

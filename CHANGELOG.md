@@ -80,6 +80,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 - **Rede:** repetir um pedido a um agente, a criação de agente ou de conversa
   depois de perder a resposta não duplica a ação.
 - **Chat:** reabre na conversa que estava na tela, em cada projeto.
+- **Conta do chat:** a conta mostrada antes do envio leva em conta o
+  provedor citado na mensagem e é conferida de novo depois de cada resposta.
 - **Chat em dois aparelhos:** a conversa aberta mostra o que outro aparelho
   escreveu e acompanha a resposta que ele pediu; conversa antiga aberta por um
   link não some a cada atualização da lista.
