@@ -5305,6 +5305,7 @@ export const ptBR = {
     starting: 'Iniciando…',
     startOrRecoverAgent: 'Iniciar / Recuperar Agente',
     reconnectWsTooltip: 'Reabre só o WebSocket; não relança o processo do agente',
+    retryNow: 'Tentar agora',
     reconnectWs: 'Reconectar WS',
     reconnectingTransport: 'Reconectando transporte…',
     connectingTransport: 'Conectando ao terminal…',

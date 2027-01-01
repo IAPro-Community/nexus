@@ -419,6 +419,8 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       if (msg.type === 'trace_config') {
         terminalTraceEnabled = msg.data === 'enabled';
       } else if (msg.type === 'replay_complete') {
+        // Only this proves the attach: a viewer's role is announced before it.
+        reconnectRef.current = { attempt: 0, wasLive: true };
         term.write('', () => {
           if (disposed || wsRef.current !== ws) return;
           safeFit(true);
@@ -431,8 +433,6 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           writeTerminalOutput(cleaned);
         }
       } else if (msg.type === 'lease') {
-        // Only a granted role proves the attach, not the open socket.
-        reconnectRef.current = { attempt: 0, wasLive: true };
         const nextRole = msg.role === 'CONTROL' ? 'CONTROL' : 'VIEW_ONLY';
         const wasWriterLease = ownsWriterLease;
         ownsWriterLease = nextRole === 'CONTROL';

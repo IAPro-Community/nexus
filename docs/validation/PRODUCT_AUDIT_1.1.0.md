@@ -42,6 +42,13 @@ depois de um teste que falhava e passou a passar.
 | T7 | Terminal: o tamanho do texto voltava ao anterior depois de reconectar; colar que falhava não avisava | Corrigido; testes |
 | T8 | Terminal: a busca não encontrava nem marcava nada (faltava uma opção do xterm, erro engolido) | Corrigido; visto no aplicativo real |
 | T9 | #196: o host escrevia no PTY um byte por vez; o shell ecoava acentos e ideogramas errados ("ação" aparecia como "ao") | Corrigido; teste no filtro e 1.080 edições no aplicativo real em 60/80/120 colunas (REAL E2E PASS para shell; Codex e OpenCode NOT TESTED) |
+| T10 | Recarregar ou reconectar entregava o controle ao aparelho que só assistia | Corrigido (revisão independente); teste no broker; revogar continua devolvendo o controle |
+| T11 | "Enviar só o Enter": dois toques mandavam dois, o botão sobrevivia a outra tecla e a falha era silenciosa | Corrigido; 3 testes |
+| T12 | A volta da conexão roubava o foco e recriava o terminal em branco com o computador fora | Corrigido; 2 testes |
+| T13 | F3 com modificador era descartado no servidor como posição de cursor | Corrigido; teste no filtro |
+| T14 | Comandos salvos no celular sobreviviam à saída da conta | Corrigido; expirar a sessão (24 h) mantém os salvos, por decisão |
+| T15 | Reconexão lenta do terminal do agente sem botão para agir | Corrigido; primeiro teste de componente do AgentTerminal |
+| T16 | O papel anunciado antes do anexo zerava o contador: repetição a cada 250 ms se o anexo falhasse | Corrigido; só `replay_complete` prova o anexo; testes nos dois terminais |
 | D1 | Resposta a uma pergunta termina em `\n`; o envio normal usa `\r` | Pendente |
 | D2 | O terminal não confere se a pergunta ainda é a mesma | Pendente, sem reprodução |
 | C1 | Chat pode executar a mesma mensagem duas vezes | Pendente |

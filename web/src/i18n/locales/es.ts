@@ -5325,6 +5325,7 @@ export const es = {
     starting: 'Iniciando…',
     startOrRecoverAgent: 'Iniciar / Recuperar Agente',
     reconnectWsTooltip: 'Reabre solo el WebSocket; no relanza el proceso del agente',
+    retryNow: 'Intentar ahora',
     reconnectWs: 'Reconectar WS',
     reconnectingTransport: 'Reconectando transporte…',
     connectingTransport: 'Conectando al terminal…',

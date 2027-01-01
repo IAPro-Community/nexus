@@ -221,6 +221,8 @@ export const AgentTerminal: React.FC<{
   const [closing, setClosing] = useState(false);
   const [needsResourceSelection, setNeedsResourceSelection] = useState(false);
   const [connectingForMs, setConnectingForMs] = useState(0);
+  // Retrying every few seconds without end: the person needs a way to act.
+  const [slowRetry, setSlowRetry] = useState(false);
   const liveChrome = usePtyLiveChromeOptional();
   const liveTitleKeyRef = useRef(liveTitleKey);
   liveTitleKeyRef.current = liveTitleKey;
@@ -354,6 +356,8 @@ export const AgentTerminal: React.FC<{
     let connectTimeout: number | undefined;
     let initialPromptAckTimer: number | undefined;
     let openedOnce = false;
+    // An open socket is not an attach: only the end of the replay proves one.
+    let attachedOnce = false;
     let stopReconnect = false;
     const roleRef: { current: TerminalRole } = { current: 'VIEW_ONLY' };
     // Buffers split control-RPC lines across output messages (see ProtocolScrubber).
@@ -623,13 +627,14 @@ export const AgentTerminal: React.FC<{
         failPermanently(detail);
         return;
       }
-      const delay = terminalRetryDelay(reconnectAttempt, openedOnce);
+      const delay = terminalRetryDelay(reconnectAttempt, attachedOnce);
       if (delay === null) {
         failPermanently(detail);
         return;
       }
       reconnectAttempt += 1;
       setConnection('CONNECTING');
+      setSlowRetry(delay === TERMINAL_SLOW_RETRY_MS);
       setMessage(
         delay === TERMINAL_SLOW_RETRY_MS
           ? tRef.current('terminal.connectionLost')
@@ -809,6 +814,9 @@ export const AgentTerminal: React.FC<{
             }
           }
         } else if (payload.type === 'replay_complete') {
+          attachedOnce = true;
+          reconnectAttempt = 0;
+          setSlowRetry(false);
           // The server finished its ring replay. A zero-byte write waits for
           // earlier queued xterm writes, so repaint follows ANSI parsing.
           term.write('', () => {
@@ -832,7 +840,6 @@ export const AgentTerminal: React.FC<{
           } else if (payload.code === 'MISSION_ADMISSION_RELEASED') {
             setMissionAdmissionInProgress(false);
           }
-          reconnectAttempt = 0;
           const gainedControl = next === 'CONTROL' && roleRef.current !== 'CONTROL';
           roleRef.current = next;
           if (gainedControl) {
@@ -1632,6 +1639,21 @@ export const AgentTerminal: React.FC<{
           )}
           {message}
         </span>
+      )}
+      {slowRetry && connection === 'CONNECTING' && !showRecoverOverlay && (
+        <>
+          <button
+            type="button"
+            onClick={() =>
+              (containerRef.current as AgentTerminalHostElement | null)?.__triggerReconnect?.()
+            }
+          >
+            {t('terminal.retryNow')}
+          </button>
+          <button type="button" onClick={() => void handleManualStartOrRecover()}>
+            {t('terminal.startOrRecoverAgent')}
+          </button>
+        </>
       )}
       {showConnectingStatus && !message && (
         <span className="nx-terminal-message" role="status">

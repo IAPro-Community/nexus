@@ -5184,6 +5184,7 @@ export const en = {
     starting: 'Starting…',
     startOrRecoverAgent: 'Start / Recover Agent',
     reconnectWsTooltip: 'Reopens only the WebSocket; does not relaunch agent process',
+    retryNow: 'Try now',
     reconnectWs: 'Reconnect WS',
     reconnectingTransport: 'Reconnecting transport…',
     connectingTransport: 'Connecting to terminal…',

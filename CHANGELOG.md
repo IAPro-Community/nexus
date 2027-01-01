@@ -50,6 +50,13 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   Enter" quando o texto chegou mas o Enter não foi confirmado.
 - **Terminal:** acentos, emojis e ideogramas não se corrompem mais na tela ao
   digitar ou colar (o programa recebia meio caractere por vez) (#196).
+- **Terminal:** recarregar a página ou perder a rede não passa mais o controle
+  para o aparelho que só estava assistindo.
+- **Terminal:** na volta da conexão, o foco fica onde você está, a última saída
+  permanece na tela e, quando a tentativa demora, há "Tentar agora" e
+  "Iniciar / Recuperar Agente". F3 com Shift, Alt ou Ctrl chega ao programa.
+- **Celular:** "Enviar só o Enter" manda um Enter, uma única vez, e sair da
+  conta apaga os comandos guardados.
 - **Desktop:** a janela entra de novo sozinha quando a sessão vence ou o serviço
   reinicia, em vez de parar em "Sessão Expirada ou Não Autenticada".
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a

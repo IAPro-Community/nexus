@@ -71,6 +71,7 @@ const live = () =>
   act(async () => {
     Socket.last.onopen?.();
     Socket.last.onmessage?.({ data: JSON.stringify({ type: 'lease', role: 'CONTROL' }) });
+    Socket.last.onmessage?.({ data: JSON.stringify({ type: 'replay_complete' }) });
   });
 
 beforeEach(async () => {
@@ -149,6 +150,17 @@ describe('TerminalPane after the connection drops', () => {
     await act(async () => Socket.last.onopen?.());
     expect(terminal.focus).not.toHaveBeenCalled();
     field.remove();
+  });
+
+  it('does not loop when only the role announced before the attach arrives', async () => {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      await act(async () => {
+        Socket.last.onopen?.();
+        Socket.last.onmessage?.({ data: JSON.stringify({ type: 'lease', role: 'VIEW_ONLY' }) });
+      });
+      await drop(16_000);
+    }
+    expect(Socket.made).toBe(6);
   });
 
   it('says the process stopped only when the backend confirmed it, and stops trying', async () => {
