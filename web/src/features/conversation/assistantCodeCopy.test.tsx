@@ -42,6 +42,14 @@ describe('copying one block of code', () => {
     expect(writeText).toHaveBeenLastCalledWith('git push');
   });
 
+  // Marking the whole answer as copied renders it again.
+  it('keeps the code buttons after the whole answer is copied', async () => {
+    await act(async () => root.render(<AssistantMarkdown text={'```\nx\n```'} />));
+    const whole = host.querySelector<HTMLButtonElement>('button:not([data-copy-code])')!;
+    await act(async () => whole.click());
+    expect(buttons()).toHaveLength(1);
+  });
+
   it('offers nothing where the browser cannot copy', async () => {
     Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
     await act(async () => root.render(<AssistantMarkdown text={'```\nx\n```'} />));

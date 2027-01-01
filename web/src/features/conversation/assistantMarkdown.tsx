@@ -14,6 +14,9 @@ export const AssistantMarkdown: React.FC<{ text: string; className?: string }> =
 }) => {
   const { t } = useTranslation();
   const html = React.useMemo(() => renderAssistantMarkdown(text), [text]);
+  // The same object between renders: React writes the HTML again for a new one,
+  // and the code buttons would go with the old nodes.
+  const markup = React.useMemo(() => ({ __html: html }), [html]);
   const [copied, setCopied] = React.useState(false);
 
   // Opened over plain HTTP on the network, the browser gives no clipboard.
@@ -44,7 +47,7 @@ export const AssistantMarkdown: React.FC<{ text: string; className?: string }> =
           {copied ? t('common.copied') : t('common.copy')}
         </button>
       ) : null}
-      <div ref={body} dangerouslySetInnerHTML={{ __html: html }} />
+      <div ref={body} dangerouslySetInnerHTML={markup} />
     </div>
   );
 };
