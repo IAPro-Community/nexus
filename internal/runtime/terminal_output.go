@@ -406,12 +406,18 @@ func isTerminalInputMetadata(sequence []byte) bool {
 		return len(body) > 1 && body[len(body)-1] == '[' && numericCSIParameters(body[:len(body)-1])
 	case 'R':
 		// Cursor-position reports are terminal metadata, never user input.
-		return numericCSIParameters(body)
+		return numericCSIParameters(body) && !isModifiedF3(body)
 	case 'M', 'm':
 		return isMouseInputSequence(sequence)
 	default:
 		return false
 	}
+}
+
+// isModifiedF3 recognizes F3 with Shift, Alt or Ctrl, ESC[1;<2-8>R. It has the
+// shape of a cursor report, and the key wins, as in the web client.
+func isModifiedF3(body []byte) bool {
+	return len(body) == 3 && body[0] == '1' && body[1] == ';' && body[2] >= '2' && body[2] <= '8'
 }
 
 // isMouseInputSequence recognizes complete mouse reports only; cursor keys

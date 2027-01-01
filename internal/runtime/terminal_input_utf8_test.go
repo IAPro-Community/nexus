@@ -34,3 +34,25 @@ func TestTerminalInputScrubberNeverSplitsACharacter(t *testing.T) {
 		t.Fatalf("typed %q, delivered %q", typed, got)
 	}
 }
+
+// F3 with a modifier has the shape of a cursor position report. It is a key.
+func TestTerminalInputScrubberKeepsModifiedF3(t *testing.T) {
+	for typed, want := range map[string]string{
+		"\x1b[1;2R":   "\x1b[1;2R",
+		"\x1b[1;5R":   "\x1b[1;5R",
+		"\x1b[1;8R":   "\x1b[1;8R",
+		"\x1b[24;80R": "",
+		"\x1b[1;1R":   "",
+		"\x1b[1;12R":  "",
+	} {
+		out := &writeLog{}
+		scrubber := NewTerminalInputScrubber(out)
+		if _, err := scrubber.Write([]byte(typed)); err != nil {
+			t.Fatal(err)
+		}
+		_ = scrubber.Close()
+		if got := strings.Join(out.writes, ""); got != want {
+			t.Errorf("%q delivered %q, want %q", typed, got, want)
+		}
+	}
+}
