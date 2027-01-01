@@ -589,6 +589,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'groups',
   },
   {
+    id: 'agent-inspector-window',
+    revision: 1,
+    surfaces: ['agents'],
+    openSurface: 'agents',
+    target: '[data-tour="agent-roster"]',
+    title: 'discovery.agentInspectorTitle',
+    summary: 'discovery.agentInspectorBody',
+    tourStep: 'inspector-window',
+  },
+  {
     id: 'focus-queue',
     revision: 1,
     surfaces: ['notifications'],

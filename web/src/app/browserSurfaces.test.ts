@@ -5,8 +5,13 @@ import {
   isWorkspaceWindowSurface,
   projectShellSurface,
   reviewSurface,
+  inspectorSurface,
 } from './surfaces';
-import { createPresentationState, syncDesktopWindows } from '../workspace/presentation';
+import {
+  isDesktopFloatingSurface,
+  createPresentationState,
+  syncDesktopWindows,
+} from '../workspace/presentation';
 
 describe('Browser inside terminal workspace', () => {
   it('creates unique browser windows without classifying them as PTYs', () => {
@@ -35,5 +40,17 @@ describe('Browser inside terminal workspace', () => {
     const state = syncDesktopWindows(createPresentationState('DESKTOP'), [review, shell]);
     expect(state.windows[review.viewId!]).toBeDefined();
     expect(state.windows[shell.viewId!]).toBeDefined();
+  });
+  it('keeps one inspector window per agent beside the terminal', () => {
+    const inspector = inspectorSurface('p1', 'a1', 'Inspetor · Backend');
+    const shell = projectShellSurface('p1', 'runtime-one');
+    expect(inspectorSurface('p1', 'a1', 'Outro título').id).toBe(inspector.id);
+    expect(inspectorSurface('p1', 'a2', 'x').id).not.toBe(inspector.id);
+    expect(inspector.data?.agentId).toBe('a1');
+    expect(isPtySurface(inspector)).toBe(false);
+    expect(isWorkspaceWindowSurface(inspector)).toBe(true);
+    expect(isDesktopFloatingSurface(inspector)).toBe(true);
+    const state = syncDesktopWindows(createPresentationState('DESKTOP'), [inspector, shell]);
+    expect(state.windows[inspector.viewId!]).toBeDefined();
   });
 });

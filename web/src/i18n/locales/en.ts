@@ -1028,6 +1028,8 @@ export const en = {
     refreshing: 'Updating observed state…',
     lastChecked: 'Last observed: {{time}}',
     prepare: 'Prepare task',
+    detach: 'Keep in a window',
+    gone: 'This agent no longer exists.',
     terminal: 'Open terminal',
     agent: 'Agent',
     provider: 'Provider / profile',
@@ -2076,6 +2078,9 @@ export const en = {
     seven_day_mythos: 'Weekly Mythos',
   },
   discovery: {
+    agentInspectorTitle: 'Inspector in a window',
+    agentInspectorBody:
+      'From the agent menu, open the inspector and use Keep in a window to watch state, evidence and lineage beside your terminals.',
     terminalKeysTitle: 'Terminal: keys, search and reconnection',
     terminalKeysBody:
       'CLI keys reach the CLI and Shift+Enter starts a new line. Ctrl+F searches the history. Inside a terminal, Ctrl+Shift+P opens the command search and Ctrl+Shift+B shows the projects. After a drop the terminal comes back by itself, and opening it on another device does not take the keyboard from whoever is typing.',
@@ -2292,6 +2297,9 @@ export const en = {
       'Inspect repository or worktree changes inline and send focused review feedback directly to the selected agent.',
   },
   tour: {
+    agentInspectorTitle: 'Inspector in a window',
+    agentInspectorBody:
+      'From the agent menu, open the inspector and use Keep in a window to watch state, evidence and lineage beside your terminals.',
     terminalKeysTitle: 'Terminal: keys, search and reconnection',
     terminalKeysBody:
       'CLI keys reach the CLI and Shift+Enter starts a new line. Ctrl+F searches the history. Inside a terminal, Ctrl+Shift+P opens the command search and Ctrl+Shift+B shows the projects. After a drop the terminal comes back by itself, and opening it on another device does not take the keyboard from whoever is typing.',

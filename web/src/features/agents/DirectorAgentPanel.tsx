@@ -35,10 +35,14 @@ export function DirectorAgentPanel({
   agent,
   onPrepare,
   onTerminal,
+  onDetach,
 }: {
   agent: Agent;
-  onPrepare: () => void;
+  /** Absent where there is nowhere to write a task. */
+  onPrepare?: () => void;
   onTerminal: () => void;
+  /** Absent when this already is a window of its own. */
+  onDetach?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [view, setView] = useState<DirectorAgentProjection | null>(null);
@@ -133,12 +137,19 @@ export function DirectorAgentPanel({
         <Button size="sm" tone="ghost" disabled={loading || refreshing} onClick={refresh}>
           {t('director.refresh')}
         </Button>
-        <Button size="sm" tone="brand" disabled={loading || !canPrepare} onClick={onPrepare}>
-          {t('director.prepare')}
-        </Button>
+        {onPrepare && (
+          <Button size="sm" tone="brand" disabled={loading || !canPrepare} onClick={onPrepare}>
+            {t('director.prepare')}
+          </Button>
+        )}
         <Button size="sm" tone="ghost" disabled={loading || !canAttach} onClick={onTerminal}>
           {t('director.terminal')}
         </Button>
+        {onDetach && (
+          <Button size="sm" tone="ghost" onClick={onDetach}>
+            {t('director.detach')}
+          </Button>
+        )}
       </div>
       {loading && <p role="status">{t('director.loading')}</p>}
       {refreshing && !loading && (

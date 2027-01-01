@@ -80,10 +80,16 @@ const DEFAULT_WINDOW_W = 640;
 const DEFAULT_WINDOW_H = 420;
 /** A diff with its file list does not fit in a terminal-sized window. */
 const REVIEW_WINDOW = { width: 960, height: 680 };
+/** A column of facts read beside a terminal. */
+const INSPECTOR_WINDOW = { width: 460, height: 640 };
 const CASCADE_OFFSET = 28;
 const MIN_W = 280;
 const MIN_H = 220;
-const FLOATING_TYPES = new Set(['terminal', 'project-shell', 'browser', 'review']);
+const FLOATING_TYPES = new Set(['terminal', 'project-shell', 'browser', 'review', 'inspector']);
+const WINDOW_SIZES: Record<string, { width: number; height: number }> = {
+  review: REVIEW_WINDOW,
+  inspector: INSPECTOR_WINDOW,
+};
 export function isDesktopFloatingSurface(surface: WorkspaceSurface): boolean {
   return FLOATING_TYPES.has(surface.type);
 }
@@ -657,7 +663,7 @@ export function syncDesktopWindows(
       viewId,
       cascadeIndex >= 0 ? cascadeIndex : index,
       zIndex,
-      floating[nextIds.indexOf(viewId)].type === 'review' ? REVIEW_WINDOW : undefined,
+      WINDOW_SIZES[floating[nextIds.indexOf(viewId)].type],
     );
   });
 

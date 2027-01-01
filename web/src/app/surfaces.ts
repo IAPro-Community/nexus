@@ -182,7 +182,25 @@ export function reviewSurface(projectId: string, title: string): WorkspaceSurfac
   };
 }
 
-/** Presentation-only predicate; a browser or a review is never a PTY runtime. */
+/** One inspector per agent, kept in a window beside the work. */
+export function inspectorSurface(
+  projectId: string,
+  agentId: string,
+  title: string,
+): WorkspaceSurface {
+  const logicalKey = `inspector:${agentId}`;
+  return {
+    id: logicalKey,
+    viewId: `view:${logicalKey}`,
+    logicalKey,
+    type: 'inspector',
+    title,
+    data: { projectId, agentId },
+    closable: true,
+  };
+}
+
+/** Presentation-only predicate: these windows never hold a PTY runtime, except terminals. */
 export function isWorkspaceWindowSurface(surface: WorkspaceSurface): boolean {
-  return isPtySurface(surface) || surface.type === 'browser' || surface.type === 'review';
+  return isPtySurface(surface) || ['browser', 'review', 'inspector'].includes(surface.type);
 }

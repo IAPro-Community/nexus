@@ -276,6 +276,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       body: 'tour.agentRosterBody',
     },
     {
+      id: 'inspector-window',
+      target: '[data-tour="agent-roster"]',
+      title: 'tour.agentInspectorTitle',
+      body: 'tour.agentInspectorBody',
+    },
+    {
       id: 'timeline',
       target: '[data-tour="agent-timeline-entry"]',
       title: 'tour.agentTimelineTitle',

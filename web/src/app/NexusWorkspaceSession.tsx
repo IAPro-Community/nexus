@@ -824,9 +824,11 @@ const WorkspaceCoordinator: React.FC<{
     [workspace, popout, navigate, project.id, COMPOSER_FLOW_ENABLED],
   );
 
-  // A review runs nothing, so closing it has nothing to ask about.
+  // A review or an inspector runs nothing, so closing them has nothing to ask about.
   const requestCloseSurface = (surface: WorkspaceSurface) =>
-    surface.type === 'review' ? workspace.close(surface.id) : setCloseTarget(surface);
+    ['review', 'inspector'].includes(surface.type)
+      ? workspace.close(surface.id)
+      : setCloseTarget(surface);
   const closeConfirmed = async (stopRuntime: boolean) => {
     if (!closeTarget) return;
     const target = closeTarget;

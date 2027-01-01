@@ -40,7 +40,19 @@ export const AgentsSurface: React.FC<{
   onConfigure: (agent: Agent) => void;
   onNewAgent?: () => void;
   onRemoved?: (agentId: string) => void;
-}> = ({ project, agents, runtimes, refresh, onTerminal, onConfigure, onNewAgent, onRemoved }) => {
+  /** Keeps the inspector open in a window beside the work. */
+  onKeepInspector?: (agent: Agent) => void;
+}> = ({
+  project,
+  agents,
+  runtimes,
+  refresh,
+  onTerminal,
+  onConfigure,
+  onNewAgent,
+  onRemoved,
+  onKeepInspector,
+}) => {
   const { t } = useTranslation();
   const workspace = useWorkspace();
   const [error, setError] = useState('');
@@ -211,6 +223,13 @@ export const AgentsSurface: React.FC<{
               setInspected(null);
               onTerminal(inspected);
             }}
+            onDetach={
+              onKeepInspector &&
+              (() => {
+                setInspected(null);
+                onKeepInspector(inspected);
+              })
+            }
           />
         ) : null}
       </Dialog>

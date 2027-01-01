@@ -22,6 +22,7 @@ import { requestSettingsSection } from '../features/settings/settingsSections';
 import { providerProfileLabel } from '../features/usage/loginCommand';
 import {
   agentConfigSurface,
+  inspectorSurface,
   agentTerminalSurface,
   flowRunSurface,
   projectSurface,
@@ -94,6 +95,9 @@ const ProjectShellSurface = React.lazy(() =>
 );
 const AgentTerminal = React.lazy(() =>
   import('../nexus/AgentTerminal').then((m) => ({ default: m.AgentTerminal })),
+);
+const DirectorAgentPanel = React.lazy(() =>
+  import('../features/agents/DirectorAgentPanel').then((m) => ({ default: m.DirectorAgentPanel })),
 );
 const UsageSurface = React.lazy(() =>
   import('../features/usage/UsageSurface').then((m) => ({ default: m.UsageSurface })),
@@ -215,6 +219,11 @@ export const WorkspaceSurfaceHost: React.FC<{
     openSurface(projectSurface(project.id, 'terminals'));
   };
   const config = (target: Agent) => openSurface(agentConfigSurface(target.id, target.name));
+  /** The inspector lives with the terminals, as one more window. */
+  const keepInspector = (target: Agent) => {
+    openSurface(inspectorSurface(project.id, target.id, `${t('director.title')} · ${target.name}`));
+    openSurface(projectSurface(project.id, 'terminals'));
+  };
 
   const renderSurfaceContent = () => {
     if (!COMPOSER_FLOW_ENABLED && isExperimentalWorkspaceSurfaceBlocked(surface)) {
@@ -323,7 +332,11 @@ export const WorkspaceSurfaceHost: React.FC<{
           onTerminal={terminal}
           onConfigure={config}
           onNewAgent={() => window.dispatchEvent(new CustomEvent('nexus:new-agent'))}
-          onRemoved={(agentId) => closeSurface(`agent:${agentId}:terminal`)}
+          onRemoved={(agentId) => {
+            closeSurface(`agent:${agentId}:terminal`);
+            closeSurface(`inspector:${agentId}`);
+          }}
+          onKeepInspector={onPhoneTerminal ? undefined : keepInspector}
         />
       );
     }
@@ -353,6 +366,18 @@ export const WorkspaceSurfaceHost: React.FC<{
             }
           }}
         />
+      );
+    }
+    if (surface.type === 'inspector') {
+      const inspected = agents.find((item) => item.id === surface.data?.agentId);
+      return inspected ? (
+        <DirectorAgentPanel
+          key={inspected.id}
+          agent={inspected}
+          onTerminal={() => terminal(inspected)}
+        />
+      ) : (
+        <p role="status">{t('director.gone')}</p>
       );
     }
     if (surface.type === 'review') {

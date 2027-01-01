@@ -1044,6 +1044,8 @@ export const es = {
     refreshing: 'Actualizando el estado observado…',
     lastChecked: 'Última observación: {{time}}',
     prepare: 'Preparar tarea',
+    detach: 'Mantener en ventana',
+    gone: 'Este agente ya no existe.',
     terminal: 'Abrir terminal',
     agent: 'Agente',
     provider: 'Proveedor / perfil',
@@ -2098,6 +2100,9 @@ export const es = {
     seven_day_mythos: 'Mythos semanal',
   },
   discovery: {
+    agentInspectorTitle: 'Inspector en ventana',
+    agentInspectorBody:
+      'En el menú del agente, abre el inspector y usa Mantener en ventana para seguir el estado, las pruebas y el linaje junto a tus terminales.',
     terminalKeysTitle: 'Terminal: teclas, búsqueda y reconexión',
     terminalKeysBody:
       'Las teclas de la CLI llegan a la CLI y Shift+Enter abre una línea nueva. Ctrl+F busca en el historial. Dentro del terminal, Ctrl+Shift+P abre la búsqueda de comandos y Ctrl+Shift+B muestra los proyectos. Tras un corte el terminal vuelve solo, y abrirlo en otro dispositivo no le quita el teclado a quien escribe.',
@@ -2316,6 +2321,9 @@ export const es = {
       'Inspeccione cambios del repositorio o worktree desde el panel y envíe comentarios dirigidos directamente al agente elegido.',
   },
   tour: {
+    agentInspectorTitle: 'Inspector en ventana',
+    agentInspectorBody:
+      'En el menú del agente, abre el inspector y usa Mantener en ventana para seguir el estado, las pruebas y el linaje junto a tus terminales.',
     terminalKeysTitle: 'Terminal: teclas, búsqueda y reconexión',
     terminalKeysBody:
       'Las teclas de la CLI llegan a la CLI y Shift+Enter abre una línea nueva. Ctrl+F busca en el historial. Dentro del terminal, Ctrl+Shift+P abre la búsqueda de comandos y Ctrl+Shift+B muestra los proyectos. Tras un corte el terminal vuelve solo, y abrirlo en otro dispositivo no le quita el teclado a quien escribe.',

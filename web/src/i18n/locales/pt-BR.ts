@@ -1035,6 +1035,8 @@ export const ptBR = {
     refreshing: 'Atualizando estado observado…',
     lastChecked: 'Última observação: {{time}}',
     prepare: 'Preparar tarefa',
+    detach: 'Manter em janela',
+    gone: 'Este agente não existe mais.',
     terminal: 'Abrir terminal',
     agent: 'Agente',
     provider: 'Provedor / perfil',
@@ -2088,6 +2090,9 @@ export const ptBR = {
     seven_day_mythos: 'Mythos semanal',
   },
   discovery: {
+    agentInspectorTitle: 'Inspetor em janela',
+    agentInspectorBody:
+      'No menu do agente, abra o inspetor e use Manter em janela para acompanhar estado, provas e linhagem ao lado dos terminais.',
     terminalKeysTitle: 'Terminal: teclas, busca e reconexão',
     terminalKeysBody:
       'As teclas da CLI chegam à CLI e Shift+Enter abre linha nova. Ctrl+F busca no histórico. Dentro do terminal, Ctrl+Shift+P abre a busca de comandos e Ctrl+Shift+B mostra os projetos. Depois de uma queda, o terminal volta sozinho, e abrir em outro aparelho não toma o teclado de quem digita.',
@@ -2307,6 +2312,9 @@ export const ptBR = {
       'Inspecione alterações do repositório ou worktree no painel e envie comentários direcionados diretamente ao agente escolhido.',
   },
   tour: {
+    agentInspectorTitle: 'Inspetor em janela',
+    agentInspectorBody:
+      'No menu do agente, abra o inspetor e use Manter em janela para acompanhar estado, provas e linhagem ao lado dos terminais.',
     terminalKeysTitle: 'Terminal: teclas, busca e reconexão',
     terminalKeysBody:
       'As teclas da CLI chegam à CLI e Shift+Enter abre linha nova. Ctrl+F busca no histórico. Dentro do terminal, Ctrl+Shift+P abre a busca de comandos e Ctrl+Shift+B mostra os projetos. Depois de uma queda, o terminal volta sozinho, e abrir em outro aparelho não toma o teclado de quem digita.',
