@@ -1609,6 +1609,9 @@ async function checkReview(
     }
 
     await page.getByRole('button', { name: 'Voltar aos arquivos' }).tap();
+    // Reading is the default: nothing that writes shows before the release.
+    assert.equal(await review.getByText('Fazer commit', { exact: true }).count(), 0, label);
+    await review.locator('[data-tour="review-lock"]').tap();
     await review.getByText('Fazer commit', { exact: true }).tap();
     await page.getByRole('button', { name: /Adicionar todos/ }).tap();
     const commit = page.getByRole('button', { name: /^Commit \(/ });
