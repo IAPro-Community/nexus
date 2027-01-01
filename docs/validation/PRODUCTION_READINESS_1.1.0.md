@@ -46,27 +46,27 @@ O veredito segue estes limites:
 
 ## Corrigido neste ciclo
 
-Commits locais sobre `21d27ba4`, ainda sem envio ao GitHub.
+Commits locais sobre `0ed9c279`, ainda sem envio ao GitHub.
 
 | Prioridade | Problema | Correção | Prova |
 |---|---|---|---|
-| P1 | Reiniciar o serviço encerrava as sessões abertas | `1cb70025` | Teste do arquivo do serviço e da atualização de um já instalado |
-| P1 | Conta Claude com limite esgotado era escolhida | `fbf1fca6` | Teste com a leitura real |
-| P1 | Consulta de uso recusada pela Anthropic virava "conta esgotada" e podia trocar a conta de um agente | `21326232` | SIMULADO: resposta 429 |
-| P1 | Missão isolada alcançava sockets e credenciais da máquina | `a3a56007` | REAL no Linux: o teste falha sem a correção; seis ferramentas abrem na área isolada |
-| P1 | Banco que não abria parecia instalação nova | `cffd8855` | Testes e tela em três tamanhos |
-| P1 | Flow: pausar uma etapa não deixava refazê-la | `8d1dec4b`, `fc5780c0` | REAL com agente falso: pausar, refazer, concluir |
-| P1 | Flow: etapa que não mudou nada era dada como verificada | `8d1dec4b`, `fc5780c0` | REAL com agente falso |
-| P1 | Flow: o mesmo plano rodava duas vezes | `8d1dec4b` | REAL: um início aceito, o outro recusado |
-| P1 | Flow: nada dizia que o código pronto ainda não estava no projeto | `8d1dec4b`, `fc5780c0` | REAL: o comando mostrado foi executado e trouxe o arquivo |
-| P2 | Plano sumia depois de cancelar a execução | `8d1dec4b` | REAL |
-| P2 | Texto do Composer se perdia ao recarregar | `ad612636` | REAL |
-| P2 | Prévia dizia "Pronta" e a execução recusava | `ad612636` | REAL |
-| P2 | `nexus update` tinha 30 segundos para baixar tudo e não podia ser desfeito | `eebf441e` | REAL: reversão executada no binário; o download novo não foi medido na rede |
-| P2 | Desinstalador deixava o serviço e apagava comandos `ai` e `maestro` de terceiros | `eebf441e` | REAL em pasta isolada no Linux; Windows só pelo teste em PowerShell |
-| P2 | Manifesto de atualização valia 30 dias | `eebf441e` | Vale só para as próximas assinaturas; ver dependências externas |
-| P2 | Escolha manual de conta recusada por leitura antiga; avisos de cota repetidos ou com "0%" falso; tokens na conta errada | `21326232` | Testes |
-| P2 | Qualquer pessoa com o endereço cancelava os convites de pareamento; token do túnel chegava aos agentes | `41241e50` | Testes |
+| P1 | Reiniciar o serviço encerrava as sessões abertas | `b422fde4` | Teste do arquivo do serviço e da atualização de um já instalado |
+| P1 | Conta Claude com limite esgotado era escolhida | `bea64eed` | Teste com a leitura real |
+| P1 | Consulta de uso recusada pela Anthropic virava "conta esgotada" e podia trocar a conta de um agente | `c076d553` | SIMULADO: resposta 429 |
+| P1 | Missão isolada alcançava sockets e credenciais da máquina | `065480d9` | REAL no Linux: o teste falha sem a correção; seis ferramentas abrem na área isolada |
+| P1 | Banco que não abria parecia instalação nova | `118bf77a` | Testes e tela em três tamanhos |
+| P1 | Flow: pausar uma etapa não deixava refazê-la | `f793872a`, `805a3970` | REAL com agente falso: pausar, refazer, concluir |
+| P1 | Flow: etapa que não mudou nada era dada como verificada | `f793872a`, `805a3970` | REAL com agente falso |
+| P1 | Flow: o mesmo plano rodava duas vezes | `f793872a` | REAL: um início aceito, o outro recusado |
+| P1 | Flow: nada dizia que o código pronto ainda não estava no projeto | `f793872a`, `805a3970` | REAL: o comando mostrado foi executado e trouxe o arquivo |
+| P2 | Plano sumia depois de cancelar a execução | `f793872a` | REAL |
+| P2 | Texto do Composer se perdia ao recarregar | `18c2f9fd` | REAL |
+| P2 | Prévia dizia "Pronta" e a execução recusava | `18c2f9fd` | REAL |
+| P2 | `nexus update` tinha 30 segundos para baixar tudo e não podia ser desfeito | `f4c428a4` | REAL: reversão executada no binário; o download novo não foi medido na rede |
+| P2 | Desinstalador deixava o serviço e apagava comandos `ai` e `maestro` de terceiros | `f4c428a4` | REAL em pasta isolada no Linux; Windows só pelo teste em PowerShell |
+| P2 | Manifesto de atualização valia 30 dias | `f4c428a4` | Vale só para as próximas assinaturas; ver dependências externas |
+| P2 | Escolha manual de conta recusada por leitura antiga; avisos de cota repetidos ou com "0%" falso; tokens na conta errada | `c076d553` | Testes |
+| P2 | Qualquer pessoa com o endereço cancelava os convites de pareamento; token do túnel chegava aos agentes | `a2b879af` | Testes |
 
 ## Corrigido depois das revisões independentes
 
@@ -75,23 +75,29 @@ anterior e reproduziu os defeitos em programa ou teste.
 
 | Rodada | Prioridade | Problema encontrado nas próprias correções | Correção |
 |---|---|---|---|
-| 1 | P1 | Refazer uma etapa perdia o trabalho das anteriores ou o já feito nela | `c610dbd7` |
-| 1 | P1 | Credencial renovada durante a missão voltava a ficar visível | `2d78894f` |
-| 1 | P1 | O comando de entrega trazia sobras de verificação e falhava com projeto em subpasta | `4320e52c` |
-| 1 | P2 | Um novo bloqueio do provedor não avisava; segunda atualização sem cópia do banco; reversão anunciada como falha | `607eeef4`, `5aa2a175`, `5d0e903b` |
-| 2 | P1 | O comando de entrega terminava sem erro e deixava trabalho verificado para trás | `08dcc1f3` |
-| 2 | P1 | Soquete em subpasta de um provedor ficava ao alcance da missão | `46f27874` |
-| 2 | P2 | Soquete recém-criado e home de outra conta ao alcance da missão | `46f27874` |
-| 2 | P2 | Atualização que falhava várias vezes apagava a cópia original do banco | `a0f4d4a6` |
-| 2 | P3 | Aviso de cota repetido perto de zero | `bee34df5` |
-| 3 | P1 | Um soquete novo reabria os antigos da mesma pasta | `a109734e` |
-| 3 | P2 | Com `~/.claude` como projeto, a credencial de outro provedor ficava menos protegida | `a109734e` |
-| 3 | P2 | A cópia de uma atualização antiga que falhou era indicada no lugar da recente | `2e9323ad` |
-| 3 | P3 | Programa em ambiente Python ou com `.npmrc` próprio não abria na área isolada; segundo bloqueio sem aviso em conta sem janelas | `a109734e`, `b24ea1b9` |
+| 1 | P1 | Refazer uma etapa perdia o trabalho das anteriores ou o já feito nela | `df0f38e5` |
+| 1 | P1 | Credencial renovada durante a missão voltava a ficar visível | `b7f51406` |
+| 1 | P1 | O comando de entrega trazia sobras de verificação e falhava com projeto em subpasta | `e884e427` |
+| 1 | P2 | Um novo bloqueio do provedor não avisava; segunda atualização sem cópia do banco; reversão anunciada como falha | `c1a02c16`, `a873a948`, `ac7fc139` |
+| 2 | P1 | O comando de entrega terminava sem erro e deixava trabalho verificado para trás | `9fb6e009` |
+| 2 | P1 | Soquete em subpasta de um provedor ficava ao alcance da missão | `1e4d903e` |
+| 2 | P2 | Soquete recém-criado e home de outra conta ao alcance da missão | `1e4d903e` |
+| 2 | P2 | Atualização que falhava várias vezes apagava a cópia original do banco | `f69590ad` |
+| 2 | P3 | Aviso de cota repetido perto de zero | `898516f1` |
+| 3 | P1 | Um soquete novo reabria os antigos da mesma pasta | `12251620` |
+| 3 | P2 | Com `~/.claude` como projeto, a credencial de outro provedor ficava menos protegida | `12251620` |
+| 3 | P2 | A cópia de uma atualização antiga que falhou era indicada no lugar da recente | `1ec33aa0` |
+| 3 | P3 | Programa em ambiente Python ou com `.npmrc` próprio não abria na área isolada; segundo bloqueio sem aviso em conta sem janelas | `12251620`, `0c373e8f` |
+| 4 | P1 | Só na junção com a outra frente: o Chat Seguro com Claude ficaria sem encontrar o endereço do modelo | `435daa27` |
+| 4 | P1 | Cópias inteiras de `.claude.json` em `~/.claude/backups` eram legíveis por qualquer missão. Já existia | `3d5ee8d3` |
+| 4 | P2 | Provedor ligado por atalho para dentro do projeto deixava a credencial visível. Já existia | `3d5ee8d3` |
+| 4 | P2 | Soquete que sumia durante a abertura derrubava a consulta ou deixava um arquivo vazio no projeto; pasta temporária só de leitura; projeto atrás de atalho não abria | `ec5341b8`, `431b7461` |
+| 4 | P2 | A cópia do banco indicada continuava antiga com duas atualizações na mesma hora | `c5dce9a9` |
+| 4 | P3 | Segundo bloqueio sem aviso no formato real do serviço; decisão aberta por versão anterior sem "Refazer"; motivo em inglês no Início | `cf2da94c`, `e075fbb6` |
 
 Também: o Nex passou a usar o mesmo limite de cota do resto do Nexus
-(`6d71f5eb`), os títulos das etapas montadas por equipe são traduzidos e a tela
-avisa quando um rascunho de etapa é descartado (`4320e52c`).
+(`5cd770ce`), os títulos das etapas montadas por equipe são traduzidos e a tela
+avisa quando um rascunho de etapa é descartado (`e884e427`).
 
 ## Aberto
 
@@ -105,8 +111,10 @@ avisa quando um rascunho de etapa é descartado (`4320e52c`).
 | P-10 | Suspeita | Processo filho de um agente seguiu vivo após cancelar. Visto uma vez, não repetiu em 22 tentativas | Com a outra frente (`host.go`) |
 | P-11 | P3 | Um arquivo solto na home, como `.claude.json`, volta a ficar visível para a missão se for trocado durante ela | Cobrir a home inteira custaria cerca de 5 s por início |
 | P-12 | P3 | Se o serviço cair, o processo do túnel pode continuar aberto | Efeito de manter as sessões vivas quando o serviço reinicia |
-| P-13 | P3 | A missão não inicia, com erro visível, se um soquete criado há menos de um minuto na home ou em pasta com mais de 400 itens sumir enquanto ela abre | Janela de milissegundos; a alternativa seria deixá-lo ao alcance da missão |
-| P-15 | P3 | O toque em filtros passou de 100 ms em parte das medições (72 a 168 ms, contra 96 a 304 ms na versão do GitHub) | Medido com a máquina carregada; repetir em máquina livre |
+| P-13 | P3 | Uma missão em somente leitura no terminal não inicia, com erro visível, se um soquete sumir enquanto ela abre. Em missão que escreve, o arquivo vazio deixado no lugar só é apagado quando ela termina | Consultas tentam de novo sozinhas; no resto, basta iniciar outra vez |
+| P-16 | P3 | Títulos das etapas montadas por equipe seguem o idioma configurado no Nexus, não a troca feita só no navegador | Aberto |
+| P-17 | P3 | Reiniciar o Nexus interrompe a etapa da missão em andamento; as sessões de terminal continuam | A tela explica e oferece refazer |
+| P-15 | P3 | O toque em filtros passa de 100 ms com a máquina carregada (88 a 264 ms) | Sem regressão: em CPU, 1.445 ms contra 1.662 ms na versão do GitHub, média de cinco rodadas alternadas. Repetir em máquina livre |
 | P-14 | Decisão do dono | O manifesto novo vale 365 dias: evita a expiração, mas uma cópia antiga poderia esconder uma atualização por mais tempo | Aberto |
 
 ## Dependências externas
@@ -125,3 +133,24 @@ avisa quando um rascunho de etapa é descartado (`4320e52c`).
 - **01/01/2027.** Divisão combinada com a auditoria em andamento. Quatro
   revisões independentes iniciadas (segurança, contas e cota, instalação,
   Composer e Flow) e execução de todos os roteiros de navegador.
+- **01/01/2027, fechamento.** Junção com a outra frente em `431b7461` e quarta
+  rodada de revisão, com três revisores.
+
+## Validação do código final
+
+Executada em `431b7461`; depois dele só há documentação e capturas.
+
+| Verificação | Resultado |
+|---|---|
+| Testes Go | 842 de missões passaram e 2 não se aplicam; os outros 82 pacotes com testes passaram |
+| Testes da interface | 2.424 passaram |
+| Estilo, tipos, formatação e orçamento de tamanho | Passaram; 1 aviso antigo |
+| Janela nativa (`internal/desktop`, `cmd/nexus-hud`) | Passou |
+| Roteiros de navegador | 11 executados neste commit e cerca de 35 no anterior à última junção: passaram, exceto o limite de toque (P-15) |
+| Codex, Claude, Gemini e OpenCode na área isolada | Abrem; só `--version`, sem conversar com o modelo |
+
+## Veredito
+
+**GO CONDICIONAL.** Nenhum defeito P0 ou P1 conhecido. Não é GO porque faltam as
+validações de "Dependências externas", que só o dono pode fazer ou autorizar.
+`RELEASE_READINESS.json` continua bloqueado, e nada foi publicado.
