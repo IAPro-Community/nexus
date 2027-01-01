@@ -215,4 +215,12 @@ describe('MaestroSurface skills', () => {
     expect(container.textContent).toContain('Não foi possível ler as skills');
     expect(container.textContent).not.toContain('Nenhuma skill encontrada');
   });
+
+  it('reads the version again after Maestro is installed or updated', async () => {
+    const status = vi.spyOn(nexusApi, 'getMaestroStatus');
+    await mount();
+    const before = status.mock.calls.length;
+    await act(async () => window.dispatchEvent(new CustomEvent('nexus:system-updates')));
+    expect(status.mock.calls.length).toBeGreaterThan(before);
+  });
 });

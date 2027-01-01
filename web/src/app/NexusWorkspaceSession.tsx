@@ -87,9 +87,6 @@ const WelcomeModal = React.lazy(() =>
 const WorkspaceWelcome = React.lazy(() =>
   import('./modals/WorkspaceWelcome').then((m) => ({ default: m.WorkspaceWelcome })),
 );
-const MaestroControlModal = React.lazy(() =>
-  import('./modals/MaestroControlModal').then((m) => ({ default: m.MaestroControlModal })),
-);
 const NewAgentModal = React.lazy(() =>
   import('../features/agents/NewAgentModal').then((m) => ({ default: m.NewAgentModal })),
 );
@@ -659,7 +656,6 @@ const WorkspaceCoordinator: React.FC<{
     if (!welcomeOpen) return;
     rememberWelcomeSeen();
   }, [welcomeOpen]);
-  const [maestroControlOpen, setMaestroControlOpen] = useState(false);
   const [newAgentOpen, setNewAgentOpen] = useState(false);
   const [stopping, setStopping] = useState<AgentInboxItem | null>(null);
   // The phone starts with a short form; this opens the complete one from it.
@@ -1291,11 +1287,11 @@ const WorkspaceCoordinator: React.FC<{
         voice: VOICE_ACTIONS_ENABLED,
       }),
       {
-        id: 'maestro-control',
-        label: t('maestroControl.title'),
+        id: 'maestro',
+        label: t('commands.open', { name: t('nav.maestro') }),
         group: 'Nexus',
         keywords: ['skills', 'gates', 'update', 'library'],
-        run: () => setMaestroControlOpen(true),
+        run: () => openKind('maestro'),
       },
       {
         id: 'sessions',
@@ -2369,15 +2365,6 @@ const WorkspaceCoordinator: React.FC<{
               open(projectShellSurface(project.id, runtimeId, title))
             }
             onAgent={openStartedAgent}
-          />
-        </React.Suspense>
-      )}
-
-      {maestroControlOpen && (
-        <React.Suspense fallback={null}>
-          <MaestroControlModal
-            open={maestroControlOpen}
-            onClose={() => setMaestroControlOpen(false)}
           />
         </React.Suspense>
       )}

@@ -12,7 +12,9 @@ export const MaestroSurface: React.FC<{
   projectId: string;
   /** A mission starts as a Flow approved in the Composer; absent when that is turned off. */
   onCreateMission?: () => void;
-}> = ({ projectId, onCreateMission }) => {
+  /** Install or update, drawn by whoever owns the system versions. */
+  versionNotice?: React.ReactNode;
+}> = ({ projectId, onCreateMission, versionNotice }) => {
   const { t } = useTranslation();
   const [view, setView] = useState('missions');
   const { status, skills, failed, ready, loading, refresh } = useMaestroCatalog();
@@ -47,6 +49,8 @@ export const MaestroSurface: React.FC<{
             </Button>
           ) : null}
         </div>
+
+        {versionNotice}
 
         {view === 'missions' ? (
           <MissionsList key={projectId} projectId={projectId} onCreate={onCreateMission} />

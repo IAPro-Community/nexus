@@ -48,16 +48,6 @@
   transition: transform 0.12s;
   flex-shrink: 0;
 }
-.nx-maestro-badge-btn {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  cursor: pointer;
-}
-.nx-maestro-badge-btn:hover .nx-badge {
-  opacity: 0.85;
-  box-shadow: 0 0 0 2px var(--nx-accent-soft);
-}
 
 /* OS Status Bar */
 .nx-workspace-statusbar {

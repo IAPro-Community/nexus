@@ -2065,7 +2065,7 @@ export const es = {
       'Envía imágenes, documentos, código y audio con el mensaje. Cada conversación guarda sus archivos, agente, cuenta y modo, y la búsqueda también encuentra conversaciones de otros proyectos. Una conversación nueva puede empezar en cualquier proyecto: elígelo encima del mensaje.',
     maestroMissionsScreenTitle: 'Misiones y skills del Maestro',
     maestroMissionsScreenBody:
-      'Sigue lo enviado al Maestro, mira qué se detuvo y consulta las skills instaladas.',
+      'Sigue lo enviado al Maestro, mira qué se detuvo y consulta las skills instaladas. Instalar o actualizar Maestro también se hace aquí.',
     outputsNewestTitle: 'Resultados más nuevos primero',
     outputsNewestBody:
       'Filtra por tipo, mira quién lo hizo y abre la vista previa. En "Ver carpetas" recorres los archivos del proyecto.',
@@ -2253,7 +2253,7 @@ export const es = {
     terminalsLayoutTitle: 'Elige cómo ver los terminales',
     maestroMissionsScreenTitle: 'Misiones y skills del Maestro',
     maestroMissionsScreenBody:
-      'Sigue lo enviado al Maestro, mira qué se detuvo y consulta las skills instaladas.',
+      'Sigue lo enviado al Maestro, mira qué se detuvo y consulta las skills instaladas. Instalar o actualizar Maestro también se hace aquí.',
     outputsNewestTitle: 'Resultados más nuevos primero',
     outputsNewestBody:
       'Filtra por tipo, mira quién lo hizo y abre la vista previa. En "Ver carpetas" recorres los archivos del proyecto.',
@@ -4631,25 +4631,10 @@ export const es = {
     check: { passed: 'Pasó', failed: 'Falló', skipped: 'No ejecutado' },
   },
   maestroControl: {
-    title: 'Orquestador Maestro',
-    subtitle: 'Biblioteca opcional de skills y puertas de calidad. Nexus funciona sin ella.',
-    status: 'Estado de la biblioteca',
-    available: 'Instalado',
-    degraded: 'No instalado',
-    version: 'Versión instalada',
-    latest: 'Más reciente compatible',
-    nexusVersion: 'Versión de Nexus',
-    skillsTitle: 'Skills integradas',
-    noSkills: 'La biblioteca instalada no reportó skills.',
     updateMaestroDone: 'Maestro v{{version}} instalado.',
     updateMaestroSame: 'Maestro ya está en la v{{version}}, la más reciente que admite este Nexus.',
     updateMaestroFailed: 'Maestro no se instaló',
     nexusBinaryNote: 'Este botón no reemplaza el binario de Nexus. Versión actual: v{{version}}.',
-    badgeOk: 'Maestro v{{version}}',
-    badgeUpdate: 'Maestro · actualizar',
-    badgeMissing: 'Maestro ausente',
-    legacySurface:
-      'Maestro está en el distintivo de la barra. Es una biblioteca complementaria (skills y gates), no un modo de trabajo.',
     failure: {
       npm_missing: 'No se encontró npm. Instala Node.js e inténtalo de nuevo.',
       registry_unavailable:

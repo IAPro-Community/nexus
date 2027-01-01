@@ -36,7 +36,11 @@ export function useMaestroCatalog() {
 
   useEffect(() => {
     void refresh();
+    // Installing or updating the Maestro changes the version and the skills.
+    const changed = () => void refresh();
+    window.addEventListener('nexus:system-updates', changed);
     return () => {
+      window.removeEventListener('nexus:system-updates', changed);
       latest.current += 1;
     };
   }, [refresh]);

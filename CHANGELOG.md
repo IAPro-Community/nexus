@@ -105,6 +105,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   computador) e cada seção de Configurações; um só comando abre os Projetos.
 - **Textos mais claros:** as telas dizem "agente", "processo" e "terminal" no
   lugar de "runtime" e "enforcement".
+- **Maestro:** uma tela só. A versão, a instalação e a atualização saem do
+  diálogo "Controle do Maestro" e passam para a tela do Maestro.
 - **Sessões:** o menu de cada linha troca de conta e continua em outra IA, e a
   tela lista o que foi aberto fora de um agente.
 - **Telas antigas:** saem Runtime Control, Providers e Events; os endereços e as

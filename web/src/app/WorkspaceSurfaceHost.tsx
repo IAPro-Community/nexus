@@ -69,6 +69,11 @@ const SessionsSurface = React.lazy(() =>
 const SettingsSurface = React.lazy(() =>
   import('../features/settings/SettingsSurface').then((m) => ({ default: m.SettingsSurface })),
 );
+const MaestroVersionNotice = React.lazy(() =>
+  import('../features/settings/MaestroVersionNotice').then((m) => ({
+    default: m.MaestroVersionNotice,
+  })),
+);
 const MaestroSurface = React.lazy(() =>
   import('../features/maestro/MaestroSurface').then((m) => ({ default: m.MaestroSurface })),
 );
@@ -566,6 +571,7 @@ export const WorkspaceSurfaceHost: React.FC<{
     if (surface.type === 'maestro') {
       return (
         <MaestroSurface
+          versionNotice={<MaestroVersionNotice />}
           projectId={project.id}
           onCreateMission={
             COMPOSER_FLOW_ENABLED

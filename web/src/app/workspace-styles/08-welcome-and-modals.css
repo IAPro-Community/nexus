@@ -146,55 +146,6 @@
   font-size: 0.714rem;
 }
 
-/* Maestro Control Modal */
-.nx-maestro-modal {
-  display: grid;
-  gap: 14px;
-}
-.nx-maestro-subtitle {
-  margin: 0;
-  color: var(--nx-muted);
-  font-size: 0.929rem;
-}
-.nx-maestro-status-card {
-  padding: 12px;
-  border: 1px solid var(--nx-border);
-  border-radius: 8px;
-  background: var(--nx-surface-2);
-}
-.nx-maestro-status-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.nx-maestro-status-header > div:nth-child(2) {
-  flex: 1;
-  min-width: 0;
-}
-.nx-maestro-status-icon {
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  background: var(--nx-bg-elevated);
-}
-.nx-maestro-badges {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  flex-wrap: wrap;
-}
-.nx-maestro-nexus-version {
-  margin: 10px 0 0;
-  color: var(--nx-muted);
-  font-size: 0.857rem;
-}
-.nx-maestro-skills-section {
-  display: grid;
-  gap: 8px;
-}
 .nx-section-header {
   display: flex;
   align-items: center;
@@ -205,36 +156,4 @@
 }
 .nx-section-header h4 {
   margin: 0;
-}
-.nx-skills-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-height: 160px;
-  overflow-y: auto;
-}
-.nx-skill-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 1px solid var(--nx-border);
-  border-radius: 6px;
-  background: var(--nx-surface);
-  font-size: 0.821rem;
-  color: var(--nx-text-soft);
-}
-.nx-skill-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--nx-accent);
-}
-.nx-maestro-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--nx-border);
 }

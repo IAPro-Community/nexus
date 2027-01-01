@@ -450,7 +450,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'maestro-missions-screen',
-    revision: 1,
+    revision: 2,
     surfaces: ['maestro'],
     openSurface: 'maestro',
     target: '[data-tour="maestro-toolbar"]',

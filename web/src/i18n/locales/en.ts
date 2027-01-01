@@ -2044,7 +2044,7 @@ export const en = {
       'Send images, documents, code and audio with your message. Each conversation keeps its files, agent, account and mode, and search also finds conversations in other projects. A new conversation can start in any project: choose it above the message.',
     maestroMissionsScreenTitle: 'Maestro missions and skills',
     maestroMissionsScreenBody:
-      'Follow what was sent to the Maestro, see what stopped and look up the installed skills.',
+      'Follow what was sent to the Maestro, see what stopped and look up the installed skills. Installing or updating Maestro happens here too.',
     outputsNewestTitle: 'Newest outputs first',
     outputsNewestBody:
       'Filter by type, see who made it and open the preview. "Browse folders" lets you go through the project files.',
@@ -2230,7 +2230,7 @@ export const en = {
     terminalsLayoutTitle: 'Choose how to view the terminals',
     maestroMissionsScreenTitle: 'Maestro missions and skills',
     maestroMissionsScreenBody:
-      'Follow what was sent to the Maestro, see what stopped and look up the installed skills.',
+      'Follow what was sent to the Maestro, see what stopped and look up the installed skills. Installing or updating Maestro happens here too.',
     outputsNewestTitle: 'Newest outputs first',
     outputsNewestBody:
       'Filter by type, see who made it and open the preview. "Browse folders" lets you go through the project files.',
@@ -4569,26 +4569,11 @@ export const en = {
     check: { passed: 'Passed', failed: 'Failed', skipped: 'Not run' },
   },
   maestroControl: {
-    title: 'Orquestrador Maestro',
-    subtitle: 'Optional library of skills and quality gates. Nexus works without it.',
-    status: 'Library status',
-    available: 'Installed',
-    degraded: 'Not installed',
-    version: 'Installed version',
-    latest: 'Newest compatible',
-    nexusVersion: 'Nexus version',
-    skillsTitle: 'Integrated skills',
-    noSkills: 'No skills reported by the installed library.',
     updateMaestroDone: 'Maestro v{{version}} installed.',
     updateMaestroSame: 'Maestro is already at v{{version}}, the newest this Nexus supports.',
     updateMaestroFailed: 'Maestro was not installed',
     nexusBinaryNote:
       'This button does not replace the Nexus binary. Current version: v{{version}}.',
-    badgeOk: 'Maestro v{{version}}',
-    badgeUpdate: 'Maestro · update',
-    badgeMissing: 'Maestro missing',
-    legacySurface:
-      'Maestro lives in the top-bar badge. It is a complementary library (skills and gates), not a workspace mode.',
     failure: {
       npm_missing: 'npm was not found. Install Node.js and try again.',
       registry_unavailable:

@@ -46,20 +46,6 @@
   color: var(--nx-muted);
   font-size: var(--nx-font-size-xs);
 }
-.nx-maestro-panel {
-  display: grid;
-  gap: var(--nx-space-3);
-}
-.nx-maestro-status,
-.nx-maestro-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.nx-maestro-actions {
-  justify-content: flex-start;
-}
 .nx-recommendation-list {
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 }
