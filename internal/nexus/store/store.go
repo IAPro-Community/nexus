@@ -48,7 +48,7 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	confirmMigration(path, migrationsFS)
+	s.confirmMigration(path, migrationsFS)
 	return s, nil
 }
 

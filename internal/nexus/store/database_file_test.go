@@ -223,11 +223,11 @@ func TestAFailingUpdateKeepsTheCopyFromBeforeIt(t *testing.T) {
 		t.Fatalf("to restore: %s, want %s; kept %v", got, original, migrationBackups(file))
 	}
 	// The earlier version opens the database without finishing the update.
-	confirmMigration(file, migrationsFS)
+	s.confirmMigration(file, migrationsFS)
 	if got := NewestMigrationBackup(file); got != original {
 		t.Fatalf("an earlier version released the copy: %s", got)
 	}
-	confirmMigration(file, later)
+	s.confirmMigration(file, later)
 	if pending := pendingMigrationBackup(file); pending != "" {
 		t.Fatalf("the finished update left %s pending", pending)
 	}
@@ -284,5 +284,35 @@ func TestAFailedUpdateDoesNotKeepAnOldCopyInFrontOfTheRecentOne(t *testing.T) {
 	defer copied.Close()
 	if _, err := copied.db.Exec("SELECT * FROM weeks"); err != nil {
 		t.Fatalf("the copy to restore does not have the recent work: %v", err)
+	}
+}
+
+// An update that failed and one that worked soon after it: the first copy is
+// history. So is one that cannot be read.
+func TestACopyThatNoLongerHelpsIsNotTheOneToRestore(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "nexus.db")
+	s, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	version := func(number string) fstest.MapFS {
+		return fstest.MapFS{"migrations/" + number + "_x.sql": &fstest.MapFile{Data: []byte("SELECT 1;")}}
+	}
+	s.backupBeforeMigration(file, version("9005"))
+	if _, err := s.db.Exec("INSERT INTO schema_migrations(version) VALUES(9000)"); err != nil {
+		t.Fatal(err)
+	}
+	s.confirmMigration(file, version("9000"))
+	if pending := pendingMigrationBackup(file); pending != "" {
+		t.Fatalf("a database in use left %s pending", pending)
+	}
+	laterCopy(t, s, file, version("9009"))
+	if err := os.WriteFile(NewestMigrationBackup(file), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	laterCopy(t, s, file, version("9009"))
+	if got := databaseVersion(NewestMigrationBackup(file)); got != 9000 {
+		t.Fatalf("the copy to restore has version %d", got)
 	}
 }

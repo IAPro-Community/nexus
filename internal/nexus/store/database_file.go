@@ -125,9 +125,11 @@ func (s *Store) backupBeforeMigration(file string, files fs.FS) {
 		return
 	}
 	slog.Info("Nexus backed up the database before updating it", "file", backup)
-	// The failed update did not get to change the database, which may have been in
-	// use since: the new copy replaces the earlier one.
-	if pending != "" && databaseVersion(pending) == applied {
+	// The failed update did not get to change the database, or it was undone, and
+	// the database may have been in use since: the new copy replaces the earlier
+	// one, and also one that cannot be read.
+	earlierVersion := databaseVersion(pending)
+	if pending != "" && databaseVersion(backup) == applied && (earlierVersion == 0 || earlierVersion >= applied) {
 		for _, earlier := range migrationBackups(file) {
 			if earlier != backup && strings.HasSuffix(earlier, pendingBackup) {
 				releaseBackup(earlier)
@@ -137,18 +139,16 @@ func (s *Store) backupBeforeMigration(file string, files fs.FS) {
 	pruneMigrationBackups(file)
 }
 
-// confirmMigration marks the copies of the migrations that have just finished.
-func confirmMigration(file string, files fs.FS) {
-	for _, pending := range migrationBackups(file) {
-		if !strings.HasSuffix(pending, pendingBackup) {
-			continue
+// confirmMigration releases the copies once the database is ready to be used. An
+// earlier program that opens a database changed by a later one proves nothing.
+func (s *Store) confirmMigration(file string, files fs.FS) {
+	if applied, err := appliedVersion(s.db); err != nil || applied > newestMigration(files) {
+		return
+	}
+	for _, backup := range migrationBackups(file) {
+		if strings.HasSuffix(backup, pendingBackup) {
+			releaseBackup(backup)
 		}
-		version, _, _ := strings.Cut(strings.TrimPrefix(pending, file+backupName), "-")
-		// An earlier program has nothing to migrate and proves nothing.
-		if number, err := strconv.Atoi(version); err != nil || number > newestMigration(files) {
-			continue
-		}
-		releaseBackup(pending)
 	}
 	pruneMigrationBackups(file)
 }
