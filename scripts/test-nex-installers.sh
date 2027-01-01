@@ -197,6 +197,13 @@ bash "$root/uninstall.sh"
 [[ ! -e "$units/iapro-nexus-web.service" && ! -e "$units/iapro-nexus-web.service.d" && ! -L "$LOCAL_BIN/maestro" ]]
 [[ -f "$LOCAL_BIN/ai" && -f "$LOCAL_BIN/orquestrador" ]]
 grep -Fxq -- '--user disable --now iapro-nexus-web.service' "$root/systemctl.log"
+# A terminal that stays open is announced and never closed.
+bash -c "exec -a '$LOCAL_BIN/nexus __control-host --runtime test' sleep 60" &
+terminal=$!
+for _ in $(seq 50); do pgrep -f "^$LOCAL_BIN/nexus __control-host" >/dev/null && break; sleep 0.1; done
+bash "$root/uninstall.sh" >"$root/uninstall.log"
+grep -Fq 'Terminals still running: 1.' "$root/uninstall.log"
+kill "$terminal"
 # The same installation reached through a link and with a slash at the end.
 ln -sfn "$(dirname "$LOCAL_BIN")" "$root/linked"
 unit_for "$(cd "$LOCAL_BIN" && pwd -P)/nexus" >"$units/iapro-nexus-web.service"

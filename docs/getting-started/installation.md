@@ -179,6 +179,16 @@ nexus update check
 nexus update
 ```
 
+Para voltar à versão que estava instalada antes da última atualização:
+
+```bash
+nexus update rollback
+```
+
+O comando troca só o programa. Se a versão nova já tiver alterado o banco, a
+anterior pode não mostrar alguns dados. Antes de alterar o banco, o Nexus guarda
+uma cópia ao lado dele, e `nexus doctor` diz qual usar se ele não abrir.
+
 Instalações gerenciadas por pacote não são sobrescritas silenciosamente pelo
 self-updater.
 

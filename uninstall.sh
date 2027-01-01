@@ -247,6 +247,12 @@ remove_background_service() {
 }
 remove_background_service
 
+# Terminals outlive the service on purpose, so the person decides about them.
+terminals="$({ pgrep -u "$(id -u)" -f "^$PREFIX/bin/nexus __control-host" 2>/dev/null || true; } | wc -l | tr -d ' ')"
+if [ "$terminals" -gt 0 ]; then
+    echo "Terminals still running: $terminals. They keep working until you close them or restart the computer."
+fi
+
 remove_legacy_ai "$PREFIX/bin/ai"
 remove_file "$PREFIX/bin/nexus"
 remove_file "$PREFIX/bin/nexus.bak"
