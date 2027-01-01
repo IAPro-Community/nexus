@@ -87,7 +87,7 @@ case "$kind" in
   ask) read -r -p "$text " reply; printf '%s' "$reply" > "$out.answer"; echo "Analisando a resposta";;
   error) echo "error: $text";;
   # A finished task is one the CLI reports; the words on the screen prove nothing.
-  done) echo "Tudo pronto! $text"; printf '\033]7501;state=done\a';;
+  done) echo "Tudo pronto! $text"; printf '\033]7501;app=claude-code:state=done\a';;
   idle) printf '> ';;
   *) echo "Analisando $text";;
 esac
