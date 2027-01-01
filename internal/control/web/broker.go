@@ -116,13 +116,15 @@ type agentTerminalState struct {
 
 // TerminalObserver represents one browser tab connected to an agent's terminal.
 type TerminalObserver struct {
-	conn      *websocket.Conn
-	role      string // "CONTROL" | "VIEW_ONLY"
-	created   time.Time
-	writeMu   *sync.Mutex
-	passive   bool         // never promoted: it writes only after an explicit request
-	session   string       // authenticated session, which identifies the device
-	onPromote func() error // bind the SessionHost lease before notifying the browser
+	conn    *websocket.Conn
+	role    string // "CONTROL" | "VIEW_ONLY"
+	created time.Time
+	writeMu *sync.Mutex
+	passive bool   // never promoted: it writes only after an explicit request
+	session string // authenticated session, which identifies the device
+	// sameDevice compares sessions, which rotate while a socket stays open.
+	sameDevice func(string, string) bool
+	onPromote  func() error // bind the SessionHost lease before notifying the browser
 }
 
 func writeTerminal(conn *websocket.Conn, mu *sync.Mutex, payload []byte) {
@@ -289,13 +291,17 @@ func (b *AgentTerminalBroker) attach(agentID string, conn *websocket.Conn, hasRu
 	return role
 }
 
-// SetSession records which signed-in device a connection belongs to.
-func (b *AgentTerminalBroker) SetSession(agentID string, conn *websocket.Conn, session string) {
+// SetSession records which signed-in device a connection belongs to, and how
+// to tell whether two sessions are that same device.
+func (b *AgentTerminalBroker) SetSession(
+	agentID string, conn *websocket.Conn, session string, sameDevice func(string, string) bool,
+) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if state := b.agents[agentID]; state != nil {
 		if observer, attached := state.connections[conn]; attached {
 			observer.session = session
+			observer.sameDevice = sameDevice
 			state.connections[conn] = observer
 		}
 	}
@@ -384,6 +390,7 @@ func (b *AgentTerminalBroker) Detach(agentID string, conn *websocket.Conn) {
 		return
 	}
 
+	leaving := state.connections[conn]
 	delete(state.connections, conn)
 	delete(state.missionWaiters, conn)
 	// Keep the admission reservation until EndMissionAdmission runs. The
@@ -391,23 +398,42 @@ func (b *AgentTerminalBroker) Detach(agentID string, conn *websocket.Conn) {
 	// missionConn here would strand waiting peers with no writer and allow a
 	// later client to bypass the still-running admission.
 
-	var transfer TerminalObserver
-	if state.writerConn == conn {
+	var candidates []TerminalObserver
+	held := state.writerConn == conn
+	if held {
 		state.writerConn = nil
 		if state.missionConn != conn {
 			for _, obs := range state.connections {
-				if obs.passive {
-					continue
+				if !obs.passive {
+					candidates = append(candidates, obs)
 				}
-				state.writerConn = obs.conn
-				state.lease = "CONTROL"
-				transfer = obs
-				break
 			}
 		}
 	}
+	b.mu.Unlock()
 
-	if len(state.connections) == 0 && state.missionConn == nil {
+	// A dropped network or a reload is not a hand over: only another tab of the
+	// same device inherits the lease. Anyone else asks for it. The comparison
+	// takes the authentication lock, so it runs outside the broker lock.
+	var transfer TerminalObserver
+	for _, obs := range candidates {
+		if obs.session != leaving.session &&
+			(leaving.sameDevice == nil || !leaving.sameDevice(leaving.session, obs.session)) {
+			continue
+		}
+		b.mu.Lock()
+		current, attached := state.connections[obs.conn]
+		if attached && b.agents[agentID] == state && state.writerConn == nil && state.missionConn == nil {
+			state.writerConn = obs.conn
+			state.lease = "CONTROL"
+			transfer = current
+		}
+		b.mu.Unlock()
+		break
+	}
+
+	b.mu.Lock()
+	if b.agents[agentID] == state && len(state.connections) == 0 && state.missionConn == nil {
 		delete(b.agents, agentID)
 	}
 	b.mu.Unlock()

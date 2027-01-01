@@ -551,9 +551,16 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 	if role == "VIEW_ONLY" {
 		_ = safeWriteJSON(TerminalMessage{Type: "lease", Role: role})
 	}
-	broker.SetSession(agentID, ws, sessionID)
+	broker.SetSession(agentID, ws, sessionID, h.auth.SameWebSocketSession)
 	broker.WriteCurrentMissionAdmissionStatus(agentID, ws)
-	defer broker.Detach(agentID, ws)
+	defer func() {
+		// Revoking a device hands the terminal back to whoever is left. A lost
+		// connection does not: the same device is probably coming back.
+		if sessionRevokedByServer.Load() {
+			broker.ReleaseControl(agentID, ws)
+		}
+		broker.Detach(agentID, ws)
+	}()
 
 	stopChan := make(chan struct{})
 	var stopOnce sync.Once
