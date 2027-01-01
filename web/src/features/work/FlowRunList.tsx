@@ -18,6 +18,8 @@ export const FlowRunList: React.FC<{
 }> = ({ runs, plans, onOpen, renderAction }) => {
   const { t, i18n } = useTranslation();
   const byId = new Map(plans.map((plan) => [plan.id, plan]));
+  // Column titles over no row say nothing; the screen says why it is empty.
+  if (runs.length === 0) return null;
   return (
     <div className={table.frame}>
       <table className={table.table}>

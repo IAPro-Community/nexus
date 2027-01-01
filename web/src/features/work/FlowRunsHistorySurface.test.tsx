@@ -98,3 +98,23 @@ it('opens a plan, comes back to it later and opens a run from the history', asyn
   await click(node.querySelector('[data-flow-run] th button'));
   expect(openRun.mock.calls[0][0].id).toBe('run-1');
 });
+
+it('says the history is empty at the top, without a table that has no rows', async () => {
+  vi.spyOn(nexusApi, 'getPlans').mockResolvedValue([]);
+  vi.spyOn(nexusApi, 'getRuns').mockResolvedValue([]);
+  vi.spyOn(nexusApi, 'getComparisons').mockResolvedValue([]);
+  vi.spyOn(nexusApi, 'getComparisonCampaigns').mockResolvedValue([]);
+  await show();
+  await click(radio('Histórico'));
+  expect(node.querySelector('table')).toBeNull();
+  const empty = [...node.querySelectorAll('*')].find(
+    (item) => item.textContent === 'Nada foi executado ainda',
+  );
+  expect(empty).toBeDefined();
+  const comparison = node.querySelector('section');
+  if (comparison) {
+    expect(empty!.compareDocumentPosition(comparison) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  }
+});

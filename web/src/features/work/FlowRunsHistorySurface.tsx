@@ -133,6 +133,13 @@ export const FlowRunsHistorySurface: React.FC<{
         </>
       ) : null}
 
+      {tab === 'runs' && runs && !loading && shown.length === 0 ? (
+        <EmptyState
+          title={t(runs.length ? 'flow.noMatch' : 'flow.noRuns')}
+          hint={runs.length ? undefined : t('flow.noRunsHint')}
+        />
+      ) : null}
+
       {tab === 'runs' && runs && loaded ? (
         COMPARISON_LAB_ENABLED ? (
           <FlowComparison
@@ -143,15 +150,9 @@ export const FlowRunsHistorySurface: React.FC<{
             onOpenRun={onOpenRun}
             onLaunched={() => void library.load()}
           />
-        ) : shown.length ? (
+        ) : (
           <FlowRunList runs={shown} plans={plans} onOpen={onOpenRun} />
-        ) : null
-      ) : null}
-      {tab === 'runs' && runs && !loading && shown.length === 0 ? (
-        <EmptyState
-          title={t(runs.length ? 'flow.noMatch' : 'flow.noRuns')}
-          hint={runs.length ? undefined : t('flow.noRunsHint')}
-        />
+        )
       ) : null}
       <FeatureTour projectId={project.id} surface="flow-library" />
     </div>
