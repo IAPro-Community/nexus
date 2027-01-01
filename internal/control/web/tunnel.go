@@ -623,13 +623,18 @@ func StartNamedTunnel(ctx context.Context, localPort int, hostname, token string
 		cancel: cancel,
 	}
 
-	if err := cmd.Start(); err != nil {
+	release, err := startOwnedProcess(cmd)
+	if err != nil {
 		cancel()
 		return nil, fmt.Errorf("failed to start cloudflared: %w", err)
 	}
 
 	exitCh := make(chan error, 1)
-	go func() { exitCh <- cmd.Wait() }()
+	go func() {
+		err := cmd.Wait()
+		release()
+		exitCh <- err
+	}()
 
 	select {
 	case waitErr := <-exitCh:
@@ -753,7 +758,8 @@ func StartTunnel(ctx context.Context, localPort int) (*Tunnel, error) {
 		}
 	}()
 
-	if err := cmd.Start(); err != nil {
+	release, err := startOwnedProcess(cmd)
+	if err != nil {
 		cancel()
 		return nil, fmt.Errorf("failed to start cloudflared: %w", err)
 	}
@@ -765,14 +771,17 @@ func StartTunnel(ctx context.Context, localPort int) (*Tunnel, error) {
 	case err := <-errChan:
 		cancel()
 		_ = cmd.Process.Kill()
+		release()
 		return nil, err
 	case <-time.After(30 * time.Second):
 		cancel()
 		_ = cmd.Process.Kill()
+		release()
 		return nil, fmt.Errorf("timeout waiting for tunnel URL")
 	case <-ctx.Done():
 		cancel()
 		_ = cmd.Process.Kill()
+		release()
 		return nil, ctx.Err()
 	}
 
@@ -780,6 +789,7 @@ func StartTunnel(ctx context.Context, localPort int) (*Tunnel, error) {
 	// cloudflared exits before the caller explicitly stops the tunnel.
 	go func() {
 		_ = cmd.Wait()
+		release()
 		stderr.Close()
 		tunnel.mu.Lock()
 		already := tunnel.stopped

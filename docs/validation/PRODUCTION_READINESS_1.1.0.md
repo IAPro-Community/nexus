@@ -110,7 +110,7 @@ avisa quando um rascunho de etapa é descartado (`15b791a1`).
 | P-09 | P3 | Cookie de sessão sem `Secure` e regras de conteúdo mais amplas que o necessário em endereço local | Aberto |
 | P-10 | Suspeita | Processo filho de um agente seguiu vivo após cancelar. Visto uma vez, não repetiu em 22 tentativas | Com a outra frente (`host.go`) |
 | P-11 | P3 | Um arquivo solto na home, como `.claude.json`, volta a ficar visível para a missão se for trocado durante ela | Cobrir a home inteira custaria cerca de 5 s por início |
-| P-12 | P3 | Se o serviço cair, o processo do túnel pode continuar aberto | Efeito de manter as sessões vivas quando o serviço reinicia |
+| P-12 | P3 | Se o serviço cair, o processo do túnel pode continuar aberto | Corrigido no Linux: o sistema encerra o túnel quando o servidor morre (o teste falha sem a correção). Windows e macOS seguem como antes |
 | P-13 | P3 | Uma missão em somente leitura no terminal não inicia, com erro visível, se um soquete sumir enquanto ela abre. Em missão que escreve, o arquivo vazio deixado no lugar só é apagado quando ela termina | Consultas tentam de novo sozinhas; no resto, basta iniciar outra vez |
 | P-16 | P3 | Títulos das etapas montadas por equipe seguem o idioma configurado no Nexus, não a troca feita só no navegador | Aberto |
 | P-17 | P3 | Reiniciar o Nexus interrompe a etapa da missão em andamento; as sessões de terminal continuam | A tela explica e oferece refazer |
