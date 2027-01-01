@@ -308,7 +308,7 @@ func TestBwrapSandboxStartsWhenTheFolderOfAnOldSocketDisappears(t *testing.T) {
 	newFileAge = time.Second
 	t.Cleanup(func() { newFileAge = age })
 	home.write("", ".omp", "run", "x", "nota")
-	old, listener := home.listen(".omp", "run", "x", "session", "old.sock")
+	old, listener := home.listen(".omp", "run", "x", "s", "o.sock") // socket paths are limited to 108 bytes
 	time.Sleep(1100 * time.Millisecond)
 	home.listen(".omp", "run", "new.sock")
 	cmd, out := home.command(physicalTempDir(t), "/usr/bin:/bin", "/bin/sh", "-c", "echo ABRIU")
