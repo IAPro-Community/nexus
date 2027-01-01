@@ -95,6 +95,9 @@ async function main() {
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
   });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // On a clean browser the first-run guide opens by itself and covers the page.
+  // Whether the start screen had recorded it by now depended on the machine.
+  await context.addInitScript(() => window.localStorage.setItem('iapro:welcome:v1:seen', '1'));
   const page = await context.newPage();
   const pageErrors = [];
   const consoleErrors = [];
