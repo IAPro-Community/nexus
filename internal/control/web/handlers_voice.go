@@ -42,6 +42,31 @@ func (h *NexusHandler) handleVoiceSettings(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// handleVoiceLocal installs (POST) or removes (DELETE) transcription on this
+// computer. The state is read with the voice settings.
+func (h *NexusHandler) handleVoiceLocal(w http.ResponseWriter, r *http.Request) {
+	if h.voice == nil || h.voice.Local() == nil {
+		writeError(w, http.StatusServiceUnavailable, "voice service unavailable")
+		return
+	}
+	engine := h.voice.Local()
+	var err error
+	switch r.Method {
+	case http.MethodPost:
+		err = engine.Install()
+	case http.MethodDelete:
+		err = engine.Remove()
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, engine.View())
+}
+
 func (h *NexusHandler) handleVoiceTranscribe(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")

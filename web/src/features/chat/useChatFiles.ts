@@ -5,7 +5,10 @@ import {
   type ChatAttachment,
 } from '../../nexus/chatAttachments';
 import { NexusRequestError } from '../../api';
+import { loadVoiceSettings, transcribesHere } from '../voice/voiceSettingsCache';
+import { toWav } from '../voice/wav';
 import {
+  CHAT_FILE_LIMITS,
   MAX_FILES,
   chatFileKind,
   checkChatFile,
@@ -24,6 +27,21 @@ export type PendingChatFile = {
 };
 
 export class UntranscribedAudioError extends Error {}
+
+/** Audio goes as WAV when this computer is the one that will transcribe it. */
+async function readable(file: File): Promise<File> {
+  if (!file.type.startsWith('audio/') || file.type === 'audio/wav') return file;
+  try {
+    if (!transcribesHere(await loadVoiceSettings())) return file;
+    const wav = await toWav(file);
+    // WAV is larger than what it came from: past the limit, keep the original.
+    if (wav.size > CHAT_FILE_LIMITS.audio) return file;
+    const name = `${file.name.replace(/\.[^.]*$/, '')}.wav`;
+    return new File([wav], name, { type: 'audio/wav' });
+  } catch {
+    return file; // kept as it is; the reply says it was not transcribed
+  }
+}
 /** The server read the file and will never take it: sending again is useless. */
 export class RefusedFileError extends Error {
   constructor(
@@ -128,7 +146,7 @@ export function useChatFiles(projectId: string) {
           if (stored?.session_id !== sessionId) {
             patch(item.id, { state: 'uploading', progress: 0 });
             try {
-              stored = await uploadChatAttachment(projectId, sessionId, item.file, {
+              stored = await uploadChatAttachment(projectId, sessionId, await readable(item.file), {
                 signal: control.signal,
                 onProgress: (progress) => patch(item.id, { progress }),
               });

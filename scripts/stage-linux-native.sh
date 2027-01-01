@@ -10,7 +10,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 stage=.release-native
 rm -rf "$stage"
 mkdir -p "$stage"
-tar -xzf "$source_dir/nexus-desktop_Linux_x86_64.tar.gz" -C "$stage" nexus-desktop nexus-icon-256.png
+tar -xzf "$source_dir/nexus-desktop_Linux_x86_64.tar.gz" -C "$stage" nexus-desktop nexus-icon-256.png nexus-whisper whisper.cpp.LICENSE
 tar -xzf "$source_dir/nexus-hud_Linux_x86_64.tar.gz" -C "$stage" nexus-hud nex-hud-icon-256.png
-test -x "$stage/nexus-desktop" -a -x "$stage/nexus-hud"
+test -x "$stage/nexus-desktop" -a -x "$stage/nexus-hud" -a -x "$stage/nexus-whisper"
 echo "staged native Linux binaries in $stage"

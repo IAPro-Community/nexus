@@ -23,6 +23,10 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   mudanças, os testes que o Flow executou e as provas. Começa só para leitura e
   sugere enviar o ajuste ao agente que rodou por último naquela pasta.
 - **Maestro:** instalação e atualização pela própria tela de Configurações.
+- **Ditado neste computador (Linux, `.deb` e `.rpm`):** baixando o modelo em
+  Configurações > Voz, o áudio é transcrito no próprio computador e não vai a
+  nenhum serviço. São 488 MB de download e cerca de 750 MB de memória durante o
+  uso; precisa de processador com AVX2.
 - **Nex:** virou um companheiro no Desktop. Tem corpo novo em 3D, expressões e
   gestos; reage aos agentes, conversa e passeia de vez em quando. O aviso abre a
   sessão que espera resposta e não tira o foco do que você digita. Conversa,

@@ -449,6 +449,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'dictation',
   },
   {
+    id: 'voice-local-transcription',
+    revision: 1,
+    surfaces: ['settings'],
+    openSurface: 'settings-voice',
+    target: '[data-tour="voice-local"]',
+    title: 'discovery.voiceLocalTitle',
+    summary: 'discovery.voiceLocalBody',
+    tourStep: 'voice-local',
+  },
+  {
     id: 'maestro-missions-screen',
     revision: 2,
     surfaces: ['maestro'],

@@ -22,10 +22,26 @@ const developerPrompt = "Nexus, Codex, Claude, Gemini, Antigravity, OpenCode, Gi
 type Service struct {
 	store  *Store
 	client *http.Client
+	local  *LocalEngine
 }
 
 func NewService() *Service {
-	return NewServiceWith(NewStore(), &http.Client{Timeout: 60 * time.Second})
+	service := NewServiceWith(NewStore(), &http.Client{Timeout: 60 * time.Second})
+	service.UseLocal(NewLocalEngine())
+	return service
+}
+
+// UseLocal lets the service transcribe on this computer once the model is installed.
+func (s *Service) UseLocal(engine *LocalEngine) { s.local = engine }
+
+// Local is the engine of this computer, nil where there is none.
+func (s *Service) Local() *LocalEngine { return s.local }
+
+// Close stops the local engine.
+func (s *Service) Close() {
+	if s != nil && s.local != nil {
+		s.local.Close()
+	}
 }
 
 func NewServiceWith(store *Store, client *http.Client) *Service {
@@ -56,6 +72,10 @@ func (s *Service) Settings() (SettingsView, error) {
 		AutomaticFallback:   cfg.AutomaticFallback,
 		MaxCaptureSeconds:   cfg.MaxCaptureSeconds,
 		Providers:           make([]ProviderView, 0, len(cfg.Providers)),
+	}
+	if s.local != nil {
+		local := s.local.View()
+		view.Local = &local
 	}
 	for _, p := range cfg.Providers {
 		key, _ := s.store.ResolveAPIKey(p)
@@ -103,6 +123,11 @@ func (s *Service) Transcribe(ctx context.Context, input TranscribeRequest) (Tran
 	input.Language = normalizeLanguage(input.Language)
 	if input.DurationMS > int64(cfg.MaxCaptureSeconds+3)*1000 {
 		return TranscribeResult{}, &TranscriptionError{Message: "audio exceeds configured maximum capture duration"}
+	}
+
+	// With the model installed, audio never leaves the computer, not even when it fails.
+	if s.local != nil && s.local.Ready() {
+		return s.transcribeLocal(ctx, input)
 	}
 
 	providers := append([]ProviderConfig(nil), cfg.Providers...)

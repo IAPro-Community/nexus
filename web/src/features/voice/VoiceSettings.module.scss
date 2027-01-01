@@ -64,3 +64,16 @@
   justify-content: flex-end;
   gap: var(--nx-space-3);
 }
+
+.localState {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-2);
+  margin: 0;
+
+  progress {
+    flex: 1 1 12rem;
+    accent-color: var(--nx-accent);
+  }
+}

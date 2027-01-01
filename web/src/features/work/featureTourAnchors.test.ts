@@ -48,6 +48,7 @@ const sourceFiles = [
   '../projects/ProjectManagerSurface.tsx',
   '../projects/ProjectsTable.tsx',
   '../settings/VersionsCard.tsx',
+  '../voice/LocalTranscriptionCard.tsx',
   '../settings/remote/RemoteConnectionCard.tsx',
   '../settings/remote/RemoteDevicesCard.tsx',
   '../settings/remote/RemotePushCard.tsx',

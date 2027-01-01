@@ -230,9 +230,9 @@ fala. Fala lida e bem gravada: não representa ruído nem termos de programaçã
 SHA-256 medidos: base `60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe`,
 small `1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b`.
 
-O `small` passa no critério de qualidade. Ainda não está no produto: o projeto
-whisper.cpp não publica binário para Linux, então o Nexus precisa compilar e
-distribuir o seu junto do pacote.
+O `small` passa no critério de qualidade. O projeto whisper.cpp não publica
+binário para Linux, então o Nexus compila o seu (`scripts/build-whisper.sh`) e o
+leva nos pacotes `.deb` e `.rpm`; o modelo só é baixado quando a pessoa confirma.
 
 
 ### Revisão independente da etapa 6

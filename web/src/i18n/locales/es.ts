@@ -142,6 +142,26 @@ export const es = {
     saving: 'Guardando…',
   },
   voice: {
+    local: {
+      othersIdle: 'Mientras el modelo local esté instalado, los servicios de abajo no se usan.',
+      title: 'Transcripción en este ordenador',
+      hint: 'El audio se transcribe aquí y no va a ningún servicio. Descarga un modelo de {{size}} MB y usa unos 750 MB de memoria mientras transcribe.',
+      inUse: 'En uso',
+      private: 'Con el modelo instalado, el audio no se envía a ningún servicio.',
+      name: 'este ordenador',
+      install: 'Descargar modelo',
+      installTitle: '¿Descargar el modelo de transcripción?',
+      installBody:
+        'Nexus descargará {{size}} MB de Hugging Face (modelo Whisper small, licencia MIT) y comprobará el archivo antes de usarlo. Después, el dictado se hace en este ordenador.',
+      downloading: 'Descargando el modelo',
+      progress: '{{done}} de {{size}} MB',
+      failed: 'El modelo no se instaló',
+      onlyHere: 'Instala o elimina el modelo desde el propio ordenador.',
+      remove: 'Eliminar modelo',
+      removeTitle: '¿Eliminar el modelo?',
+      removeBody:
+        'Se borra el archivo de {{size}} MB y el audio vuelve a enviarse a los servicios configurados arriba.',
+    },
     settings: {
       title: 'Voz',
       privacy: 'El audio solo se envía después de tocar el micrófono.',
@@ -2081,6 +2101,9 @@ export const es = {
     reviewWindowTitle: 'Revisa junto al terminal',
     reviewWindowBody:
       'La revisión reúne cambios, pruebas y evidencias en una ventana. Se abre solo para lectura; preparar archivos y hacer commit exige permitir los cambios.',
+    voiceLocalTitle: 'Dictado sin salir del ordenador',
+    voiceLocalBody:
+      'Descarga el modelo para transcribir aquí. La descarga solo empieza cuando confirmas.',
     maestroInstallTitle: 'Instala Maestro desde Nexus',
     maestroInstallBody:
       'Nexus elige una versión compatible de Maestro y la instala cuando lo confirmas, sin cambiar tus archivos personales.',
@@ -2311,6 +2334,9 @@ export const es = {
     reviewWindowTitle: 'Revisa junto al terminal',
     reviewWindowBody:
       'La ventana Revisión muestra cambios, pruebas y evidencias junto a los terminales, solo para lectura hasta que lo permitas. Haz clic en el número de una línea y envía varias notas a la vez.',
+    voiceLocalTitle: 'Dictado en este ordenador',
+    voiceLocalBody:
+      'La transcripción ya puede hacerse aquí, sin enviar el audio a un servicio. Descarga el modelo en los ajustes de Voz.',
     maestroInstallTitle: 'Instala Maestro desde Nexus',
     maestroInstallBody:
       'Nexus elige una versión compatible de Maestro y la instala cuando lo confirmas, sin cambiar tus archivos personales.',

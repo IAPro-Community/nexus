@@ -446,6 +446,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
   ],
   settings: [
     {
+      id: 'voice-local',
+      target: '[data-tour="voice-local"]',
+      title: 'tour.voiceLocalTitle',
+      body: 'tour.voiceLocalBody',
+    },
+    {
       id: 'maestro-version',
       target: '[data-tour="maestro-version"]',
       title: 'tour.maestroInstallTitle',

@@ -16,10 +16,11 @@ require_file() { # mode-prefix path
   fi
 }
 
-for bin in nexus nexus-desktop nexus-hud; do
+for bin in nexus nexus-desktop nexus-hud nexus-whisper; do
   require_file '-rwxr-xr-x' "usr/local/bin/$bin"
 done
 require_file '-' usr/local/bin/.nexus-deb
+require_file '-' usr/share/doc/nexus/whisper.cpp.LICENSE
 require_file '-' usr/share/applications/com.iapro.nexus.desktop.desktop
 require_file '-' usr/share/applications/iapro-nexus-hud.desktop
 require_file '-' usr/share/icons/hicolor/256x256/apps/iapro-nexus.png

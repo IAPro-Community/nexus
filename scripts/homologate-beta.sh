@@ -239,8 +239,10 @@ if [ "${NEXUS_SKIP_DESKTOP:-0}" != "1" ]; then
   NATIVE_OUT="$OUT/native-linux"
   rm -rf "$NATIVE_OUT"
   mkdir -p "$NATIVE_OUT"
+  scripts/build-whisper.sh "$NATIVE_OUT/whisper"
   tar -czf "$NATIVE_OUT/nexus-desktop_Linux_x86_64.tar.gz" \
-    -C cmd/nexus-desktop/build/bin nexus-desktop -C "$PWD/internal/desktop/assets/brand" nexus-icon-256.png
+    -C cmd/nexus-desktop/build/bin nexus-desktop -C "$PWD/internal/desktop/assets/brand" nexus-icon-256.png \
+    -C "$NATIVE_OUT/whisper" nexus-whisper whisper.cpp.LICENSE
   tar -czf "$NATIVE_OUT/nexus-hud_Linux_x86_64.tar.gz" \
     -C cmd/nexus-hud/build/bin nexus-hud -C "$PWD/internal/desktop/assets/brand" nexus-icon-256.png nex-hud-icon-256.png
   scripts/stage-linux-native.sh "$NATIVE_OUT"

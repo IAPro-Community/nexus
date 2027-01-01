@@ -28,7 +28,18 @@ export type VoiceProviderView = {
   usage: VoiceProviderUsage;
 };
 
+/** Transcription on this computer. */
+export type LocalTranscription = {
+  /** This installation carries the transcription program. */
+  available: boolean;
+  state: 'absent' | 'downloading' | 'ready' | 'failed';
+  model_bytes: number;
+  downloaded_bytes: number;
+  error?: string;
+};
+
 export type VoiceSettingsView = {
+  local?: LocalTranscription;
   version: number;
   enabled: boolean;
   language: string;
@@ -47,7 +58,7 @@ export type VoiceProviderUpdate = Omit<
   clear_api_key?: boolean;
 };
 
-export type VoiceSettingsUpdate = Omit<VoiceSettingsView, 'version' | 'providers'> & {
+export type VoiceSettingsUpdate = Omit<VoiceSettingsView, 'version' | 'providers' | 'local'> & {
   providers: VoiceProviderUpdate[];
 };
 

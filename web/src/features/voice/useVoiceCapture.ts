@@ -9,10 +9,12 @@ import {
 } from './voiceCapture';
 import { voiceFailureKey } from './voiceFailure';
 import type { VoiceSettingsView, VoiceTranscribeResult } from './voiceModel';
+import { toWav } from './wav';
 import {
   cachedVoiceSettings,
   invalidateVoiceSettingsCache,
   loadVoiceSettings,
+  transcribesHere,
 } from './voiceSettingsCache';
 
 export type VoicePhase = 'idle' | 'requesting' | 'recording' | 'paused' | 'transcribing' | 'error';
@@ -188,11 +190,25 @@ export function useVoiceCapture({
       return;
     }
     const form = new FormData();
-    form.append(
-      'audio',
-      recording.blob,
-      `nexus-voice.${extensionForVoiceMime(recording.mimeType)}`,
-    );
+    if (transcribesHere(settings)) {
+      let wav: Blob;
+      try {
+        wav = await toWav(recording.blob);
+      } catch {
+        if (active.current !== job) return;
+        active.current = null;
+        report('error', t('mobile.voiceCapture.captureFailed'));
+        return;
+      }
+      if (active.current !== job) return;
+      form.append('audio', wav, 'nexus-voice.wav');
+    } else {
+      form.append(
+        'audio',
+        recording.blob,
+        `nexus-voice.${extensionForVoiceMime(recording.mimeType)}`,
+      );
+    }
     form.append('duration_ms', String(recording.durationMs));
     if (settings?.language) form.append('language', settings.language);
     await send(job, { form });

@@ -62,6 +62,22 @@ A configuração fica em **Settings > Accessibility > Voz & Acessibilidade**.
 
 O backend impõe limite de upload de 25 MiB e duração configurável de 5 a 120 segundos.
 
+## Transcrição neste computador
+
+Os pacotes Linux (`.deb` e `.rpm`) trazem o `nexus-whisper`, compilado do
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) num commit fixo por
+`scripts/build-whisper.sh`. O modelo não vem no pacote: em **Configurações >
+Voz**, no próprio computador, a pessoa confirma o download do `ggml-small.bin`
+(488 MB, revisão e SHA-256 fixos).
+
+- Com o modelo instalado, o áudio não é enviado a nenhum serviço, nem quando a
+  transcrição local falha. Remover o modelo volta aos serviços configurados.
+- O programa escuta só em `127.0.0.1`, inicia quando há ditado, usa cerca de
+  750 MB de memória e encerra após cinco minutos sem uso.
+- Precisa de processador x86-64 com AVX2.
+- Medido em português do Brasil (FLEURS, 30 amostras de fala lida): 6,9% das
+  palavras erradas. Não representa ruído nem termos de programação.
+
 ## Segurança e privacidade
 
 - voz vem desligada por padrão;

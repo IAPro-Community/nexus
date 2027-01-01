@@ -29,6 +29,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/keepawake"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
+	"github.com/IAPro-Community/nexus/internal/voice"
 )
 
 // DefaultPort is the default TCP port for the Web Control Center when no
@@ -117,6 +118,8 @@ type Server struct {
 	// chatRuns reconciles workspace chat runs orphaned by a previous process;
 	// wired in NewServer and invoked once in Start.
 	chatRuns workspaceChatLifecycle
+	// voice may be running a local transcription program.
+	voice *voice.Service
 }
 
 func (s *Server) tunnelManager() *tunnelManager {
@@ -228,6 +231,7 @@ func NewServer(opts ServerOptions) (*Server, error) {
 		api:                api,
 		terminal:           terminalHub,
 		chatRuns:           nexusHandler,
+		voice:              nexusHandler.voice,
 		browsers:           browsercontrol.NewManagerWithRuntimePreviewInspector(browsercontrol.NewSystemRuntimePreviewInspector()),
 		bootstrap:          bootstrapToken,
 		url:                "http://" + net.JoinHostPort(urlHost, portStr),
@@ -1295,6 +1299,7 @@ func (s *Server) StopChatAgents() {
 func (s *Server) Shutdown(ctx context.Context) error {
 	browsercontrol.UnpublishBrowserEndpoint(s.pid)
 	s.pauseAutoConnect()
+	s.voice.Close()
 	s.pushWatchMu.Lock()
 	pushWatchCancel := s.pushWatchCancel
 	s.pushWatchCancel = nil

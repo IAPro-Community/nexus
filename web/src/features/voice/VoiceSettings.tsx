@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineAlert, Select, Spinner, Switch } from '../../design-system';
 import { SettingsCard } from '../../shared/SettingsCard';
 import { SettingsRow } from '../../shared/SettingsRow';
+import { LocalTranscriptionCard } from './LocalTranscriptionCard';
 import { useVoiceSettings } from './useVoiceSettings';
 import { VoiceProviderFields } from './VoiceProviderFields';
 import styles from './VoiceSettings.module.scss';
@@ -17,6 +18,7 @@ export const VoiceSettings: React.FC = () => {
   const { t } = useTranslation();
   const voice = useVoiceSettings();
   const { draft, providers, error } = voice;
+  const [localInUse, setLocalInUse] = useState(false);
   const failure = error ? (
     <div>
       <InlineAlert tone="danger" title={t('voice.settings.failed')}>
@@ -85,6 +87,11 @@ export const VoiceSettings: React.FC = () => {
         hint={t('voice.settings.providersHint')}
         busy={voice.saving}
       >
+        {localInUse ? (
+          <div>
+            <InlineAlert tone="info">{t('voice.local.othersIdle')}</InlineAlert>
+          </div>
+        ) : null}
         <Switch
           checked={draft.automatic_fallback}
           onChange={(automatic_fallback) => voice.edit({ automatic_fallback })}
@@ -111,6 +118,7 @@ export const VoiceSettings: React.FC = () => {
           </Button>
         </div>
       </SettingsCard>
+      <LocalTranscriptionCard initial={draft.local} onInUse={setLocalInUse} />
     </>
   );
 };

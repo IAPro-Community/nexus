@@ -648,6 +648,8 @@ jobs:
           test -f cmd/nexus-desktop/build/bin/nexus-desktop
           make build-hud-wails
           test -f cmd/nexus-hud/build/bin/nexus-hud
+      - name: Build the local transcription program
+        run: scripts/build-whisper.sh "$RUNNER_TEMP/nexus-whisper-build"
       - name: Native HUD launch smoke and resource sample
         env:
           NEXUS_DATA_DIR: ${{ runner.temp }}/nexus-hud-smoke-data
@@ -790,9 +792,11 @@ jobs:
           install -m 0755 cmd/nexus-desktop/build/bin/nexus-desktop "$desktop_package/nexus-desktop"
           install -m 0755 cmd/nexus-hud/build/bin/nexus-hud "$hud_package/nexus-hud"
           install -m 0644 internal/desktop/assets/brand/nexus-icon-256.png "$desktop_package/nexus-icon-256.png"
+          install -m 0755 "$RUNNER_TEMP/nexus-whisper-build/nexus-whisper" "$desktop_package/nexus-whisper"
+          install -m 0644 "$RUNNER_TEMP/nexus-whisper-build/whisper.cpp.LICENSE" "$desktop_package/whisper.cpp.LICENSE"
           install -m 0644 internal/desktop/assets/brand/nexus-icon-256.png "$hud_package/nexus-icon-256.png"
           install -m 0644 internal/desktop/assets/brand/nex-hud-icon-256.png "$hud_package/nex-hud-icon-256.png"
-          tar -C "$desktop_package" -czf "$RUNNER_TEMP/nexus-desktop_Linux_x86_64.tar.gz" nexus-desktop nexus-icon-256.png
+          tar -C "$desktop_package" -czf "$RUNNER_TEMP/nexus-desktop_Linux_x86_64.tar.gz" nexus-desktop nexus-icon-256.png nexus-whisper whisper.cpp.LICENSE
           tar -C "$hud_package" -czf "$RUNNER_TEMP/nexus-hud_Linux_x86_64.tar.gz" nexus-hud nexus-icon-256.png nex-hud-icon-256.png
           # The archive listing is written to a file instead of a pipe:
           # `grep -q` closes the pipe as soon as it matches, which makes tar
@@ -801,6 +805,7 @@ jobs:
           tar -tzf "$RUNNER_TEMP/nexus-desktop_Linux_x86_64.tar.gz" > "$RUNNER_TEMP/nexus-desktop-listing.txt"
           tar -tzf "$RUNNER_TEMP/nexus-hud_Linux_x86_64.tar.gz" > "$RUNNER_TEMP/nexus-hud-listing.txt"
           grep -Fxq nexus-icon-256.png "$RUNNER_TEMP/nexus-desktop-listing.txt"
+          grep -Fxq nexus-whisper "$RUNNER_TEMP/nexus-desktop-listing.txt"
           grep -Fxq nexus-icon-256.png "$RUNNER_TEMP/nexus-hud-listing.txt"
           grep -Fxq nex-hud-icon-256.png "$RUNNER_TEMP/nexus-hud-listing.txt"
       - name: Check NEX gate for Linux desktop artifacts

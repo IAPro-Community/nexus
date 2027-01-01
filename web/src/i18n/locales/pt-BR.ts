@@ -140,6 +140,26 @@ export const ptBR = {
     saving: 'Salvando…',
   },
   voice: {
+    local: {
+      othersIdle: 'Enquanto o modelo local estiver instalado, os serviços abaixo ficam sem uso.',
+      title: 'Transcrição neste computador',
+      hint: 'O áudio é transcrito aqui, sem ir a nenhum serviço. Baixa um modelo de {{size}} MB e usa cerca de 750 MB de memória enquanto transcreve.',
+      inUse: 'Em uso',
+      private: 'Com o modelo instalado, o áudio não é enviado a nenhum serviço.',
+      name: 'este computador',
+      install: 'Baixar modelo',
+      installTitle: 'Baixar o modelo de transcrição?',
+      installBody:
+        'O Nexus vai baixar {{size}} MB do Hugging Face (modelo Whisper small, licença MIT) e conferir o arquivo antes de usar. Depois disso, o ditado passa a ser feito neste computador.',
+      downloading: 'Baixando o modelo',
+      progress: '{{done}} de {{size}} MB',
+      failed: 'O modelo não foi instalado',
+      onlyHere: 'Instale ou remova o modelo a partir do próprio computador.',
+      remove: 'Remover modelo',
+      removeTitle: 'Remover o modelo?',
+      removeBody:
+        'O arquivo de {{size}} MB é apagado e o áudio volta a ser enviado aos serviços configurados acima.',
+    },
     settings: {
       title: 'Voz',
       privacy: 'O áudio só é enviado depois que você toca no microfone.',
@@ -2071,6 +2091,9 @@ export const ptBR = {
     reviewWindowTitle: 'Revise ao lado do terminal',
     reviewWindowBody:
       'A revisão reúne mudanças, testes e provas numa janela. Ela abre só para leitura; preparar arquivos e fazer commit exige liberar as alterações.',
+    voiceLocalTitle: 'Ditado sem sair do computador',
+    voiceLocalBody:
+      'Baixe o modelo para transcrever aqui. O download só começa quando você confirma.',
     maestroInstallTitle: 'Instale o Maestro pelo Nexus',
     maestroInstallBody:
       'O Nexus escolhe uma versão compatível do Maestro e instala com a sua confirmação, sem mudar seus arquivos pessoais.',
@@ -2302,6 +2325,9 @@ export const ptBR = {
     reviewWindowTitle: 'Revise ao lado do terminal',
     reviewWindowBody:
       'A janela Revisão mostra mudanças, testes e provas ao lado dos terminais, só para leitura até você liberar. Clique no número de uma linha e envie várias notas de uma vez.',
+    voiceLocalTitle: 'Ditado neste computador',
+    voiceLocalBody:
+      'Agora a transcrição pode ser feita aqui, sem enviar o áudio a um serviço. Baixe o modelo nas configurações de Voz.',
     maestroInstallTitle: 'Instale o Maestro pelo Nexus',
     maestroInstallBody:
       'O Nexus escolhe uma versão compatível do Maestro e instala com a sua confirmação, sem mudar seus arquivos pessoais.',

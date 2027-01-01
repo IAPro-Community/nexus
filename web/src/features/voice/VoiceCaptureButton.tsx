@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { LoaderCircle, Mic, Pause, Play, RotateCcw, Square, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
+import { transcribesHere } from './voiceSettingsCache';
 import { useVoiceCapture } from './useVoiceCapture';
 import { supportsVoiceCapture } from './voiceCapture';
 import type { VoiceTranscribeResult } from './voiceModel';
@@ -75,7 +76,7 @@ const EnabledVoiceCaptureButton: React.FC<VoiceCaptureButtonProps> = ({
     return null;
   const unavailable = !supportsVoiceCapture()
     ? t('mobile.voiceCapture.unavailable')
-    : !settings.providers?.some((p) => p.enabled && p.configured)
+    : !transcribesHere(settings) && !settings.providers?.some((p) => p.enabled && p.configured)
       ? t('mobile.voiceCapture.provider')
       : '';
 

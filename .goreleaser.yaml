@@ -100,6 +100,13 @@ nfpms:
         dst: /usr/local/bin/nexus-hud
         file_info:
           mode: 0755
+      # Transcription on this computer (whisper.cpp, MIT).
+      - src: ./.release-native/nexus-whisper
+        dst: /usr/local/bin/nexus-whisper
+        file_info:
+          mode: 0755
+      - src: ./.release-native/whisper.cpp.LICENSE
+        dst: /usr/share/doc/nexus/whisper.cpp.LICENSE
       - src: ./packaging/linux/com.iapro.nexus.desktop.desktop
         dst: /usr/share/applications/com.iapro.nexus.desktop.desktop
         file_info:

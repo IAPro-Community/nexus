@@ -6,6 +6,10 @@ let pending: Promise<VoiceSettingsView> | null = null;
 
 export const cachedVoiceSettings = () => cached;
 
+/** With the model installed the computer transcribes, and it reads WAV. */
+export const transcribesHere = (settings: VoiceSettingsView | null | undefined) =>
+  settings?.local?.state === 'ready';
+
 /** One read shared by every microphone on the screen. */
 export function loadVoiceSettings() {
   if (cached) return Promise.resolve(cached);

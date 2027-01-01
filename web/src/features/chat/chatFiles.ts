@@ -35,7 +35,7 @@ export function chatFileKind(file: { name: string; type: string }): ChatFileKind
   return TEXT_EXTENSIONS.includes(extension) ? 'text' : null;
 }
 
-const LIMITS: Record<ChatFileKind, number> = {
+export const CHAT_FILE_LIMITS: Record<ChatFileKind, number> = {
   image: 8 * MB,
   document: 8 * MB,
   audio: 25 * MB,
@@ -46,7 +46,7 @@ export function checkChatFile(file: File): ChatFileProblem | null {
   const kind = chatFileKind(file);
   if (!kind) return 'type';
   if (file.size === 0) return 'empty';
-  return file.size > LIMITS[kind] ? 'size' : null;
+  return file.size > CHAT_FILE_LIMITS[kind] ? 'size' : null;
 }
 
 export function formatBytes(bytes: number, locale: string): string {

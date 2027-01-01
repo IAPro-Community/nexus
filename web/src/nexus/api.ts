@@ -1668,6 +1668,14 @@ export const nexus = {
       method: 'PUT',
       body: JSON.stringify(settings),
     }),
+  installLocalVoice: () =>
+    request<import('../features/voice/voiceModel').LocalTranscription>('/api/v1/voice/local', {
+      method: 'POST',
+    }),
+  removeLocalVoice: () =>
+    request<import('../features/voice/voiceModel').LocalTranscription>('/api/v1/voice/local', {
+      method: 'DELETE',
+    }),
   transcribeVoice: (form: FormData, signal?: AbortSignal) =>
     request<import('../features/voice/voiceModel').VoiceTranscribeResult>(
       '/api/v1/voice/transcribe',

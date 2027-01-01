@@ -139,6 +139,26 @@ export const en = {
     saving: 'Saving…',
   },
   voice: {
+    local: {
+      othersIdle: 'While the local model is installed, the services below are not used.',
+      title: 'Transcription on this computer',
+      hint: 'Audio is transcribed here and goes to no service. Downloads a {{size}} MB model and uses about 750 MB of memory while transcribing.',
+      inUse: 'In use',
+      private: 'With the model installed, audio is not sent to any service.',
+      name: 'this computer',
+      install: 'Download model',
+      installTitle: 'Download the transcription model?',
+      installBody:
+        'Nexus will download {{size}} MB from Hugging Face (Whisper small model, MIT licence) and check the file before using it. After that, dictation happens on this computer.',
+      downloading: 'Downloading the model',
+      progress: '{{done}} of {{size}} MB',
+      failed: 'The model was not installed',
+      onlyHere: 'Install or remove the model from the computer itself.',
+      remove: 'Remove model',
+      removeTitle: 'Remove the model?',
+      removeBody:
+        'The {{size}} MB file is deleted and audio is sent to the services set up above again.',
+    },
     settings: {
       title: 'Voice',
       privacy: 'Audio is only sent after you press the microphone.',
@@ -2059,6 +2079,9 @@ export const en = {
     reviewWindowTitle: 'Review beside the terminal',
     reviewWindowBody:
       'The review brings changes, tests and proof into one window. It opens read only; staging and committing require you to allow changes.',
+    voiceLocalTitle: 'Dictation that stays here',
+    voiceLocalBody:
+      'Download the model to transcribe here. The download starts only when you confirm.',
     maestroInstallTitle: 'Install Maestro from Nexus',
     maestroInstallBody:
       'Nexus picks a compatible Maestro version and installs it after you confirm, without changing your personal files.',
@@ -2287,6 +2310,9 @@ export const en = {
     reviewWindowTitle: 'Review beside the terminal',
     reviewWindowBody:
       'The Review window shows changes, tests and proof beside the terminals, read only until you allow changes. Click a line number and send several notes at once.',
+    voiceLocalTitle: 'Dictation on this computer',
+    voiceLocalBody:
+      'Transcription can now happen here, without sending audio to a service. Download the model in Voice settings.',
     maestroInstallTitle: 'Install Maestro from Nexus',
     maestroInstallBody:
       'Nexus picks a compatible Maestro version and installs it after you confirm, without changing your personal files.',
