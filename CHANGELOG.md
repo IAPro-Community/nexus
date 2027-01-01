@@ -22,6 +22,15 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 - **Revisão:** janela ao lado do terminal (e tela própria no celular) com as
   mudanças, os testes que o Flow executou e as provas. Começa só para leitura e
   sugere enviar o ajuste ao agente que rodou por último naquela pasta.
+- **Segunda opinião:** na Revisão, outro agente lê as mudanças e responde, sem
+  alterar nada. A conversa fica no Chat. Existe também no celular.
+- **Desafio paralelo:** a mesma especificação vai para um agente por conta, cada
+  um na sua cópia do projeto, com os resultados lado a lado. Vem desligado; o
+  interruptor "Parallel Challenge" liga.
+- **Compartilhar para acompanhar:** link só de leitura, com prazo, que mostra o
+  estado dos agentes e o custo registrado, sem contas, caminhos nem terminal.
+- **Saúde da sessão:** o painel do agente diz o que dá para verificar (processo,
+  terminal, registro) e deixa "desconhecido" o que não dá.
 - **Maestro:** instalação e atualização pela própria tela de Configurações.
 - **Ditado neste computador (Linux, `.deb` e `.rpm`):** baixando o modelo em
   Configurações > Voz, o áudio é transcrito no próprio computador e não vai a
@@ -40,6 +49,10 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 
 ### Correções
 
+- **Estado dos agentes:** trabalhando, concluído, erro e parado só aparecem
+  quando o próprio CLI relata. Sem relatório, a sessão aparece como "Ativo", e
+  não há aviso de tarefa concluída. Nas versões testadas, Codex e Claude no
+  terminal não relatam e aparecem como "Ativo".
 - **Terminal:** reconectar não perde nem repete saída; um aparelho lento recebe a
   tela de novo em vez de ficar com buracos; abrir um terminal em outro aparelho
   não toma o teclado de quem está digitando ("Assumir controle" continua lá).
@@ -101,10 +114,6 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   esclarecimentos, a Revisão e o preparo de tarefa ganham um microfone. Mostra o
   tempo, pausa, tenta de novo com o mesmo áudio e diz por que falhou. O texto
   fica no campo para revisar; nada é enviado sozinho.
-- **Configurações:** sai o interruptor "Parallel Challenge", que não mudava
-  nada nas telas.
-- **Configurações:** sai o interruptor "Parallel Challenge", que não mudava
-  nada nas telas.
 - **Paleta de comandos:** abre também Novo Agente, Chat, Revisão (no
   computador) e cada seção de Configurações; um só comando abre os Projetos.
 - **Textos mais claros:** as telas dizem "agente", "processo" e "terminal" no
@@ -140,6 +149,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a
   escolha de agentes.
 - No celular, o terminal não perde nem repete letras.
+- Avisos na tela, papéis dos agentes e o painel de direção saem no idioma
+  escolhido, sem códigos internos.
 - No Linux, a janela do Desktop maximiza até o tamanho da tela, e o menu lateral
   responde ao toque quando vira gaveta.
 - Adicionar uma pasta que já é projeto abre o projeto.
