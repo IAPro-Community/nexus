@@ -31,7 +31,14 @@ export const JOURNEYS = [
   'fsbrowse-picker',
   'resets',
   'work-journeys',
+  'accessibility',
 ];
+
+// Every theme takes over 20 minutes; these four had the findings or are the
+// defaults. `node scripts/e2e-accessibility.mjs` sweeps them all.
+const ENVIRONMENT = {
+  accessibility: { NEXUS_A11Y_THEMES: 'nexus-dark,nexus-light,nord,solarized-light' },
+};
 
 /** Every n-th journey, so that the parts take a similar time. */
 export function shardOf(journeys, shard) {
@@ -52,7 +59,11 @@ function main() {
     const result = spawnSync('node', [path.join('scripts', `e2e-${name}.mjs`)], {
       cwd: webDir,
       stdio: 'inherit',
-      env: { ...process.env, NEXUS_E2E_ARTIFACTS_DIR: path.join(artifacts, name) },
+      env: {
+        ...process.env,
+        ...ENVIRONMENT[name],
+        NEXUS_E2E_ARTIFACTS_DIR: path.join(artifacts, name),
+      },
       timeout: 10 * 60 * 1000,
     });
     const seconds = Math.round((Date.now() - started) / 1000);

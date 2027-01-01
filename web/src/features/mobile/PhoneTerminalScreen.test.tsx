@@ -254,6 +254,16 @@ describe('PhoneTerminalScreen delayed paste submit', () => {
     expect(localStorage.getItem('iapro:nexus:mobile-draft:v1:agent-1')).toBeNull();
   });
 
+  it('lets a keyboard reach the terminal area while watching, without taking focus from typing', () => {
+    const area = () => host.querySelector('[role="group"][aria-label="pt-BR:mobile.terminalArea"]');
+    testState.terminal.status = 'watching';
+    show('');
+    expect(area()?.getAttribute('tabindex')).toBe('0');
+    testState.terminal.status = 'typing';
+    show('');
+    expect(area()?.hasAttribute('tabindex')).toBe(false);
+  });
+
   it('offers explicit Mission cancellation after reconnecting in watch mode', () => {
     testState.terminal.status = 'watching';
     testState.terminal.promotion = {

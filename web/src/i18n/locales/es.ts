@@ -5000,6 +5000,7 @@ export const es = {
     done: 'Listo',
     restart: 'Retomar el agente',
     zoomIn: 'Ampliar el texto',
+    terminalArea: 'Pantalla del terminal',
     zoomOut: 'Ver todo el ancho',
     copyTerminal: 'Leer y copiar terminal',
     hideKeyboard: 'Ocultar teclado',

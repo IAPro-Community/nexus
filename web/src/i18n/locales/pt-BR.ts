@@ -4978,6 +4978,7 @@ export const ptBR = {
     done: 'Concluir',
     restart: 'Retomar o agente',
     zoomIn: 'Ampliar o texto',
+    terminalArea: 'Tela do terminal',
     zoomOut: 'Ver a largura toda',
     copyTerminal: 'Ler e copiar terminal',
     hideKeyboard: 'Ocultar teclado',

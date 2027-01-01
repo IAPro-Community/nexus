@@ -136,19 +136,20 @@
 
 .nx-uui-badge--brand {
   background: var(--nx-accent-soft);
-  color: var(--nx-accent-text);
+  /* Mixed with the text colour: readable on the tint in every theme. */
+  color: color-mix(in srgb, var(--nx-accent-text) 60%, var(--nx-text));
   border: 1px solid color-mix(in srgb, var(--nx-accent) 30%, transparent);
 }
 
 .nx-uui-badge--amber {
   background: var(--nx-warning-soft);
-  color: var(--nx-warning);
+  color: color-mix(in srgb, var(--nx-warning) 60%, var(--nx-text));
   border: 1px solid color-mix(in srgb, var(--nx-warning) 30%, transparent);
 }
 
 .nx-uui-badge--rose {
   background: var(--nx-danger-soft);
-  color: var(--nx-danger);
+  color: color-mix(in srgb, var(--nx-danger) 60%, var(--nx-text));
   border: 1px solid color-mix(in srgb, var(--nx-danger) 30%, transparent);
 }
 

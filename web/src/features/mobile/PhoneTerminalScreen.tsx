@@ -486,7 +486,15 @@ export const PhoneTerminalScreen: React.FC<{
           <span>{t('mobile.nextNeedsYou', { agent: next.title })}</span>
         </button>
       ) : null}
-      <div className={styles.frame} ref={terminal.frameRef}>
+      {/* A zoomed screen scrolls here; focusable only while watching, so that
+          a touch while typing never closes the keyboard. */}
+      <div
+        className={styles.frame}
+        ref={terminal.frameRef}
+        role="group"
+        aria-label={t('mobile.terminalArea')}
+        tabIndex={typing ? undefined : 0}
+      >
         <div className={styles.stage} ref={terminal.stageRef}>
           <div className={styles.host} ref={terminal.hostRef} />
         </div>

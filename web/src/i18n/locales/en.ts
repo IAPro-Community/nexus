@@ -4936,6 +4936,7 @@ export const en = {
     done: 'Done',
     restart: 'Resume the agent',
     zoomIn: 'Enlarge the text',
+    terminalArea: 'Terminal screen',
     zoomOut: 'See the full width',
     copyTerminal: 'Read and copy terminal',
     hideKeyboard: 'Hide keyboard',
