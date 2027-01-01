@@ -102,7 +102,7 @@ describe('ChallengeComparison', () => {
           account: 'codex · pessoal',
           state: 'done',
           isolated: true,
-          folder: '/work/um',
+          folder: '/work/um-1',
           files: 2,
           additions: 10,
           deletions: 1,
@@ -119,7 +119,10 @@ describe('ChallengeComparison', () => {
     expect(rows[1]).toContain('sem pasta isolada');
     // The folder goes under the name: on a phone a last column is off the screen.
     const first = host.querySelector('tbody tr th')!;
-    expect(first.textContent).toContain('/work/um');
+    // Its name is enough to pick it in Review; the whole path stays on hover.
+    expect(first.textContent).toContain('um-1');
+    expect(first.textContent).not.toContain('/work/');
+    expect(first.querySelector('[title="/work/um-1"]')).not.toBeNull();
     expect(host.querySelectorAll('thead th')).toHaveLength(4);
     expect(host.textContent).not.toContain('US$');
     expect(host.textContent).toContain('Nada é juntado automaticamente');

@@ -65,8 +65,10 @@ export function ChallengeComparison({
                 <th scope="row">
                   {item.name}
                   {item.account ? <span className={styles.account}>{item.account}</span> : null}
-                  <span className={styles.folder}>
-                    {item.isolated ? item.folder : t('challenge.notIsolated')}
+                  <span className={styles.folder} title={item.isolated ? item.folder : undefined}>
+                    {item.isolated
+                      ? item.folder?.split(/[\\/]/).filter(Boolean).pop()
+                      : t('challenge.notIsolated')}
                   </span>
                 </th>
                 <td>
