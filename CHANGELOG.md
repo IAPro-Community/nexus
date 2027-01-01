@@ -63,6 +63,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   colagem) e a resposta a uma pergunta usa a mesma tecla.
 - **Atenção:** se a pergunta já foi respondida no terminal, a resposta enviada
   pelo celular é recusada em vez de ser digitada por cima.
+- **Chat:** uma mensagem aceita pelo computador não é mais oferecida para
+  reenvio quando só a atualização da tela falha (evita executar duas vezes).
 - **Desktop:** a janela entra de novo sozinha quando a sessão vence ou o serviço
   reinicia, em vez de parar em "Sessão Expirada ou Não Autenticada".
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a

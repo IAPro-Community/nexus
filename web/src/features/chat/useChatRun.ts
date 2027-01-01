@@ -125,6 +125,9 @@ export function useChatRun({
       setUnsent(false);
       setPending(text);
       let prepared = false;
+      // Once the computer takes the message, nothing that fails afterwards may
+      // offer to send it again: a second send would run it twice.
+      let accepted = false;
       retryFiles.current = attachmentIds ?? null;
       try {
         const sessionId = await latest.current.ensureSession(text);
@@ -151,12 +154,17 @@ export function useChatRun({
             viaMaestro,
           },
         );
+        accepted = true;
         request.current = null;
         retryFiles.current = files;
         latest.current.onAccepted?.(files);
-        await latest.current.reload(sessionId);
+        // A failed reload must not stop following the run that did start.
+        const reloaded = await latest.current.reload(sessionId).then(
+          () => true,
+          () => false,
+        );
         if (!alive.current) return;
-        setPending('');
+        if (reloaded) setPending('');
         latest.current.onChanged();
         await follow(started, text);
       } catch (cause) {
@@ -164,8 +172,10 @@ export function useChatRun({
         // A 409 carries the turn already running here, started elsewhere.
         const other = (cause as { payload?: { active_run?: WorkspaceChatRunView } } | null)?.payload
           ?.active_run;
-        setRetryText(text);
-        setUnsent(!prepared);
+        if (!accepted) {
+          setRetryText(text);
+          setUnsent(!prepared);
+        }
         if ((cause as Error | null)?.name === 'AbortError') return;
         if (other) await follow(other, text);
         else setError(messageOf(cause));
