@@ -5112,6 +5112,8 @@ export const es = {
     hideEditor: 'Volver a escribir directamente',
     suggestions: 'Sugerencias para el borrador',
     voiceCapture: {
+      commandFailed: 'No se pudo ejecutar ese comando. Dígalo de nuevo.',
+      pauseExpired: 'La pausa superó dos minutos: se apagó el micrófono y se descartó el audio.',
       dictate: 'Dictar',
       dismiss: 'Cerrar el aviso',
       field: 'Dictar en este campo',

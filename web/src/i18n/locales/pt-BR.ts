@@ -5091,6 +5091,9 @@ export const ptBR = {
     hideEditor: 'Voltar à digitação direta',
     suggestions: 'Sugestões para o rascunho',
     voiceCapture: {
+      commandFailed: 'Não consegui executar esse comando. Diga de novo.',
+      pauseExpired:
+        'A pausa passou de dois minutos: o microfone foi desligado e o áudio, descartado.',
       dictate: 'Ditar',
       dismiss: 'Fechar o aviso',
       field: 'Ditar neste campo',

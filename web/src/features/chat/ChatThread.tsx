@@ -323,7 +323,7 @@ export const ChatThread: React.FC<{
           </>
         }
         emptyLabel={loading || loadError ? ' ' : t('workspaceChat.composerEmpty')}
-        composerTrailing={<ChatDictation runtime={runtime} disabled={leaving} />}
+        composerTrailing={<ChatDictation runtime={runtime} disabled={leaving || readOnly} />}
         composerLeading={
           <ChatControlsBar
             providers={providers}

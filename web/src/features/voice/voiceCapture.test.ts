@@ -124,6 +124,31 @@ describe('microphone lifecycle', () => {
     expect(release).toHaveBeenCalledOnce();
   });
 
+  it('leaves the paused time out of the duration', async () => {
+    setup();
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    Object.assign(Recorder.prototype, {
+      pause(this: { state: string }) {
+        this.state = 'paused';
+      },
+      resume(this: { state: string }) {
+        this.state = 'recording';
+      },
+    });
+    const session = await startVoiceCapture();
+    const at = (ms: number) => vi.mocked(performance.now).mockReturnValue(ms);
+    at(1000);
+    session.pause?.();
+    at(9000);
+    session.resume?.();
+    at(9500);
+    const result = session.stop();
+    Recorder.instance.dispatchEvent(new Event('stop'));
+    expect((await result).durationMs).toBe(1500);
+    delete (Recorder.prototype as { pause?: unknown }).pause;
+    delete (Recorder.prototype as { resume?: unknown }).resume;
+  });
+
   it('rejects an interrupted stop instead of leaving it pending', async () => {
     setup();
     const session = await startVoiceCapture();

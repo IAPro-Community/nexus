@@ -17,6 +17,9 @@ import {
 
 export type VoicePhase = 'idle' | 'requesting' | 'recording' | 'paused' | 'transcribing' | 'error';
 
+/** How long a paused microphone stays open before it is closed. */
+const PAUSE_LIMIT_MS = 120_000;
+
 type Attempt = {
   controller: AbortController;
   capture?: VoiceCaptureSession;
@@ -36,6 +39,8 @@ type Options = {
   disabled: boolean;
   onFeedback?: (message: string) => void;
   onTranscript: (text: string, result: VoiceTranscribeResult) => void | Promise<void>;
+  /** False once the button is no longer drawn: a hidden or minimised screen. */
+  isOnScreen: () => boolean;
 };
 
 export function useVoiceCapture({
@@ -44,6 +49,7 @@ export function useVoiceCapture({
   disabled,
   onFeedback,
   onTranscript,
+  isOnScreen,
 }: Options) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState<VoiceSettingsView | null>(cachedVoiceSettings);
@@ -54,10 +60,11 @@ export function useVoiceCapture({
   const [canPause, setCanPause] = useState(false);
   const active = useRef<Attempt | null>(null);
   const kept = useRef<Kept | null>(null);
-  const callbacks = useRef({ onFeedback, onTranscript });
+  const callbacks = useRef({ onFeedback, onTranscript, isOnScreen });
   useLayoutEffect(() => {
-    callbacks.current = { onFeedback, onTranscript };
-  }, [onFeedback, onTranscript]);
+    callbacks.current = { onFeedback, onTranscript, isOnScreen };
+  }, [onFeedback, onTranscript, isOnScreen]);
+  const hideRef = useRef(() => {});
 
   const report = useCallback((phase: VoicePhase, message: string) => {
     setState(phase);
@@ -127,6 +134,7 @@ export function useVoiceCapture({
     const tick = () => {
       const job = active.current;
       if (job?.since) setElapsedMs(job.recordedMs + Date.now() - job.since);
+      if (!callbacks.current.isOnScreen()) hideRef.current();
     };
     const id = window.setInterval(tick, 250);
     return () => window.clearInterval(id);
@@ -148,11 +156,11 @@ export function useVoiceCapture({
       if (active.current === job) report('idle', t('mobile.voiceCapture.done'));
     } catch (error) {
       if (active.current !== job) return;
-      keep({ form: audio.form, result });
-      report(
-        'error',
-        t(`mobile.voiceCapture.${result ? 'deliveryFailed' : voiceFailureKey(error)}`),
-      );
+      // A spoken command that was refused, or stopped halfway, must not run again.
+      const command = context === 'nexus' && result !== undefined;
+      if (!command) keep({ form: audio.form, result });
+      const cause = command ? 'commandFailed' : result ? 'deliveryFailed' : voiceFailureKey(error);
+      report('error', t(`mobile.voiceCapture.${cause}`));
     } finally {
       if (active.current === job) active.current = null;
     }
@@ -243,8 +251,13 @@ export function useVoiceCapture({
       job.recordedMs += Date.now() - job.since;
       job.since = undefined;
       setElapsedMs(job.recordedMs);
+      job.timer = window.setTimeout(() => {
+        discard();
+        report('error', t('mobile.voiceCapture.pauseExpired'));
+      }, PAUSE_LIMIT_MS);
       report('paused', t('mobile.voiceCapture.paused'));
     } else {
+      window.clearTimeout(job.timer);
       job.capture.resume?.();
       report('recording', t('mobile.voiceCapture.recording'));
       arm(job);
@@ -269,6 +282,16 @@ export function useVoiceCapture({
     discard();
     report('idle', '');
   };
+
+  // Nobody sees the microphone any more: stop listening, and send nothing.
+  useLayoutEffect(() => {
+    hideRef.current = () => {
+      const job = active.current;
+      if (!job?.since || job.finishing) return;
+      if (job.capture?.pause) togglePause();
+      else cancel();
+    };
+  });
 
   return {
     settings,

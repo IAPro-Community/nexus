@@ -241,6 +241,7 @@ describe('VoiceCaptureButton', () => {
     await render();
     await click();
     await click();
+    expect(button('retry')).toBeDefined();
     await press('discard');
     expect(button('retry')).toBeUndefined();
     await click();
@@ -291,5 +292,108 @@ describe('VoiceCaptureButton', () => {
     await press('dismiss');
     expect(host.textContent).not.toContain('mobile.voiceCapture.permission');
     expect(button('dismiss')).toBeUndefined();
+  });
+
+  const field = () =>
+    act(async () => {
+      root.render(<VoiceCaptureButton context="field" onTranscript={mocks.transcript} />);
+    });
+
+  it('does not leave a paused microphone open for ever', async () => {
+    mocks.start.mockResolvedValue({ ...capture, pause: vi.fn(), resume: vi.fn() });
+    await field();
+    await click();
+    await press('pause');
+    await pass(120_000);
+    expect(mocks.cancel).toHaveBeenCalledOnce();
+    expect(mocks.transcribe).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('mobile.voiceCapture.pauseExpired');
+  });
+
+  it('pauses when the button is no longer on screen', async () => {
+    const pause = vi.fn();
+    mocks.start.mockResolvedValue({ ...capture, pause, resume: vi.fn() });
+    await field();
+    await click();
+    let shown = true;
+    HTMLElement.prototype.checkVisibility = () => shown;
+    await pass(500);
+    expect(pause).not.toHaveBeenCalled();
+    shown = false;
+    await pass(500);
+    expect(pause).toHaveBeenCalledOnce();
+    delete (HTMLElement.prototype as Partial<HTMLElement>).checkVisibility;
+  });
+
+  it('cancels, without sending, a hidden recording that cannot pause', async () => {
+    await field();
+    await click();
+    HTMLElement.prototype.checkVisibility = () => false;
+    await pass(500);
+    expect(mocks.cancel).toHaveBeenCalledOnce();
+    expect(mocks.transcribe).not.toHaveBeenCalled();
+    delete (HTMLElement.prototype as Partial<HTMLElement>).checkVisibility;
+  });
+
+  it('keeps Escape from reaching a dialog around it', async () => {
+    const dialog = vi.fn();
+    const listen = (event: KeyboardEvent) => event.key === 'Escape' && dialog();
+    document.addEventListener('keydown', listen, { capture: true });
+    await field();
+    await click();
+    await act(async () => {
+      host
+        .querySelector('button')
+        ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    document.removeEventListener('keydown', listen, { capture: true });
+    expect(dialog).not.toHaveBeenCalled();
+    expect(mocks.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the keyboard focus on the microphone', async () => {
+    mocks.transcribe.mockReturnValueOnce(new Promise(() => {}));
+    await field();
+    await click();
+    await act(async () => host.querySelector('button')?.focus());
+    await click();
+    const main = host.querySelector('button');
+    expect(main?.disabled).toBe(false);
+    expect(main?.getAttribute('aria-disabled')).toBe('true');
+    const cancel = button('cancel') ?? [...host.querySelectorAll('button')].at(-1);
+    await act(async () => cancel?.click());
+    expect(document.activeElement).toBe(host.querySelector('button'));
+  });
+
+  it('does not offer to run a refused voice command again', async () => {
+    mocks.settings.mockResolvedValue({
+      enabled: true,
+      nexus_control_enabled: true,
+      providers: [{ enabled: true, configured: true }],
+    });
+    mocks.transcript.mockRejectedValue(new Error('unknown command'));
+    await act(async () => {
+      root.render(<VoiceCaptureButton context="nexus" onTranscript={mocks.transcript} />);
+    });
+    await click();
+    await click();
+    expect(button('retry')).toBeUndefined();
+    expect(host.textContent).toContain('mobile.voiceCapture.commandFailed');
+  });
+
+  it('draws the reason over the page, below a button near the top', async () => {
+    mocks.start.mockRejectedValue(new Error('no microphone'));
+    const box = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ top: 8, bottom: 36, left: 700, right: 730 } as DOMRect);
+    await field();
+    await click();
+    const notice = [...document.body.querySelectorAll('[aria-hidden="true"]')].find((node) =>
+      node.textContent?.includes('mobile.voiceCapture.captureFailed'),
+    );
+    expect(notice).toBeDefined();
+    expect(host.contains(notice ?? null)).toBe(false);
+    expect(notice?.getAttribute('data-side')).toBe('below');
+    box.mockRestore();
   });
 });

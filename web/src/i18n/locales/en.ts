@@ -5046,6 +5046,9 @@ export const en = {
     hideEditor: 'Return to direct typing',
     suggestions: 'Draft suggestions',
     voiceCapture: {
+      commandFailed: 'That command could not be run. Say it again.',
+      pauseExpired:
+        'The pause lasted over two minutes: the microphone was turned off and the audio discarded.',
       dictate: 'Dictate',
       dismiss: 'Close the notice',
       field: 'Dictate into this field',

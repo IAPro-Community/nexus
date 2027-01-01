@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { LoaderCircle, Mic, Pause, Play, RotateCcw, Square, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
 import { useVoiceCapture } from './useVoiceCapture';
 import { supportsVoiceCapture } from './voiceCapture';
 import type { VoiceTranscribeResult } from './voiceModel';
+import { VoiceNotice } from './VoiceNotice';
 import styles from './VoiceCaptureButton.module.scss';
 
 export { invalidateVoiceSettingsCache } from './voiceSettingsCache';
@@ -37,8 +38,34 @@ const EnabledVoiceCaptureButton: React.FC<VoiceCaptureButtonProps> = ({
   onTranscript,
 }) => {
   const { t } = useTranslation();
-  const voice = useVoiceCapture({ context, sessionKey, disabled, onFeedback, onTranscript });
-  const { settings, state, detail } = voice;
+  const [wrap, setWrap] = useState<HTMLSpanElement | null>(null);
+  const isOnScreen = useCallback(() => wrap?.checkVisibility?.() !== false, [wrap]);
+  const voice = useVoiceCapture({
+    context,
+    sessionKey,
+    disabled,
+    onFeedback,
+    onTranscript,
+    isOnScreen,
+  });
+  const { settings, state, detail, cancel } = voice;
+  const capturing = state === 'recording' || state === 'paused';
+  const busy = state === 'transcribing' || state === 'requesting';
+  const cancellable = capturing || busy;
+
+  // A dialog around the button listens for Escape on the document and would
+  // close before the recording was cancelled.
+  useEffect(() => {
+    if (!cancellable || !wrap) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !wrap.contains(event.target as Node)) return;
+      event.stopPropagation();
+      event.preventDefault();
+      cancel();
+    };
+    window.addEventListener('keydown', escape, true);
+    return () => window.removeEventListener('keydown', escape, true);
+  }, [cancellable, cancel, wrap]);
 
   if (
     !settings?.enabled ||
@@ -52,9 +79,6 @@ const EnabledVoiceCaptureButton: React.FC<VoiceCaptureButtonProps> = ({
       ? t('mobile.voiceCapture.provider')
       : '';
 
-  const capturing = state === 'recording' || state === 'paused';
-  const busy = state === 'transcribing' || state === 'requesting';
-  const cancellable = capturing || busy;
   const label = capturing
     ? t('mobile.voiceCapture.stop')
     : busy
@@ -65,16 +89,18 @@ const EnabledVoiceCaptureButton: React.FC<VoiceCaptureButtonProps> = ({
       {icon}
     </button>
   );
+  // These buttons leave the screen once used: the focus goes back to the microphone.
+  const leaving = (name: string, action: () => void, icon: React.ReactNode) =>
+    control(
+      name,
+      () => {
+        wrap?.querySelector('button')?.focus();
+        action();
+      },
+      icon,
+    );
   return (
-    <span
-      className={`${styles.wrap} ${className}`}
-      onKeyDown={(event) => {
-        if (cancellable && event.key === 'Escape') {
-          event.stopPropagation();
-          voice.cancel();
-        }
-      }}
-    >
+    <span ref={setWrap} className={`${styles.wrap} ${className}`}>
       <button
         type="button"
         className={styles.button}
@@ -82,8 +108,11 @@ const EnabledVoiceCaptureButton: React.FC<VoiceCaptureButtonProps> = ({
         aria-label={label}
         title={detail || label}
         aria-pressed={capturing}
-        disabled={disabled || busy}
-        onClick={() => void (capturing ? voice.finish() : voice.start(unavailable))}
+        disabled={disabled}
+        aria-disabled={busy || undefined}
+        onClick={() => {
+          if (!busy) void (capturing ? voice.finish() : voice.start(unavailable));
+        }}
       >
         {busy ? (
           <LoaderCircle size={14} className={styles.spin} />
@@ -113,9 +142,9 @@ const EnabledVoiceCaptureButton: React.FC<VoiceCaptureButtonProps> = ({
           ? control(t('mobile.voiceCapture.resume'), voice.togglePause, <Play size={14} />)
           : control(t('mobile.voiceCapture.pause'), voice.togglePause, <Pause size={14} />))}
       {voice.canRetry &&
-        control(t('mobile.voiceCapture.retry'), () => void voice.retry(), <RotateCcw size={14} />)}
+        leaving(t('mobile.voiceCapture.retry'), () => void voice.retry(), <RotateCcw size={14} />)}
       {cancellable &&
-        control(
+        leaving(
           state === 'transcribing'
             ? t('mobile.cancelTranscription')
             : t('mobile.voiceCapture.cancel'),
@@ -124,21 +153,18 @@ const EnabledVoiceCaptureButton: React.FC<VoiceCaptureButtonProps> = ({
         )}
       {voice.canRetry &&
         !cancellable &&
-        control(t('mobile.voiceCapture.discard'), voice.cancel, <X size={14} />)}
+        leaving(t('mobile.voiceCapture.discard'), voice.cancel, <X size={14} />)}
       {!onFeedback &&
         !voice.canRetry &&
         state === 'error' &&
-        control(t('mobile.voiceCapture.dismiss'), voice.dismiss, <X size={14} />)}
+        leaving(t('mobile.voiceCapture.dismiss'), voice.dismiss, <X size={14} />)}
       {/* Without someone else showing it, a failure has to be readable here. */}
       {!onFeedback && (
-        <span
-          className={state === 'error' ? styles.failure : styles.srStatus}
-          role="status"
-          aria-live="polite"
-        >
+        <span className={styles.srStatus} role="status" aria-live="polite">
           {detail}
         </span>
       )}
+      {!onFeedback && state === 'error' && wrap && <VoiceNotice anchor={wrap} text={detail} />}
     </span>
   );
 };

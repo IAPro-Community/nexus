@@ -21,7 +21,7 @@
   cursor: pointer;
 }
 
-.button:hover:not(:disabled) {
+.button:hover:not(:disabled, [aria-disabled='true']) {
   border-color: var(--nx-accent);
   color: var(--nx-text);
   background: var(--nx-surface-hover);
@@ -32,7 +32,8 @@
   outline-offset: 2px;
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled='true'] {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -59,12 +60,11 @@
   color: var(--nx-text-soft);
 }
 
-// Floats over the button so a long reason never squeezes the field beside it.
+// Floats over the page so a long reason never squeezes the field beside it.
 .failure {
-  position: absolute;
-  z-index: 2;
-  right: 0;
-  bottom: calc(100% + var(--nx-space-1));
+  position: fixed;
+  z-index: var(--nx-z-contextmenu);
+  margin-block: var(--nx-space-1);
   width: max-content;
   max-width: min(32ch, 70vw);
   padding: var(--nx-space-1) var(--nx-space-2);
