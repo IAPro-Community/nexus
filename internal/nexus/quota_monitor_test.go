@@ -426,3 +426,16 @@ func TestQuotaDropMonitor_WarnsOncePerCauseWithTheRealNumber(t *testing.T) {
 		}
 	}
 }
+
+func TestEachProviderBlockWarnsOnce(t *testing.T) {
+	account := func(blocked bool) ProviderAccount {
+		return ProviderAccount{Provider: "codex", Profile: "x", RateLimited: blocked, QuotaRemaining: .6, QuotaTotal: 1,
+			QuotaView: &quota.QuotaView{Status: "LIVE", ModelGroups: []quota.ModelGroup{{Key: "codex", Windows: []quota.Window{{Kind: "weekly", Status: "LIVE", Remaining: 60}}}}}}
+	}
+	m := NewQuotaDropMonitor(&notify.Recorder{}, events.NewBus(10), .30, .05)
+	for i, step := range []struct{ blocked, warns bool }{{true, true}, {true, false}, {false, false}, {true, true}, {true, false}} {
+		if got := m.CheckAccount(account(step.blocked)) != nil; got != step.warns {
+			t.Fatalf("reading %d (blocked %v) warned = %v", i, step.blocked, got)
+		}
+	}
+}

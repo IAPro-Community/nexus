@@ -191,6 +191,9 @@ func (m *QuotaDropMonitor) CheckAccountWithPool(acc ProviderAccount, pool []Prov
 			}
 		}
 	}
+	if !acc.RateLimited {
+		m.forgetBlock(acc)
+	}
 	// Preserve compatibility with callers that only provide the aggregate
 	// account fields, while all real QuotaView windows use independent keys.
 	// With windows, it only serves a provider block that no window explains.
@@ -200,6 +203,19 @@ func (m *QuotaDropMonitor) CheckAccountWithPool(acc ProviderAccount, pool []Prov
 		return m.checkWindow(acc, window.group, window.toWindow(), displayName, pool)
 	}
 	return nil
+}
+
+// forgetBlock lets the next provider block warn again once this one has ended.
+// Accounts with measured windows do not go through the reading that rearms it.
+func (m *QuotaDropMonitor) forgetBlock(acc ProviderAccount) {
+	key := fmt.Sprintf("%s:%s:%s", accountKey(acc), accountWindow, accountWindow)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if st := m.states[key]; st != nil && st.Exhausted && acc.QuotaRemaining > 0 {
+		st.Exhausted = false
+		st.LastNotifiedRatio = 1
+		m.persistLocked()
+	}
 }
 
 func isTrustworthyQuotaStatus(status string) bool {
