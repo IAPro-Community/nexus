@@ -64,6 +64,11 @@ depois de um teste que falhava e passou a passar.
 | A1 | `docs:capture` deixa um terminal rodando ao terminar | Pendente; é o roteiro, não o produto |
 | Q1 | `PhoneTerminalScreen.test.tsx` falha às vezes com a máquina carregada | Pendente; passa isolado (17/17) |
 | Q2 | `ChatControls.test.tsx` estoura o tempo com a máquina muito carregada (passa sozinho) | Registrado |
+| C4 | Chat no modo autônomo: a resposta do Codex era o registro inteiro do terminal, com instruções internas e códigos de cor | Corrigido; visto e reprovado com o Codex real (REAL E2E PASS) |
+| C5 | Chat no modo autônomo: a prévia aprovava contas que falhavam no envio (Claude, OpenCode, agy), e o modo Seguro indicava esse modo | Corrigido; a recusa vem antes do envio, com teste |
+| X1 | Cartão com respostas prontas mandava "abrir o terminal para responder" | Corrigido; teste |
+| X2 | Etiquetas dos avisos com contraste baixo em Nord e Solarized Light; terminal do celular sem acesso por teclado | Corrigido; 20 temas sem achado grave |
+| X3 | Terminal iniciado no celular ou por linha de comando não aparecia na tela Terminais | Lista na tela vazia, com botão para abrir; com janelas já abertas, segue só em Sessões |
 | Q3 | Primeiro uso: "Escolha a IA" não apareceu em 30 s no CI de `8d55fc39` e em 1 de 4 execuções locais, sob carga | Sem causa achada; acompanhar no CI |
 
 ## Jornadas
@@ -297,3 +302,53 @@ Somente leitura. Achados, todos corrigidos com teste:
 | Mudar o escopo descartava as notas juntadas | PASS |
 | Comentários iniciados por `-- ` ou `++ ` deslocavam a numeração | PASS |
 | Falha ao ler versões aparecia como falha de instalação do Maestro | PASS |
+
+## Etapa 8: jornadas, medidas e acessibilidade
+
+### Jornadas no CI
+
+`web/scripts/e2e-journeys.mjs` reúne os roteiros que usam a aplicação como uma
+pessoa; o CI roda a lista em duas partes e a publicação exige as duas. O acesso
+remoto fica manual, porque abre um túnel público.
+
+| Momento difícil | Resultado |
+|---|---|
+| Dois aparelhos respondem a mesma pergunta juntos | REAL E2E PASS: uma resposta chega ao agente, a outra é recusada |
+| Resposta do computador perdida depois do envio | PASS: duas tentativas, uma mensagem e uma resposta |
+| Sessão expirada | PASS: a tela diz que a sessão acabou |
+| Computador dorme 45 s com terminal aberto | PASS: processos suspensos e retomados; a linha chega uma vez |
+| Aparelho só de leitura | Servidor coberto pela suíte Go; tela simulada; REAL E2E PASS no roteiro com túnel |
+| Troca de endereço do túnel | SIMULATED PASS (teste de tela); troca real com aparelho: NOT TESTED |
+
+### Medidas
+
+Três rodadas alternadas, mesma máquina, comparando `8d55fc39` (medida inicial)
+com o código atual. Diferenças dentro do ruído; nada foi otimizado.
+
+| Medida | Inicial | Atual |
+|---|---|---|
+| Servidor pronto | 265 a 281 ms | 272 a 299 ms |
+| Abrir Terminais | 988 a 1026 ms | 1027 a 1039 ms |
+| Abrir o início no celular | 994 a 1026 ms | 1000 a 1029 ms |
+| Tecla até o terminal (p95) | 3,1 a 3,4 ms | 2,9 a 3,4 ms |
+| CPU do servidor parado | até 0,07 % | até 0,07 % |
+| Memória do servidor | 55 a 66 MB | 62 a 67 MB |
+| Pacote web no programa | 5.576 KB | 5.595 KB |
+
+### Acessibilidade
+
+`web/scripts/e2e-accessibility.mjs` percorre nove telas nos 20 temas, em
+computador e celular, com axe, movimento reduzido e zoom de 200%. Depois das
+correções X2 não há achado grave ou crítico, movimento contínuo nem rolagem
+lateral. Leitor de tela e aparelho físico: NOT TESTED.
+
+### IA real pelo chat
+
+| Conta | Modo Seguro | Modo autônomo |
+|---|---|---|
+| Codex | responde (etapa 5) | REAL E2E PASS, resposta limpa |
+| Claude | responde (etapa 5) | recusa antes de enviar |
+| OpenCode, agy | recusam antes de enviar | recusam antes de enviar |
+
+OpenCode e agy só funcionam pelo terminal; no chat, apenas com um modelo
+servido neste computador.
