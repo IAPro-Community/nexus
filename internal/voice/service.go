@@ -103,7 +103,15 @@ func (s *Service) UpdateSettings(update SettingsUpdate) (SettingsView, error) {
 	return s.Settings()
 }
 
+// Transcribe turns one recording into one line of text: engines break it at
+// every pause, and a terminal refuses the breaks.
 func (s *Service) Transcribe(ctx context.Context, input TranscribeRequest) (TranscribeResult, error) {
+	result, err := s.transcribe(ctx, input)
+	result.Text = strings.Join(strings.Fields(result.Text), " ")
+	return result, err
+}
+
+func (s *Service) transcribe(ctx context.Context, input TranscribeRequest) (TranscribeResult, error) {
 	if len(input.Audio) == 0 {
 		return TranscribeResult{}, &TranscriptionError{Message: "audio is empty"}
 	}
@@ -126,7 +134,7 @@ func (s *Service) Transcribe(ctx context.Context, input TranscribeRequest) (Tran
 	}
 
 	// With the model installed, audio never leaves the computer, not even when it fails.
-	if s.local != nil && s.local.Ready() {
+	if s.local != nil && s.local.Installed() {
 		return s.transcribeLocal(ctx, input)
 	}
 

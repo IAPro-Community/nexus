@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/voice"
 )
@@ -77,6 +78,9 @@ func (h *NexusHandler) handleVoiceTranscribe(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxVoiceUploadBytes)
+	// The server's general read timeout is meant for small requests; a recording
+	// from a phone on a slow network takes longer.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(5 * time.Minute))
 	if err := r.ParseMultipartForm(maxVoiceUploadBytes); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid or oversized voice upload")
 		return

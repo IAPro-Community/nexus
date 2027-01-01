@@ -31,7 +31,16 @@ export function uploadChatAttachment(
   projectId: string,
   sessionId: string,
   file: File,
-  { onProgress, signal }: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
+  {
+    onProgress,
+    signal,
+    transcriptionAudio,
+  }: {
+    onProgress?: (fraction: number) => void;
+    signal?: AbortSignal;
+    /** A WAV of an audio file, read by the server and not kept. */
+    transcriptionAudio?: Blob;
+  } = {},
 ): Promise<ChatAttachment> {
   return new Promise((resolve, reject) => {
     const aborted = () => new DOMException('Aborted', 'AbortError');
@@ -66,6 +75,9 @@ export function uploadChatAttachment(
     signal?.addEventListener('abort', abort);
     const form = new FormData();
     form.append('file', file);
+    if (transcriptionAudio) {
+      form.append('transcription_audio', transcriptionAudio, 'transcription.wav');
+    }
     http.send(form);
   });
 }

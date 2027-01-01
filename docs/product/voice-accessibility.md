@@ -72,8 +72,11 @@ Voz**, no próprio computador, a pessoa confirma o download do `ggml-small.bin`
 
 - Com o modelo instalado, o áudio não é enviado a nenhum serviço, nem quando a
   transcrição local falha. Remover o modelo volta aos serviços configurados.
-- O programa escuta só em `127.0.0.1`, inicia quando há ditado, usa cerca de
-  750 MB de memória e encerra após cinco minutos sem uso.
+- O programa não abre porta de rede: conversa com o Nexus por um socket numa
+  pasta que só a própria conta do computador acessa. Inicia quando há ditado,
+  usa cerca de 750 MB de memória e encerra após cinco minutos sem uso.
+- Anexo de áudio no Chat é guardado como foi enviado; a cópia em WAV serve só
+  para a transcrição. Acima de cerca de 13 minutos ele não é transcrito aqui.
 - Precisa de processador x86-64 com AVX2.
 - Medido em português do Brasil (FLEURS, 30 amostras de fala lida): 6,9% das
   palavras erradas. Não representa ruído nem termos de programação.

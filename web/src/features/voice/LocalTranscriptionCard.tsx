@@ -6,9 +6,14 @@ import { isLoopbackHostname } from '../../lib/networkHost';
 import { nexus } from '../../nexus/api';
 import { SettingsCard } from '../../shared/SettingsCard';
 import type { LocalTranscription } from './voiceModel';
+import { invalidateVoiceSettingsCache } from './voiceSettingsCache';
 import styles from './VoiceSettings.module.scss';
 
 const megabytes = (bytes: number) => Math.round(bytes / 1_000_000);
+const announce = () => {
+  invalidateVoiceSettingsCache();
+  window.dispatchEvent(new CustomEvent('nexus:voice-settings'));
+};
 
 /** Installs and removes the model that transcribes on this computer. */
 export const LocalTranscriptionCard: React.FC<{
@@ -20,7 +25,9 @@ export const LocalTranscriptionCard: React.FC<{
   const [asking, setAsking] = useState<'install' | 'remove' | null>(null);
   const [error, setError] = useState('');
   const downloading = local?.state === 'downloading';
-  const inUse = local?.state === 'ready';
+  const damaged = local?.state === 'damaged';
+  // A model that is there keeps audio here, even one that needs repair.
+  const inUse = local?.state === 'ready' || damaged;
 
   useEffect(() => onInUse?.(inUse), [inUse, onInUse]);
 
@@ -31,9 +38,7 @@ export const LocalTranscriptionCard: React.FC<{
         (settings) => {
           setLocal(settings.local);
           // The microphones learn that the computer transcribes now.
-          if (settings.local?.state === 'ready') {
-            window.dispatchEvent(new CustomEvent('nexus:voice-settings'));
-          }
+          if (settings.local?.state === 'ready') announce();
         },
         () => {}, // the next reading, a second later, tries again
       );
@@ -41,14 +46,14 @@ export const LocalTranscriptionCard: React.FC<{
     return () => window.clearInterval(id);
   }, [downloading]);
 
-  if (!local?.available) return null;
+  if (!local || (!local.available && !inUse)) return null;
 
   const run = async (action: () => Promise<LocalTranscription>) => {
     setAsking(null);
     setError('');
     try {
       setLocal(await action());
-      window.dispatchEvent(new CustomEvent('nexus:voice-settings'));
+      announce();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     }
@@ -60,7 +65,7 @@ export const LocalTranscriptionCard: React.FC<{
   return (
     <div data-tour="voice-local">
       <SettingsCard title={t('voice.local.title')} hint={t('voice.local.hint', { size })}>
-        {inUse ? (
+        {local.state === 'ready' && local.available ? (
           <p className={styles.localState}>
             <Badge tone="success">{t('voice.local.inUse')}</Badge> {t('voice.local.private')}
           </p>
@@ -77,26 +82,40 @@ export const LocalTranscriptionCard: React.FC<{
             </span>
           </div>
         ) : null}
+        {damaged ? (
+          <InlineAlert tone="danger" title={t('voice.local.damaged')}>
+            {local.error}
+          </InlineAlert>
+        ) : null}
+        {!local.available ? (
+          <InlineAlert tone="warning">{t('voice.local.programMissing')}</InlineAlert>
+        ) : null}
         {local.state === 'failed' ? (
           <InlineAlert tone="danger" title={t('voice.local.failed')}>
             {local.error}
           </InlineAlert>
         ) : null}
         {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
-        <div>
+        <div className={styles.localActions}>
           {!here ? (
             <p>{t('voice.local.onlyHere')}</p>
-          ) : local.state === 'ready' || downloading ? (
-            <Button
-              onClick={() => (downloading ? void run(nexus.removeLocalVoice) : setAsking('remove'))}
-            >
-              <Trash2 size={14} aria-hidden="true" />{' '}
-              {t(downloading ? 'common.cancel' : 'voice.local.remove')}
+          ) : downloading ? (
+            <Button onClick={() => void run(nexus.removeLocalVoice)}>
+              <Trash2 size={14} aria-hidden="true" /> {t('common.cancel')}
             </Button>
           ) : (
-            <Button tone="brand" onClick={() => setAsking('install')}>
-              <Download size={14} aria-hidden="true" /> {t('voice.local.install')}
-            </Button>
+            <>
+              {local.state !== 'ready' && local.available ? (
+                <Button tone="brand" onClick={() => setAsking('install')}>
+                  <Download size={14} aria-hidden="true" /> {t('voice.local.install')}
+                </Button>
+              ) : null}
+              {inUse ? (
+                <Button onClick={() => setAsking('remove')}>
+                  <Trash2 size={14} aria-hidden="true" /> {t('voice.local.remove')}
+                </Button>
+              ) : null}
+            </>
           )}
         </div>
         <ConfirmDialog

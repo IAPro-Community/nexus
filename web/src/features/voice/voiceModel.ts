@@ -32,7 +32,7 @@ export type VoiceProviderView = {
 export type LocalTranscription = {
   /** This installation carries the transcription program. */
   available: boolean;
-  state: 'absent' | 'downloading' | 'ready' | 'failed';
+  state: 'absent' | 'downloading' | 'ready' | 'failed' | 'damaged';
   model_bytes: number;
   downloaded_bytes: number;
   error?: string;

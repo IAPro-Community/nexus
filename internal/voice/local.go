@@ -22,6 +22,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sys/cpu"
+
 	coreconfig "github.com/IAPro-Community/nexus/internal/core/config"
 )
 
@@ -33,6 +35,8 @@ const (
 	LocalDownloading = "downloading"
 	LocalReady       = "ready"
 	LocalFailed      = "failed"
+	// LocalDamaged is a model file that is there and is not the expected one.
+	LocalDamaged = "damaged"
 )
 
 // LocalModel is a model file fixed by version, size and hash.
@@ -76,11 +80,14 @@ type LocalEngine struct {
 
 	mu      sync.Mutex
 	cancel  context.CancelFunc // of the download in progress
+	done    chan struct{}      // closed when that download is over
 	failure string
 	process *exec.Cmd
 	exited  chan struct{}
-	address string
+	folder  string // private folder of the socket
+	client  *http.Client
 	idle    *time.Timer
+	closed  bool
 }
 
 // NewLocalEngine uses the program shipped beside Nexus and the fixed model.
@@ -101,10 +108,15 @@ func shippedEngine() string {
 		}
 		path = filepath.Join(filepath.Dir(self), name)
 	}
-	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() || !processorCanRunIt() {
 		return ""
 	}
 	return path
+}
+
+// The shipped program is built for AVX2 (scripts/build-whisper.sh).
+var processorCanRunIt = func() bool {
+	return runtime.GOARCH != "amd64" || (cpu.X86.HasAVX2 && cpu.X86.HasFMA && cpu.X86.HasBMI2)
 }
 
 func localDir() (string, error) {
@@ -123,7 +135,18 @@ func (e *LocalEngine) modelPath() (string, error) {
 	return filepath.Join(dir, e.Model.Name), nil
 }
 
-// Ready says that the model was installed. Its hash was checked when it arrived.
+// Installed says that a model file is there. From then on audio stays here,
+// even if the file turns out to be damaged.
+func (e *LocalEngine) Installed() bool {
+	path, err := e.modelPath()
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(path)
+	return err == nil
+}
+
+// Ready says that the model is whole. Its hash was checked when it arrived.
 func (e *LocalEngine) Ready() bool {
 	path, err := e.modelPath()
 	if err != nil {
@@ -143,6 +166,8 @@ func (e *LocalEngine) View() LocalView {
 		view.State, view.DownloadedBytes = LocalDownloading, e.downloaded.Load()
 	case e.Ready():
 		view.State, view.DownloadedBytes = LocalReady, e.Model.Bytes
+	case e.Installed():
+		view.State, view.Error = LocalDamaged, failure
 	case failure != "":
 		view.State, view.Error = LocalFailed, failure
 	}
@@ -163,13 +188,20 @@ func (e *LocalEngine) Install() error {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.cancel != nil || e.Ready() {
+	if e.closed || e.cancel != nil || e.Ready() {
 		return nil
 	}
+	// What a download left when Nexus stopped in the middle of it.
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "model-*.part"))
+	for _, part := range left {
+		_ = os.Remove(part)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	e.cancel, e.failure = cancel, ""
+	done := make(chan struct{})
+	e.cancel, e.done, e.failure = cancel, done, ""
 	e.downloaded.Store(0)
 	go func() {
+		defer close(done)
 		err := e.download(ctx, path)
 		e.mu.Lock()
 		defer e.mu.Unlock()
@@ -231,12 +263,17 @@ func (e *LocalEngine) download(ctx context.Context, path string) (err error) {
 // Remove cancels a download, stops the program and deletes the model.
 func (e *LocalEngine) Remove() error {
 	e.mu.Lock()
-	if e.cancel != nil {
-		e.cancel()
-	}
+	cancel, done := e.cancel, e.done
 	e.failure = ""
 	e.mu.Unlock()
-	e.Close()
+	if cancel != nil {
+		cancel()
+		<-done
+	}
+	e.stop() // ends a transcription in progress
+	e.busy.Lock()
+	defer e.busy.Unlock()
+	e.stop() // and one that started meanwhile
 	path, err := e.modelPath()
 	if err != nil {
 		return err
@@ -247,8 +284,19 @@ func (e *LocalEngine) Remove() error {
 	return nil
 }
 
-// Close stops the program, if it is running.
+// Close stops the program for good: Nexus is shutting down.
 func (e *LocalEngine) Close() {
+	e.mu.Lock()
+	e.closed = true
+	if e.cancel != nil {
+		e.cancel()
+	}
+	e.mu.Unlock()
+	e.stop()
+}
+
+// stop ends the program, if it is running.
+func (e *LocalEngine) stop() {
 	e.mu.Lock()
 	process, exited := e.process, e.exited
 	e.process = nil
@@ -268,7 +316,7 @@ func (e *LocalEngine) Close() {
 func (e *LocalEngine) Transcribe(ctx context.Context, audio []byte, language string) (string, error) {
 	e.busy.Lock()
 	defer e.busy.Unlock()
-	address, err := e.start(ctx)
+	client, err := e.start(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -290,12 +338,12 @@ func (e *LocalEngine) Transcribe(ctx context.Context, audio []byte, language str
 	if err := form.Close(); err != nil {
 		return "", err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, address+"/inference", &body)
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, engineURL+"/inference", &body)
 	if err != nil {
 		return "", err
 	}
 	request.Header.Set("Content-Type", form.FormDataContentType())
-	response, err := loopback.Do(request)
+	response, err := client.Do(request)
 	if err != nil {
 		return "", err
 	}
@@ -313,8 +361,31 @@ func (e *LocalEngine) Transcribe(ctx context.Context, audio []byte, language str
 	return strings.TrimSpace(answer.Text), nil
 }
 
-// The engine is on this computer: a proxy set for the web must not see the audio.
-var loopback = &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{Proxy: nil}}
+// The name in the address means nothing: every request goes to the socket.
+const engineURL = "http://engine"
+
+// socketClient talks to the engine through its socket, with no proxy in the way.
+func socketClient(socket string) *http.Client {
+	return &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+		},
+	}}
+}
+
+// socketFolder is created for this person alone, so that no other account of the
+// computer can stand in for the engine or give it orders. A socket path has
+// little room, hence the short places.
+func socketFolder() (string, error) {
+	base := os.Getenv("XDG_RUNTIME_DIR")
+	if base == "" || len(base) > 60 {
+		base = os.TempDir()
+	}
+	if len(base) > 60 {
+		base = "/tmp"
+	}
+	return os.MkdirTemp(base, "nexus-voice-")
+}
 
 // rest stops the program after a while without use, to give the memory back.
 func (e *LocalEngine) rest() {
@@ -332,12 +403,18 @@ func (e *LocalEngine) rest() {
 			return
 		}
 		defer e.busy.Unlock()
-		e.Close()
+		e.stop()
 	})
 }
 
-func (e *LocalEngine) start(ctx context.Context) (string, error) {
+var errEngineClosed = errors.New("the local engine was closed")
+
+func (e *LocalEngine) start(ctx context.Context) (*http.Client, error) {
 	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return nil, errEngineClosed
+	}
 	if e.idle != nil {
 		e.idle.Stop()
 	}
@@ -346,28 +423,27 @@ func (e *LocalEngine) start(ctx context.Context) (string, error) {
 		case <-e.exited:
 			e.process = nil
 		default:
-			address := e.address
+			client := e.client
 			e.mu.Unlock()
-			return address, nil
+			return client, nil
 		}
 	}
 	e.mu.Unlock()
 
 	binary := e.Binary()
 	if binary == "" {
-		return "", errors.New("the local transcription program is missing")
+		return nil, errors.New("the local transcription program is missing")
 	}
 	model, err := e.modelPath()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	folder, err := socketFolder()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	port := listener.Addr().(*net.TCPAddr).Port
-	_ = listener.Close()
-	command := exec.Command(binary, "-m", model, "--host", "127.0.0.1", "--port", strconv.Itoa(port), // #nosec G204 -- the program shipped with Nexus.
+	socket := filepath.Join(folder, "engine.sock")
+	command := exec.Command(binary, "-m", model, "--host", socket, // #nosec G204 -- the program shipped with Nexus.
 		"-t", strconv.Itoa(min(4, runtime.NumCPU())))
 	dieWithNexus(command)
 	started, exited := make(chan error, 1), make(chan struct{})
@@ -380,32 +456,39 @@ func (e *LocalEngine) start(ctx context.Context) (string, error) {
 		if err == nil {
 			_ = command.Wait()
 		}
+		_ = os.RemoveAll(folder)
 		close(exited)
 	}()
 	if err := <-started; err != nil {
-		return "", fmt.Errorf("the local engine did not start: %w", err)
+		<-exited
+		return nil, fmt.Errorf("the local engine did not start: %w", err)
 	}
-	address := "http://127.0.0.1:" + strconv.Itoa(port)
+	client := socketClient(socket)
 	e.mu.Lock()
-	e.process, e.exited, e.address = command, exited, address
+	e.process, e.exited, e.folder, e.client = command, exited, folder, client
+	closed := e.closed
 	e.mu.Unlock()
-	if err := waitListening(ctx, address, exited); err != nil {
-		e.Close()
-		return "", err
+	if closed { // closed while the program was starting
+		e.stop()
+		return nil, errEngineClosed
 	}
-	return address, nil
+	if err := waitListening(ctx, client, exited); err != nil {
+		e.stop()
+		return nil, err
+	}
+	return client, nil
 }
 
 // waitListening returns once the model is loaded and the program answers.
-func waitListening(ctx context.Context, address string, exited <-chan struct{}) error {
+func waitListening(ctx context.Context, client *http.Client, exited <-chan struct{}) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	for {
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, address+"/", nil)
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, engineURL+"/", nil)
 		if err != nil {
 			return err
 		}
-		if response, err := loopback.Do(request); err == nil {
+		if response, err := client.Do(request); err == nil {
 			_ = response.Body.Close()
 			return nil
 		}
@@ -425,8 +508,11 @@ func (s *Service) transcribeLocal(ctx context.Context, input TranscribeRequest) 
 			{ProviderID: LocalProviderID, Provider: LocalProviderID, Status: status, Message: message},
 		}}
 	}
+	if !s.local.Ready() {
+		return refused(StatusInvalidRequest, "the installed model is damaged: remove it or download it again")
+	}
 	if len(input.Audio) < 12 || string(input.Audio[:4]) != "RIFF" || string(input.Audio[8:12]) != "WAVE" {
-		return refused(StatusInvalidRequest, "transcription on this computer reads WAV audio")
+		return refused(StatusInvalidRequest, "transcription on this computer reads WAV audio of up to 13 minutes")
 	}
 	text, err := s.local.Transcribe(ctx, input.Audio, input.Language)
 	if err != nil {

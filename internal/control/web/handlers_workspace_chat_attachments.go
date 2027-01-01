@@ -23,8 +23,9 @@ import (
 )
 
 const (
-	chatAttachmentMaxAudioBytes   = 25 << 20
-	chatAttachmentMaxRequestBytes = chatAttachmentMaxAudioBytes + (1 << 20)
+	chatAttachmentMaxAudioBytes = 25 << 20
+	// The file, plus the WAV a screen may send only to be transcribed.
+	chatAttachmentMaxRequestBytes = 2*chatAttachmentMaxAudioBytes + (1 << 20)
 	chatAttachmentMaxPerMessage   = 10
 	chatAttachmentMaxPerSession   = 50
 	chatAttachmentMaxSessionBytes = 128 << 20
@@ -203,7 +204,11 @@ func (h *NexusHandler) uploadChatAttachment(w http.ResponseWriter, r *http.Reque
 	}
 	out := chatAttachmentUpload{}
 	if kind == store.WorkspaceChatAttachmentAudio {
-		in.Transcript, in.Transcriber, out.TranscriptError = h.transcribeChatAudio(r.Context(), in, payload)
+		heard, name, heardType := payload, in.StorageName, in.MimeType
+		if wav := transcriptionAudio(r); wav != nil {
+			heard, name, heardType = wav, in.ID+".wav", "audio/wav"
+		}
+		in.Transcript, in.Transcriber, out.TranscriptError = h.transcribeChatAudio(r.Context(), name, heardType, heard)
 	}
 	if r.Context().Err() != nil {
 		// The person stopped the upload: nothing of it stays behind.
@@ -245,9 +250,24 @@ func writeChatAttachment(in store.WorkspaceChatAttachment, payload []byte) (stri
 	return path, nil
 }
 
+// transcriptionAudio is the WAV a screen made of the attached audio for the
+// engine of this computer, which reads nothing else. It is never stored.
+func transcriptionAudio(r *http.Request) []byte {
+	file, _, err := r.FormFile("transcription_audio")
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	audio, err := io.ReadAll(io.LimitReader(file, chatAttachmentMaxAudioBytes+1))
+	if err != nil || len(audio) == 0 || len(audio) > chatAttachmentMaxAudioBytes {
+		return nil
+	}
+	return audio
+}
+
 // transcribeChatAudio uses the voice service the person set up, if any. The
 // audio is kept either way.
-func (h *NexusHandler) transcribeChatAudio(ctx context.Context, in store.WorkspaceChatAttachment, audio []byte) (text, transcriber, problem string) {
+func (h *NexusHandler) transcribeChatAudio(ctx context.Context, name, mimeType string, audio []byte) (text, transcriber, problem string) {
 	if h.voice == nil || !optionalFeatureEnabled(featureVoiceActions) {
 		return "", "", ""
 	}
@@ -256,7 +276,7 @@ func (h *NexusHandler) transcribeChatAudio(ctx context.Context, in store.Workspa
 		return "", "", ""
 	}
 	result, err := h.voice.Transcribe(ctx, voice.TranscribeRequest{
-		Audio: audio, Filename: in.StorageName, MIMEType: in.MimeType, Language: settings.Language,
+		Audio: audio, Filename: name, MIMEType: mimeType, Language: settings.Language,
 	})
 	if err != nil {
 		return "", "", "the audio could not be transcribed"

@@ -31,3 +31,15 @@ export const invalidateVoiceSettingsCache = () => {
   cached = null;
   pending = null;
 };
+
+/**
+ * For a recording about to be sent. Where this computer could transcribe and did
+ * not yet, the settings are read again: the model may have arrived since, from
+ * this screen or from another.
+ */
+export async function voiceSettingsForAudio() {
+  const settings = await loadVoiceSettings();
+  if (!settings.local?.available || settings.local.state === 'ready') return settings;
+  invalidateVoiceSettingsCache();
+  return loadVoiceSettings();
+}

@@ -84,6 +84,7 @@ jobs:
           cp cmd/nexus-desktop/build/bin/nexus-desktop cmd/nexus-hud/build/bin/nexus-hud \
             internal/desktop/assets/brand/nexus-icon-256.png internal/desktop/assets/brand/nex-hud-icon-256.png \
             .release-native/
+          scripts/build-whisper.sh .release-native
       - name: Resolve package version
         shell: bash
         run: |

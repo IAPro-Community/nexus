@@ -71,4 +71,18 @@ describe('LocalTranscriptionCard', () => {
     expect(node.textContent).toContain('não é enviado a nenhum serviço');
     expect(button('Remover modelo')).toBeDefined();
   });
+
+  it('offers to download again or remove a damaged model', async () => {
+    await show(local({ state: 'damaged' }));
+    expect(node.textContent).toContain('incompleto');
+    expect(button('Baixar modelo')).toBeDefined();
+    expect(button('Remover modelo')).toBeDefined();
+  });
+
+  it('lets the model be removed where the program is gone', async () => {
+    await show(local({ available: false, state: 'ready' }));
+    expect(button('Remover modelo')).toBeDefined();
+    expect(button('Baixar modelo')).toBeUndefined();
+    expect(node.textContent).toContain('não está nesta instalação');
+  });
 });

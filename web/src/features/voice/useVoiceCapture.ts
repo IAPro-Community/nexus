@@ -15,6 +15,7 @@ import {
   invalidateVoiceSettingsCache,
   loadVoiceSettings,
   transcribesHere,
+  voiceSettingsForAudio,
 } from './voiceSettingsCache';
 
 export type VoicePhase = 'idle' | 'requesting' | 'recording' | 'paused' | 'transcribing' | 'error';
@@ -190,7 +191,9 @@ export function useVoiceCapture({
       return;
     }
     const form = new FormData();
-    if (transcribesHere(settings)) {
+    const current = await voiceSettingsForAudio().catch(() => settings);
+    if (active.current !== job) return;
+    if (transcribesHere(current)) {
       let wav: Blob;
       try {
         wav = await toWav(recording.blob);

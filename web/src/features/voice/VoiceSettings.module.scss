@@ -77,3 +77,9 @@
     accent-color: var(--nx-accent);
   }
 }
+
+.localActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-space-2);
+}

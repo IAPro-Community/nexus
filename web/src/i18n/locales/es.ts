@@ -143,6 +143,9 @@ export const es = {
   },
   voice: {
     local: {
+      damaged: 'El modelo instalado está incompleto',
+      programMissing:
+        'El programa de transcripción no está en esta instalación. Elimina el modelo para volver a los servicios.',
       othersIdle: 'Mientras el modelo local esté instalado, los servicios de abajo no se usan.',
       title: 'Transcripción en este ordenador',
       hint: 'El audio se transcribe aquí y no va a ningún servicio. Descarga un modelo de {{size}} MB y usa unos 750 MB de memoria mientras transcribe.',

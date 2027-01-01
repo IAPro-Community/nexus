@@ -234,6 +234,22 @@ O `small` passa no critério de qualidade. O projeto whisper.cpp não publica
 binário para Linux, então o Nexus compila o seu (`scripts/build-whisper.sh`) e o
 leva nos pacotes `.deb` e `.rpm`; o modelo só é baixado quando a pessoa confirma.
 
+### Revisão independente do motor local
+
+Treze achados, todos corrigidos com teste que falhava antes:
+
+| Achado | Correção |
+|---|---|
+| Fala longa voltava em várias linhas, e o terminal recusava | Texto sempre em uma linha |
+| O programa escutava numa porta que outra conta do computador podia ocupar ou comandar | Socket em pasta `700`, sem porta de rede |
+| O pacote de prévia sem assinatura quebraria | O fluxo passa a compilar o programa |
+| A tela não percebia o modelo instalado depois | Configuração lida de novo antes de enviar áudio |
+| O anexo original era trocado pelo WAV | O original é guardado; o WAV só é lido |
+| `.webm`, áudio de horas, rede lenta, CPU sem AVX2, programa ausente, download interrompido, modelo incompleto, remoção durante o download | Tratados um a um |
+
+Com o programa real, pelo servidor web: 63 s de fala em 30 s, numa linha só,
+sem porta aberta e sem processo restante (REAL E2E PASS, nesta máquina).
+
 
 ### Revisão independente da etapa 6
 

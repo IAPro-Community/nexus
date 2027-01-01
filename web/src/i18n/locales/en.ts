@@ -140,6 +140,9 @@ export const en = {
   },
   voice: {
     local: {
+      damaged: 'The installed model is incomplete',
+      programMissing:
+        'The transcription program is not in this installation. Remove the model to go back to the services.',
       othersIdle: 'While the local model is installed, the services below are not used.',
       title: 'Transcription on this computer',
       hint: 'Audio is transcribed here and goes to no service. Downloads a {{size}} MB model and uses about 750 MB of memory while transcribing.',

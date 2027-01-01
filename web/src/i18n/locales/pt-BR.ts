@@ -141,6 +141,9 @@ export const ptBR = {
   },
   voice: {
     local: {
+      damaged: 'O modelo instalado está incompleto',
+      programMissing:
+        'O programa de transcrição não está nesta instalação. Remova o modelo para voltar aos serviços.',
       othersIdle: 'Enquanto o modelo local estiver instalado, os serviços abaixo ficam sem uso.',
       title: 'Transcrição neste computador',
       hint: 'O áudio é transcrito aqui, sem ir a nenhum serviço. Baixa um modelo de {{size}} MB e usa cerca de 750 MB de memória enquanto transcreve.',
