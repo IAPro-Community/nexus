@@ -47,7 +47,9 @@ describe('FeatureSwitches', () => {
   it('turns a feature off at once', async () => {
     const save = vi.spyOn(nexus, 'setFeature').mockResolvedValue(snapshot(['VOICE_ACTIONS']));
     await show();
-    expect(switches()).toHaveLength(OPTIONAL_FEATURE_KEYS.length);
+    // No screen uses the parallel challenge, so it has no switch.
+    expect(switches()).toHaveLength(OPTIONAL_FEATURE_KEYS.length - 1);
+    expect(host.textContent).not.toContain('Parallel Challenge');
     await toggle('Voice Actions');
     expect(save).toHaveBeenCalledWith('VOICE_ACTIONS', false);
     expect(getOptionalFeatures().VOICE_ACTIONS_ENABLED).toBe(false);
@@ -291,6 +293,6 @@ describe('FeatureSwitches', () => {
     await act(async () => confirm?.click());
     expect(reset).toHaveBeenCalledOnce();
     expect(getOptionalFeatures().SETTINGS_ERROR).toBe(false);
-    expect(switches()).toHaveLength(OPTIONAL_FEATURE_KEYS.length);
+    expect(switches()).toHaveLength(OPTIONAL_FEATURE_KEYS.length - 1);
   });
 });

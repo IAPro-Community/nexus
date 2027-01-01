@@ -97,6 +97,10 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   esclarecimentos, a Revisão e o preparo de tarefa ganham um microfone. Mostra o
   tempo, pausa, tenta de novo com o mesmo áudio e diz por que falhou. O texto
   fica no campo para revisar; nada é enviado sozinho.
+- **Configurações:** sai o interruptor "Parallel Challenge", que não mudava
+  nada nas telas.
+- **Configurações:** sai o interruptor "Parallel Challenge", que não mudava
+  nada nas telas.
 - **Paleta de comandos:** abre também Novo Agente, Chat, Revisão (no
   computador) e cada seção de Configurações; um só comando abre os Projetos.
 - **Comando de voz:** só a ordem inteira abre uma tela; "apague os agentes"

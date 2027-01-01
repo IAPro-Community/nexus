@@ -28,6 +28,9 @@ const FEATURE_TEXTS: Record<OptionalFeatureKey, string> = {
   DEVICE_PREVIEW: 'devicePreview',
 };
 
+/** Features no screen of the web app uses: a switch here would change nothing. */
+const WITHOUT_SCREEN = new Set<OptionalFeatureKey>(['PARALLEL_CHALLENGE']);
+
 /** Every optional feature with its own switch. The server keeps the choice. */
 export const FeatureSwitches: React.FC = () => {
   const { t } = useTranslation();
@@ -156,7 +159,7 @@ export const FeatureSwitches: React.FC = () => {
         ) : null}
         {LOADED &&
           !SETTINGS_ERROR &&
-          OPTIONAL_FEATURE_KEYS.map((key) => {
+          OPTIONAL_FEATURE_KEYS.filter((key) => !WITHOUT_SCREEN.has(key)).map((key) => {
             const locked = SOURCES[key] === 'environment';
             const description = t(`settings.features.${FEATURE_TEXTS[key]}Desc`);
             return (
