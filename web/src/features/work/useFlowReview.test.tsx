@@ -2,6 +2,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { NexusRequestError } from '../../api';
 import '../../i18n';
 import { nexusApi } from '../../nexus/api';
 import type { PlanExecutionPreview, WorkPlan } from '../../types';
@@ -93,4 +94,22 @@ it('never runs a blocked plan and reports a failed read', async () => {
   await act(async () => review.start());
   expect(review.failed).toBe(true);
   expect(review.error).toBe('offline');
+});
+
+it('opens the run that another screen already started', async () => {
+  vi.spyOn(nexusApi, 'previewPlanExecution').mockResolvedValue(preview());
+  const payload = { error: 'x', code: 'MISSION_ALREADY_RUNNING', run_id: 'other' };
+  vi.spyOn(nexusApi, 'runPlan').mockRejectedValue(new NexusRequestError(409, payload, 'x'));
+  const get = vi.spyOn(nexusApi, 'getRun').mockRejectedValueOnce(new Error('offline'));
+  await show();
+  await act(async () => review.start());
+  await act(async () => review.confirm());
+  expect(review.open).toBe(true);
+  expect(review.error).not.toBe('');
+  expect(onRunCreated).not.toHaveBeenCalled();
+  get.mockResolvedValue({ id: 'other' } as never);
+  await act(async () => review.confirm());
+  expect(get).toHaveBeenLastCalledWith('other');
+  expect(onRunCreated).toHaveBeenCalledExactlyOnceWith({ id: 'other' });
+  expect(review.open).toBe(false);
 });
