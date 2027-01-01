@@ -53,7 +53,12 @@ const QUESTIONS = [
     attention_context: 'Posso aplicar a migração que altera a tabela de pedidos? [y/N]',
     attention_source: 'INFERRED',
   },
-  { title: 'Documentação da API', attention_reason: 'WORKING', attention_kind: 'working' },
+  {
+    title: 'Documentação da API',
+    attention_reason: 'WORKING',
+    attention_kind: 'working',
+    attention_source: 'SIGNALLED',
+  },
 ];
 
 async function startShells(context, apiOrigin, project, count) {
@@ -1547,6 +1552,8 @@ async function checkReview(
         agent_id: 'unavailable-origin',
         attention_reason: 'COMPLETED',
         attention_kind: 'completed',
+        // Only what the CLI reported counts as finished.
+        attention_source: 'SIGNALLED',
         ...(missingWorkspace ? { workspace: path.join(repo, 'removed-worktree') } : {}),
       },
       QUESTIONS[1],
@@ -1573,10 +1580,7 @@ async function checkReview(
       await route.fulfill({ status: 202, json: { agent_id: 'reviewer', accepted: true } });
     });
     await page.goto(`${apiOrigin}/agents`, { waitUntil: 'domcontentloaded' });
-    await page
-      .locator('li[data-kind="completed"] button:not([data-stop-state])')
-      .nth(1)
-      .tap();
+    await page.locator('li[data-kind="completed"] button:not([data-stop-state])').nth(1).tap();
     const review = page.locator('[data-tour="mobile-diff-review"]');
     const files = review.locator('ul button');
     if (missingWorkspace) {
