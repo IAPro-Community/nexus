@@ -121,6 +121,7 @@ type TerminalObserver struct {
 	created time.Time
 	writeMu *sync.Mutex
 	passive bool   // never promoted: it writes only after an explicit request
+	viewer  bool   // asks for the keyboard by typing, when it is free
 	session string // authenticated session, which identifies the device
 	// sameDevice compares sessions, which rotate while a socket stays open.
 	sameDevice func(string, string) bool
@@ -320,12 +321,6 @@ func (b *AgentTerminalBroker) HeldElsewhere(agentID string, conn *websocket.Conn
 	return !sameDevice(writer, own)
 }
 
-// MayResize reports whether this client's window sets the terminal size: the one
-// that types, or a viewer while nobody does.
-func (b *AgentTerminalBroker) MayResize(agentID string, conn *websocket.Conn, viewing bool) bool {
-	return b.IsWriter(agentID, conn) || (viewing && b.Writer(agentID) == nil)
-}
-
 // SetPromotionHook binds a fully attached host IPC stream to this WebSocket.
 // A transferred broker CONTROL lease is only useful when the SessionHost also
 // grants input to the promoted stream. No separate client identity is created.
@@ -379,6 +374,7 @@ func (b *AgentTerminalBroker) notifyTerminalPromotion(agentID string, observer T
 				"data": "Terminal host lease transfer could not be confirmed; retry acquiring control.",
 			},
 		)
+		b.announceFreeKeyboard(agentID)
 		return
 	}
 	b.writeLeaseStatusIfCurrent(agentID, observer.conn, true,
@@ -445,6 +441,8 @@ func (b *AgentTerminalBroker) Detach(agentID string, conn *websocket.Conn) {
 	b.mu.Unlock()
 
 	b.notifyTerminalPromotion(agentID, transfer)
+	// Also when a viewer left: the one that stays may now size the terminal.
+	b.announceFreeKeyboard(agentID)
 }
 
 // takeControl reserves the writer lease without notifying the previous owner.
@@ -815,6 +813,7 @@ func (b *AgentTerminalBroker) EndMissionAdmission(agentID string, conn *websocke
 	b.mu.Unlock()
 	b.notifyTerminalPromotion(agentID, transfer)
 	b.notifyMissionAdmissionReleased(agentID, waiters)
+	b.announceFreeKeyboard(agentID)
 }
 
 // EndMissionAdmissionWithOutcome records the terminal outcome and releases the
@@ -856,6 +855,7 @@ func (b *AgentTerminalBroker) EndMissionAdmissionWithOutcome(
 	}
 	b.notifyTerminalPromotion(agentID, transfer)
 	b.notifyMissionAdmissionReleased(agentID, waiters)
+	b.announceFreeKeyboard(agentID)
 	return recorded
 }
 
@@ -939,6 +939,7 @@ func (b *AgentTerminalBroker) ReleaseControl(agentID string, conn *websocket.Con
 	b.mu.Unlock()
 
 	b.notifyTerminalPromotion(agentID, transfer)
+	b.announceFreeKeyboard(agentID)
 }
 
 // FailWriterAcquire makes a failed host-side lease acquisition fail closed.

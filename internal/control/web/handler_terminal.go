@@ -549,9 +549,12 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 	defer func() { sizes.restore(broker.Writer(agentID) != nil) }()
 	role := "VIEW_ONLY"
 	// Neither a watcher nor a viewer is ever promoted without asking.
-	if observing || viewing {
+	switch {
+	case viewing:
+		broker.AttachViewer(agentID, ws, &wsMu)
+	case observing:
 		broker.AttachPassive(agentID, ws, &wsMu)
-	} else {
+	default:
 		role = broker.Attach(agentID, ws, hasRuntime, &wsMu)
 	}
 	// SessionHost grants the first attached stream its implicit writer lease.
@@ -1671,14 +1674,18 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 			queueTerminalResize(resizeRequests, broker.MayResize(agentID, ws, viewing), msg.Rows, msg.Cols)
 
 		case "lease_acquire":
+			inputMu.Lock()
+			unlockLease := lockTerminalLease(runtimeID)
+			// Checked and taken under the same lock: two devices asking at
+			// once must not both find it free.
 			if msg.IfFree && broker.HeldElsewhere(agentID, ws, h.auth.SameWebSocketSession) {
+				unlockLease()
+				inputMu.Unlock()
 				broker.writeLeaseStatusIfCurrent(agentID, ws, false,
 					TerminalMessage{Type: "lease", Role: "VIEW_ONLY"},
 				)
 				continue
 			}
-			inputMu.Lock()
-			unlockLease := lockTerminalLease(runtimeID)
 			if !broker.IsWriter(agentID, ws) {
 				sizes.remember()
 			}

@@ -77,8 +77,22 @@ describe('FreeKeyboard', () => {
   it('counts keys that write and not the ones that only modify', () => {
     expect(isTypingKey({ key: 'a' })).toBe(true);
     expect(isTypingKey({ key: 'Enter' })).toBe(true);
-    expect(isTypingKey({ key: 'Tab' })).toBe(true);
+    expect(isTypingKey({ key: 'Backspace' })).toBe(true);
+    expect(isTypingKey({ key: 'ArrowUp' })).toBe(true);
+    expect(isTypingKey({ key: 'c', ctrlKey: true })).toBe(true);
+    // AltGr arrives as Ctrl+Alt and writes a character.
+    expect(isTypingKey({ key: '@', ctrlKey: true, altKey: true })).toBe(true);
     expect(isTypingKey({ key: 'Shift' })).toBe(false);
     expect(isTypingKey({ key: 'Control' })).toBe(false);
+  });
+
+  it('leaves the keyboard alone for moving around, copying and zooming', () => {
+    for (const key of ['Tab', 'PageUp', 'PageDown', 'Insert', 'F5', 'F11', 'ContextMenu']) {
+      expect(isTypingKey({ key })).toBe(false);
+    }
+    expect(isTypingKey({ key: 'C', ctrlKey: true, shiftKey: true })).toBe(false);
+    expect(isTypingKey({ key: 'c', metaKey: true })).toBe(false);
+    expect(isTypingKey({ key: '+', ctrlKey: true })).toBe(false);
+    expect(isTypingKey({ key: '-', ctrlKey: true })).toBe(false);
   });
 });

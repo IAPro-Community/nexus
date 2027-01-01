@@ -67,9 +67,37 @@ export class FreeKeyboard {
   }
 }
 
-const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock']);
+const NOT_TYPING = new Set([
+  'Shift',
+  'Control',
+  'Alt',
+  'AltGraph',
+  'Meta',
+  'CapsLock',
+  'Tab',
+  'PageUp',
+  'PageDown',
+  'Insert',
+  'PrintScreen',
+  'ContextMenu',
+]);
+const ZOOM = new Set(['+', '-', '=', '0']);
 
-/** Whether a key press writes to the terminal: anything but a modifier on its own. */
-export function isTypingKey(event: { key: string }): boolean {
-  return !MODIFIERS.has(event.key);
+interface KeyPress {
+  key: string;
+  ctrlKey?: boolean;
+  shiftKey?: boolean;
+  altKey?: boolean;
+  metaKey?: boolean;
+}
+
+/**
+ * Whether a key press means to write. Moving around the page, copying and
+ * zooming are what someone watching does, so they take no keyboard.
+ */
+export function isTypingKey(event: KeyPress): boolean {
+  if (NOT_TYPING.has(event.key) || /^F\d{1,2}$/.test(event.key)) return false;
+  if (event.metaKey) return false;
+  if (!event.ctrlKey || event.altKey) return true;
+  return !event.shiftKey && !ZOOM.has(event.key);
 }
