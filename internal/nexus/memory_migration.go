@@ -451,6 +451,38 @@ func (n *Nexus) RecoverMemoryMigration(ctx context.Context, workspace string, co
 	return result, nil
 }
 
+// ErrMemoryNotMigrated: there is no migration to undo.
+var ErrMemoryNotMigrated = errors.New("intelligence memory was not migrated to Maestro")
+
+// RollbackMemoryMigration makes the local memory answer again. The local rows
+// were never removed, and what Maestro received stays in Maestro.
+func (n *Nexus) RollbackMemoryMigration(confirmed bool, reason string) (*MemoryMigrationResult, error) {
+	if !confirmed {
+		return nil, errors.New("explicit operator confirmation is required to undo the memory migration")
+	}
+	if len(strings.TrimSpace(reason)) < 12 {
+		return nil, errors.New("undoing the memory migration requires a reason")
+	}
+	st, err := n.OpenProject()
+	if err != nil {
+		return nil, err
+	}
+	state, exists, err := st.LegacyMemoryMigrationState()
+	if err != nil {
+		return nil, fmt.Errorf("read legacy memory migration gate: %w", err)
+	}
+	if !exists || state.Phase != store.LegacyMemoryPhaseMigrated {
+		return nil, ErrMemoryNotMigrated
+	}
+	if err := st.ReopenLegacyMemoryGate(); err != nil {
+		return nil, err
+	}
+	return &MemoryMigrationResult{
+		Projects:           []MemoryMigrationProjectResult{},
+		SourceDigestSHA256: state.SourceDigestSHA256,
+	}, nil
+}
+
 // splitMemoryMigrationEntries separates the INSTALL config store from the
 // project-scoped rows. The journal records both phases separately.
 func splitMemoryMigrationEntries(entries []memoryMigrationEntry) (projects, install []memoryMigrationEntry) {

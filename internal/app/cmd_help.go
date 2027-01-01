@@ -244,7 +244,7 @@ var commandHelpPages = map[string]commandHelpPage{
 		usage: []string{
 			"{{.P}} maestro [status|doctor|update] [--json]",
 			"{{.P}} maestro memory-recovery-status [--json]",
-			"{{.P}} maestro memory-migrate <plan|apply|recover> --workspace <path> [--reason <text>] [--confirm]",
+			"{{.P}} maestro memory-migrate <plan|apply|recover|rollback> [--workspace <path>] [--reason <text>] [--confirm]",
 		},
 		flags: []string{"--json", "--workspace <path>", "--reason <text>", "--confirm"},
 	},

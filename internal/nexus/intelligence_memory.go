@@ -131,6 +131,24 @@ func (n *Nexus) ListIntelligenceMemories(ctx context.Context, projectID string) 
 	return out, nil
 }
 
+// decidingMemories are the local memories that may inform a prompt or a plan.
+// After the move to Maestro there are none: Nexus is not a second memory, and
+// what stayed here is only listed as history.
+func (n *Nexus) decidingMemories(ctx context.Context, projectID string) ([]MergedIntelligenceMemory, error) {
+	dataDir, err := coreconfig.DataDir()
+	if err != nil {
+		return nil, err
+	}
+	migrated, err := memoryrecovery.LegacyMemoryWritesDisabled(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	if migrated {
+		return nil, nil
+	}
+	return n.ListIntelligenceMemories(ctx, projectID)
+}
+
 // ensureLegacyMemoryWritesAllowed fails closed once the Maestro canonical
 // memory migration latched the fail-closed gate. It covers the INSTALL
 // config.json path; the PROJECT SQLite path is gated inside the store.
@@ -238,7 +256,7 @@ func (n *Nexus) RecallIntelligenceMemories(ctx context.Context, req MemoryRecall
 	if limit > 50 {
 		limit = 50
 	}
-	rows, err := n.ListIntelligenceMemories(ctx, strings.TrimSpace(req.ProjectID))
+	rows, err := n.decidingMemories(ctx, strings.TrimSpace(req.ProjectID))
 	if err != nil {
 		return MemoryRecallResult{}, err
 	}
@@ -385,7 +403,7 @@ func (n *Nexus) ReflectIntelligenceMemories(ctx context.Context, req MemoryRecal
 // MemoryFactsMap flattens install+project memories for Intelligence contextData
 // and StructuredFacts. Project wins over install on the same key.
 func (n *Nexus) MemoryFactsMap(ctx context.Context, projectID string) (map[string]string, error) {
-	rows, err := n.ListIntelligenceMemories(ctx, projectID)
+	rows, err := n.decidingMemories(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}

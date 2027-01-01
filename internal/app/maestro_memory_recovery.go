@@ -13,11 +13,12 @@ import (
 )
 
 // maestroMemoryMigrateCmd exposes the Maestro canonical memory migration:
-// plan (read-only dry-run), apply (confirmed export + read-back + gate) and
-// recover (resume an interrupted operation).
+// plan (read-only dry-run), apply (confirmed export + read-back + gate),
+// recover (resume an interrupted operation) and rollback (answer from the local
+// memory again).
 func maestroMemoryMigrateCmd(args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: nexus maestro memory-migrate <plan|apply|recover> --workspace <path> [--reason <text>] [--confirm]")
+		return errors.New("usage: nexus maestro memory-migrate <plan|apply|recover> --workspace <path> [--reason <text>] [--confirm]\n       nexus maestro memory-migrate rollback --reason <text> --confirm")
 	}
 	mode := args[0]
 	workspace := ""
@@ -49,7 +50,8 @@ func maestroMemoryMigrateCmd(args []string) error {
 			return fmt.Errorf("unknown memory-migrate option %q", arg)
 		}
 	}
-	if strings.TrimSpace(workspace) == "" {
+	// Undoing is about this computer only: it names no workspace.
+	if strings.TrimSpace(workspace) == "" && mode != "rollback" {
 		return errors.New("memory-migrate requires --workspace <path>")
 	}
 	n := nexus.Default()
@@ -78,8 +80,14 @@ func maestroMemoryMigrateCmd(args []string) error {
 			return err
 		}
 		return printMemoryMigrationJSON(result, asJSON)
+	case "rollback":
+		result, err := n.RollbackMemoryMigration(confirmed, reason)
+		if err != nil {
+			return err
+		}
+		return printMemoryMigrationJSON(result, asJSON)
 	default:
-		return fmt.Errorf("unknown memory-migrate mode %q; use plan, apply, or recover", mode)
+		return fmt.Errorf("unknown memory-migrate mode %q; use plan, apply, recover, or rollback", mode)
 	}
 }
 
