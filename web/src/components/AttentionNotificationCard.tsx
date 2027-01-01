@@ -105,9 +105,11 @@ export const AttentionNotificationCard: React.FC<AttentionNotificationCardProps>
                 : contextText}
           </p>
           <p className="nx-uui-notification__hint">
-            {!actions.showTextInput
-              ? t('attention.openTerminalToRespond', 'Open the agent terminal to respond securely.')
-              : t('attention.hint', 'Reply here or open the agent terminal.')}
+            {actions.showTextInput
+              ? t('attention.hint')
+              : actions.showStructuredChoices
+                ? t('attention.chooseOrOpen')
+                : t('attention.openTerminalToRespond')}
           </p>
 
           <AttentionReply runtime={runtime} onOpenTerminal={onFocusRuntime} />

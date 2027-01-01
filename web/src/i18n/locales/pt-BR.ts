@@ -5304,6 +5304,7 @@ export const ptBR = {
       completedVerified: 'Concluída',
       paused: 'Pausada',
     },
+    chooseOrOpen: 'Escolha uma resposta ou abra o terminal do agente.',
     openTerminalToRespond: 'Abra o terminal do agente para responder com segurança.',
     responseStale:
       'O pedido pode ter mudado ou a entrega é incerta. Abra o terminal para verificar.',

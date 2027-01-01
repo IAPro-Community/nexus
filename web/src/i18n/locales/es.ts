@@ -5325,6 +5325,7 @@ export const es = {
       completedVerified: 'Completada',
       paused: 'Pausada',
     },
+    chooseOrOpen: 'Elige una respuesta o abre el terminal del agente.',
     openTerminalToRespond: 'Abre la terminal del agente para responder de forma segura.',
     responseStale:
       'La solicitud puede haber cambiado o la entrega es incierta. Abre la terminal para verificarlo.',

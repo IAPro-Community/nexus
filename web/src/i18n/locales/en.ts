@@ -5260,6 +5260,7 @@ export const en = {
       completedVerified: 'Completed',
       paused: 'Paused',
     },
+    chooseOrOpen: 'Choose an answer or open the agent terminal.',
     openTerminalToRespond: 'Open the agent terminal to respond securely.',
     responseStale:
       'The request may have changed or the delivery is uncertain. Open the terminal to verify.',

@@ -100,4 +100,21 @@ describe('AttentionNotificationManager compact deck', () => {
     expect(document.querySelectorAll('.nx-uui-notification')).toHaveLength(1);
     expect(document.body.textContent).toContain('1 / 2');
   });
+
+  it('does not send to the terminal someone who can answer on the card', async () => {
+    await render([
+      {
+        ...makeRuntime('r1', 'APPROVAL', 'Allow the action?', '2026-12-28T10:00:00Z'),
+        attention_source: 'AUTHORITATIVE',
+        attention_fingerprint: 'fp1',
+        attention_interaction_id: 'int1',
+        attention_generation: '7',
+        prompt_kind: 'choice',
+        attention_options: [{ option_id: 'allow_once', name: 'Allow once' }],
+      } as RuntimeSession,
+    ]);
+    expect(document.querySelector('[data-tour="attention-structured-choice"]')).not.toBeNull();
+    expect(document.body.textContent).toContain('Escolha uma resposta ou abra o terminal');
+    expect(document.body.textContent).not.toContain('para responder com segurança');
+  });
 });
