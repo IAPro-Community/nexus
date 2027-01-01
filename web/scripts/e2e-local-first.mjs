@@ -14,6 +14,8 @@ assert(
 );
 const output = process.env.NEXUS_E2E_ARTIFACTS_DIR || '.tempmediaStorage/local-first';
 mkdirSync(output, { recursive: true });
+// The first-use questions of zsh, in a home without settings, take the first key.
+process.env.SHELL = '/bin/bash';
 const { server, bootstrapUrl, isolatedDataDir, isolatedProjectPath } = await startFixtureServer();
 let browser;
 try {

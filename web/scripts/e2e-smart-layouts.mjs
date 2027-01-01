@@ -134,7 +134,7 @@ async function main() {
     assert.ok(runtimeId, 'project shell must expose its runtime identity');
 
     await page.locator('.nx-workspace-tab[data-kind="terminals"]').first().focus();
-    await page.keyboard.press('Control+k');
+    await page.keyboard.press('Control+Shift+P');
     await page.waitForSelector('.nx-command-palette', { timeout: 10000 });
     assert.equal(
       await page.evaluate(() => document.activeElement?.closest('.nx-command-palette') !== null),
@@ -158,7 +158,7 @@ async function main() {
     );
     console.log('  ✓ desktop command palette restores focus to its opener');
 
-    await page.keyboard.press('Control+k');
+    await page.keyboard.press('Control+Shift+P');
     await page.waitForSelector('.nx-command-palette', { timeout: 10000 });
     await page.locator('.nx-command-palette input').fill('~');
     const initialSurfaceCommandCount = await page.locator('.nx-command-list button').count();
@@ -168,7 +168,7 @@ async function main() {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('[data-mobile-nav] [data-tab="project"]').focus();
-    await page.keyboard.press('Control+k');
+    await page.keyboard.press('Control+Shift+P');
     await page.waitForSelector('.nx-command-palette', { timeout: 10000 });
     const mobilePaletteBounds = await page.evaluate(() => {
       const dialog = document.querySelector('.nx-dialog');
@@ -297,7 +297,7 @@ async function main() {
     assert.ok(csrf, 'session must expose a csrf token');
 
     // Launch the second PTY through the real command palette action.
-    await page.keyboard.press('Control+k');
+    await page.keyboard.press('Control+Shift+P');
     await page.waitForSelector('.nx-command-palette', { timeout: 10000 });
     await page.keyboard.type('Novo Terminal');
     const newTerminalCommand = page
@@ -311,7 +311,7 @@ async function main() {
     );
     console.log('  ✓ second PTY opened through command palette');
 
-    await page.keyboard.press('Control+k');
+    await page.keyboard.press('Control+Shift+P');
     await page.waitForSelector('.nx-command-palette', { timeout: 10000 });
     await page.locator('.nx-command-palette input').fill('~');
     const updatedSurfaceCommandCount = await page.locator('.nx-command-list button').count();

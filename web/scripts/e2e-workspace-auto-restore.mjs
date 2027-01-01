@@ -110,7 +110,9 @@ async function waitForRuntimeNotLive(context, apiOrigin, runtimeId) {
 async function waitForLayoutContains(context, apiOrigin, projectId, needle, timeoutMs = 10000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const r = await context.request.get(`${apiOrigin}/api/v1/projects/${encodeURIComponent(projectId)}`);
+    const r = await context.request.get(
+      `${apiOrigin}/api/v1/projects/${encodeURIComponent(projectId)}`,
+    );
     if (r.status() === 200) {
       const detail = await r.json();
       if (String(detail.layout || '').includes(needle)) return;
@@ -127,6 +129,8 @@ async function main() {
   const subDir = path.join(projectPath, 'sub');
   rmSync(dataDir, { recursive: true, force: true });
   mkdirSync(subDir, { recursive: true });
+  // The first-use questions of zsh, in a home without settings, take the first keys.
+  process.env.SHELL = '/bin/bash';
   process.env.NEXUS_E2E_DATA_DIR = dataDir;
   process.env.NEXUS_E2E_PROJECT_PATH = projectPath;
 
@@ -176,12 +180,19 @@ async function main() {
 
     // Wait for the 15s checkpoint ticker to write the snapshot JSON + log.
     const snapDir = path.join(dataDir, 'terminal-snapshots');
-    await waitForFile(() => {
-      if (!existsSync(snapDir)) return false;
-      const files = readdirSync(snapDir);
-      return files.some((f) => f.endsWith('.json')) && files.some((f) => f.endsWith('.log'));
-    }, 25000, 'shell snapshot files on disk');
+    await waitForFile(
+      () => {
+        if (!existsSync(snapDir)) return false;
+        const files = readdirSync(snapDir);
+        return files.some((f) => f.endsWith('.json')) && files.some((f) => f.endsWith('.log'));
+      },
+      25000,
+      'shell snapshot files on disk',
+    );
     console.log('  ✓ shell snapshot written to terminal-snapshots/');
+
+    // Opening terminals again by itself is a choice, off until the person turns it on.
+    await page.evaluate(() => window.localStorage.setItem('iapro:nexus:auto-restore:v1', '1'));
 
     // Ensure layout save finished before simulated reboot.
     await page.waitForTimeout(800);
@@ -190,6 +201,10 @@ async function main() {
     await killRuntimeHost(context, apiOrigin, oldRuntimeId);
     await waitForRuntimeNotLive(context, apiOrigin, oldRuntimeId);
     console.log(`  ✓ simulated reboot killed SessionHost for ${oldRuntimeId}`);
+
+    // The page that saw the host die retries by itself: count only after it is gone.
+    await page.goto('about:blank');
+    const outputBeforeReload = getOutput().length;
 
     // Reload page -> auto-restore should replace runtimeId in-place with NO 404 storm!
     await page.goto(projectUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
@@ -211,7 +226,9 @@ async function main() {
     assert.ok(restoredRuntimeId && restoredRuntimeId !== oldRuntimeId);
 
     const restoredDetail = await (
-      await context.request.get(`${apiOrigin}/api/v1/runtimes/${encodeURIComponent(restoredRuntimeId)}`)
+      await context.request.get(
+        `${apiOrigin}/api/v1/runtimes/${encodeURIComponent(restoredRuntimeId)}`,
+      )
     ).json();
     const restoredWs = String(restoredDetail.session?.workspace || '');
     assert.ok(
@@ -219,13 +236,15 @@ async function main() {
       `expected restored workspace to end with /sub, got ${restoredWs}`,
     );
 
-    const serverOut = getOutput();
+    const serverOut = getOutput().slice(outputBeforeReload);
     assert.equal(
       serverOut.includes(`/api/v1/runtimes/${oldRuntimeId}/terminal`),
       false,
       `expected zero WebSocket 404s for dead runtime ${oldRuntimeId}, got log:\n${serverOut}`,
     );
-    console.log(`  ✓ shell auto-restored in-place (${oldRuntimeId} -> ${restoredRuntimeId}) in ${restoredWs} with zero 404s`);
+    console.log(
+      `  ✓ shell auto-restored in-place (${oldRuntimeId} -> ${restoredRuntimeId}) in ${restoredWs} with zero 404s`,
+    );
 
     // Wait deterministically until WorkspaceProvider persists restoredRuntimeId
     // to SQLite before navigating away to /settings.
