@@ -1,5 +1,5 @@
-import { nexus } from '../../nexus/api';
 import type { VoiceSettingsView } from './voiceModel';
+import { voiceTransport } from './voiceTransport';
 
 let cached: VoiceSettingsView | null = null;
 let pending: Promise<VoiceSettingsView> | null = null;
@@ -14,8 +14,8 @@ export const transcribesHere = (settings: VoiceSettingsView | null | undefined) 
 export function loadVoiceSettings() {
   if (cached) return Promise.resolve(cached);
   if (pending) return pending;
-  const request = nexus
-    .getVoiceSettings()
+  const request = voiceTransport()
+    .settings()
     .then((settings) => {
       if (pending === request) cached = settings;
       return settings;

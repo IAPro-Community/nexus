@@ -45,6 +45,9 @@ import { buildNexWorkspaceChatDraft } from './nexChatHandoff';
 import styles from './NexChatTab.module.scss';
 import './nexPanelMessages';
 import './nexWritingEntry';
+import { appendDictation } from '../features/voice/appendDictation';
+
+const NexDictation = React.lazy(() => import('./NexDictation'));
 
 const NexWritingPanel = React.lazy(() => import('./NexWritingPanel'));
 
@@ -1303,6 +1306,13 @@ export const NexChatTab: React.FC<NexChatTabProps> = ({
           maxLength={8000}
           data-nex-chat-input
         />
+        <React.Suspense fallback={null}>
+          <NexDictation
+            sessionKey={`${projectId}:${conversationId}`}
+            disabled={waiting || sending}
+            onSaid={(said) => setInput((draft) => appendDictation(draft, said).slice(0, 8000))}
+          />
+        </React.Suspense>
         {sending ? (
           <button
             type="button"

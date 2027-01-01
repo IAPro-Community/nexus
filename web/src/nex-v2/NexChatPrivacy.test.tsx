@@ -7,6 +7,8 @@ import { NexChatTab } from './NexChatTab';
 import { authedFetch } from './nexTransport';
 import type { NexV2ChatTurn } from './nexV2Types';
 
+// The microphone asks for its own settings; NexChatDictation.test.tsx covers it.
+vi.mock('./NexDictation', () => ({ default: () => null }));
 vi.mock('./nexTransport', () => ({ authedFetch: vi.fn() }));
 const fetch = vi.mocked(authedFetch);
 const settings = vi.fn();

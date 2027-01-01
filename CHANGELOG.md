@@ -111,9 +111,9 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 - **Busca dentro das conversas:** a busca do chat encontra palavras escritas
   nas mensagens, mostra o trecho, e há um botão para as conversas mais antigas.
 - **Ditado nos campos:** com a voz ligada, o chat, o Composer, os
-  esclarecimentos, a Revisão e o preparo de tarefa ganham um microfone. Mostra o
-  tempo, pausa, tenta de novo com o mesmo áudio e diz por que falhou. O texto
-  fica no campo para revisar; nada é enviado sozinho.
+  esclarecimentos, a Revisão, o preparo de tarefa e o chat do Nex ganham um
+  microfone. Mostra o tempo, pausa, tenta de novo com o mesmo áudio e diz por
+  que falhou. O texto fica no campo para revisar; nada é enviado sozinho.
 - **Paleta de comandos:** abre também Novo Agente, Chat, Revisão (no
   computador) e cada seção de Configurações; um só comando abre os Projetos.
 - **Textos mais claros:** as telas dizem "agente", "processo" e "terminal" no

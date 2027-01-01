@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { nexus } from '../../nexus/api';
 import {
   extensionForVoiceMime,
   isVoicePermissionDenied,
@@ -17,6 +16,7 @@ import {
   transcribesHere,
   voiceSettingsForAudio,
 } from './voiceSettingsCache';
+import { voiceTransport } from './voiceTransport';
 
 export type VoicePhase = 'idle' | 'requesting' | 'recording' | 'paused' | 'transcribing' | 'error';
 
@@ -148,7 +148,7 @@ export function useVoiceCapture({
     report('transcribing', t('mobile.voiceCapture.transcribing'));
     let result = audio.result;
     try {
-      result ??= await nexus.transcribeVoice(audio.form, job.controller.signal);
+      result ??= await voiceTransport().transcribe(audio.form, job.controller.signal);
       if (active.current !== job) return;
       const text = result.text?.trim();
       if (!text) {

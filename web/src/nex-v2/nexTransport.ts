@@ -155,7 +155,7 @@ export async function authedFetch(
   options: {
     method?: string;
     includeJson?: boolean;
-    body?: string;
+    body?: string | FormData;
     signal?: AbortSignal;
     extraHeaders?: Record<string, string>;
     keepalive?: boolean;
