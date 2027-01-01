@@ -162,9 +162,9 @@ func (h *NexusHandler) handleProjectShares(w http.ResponseWriter, r *http.Reques
 
 // handleSharedObservations GET /api/v1/shared/observations?grant=<id>&agent_id=<id>
 //
-// Viewer-only read path for shared observation grants. It serves cost
-// observations scoped to the granted project (and agent when the grant is
-// narrowed). No session is required — the grant IS the authorization — and
+// Viewer-only read path for shared observation grants. It serves the agents of
+// the granted project (or the one agent of a narrowed grant) with their observed
+// state and cost. No session is required — the grant IS the authorization — and
 // every request is checked against the current registry state, so a revoke
 // or expiry denies the very next call.
 func (h *NexusHandler) handleSharedObservations(w http.ResponseWriter, r *http.Request) {
@@ -172,7 +172,8 @@ func (h *NexusHandler) handleSharedObservations(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if _, err := hydrateWorkspaceShares(h); err != nil {
+	st, err := hydrateWorkspaceShares(h)
+	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "share registry unavailable")
 		return
 	}
@@ -205,11 +206,22 @@ func (h *NexusHandler) handleSharedObservations(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusInternalServerError, "observations unavailable")
 		return
 	}
-	// Viewer payload: observations only. No preferences, no accounts,
-	// no provider identities.
-	writeJSON(w, http.StatusOK, map[string]any{
-		"project_id":   grant.ProjectID,
-		"role":         grant.Role,
-		"observations": observations,
+	project, err := st.GetProject(grant.ProjectID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "project not found")
+		return
+	}
+	agents, err := h.sharedAgents(st, grant.ProjectID, grant.AgentID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "agents unavailable")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, sharedView{
+		ProjectID:    grant.ProjectID,
+		ProjectName:  project.Name,
+		Role:         grant.Role,
+		Agents:       agents,
+		Observations: sharedCosts(observations),
 	})
 }
