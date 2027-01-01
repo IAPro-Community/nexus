@@ -169,8 +169,8 @@ func TestReceiptChangedFilesIncludesCommittedPathWithSpaces(t *testing.T) {
 			t.Fatalf("%v: %v: %s", args, err, out)
 		}
 	}
-	result := gitText(context.Background(), workspace, "rev-parse", "HEAD")
-	got := receiptChangedFiles(context.Background(), workspace, base, result, map[string]string{}, map[string]string{})
+
+	got := receiptChangedFiles(context.Background(), workspace, base, map[string]string{}, map[string]string{})
 	if len(got) != 1 || got[0] != "file with space.txt" {
 		t.Fatalf("committed change lost or path split: %#v", got)
 	}
@@ -195,5 +195,22 @@ func TestWorkspaceVerificationFingerprintIncludesPathsBeyondReceiptLimit(t *test
 	after := WorkspaceVerificationFingerprint(context.Background(), workspace)
 	if before == "" || after == "" || before == after {
 		t.Fatalf("verification fingerprint ignored a mutation after the %d-file receipt limit: before=%q after=%q", maxReceiptFiles, before, after)
+	}
+}
+
+// A restart in the middle of a reopened step must not finish it with the
+// receipt of the attempt that ended.
+func TestReopenedStepDoesNotRecoverItsOldReceipt(t *testing.T) {
+	ctx := context.Background()
+	repo := NewMemoryRunRepository()
+	receipt := &WorkReceipt{ID: "r1", RunID: "run", StepID: "one", Status: "VERIFIED"}
+	if err := repo.SaveWorkReceipt(ctx, receipt); err != nil {
+		t.Fatal(err)
+	}
+	run := &MissionRun{ID: "run", PackageRuns: []PackageRun{{PackageID: "one", State: StateReviewing, WorkReceipt: receipt}}}
+	dropReceipt(&run.PackageRuns[0])
+	(&MissionRunner{repo: repo}).hydrateEvidence(ctx, run)
+	if pkg := run.PackageRuns[0]; pkg.State != StateReviewing || pkg.WorkReceipt != nil {
+		t.Fatalf("the old receipt came back: %s %+v", pkg.State, pkg.WorkReceipt)
 	}
 }

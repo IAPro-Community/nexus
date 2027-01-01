@@ -169,6 +169,10 @@ Do not push, merge, deploy, or weaken existing authentication controls.`
 	if err != nil {
 		t.Fatalf("start approved MissionRun from current preview: %v", err)
 	}
+	// Nor does a schedule that comes due while the run is active.
+	if _, scheduledErr := n.startScheduledMissionRun(context.Background(), plan.ID, plan.CurrentRevision, "", contract, MissionAdmissionOptions{}); !errors.As(scheduledErr, &active) || active.RunID != run.ID {
+		t.Fatalf("the scheduled start returned %v, expected the run %s", scheduledErr, run.ID)
+	}
 	if run.PlanRevision != plan.CurrentRevision || run.ExecutionSnapshotID == "" {
 		t.Fatalf("MissionRun did not freeze the approved revision: %+v", run)
 	}

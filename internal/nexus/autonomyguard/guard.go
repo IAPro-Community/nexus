@@ -145,8 +145,8 @@ func ValidateAllowedChanges(changed, patterns []string) error {
 // the cumulative Mission mutation set rather than unrelated canonical changes.
 func GitChangedPaths(ctx context.Context, workspace string) ([]string, error) {
 	commands := [][]string{
-		{"-C", workspace, "diff", "--name-only", "-z"},
-		{"-C", workspace, "diff", "--cached", "--name-only", "-z"},
+		{"-C", workspace, "diff", "--no-renames", "--name-only", "-z"},
+		{"-C", workspace, "diff", "--no-renames", "--cached", "--name-only", "-z"},
 		{"-C", workspace, "ls-files", "--others", "--exclude-standard", "-z"},
 	}
 	seen := map[string]struct{}{}

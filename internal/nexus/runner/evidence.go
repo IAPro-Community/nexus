@@ -7,8 +7,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -74,8 +76,8 @@ func mutationPaths(ctx context.Context, workspace string) []string {
 func readMutationPaths(ctx context.Context, workspace string) ([]string, error) {
 	var failure error
 	commands := [][]string{
-		{"-C", workspace, "diff", "--name-only", "-z"},
-		{"-C", workspace, "diff", "--cached", "--name-only", "-z"},
+		{"-C", workspace, "diff", "--no-renames", "--name-only", "-z"},
+		{"-C", workspace, "diff", "--no-renames", "--cached", "--name-only", "-z"},
 		{"-C", workspace, "ls-files", "--others", "--exclude-standard", "-z"},
 	}
 	seen := map[string]struct{}{}
@@ -101,7 +103,10 @@ func readMutationPaths(ctx context.Context, workspace string) ([]string, error) 
 }
 
 func workspaceMutationSnapshot(ctx context.Context, workspace string) map[string]string {
-	paths := mutationPaths(ctx, workspace)
+	return fileDigests(ctx, workspace, mutationPaths(ctx, workspace))
+}
+
+func fileDigests(ctx context.Context, workspace string, paths []string) map[string]string {
 	if len(paths) == 0 {
 		return map[string]string{}
 	}
@@ -145,25 +150,6 @@ func snapshotFingerprint(snapshot map[string]string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-func revisionChangedPaths(ctx context.Context, workspace, baseRevision, resultRevision string) []string {
-	if strings.TrimSpace(workspace) == "" || strings.TrimSpace(baseRevision) == "" || strings.TrimSpace(resultRevision) == "" || baseRevision == resultRevision {
-		return []string{}
-	}
-	out, err := executil.GitCommandContext(ctx, "git", "-C", workspace, "diff", "--name-only", "-z", baseRevision, resultRevision, "--").Output()
-	if err != nil {
-		return []string{}
-	}
-	paths := make([]string, 0)
-	for _, raw := range bytes.Split(out, []byte{0}) {
-		name := strings.TrimSpace(string(raw))
-		if name == "" {
-			continue
-		}
-		paths = append(paths, strings.ReplaceAll(name, "\\", "/"))
-	}
-	return capStrings(paths, maxReceiptFiles)
-}
-
 func changedSinceSnapshot(before, after map[string]string) []string {
 	seen := map[string]struct{}{}
 	for k := range before {
@@ -179,19 +165,33 @@ func changedSinceSnapshot(before, after map[string]string) []string {
 		}
 	}
 	sort.Strings(out)
-	if len(out) > maxReceiptFiles {
-		out = out[:maxReceiptFiles]
-	}
 	return out
 }
 
-func receiptChangedFiles(ctx context.Context, workspace, baseRevision, resultRevision string, before, after map[string]string) []string {
-	if strings.TrimSpace(baseRevision) != "" && strings.TrimSpace(resultRevision) != "" && baseRevision != resultRevision {
-		if paths := revisionChangedPaths(ctx, workspace, baseRevision, resultRevision); len(paths) > 0 {
-			return capStrings(paths, maxReceiptFiles)
+// receiptChangedFiles lists everything the step changed since its starting
+// point: what was committed, what was left uncommitted and the new files. What
+// was already in the workspace when it started is not part of it.
+func receiptChangedFiles(ctx context.Context, workspace, baseRevision string, before, after map[string]string) []string {
+	names := slices.Concat(slices.Collect(maps.Keys(before)), slices.Collect(maps.Keys(after)))
+	if base := strings.TrimSpace(baseRevision); base != "" && strings.TrimSpace(workspace) != "" {
+		out, err := executil.GitCommandContext(ctx, "git", "-C", workspace, "diff", "--no-renames", "--name-only", "-z", base, "--").Output()
+		if err != nil {
+			out = nil
+		}
+		for _, raw := range bytes.Split(out, []byte{0}) {
+			if name := strings.TrimSpace(string(raw)); name != "" {
+				names = append(names, strings.ReplaceAll(name, "\\", "/"))
+			}
 		}
 	}
-	return changedSinceSnapshot(before, after)
+	files := []string{}
+	for name, digest := range fileDigests(ctx, workspace, names) {
+		if before[name] != digest {
+			files = append(files, name)
+		}
+	}
+	slices.Sort(files)
+	return files[:min(len(files), maxReceiptFiles)]
 }
 
 func durableContextRefs(workspace string) []string {
@@ -251,7 +251,7 @@ func (r *MissionRunner) hydrateEvidence(ctx context.Context, run *MissionRun) {
 				pkg.ContextCapsule = capsule
 			}
 		}
-		if pkg.WorkReceipt == nil {
+		if pkg.WorkReceipt == nil && !pkg.ReceiptOutdated {
 			if receipt, getErr := evidence.GetWorkReceipt(ctx, run.ID, pkg.PackageID); getErr == nil {
 				pkg.WorkReceipt = receipt
 				if receipt.Status == "VERIFIED" && pkg.State == StateReviewing {
@@ -276,7 +276,7 @@ func (r *MissionRunner) directDependencyReceipts(ctx context.Context, run *Missi
 			continue
 		}
 		receipt := dep.WorkReceipt
-		if receipt == nil && evidence != nil {
+		if receipt == nil && evidence != nil && !dep.ReceiptOutdated {
 			if stored, err := evidence.GetWorkReceipt(ctx, run.ID, depID); err == nil {
 				receipt = stored
 				dep.WorkReceipt = stored
@@ -360,7 +360,7 @@ func (r *MissionRunner) ensureWorkReceipt(ctx context.Context, run *MissionRun, 
 	}
 	after := workspaceMutationSnapshot(ctx, pkg.Workspace)
 	resultRevision := gitText(ctx, pkg.Workspace, "rev-parse", "HEAD")
-	changedFiles := receiptChangedFiles(ctx, pkg.Workspace, base, resultRevision, baseline, after)
+	changedFiles := receiptChangedFiles(ctx, pkg.Workspace, base, baseline, after)
 	remaining := []string{}
 	if status == "FAILED" && strings.TrimSpace(pkg.ErrorMessage) != "" {
 		remaining = []string{strings.TrimSpace(pkg.ErrorMessage)}
@@ -376,7 +376,17 @@ func (r *MissionRunner) ensureWorkReceipt(ctx context.Context, run *MissionRun, 
 		return fmt.Errorf("persist work receipt: %w", err)
 	}
 	pkg.WorkReceipt = receipt
+	pkg.ReceiptOutdated = false
 	return nil
+}
+
+// dropReceipt is called when a step is reopened: the receipt describes the
+// attempt that ended, and the stored one must not come back after a restart.
+func dropReceipt(pkg *PackageRun) {
+	if pkg.WorkReceipt != nil {
+		pkg.ReceiptOutdated = true
+	}
+	pkg.WorkReceipt = nil
 }
 
 func (r *MissionRunner) saveRun(ctx context.Context, run *MissionRun) error {

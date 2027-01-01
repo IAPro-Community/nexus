@@ -4217,12 +4217,13 @@ export const es = {
     },
     runAgent: 'Agente de esta ejecución',
     deliveryTitle: 'Dónde está el resultado',
-    deliveryIncomplete:
-      'El cambio es grande y esta lista muestra solo una parte. El comando trae todo lo que está en la carpeta del resultado.',
+    deliveryIncomplete: 'El cambio es grande y esta lista muestra solo una parte.',
     deliveryNotApplied:
       'El código está listo en una carpeta separada. Nexus no cambia la carpeta del proyecto: tú eliges cuándo traer los cambios.',
     deliveryFolder: 'Carpeta con el resultado',
     deliveryApply: 'Comando para traer los cambios',
+    deliveryApplyAllHint:
+      'Revisa antes la carpeta del resultado y haz un commit de lo que no hayas guardado en el proyecto. El comando trae todo lo que hay en ella, no solo los archivos de esta lista, y no crea un commit. Si el proyecto cambió en los mismos lugares, Git marca los conflictos dentro de los archivos.',
     deliveryApplyHint:
       'Revisa los archivos antes y haz un commit de lo que no hayas guardado en el proyecto. El comando trae solo los archivos de la lista y no crea un commit. Si el proyecto cambió en los mismos lugares, Git marca los conflictos dentro de los archivos.',
     copyFolder: 'Copiar carpeta',

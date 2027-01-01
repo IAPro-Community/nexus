@@ -34,10 +34,8 @@ func (e *redoStepExecutor) Allocate(ctx context.Context, run *runner.MissionRun,
 	if workspace == "" {
 		workspace = integrationTestWorktree(e.t, e.canonical, fmt.Sprintf("redo-%d", e.allocations))
 	}
-	if run.Autonomous && stepWorkspaceIsNew(pkg, workspace) {
-		if err := prepareAutonomousPackageWorkspace(ctx, run, pkg, e.canonical, workspace); err != nil {
-			return runner.AllocationResult{}, err
-		}
+	if err := prepareStepWorkspace(ctx, run, pkg, e.canonical, workspace); err != nil {
+		return runner.AllocationResult{}, err
 	}
 	return runner.AllocationResult{AgentID: fmt.Sprintf("agent-%d", e.allocations), Workspace: workspace}, nil
 }

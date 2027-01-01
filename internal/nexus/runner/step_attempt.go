@@ -85,7 +85,7 @@ func redoStep(pkg *PackageRun) error {
 	pkg.PromptVersionID = ""
 	pkg.CompiledPrompt = ""
 	pkg.ContextRefreshRequired = true
-	pkg.WorkReceipt = nil
+	dropReceipt(pkg)
 	pkg.FinishedAt = nil
 	pkg.ErrorMessage = ""
 	pkg.FailureKind = model.FailureNone

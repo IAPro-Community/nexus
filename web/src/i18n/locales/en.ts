@@ -4158,12 +4158,13 @@ export const en = {
     },
     runAgent: 'Agent of this run',
     deliveryTitle: 'Where the result is',
-    deliveryIncomplete:
-      'This is a large change and the list shows only part of it. The command brings everything in the result folder.',
+    deliveryIncomplete: 'This is a large change and the list shows only part of it.',
     deliveryNotApplied:
       'The code is ready in a separate folder. Nexus does not change the project folder: you choose when to bring the changes in.',
     deliveryFolder: 'Folder with the result',
     deliveryApply: 'Command to bring the changes',
+    deliveryApplyAllHint:
+      'Check the result folder first and commit anything you have not saved in the project. The command brings everything in it, not only the files in this list, and creates no commit. If the project changed in the same places, Git marks the conflicts inside the files.',
     deliveryApplyHint:
       'Check the files first and commit anything you have not saved in the project. The command brings only the listed files and creates no commit. If the project changed in the same places, Git marks the conflicts inside the files.',
     copyFolder: 'Copy folder',

@@ -121,6 +121,15 @@ func acceptedWithoutChanges(run *runner.MissionRun) bool {
 	return false
 }
 
+// prepareStepWorkspace brings what the previous steps delivered to a folder where
+// the step starts.
+func prepareStepWorkspace(ctx context.Context, run *runner.MissionRun, pkg *runner.PackageRun, canonicalWorkspace, target string) error {
+	if !run.Autonomous || !stepWorkspaceIsNew(pkg, target) {
+		return nil
+	}
+	return prepareAutonomousPackageWorkspace(ctx, run, pkg, canonicalWorkspace, target)
+}
+
 // stepWorkspaceIsNew is true when the step has not worked in this folder yet: on
 // its first attempt, and when another Agent takes over in a folder of its own,
 // which must also receive what the previous steps delivered.
@@ -213,7 +222,7 @@ func packageDeliveryDeltaPaths(ctx context.Context, pkg *runner.PackageRun, cano
 	}
 
 	seen := map[string]struct{}{}
-	diff, err := gitOutputBytes(ctx, pkg.Workspace, "diff", "--name-only", "-z", base, "--")
+	diff, err := gitOutputBytes(ctx, pkg.Workspace, "diff", "--no-renames", "--name-only", "-z", base, "--")
 	if err != nil {
 		return nil, fmt.Errorf("diff package workspace from base: %w", err)
 	}

@@ -957,6 +957,7 @@ func (r *MissionRunner) markRemediation(run *MissionRun, pkg *PackageRun, retryF
 		pkg.NoProgressCount = 1
 	}
 	pkg.ErrorMessage = failure
+	dropReceipt(pkg)
 	if len(pkg.Verdicts) > 0 && pkg.Verdicts[len(pkg.Verdicts)-1].Approved {
 		pkg.ReviewInvalidated = true
 		pkg.ReviewInvalidationReason = "package changed or verification failed after review approval"
@@ -1485,7 +1486,7 @@ func applyInterventionOption(pkg *PackageRun, option InterventionOption) error {
 		// verification and any required independent review still run normally.
 		pkg.DispatchState = DispatchCompleted
 		pkg.State = StateTesting
-		pkg.WorkReceipt = nil
+		dropReceipt(pkg)
 		pkg.FinishedAt = nil
 		pkg.ErrorMessage = ""
 		pkg.FailureKind = model.FailureNone
@@ -1506,7 +1507,7 @@ func applyInterventionOption(pkg *PackageRun, option InterventionOption) error {
 		// Preserve the dispatch identity and runtime evidence. A new provider
 		// execution could repeat side effects that already happened.
 		pkg.State = StateTesting
-		pkg.WorkReceipt = nil
+		dropReceipt(pkg)
 		pkg.FinishedAt = nil
 		pkg.ErrorMessage = ""
 		pkg.FailureKind = model.FailureNone
@@ -1519,7 +1520,7 @@ func applyInterventionOption(pkg *PackageRun, option InterventionOption) error {
 		pkg.PromptVersionID = ""
 		pkg.CompiledPrompt = ""
 		pkg.State = StateAllocating
-		pkg.WorkReceipt = nil
+		dropReceipt(pkg)
 		pkg.FinishedAt = nil
 		pkg.ErrorMessage = ""
 		pkg.FailureKind = model.FailureNone
@@ -1531,7 +1532,7 @@ func applyInterventionOption(pkg *PackageRun, option InterventionOption) error {
 		pkg.PromptVersionID = ""
 		pkg.CompiledPrompt = ""
 		pkg.State = StateAllocating
-		pkg.WorkReceipt = nil
+		dropReceipt(pkg)
 		pkg.FinishedAt = nil
 		pkg.ErrorMessage = ""
 		pkg.FailureKind = model.FailureNone

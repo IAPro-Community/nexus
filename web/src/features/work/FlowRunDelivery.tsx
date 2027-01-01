@@ -40,7 +40,11 @@ export const FlowRunDelivery: React.FC<{ delivery: FlowDelivery }> = ({ delivery
         {delivery.command ? (
           <div className={styles.fact}>
             <h3>{t('flowRun.deliveryApply')}</h3>
-            <p>{t('flowRun.deliveryApplyHint')}</p>
+            <p>
+              {t(
+                delivery.incomplete ? 'flowRun.deliveryApplyAllHint' : 'flowRun.deliveryApplyHint',
+              )}
+            </p>
             <code>{delivery.command}</code>
           </div>
         ) : null}

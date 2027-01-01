@@ -25,6 +25,9 @@ function singleWorkspace(run: MissionRun) {
   return {
     folder: [...folders][0],
     files: [...new Set(steps.flatMap((step) => asStringArray(step.work_receipt?.changed_files)))],
+    incomplete: steps.some(
+      (step) => asStringArray(step.work_receipt?.changed_files).length >= MAX_STEP_FILES,
+    ),
     base: steps[0].context_capsule?.head,
   };
 }
@@ -47,7 +50,7 @@ export function flowDelivery(
   const files = single?.files ?? asStringArray(delivery?.changed_files);
   if (!folder || !files.length) return null;
   const base = delivery?.base_revision || single?.base || '';
-  const incomplete = files.length >= (single ? MAX_STEP_FILES : MAX_DELIVERY_FILES);
+  const incomplete = single?.incomplete ?? files.length >= MAX_DELIVERY_FILES;
   // A Windows shell would corrupt binary files in the pipe.
   const posix = folder.startsWith('/') && projectPath?.startsWith('/');
   return {
@@ -71,9 +74,10 @@ function applyCommand(folder: string, project: string, base: string, files: stri
   const result = `git -C ${quote(folder)}`;
   const only = files.length ? ` -- ${files.map(quote).join(' ')}` : '';
   const diff =
-    'diff --cached --binary --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/';
+    'diff --cached --binary --no-ext-diff --no-textconv --no-color --no-renames' +
+    ' --submodule=short -U3 --src-prefix=a/ --dst-prefix=b/';
   return (
     `${result} add -A && ${result.replace('git ', 'git --literal-pathspecs ')} ${diff} ${base}${only}` +
-    ` | git -C "$(git -C ${quote(project)} rev-parse --show-toplevel)" apply --3way`
+    ` | git -C "$(git -C ${quote(project)} rev-parse --show-toplevel)" apply --3way --whitespace=nowarn`
   );
 }

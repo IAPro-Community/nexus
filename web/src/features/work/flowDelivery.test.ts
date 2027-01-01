@@ -48,6 +48,18 @@ it('never puts an unexpected base in the command and says when the list is cut',
   expect(large?.command).not.toContain('f1.ts');
 });
 
+it('does not take the files of several steps for a list that was cut', () => {
+  const step = (name: string, count: number) => ({
+    workspace: '/w/a',
+    context_capsule: { head: sha },
+    work_receipt: { changed_files: Array.from({ length: count }, (_, i) => `${name}${i}.ts`) },
+  });
+  const delivery = (...package_runs: object[]) =>
+    flowDelivery(run({ workspace: '/p', package_runs }), null, '/p');
+  expect(delivery(step('a', 200), step('b', 200))?.incomplete).toBe(false);
+  expect(delivery(step('a', 1), step('b', 256))?.incomplete).toBe(true);
+});
+
 it.skipIf(process.platform === 'win32').each(['.', 'app'])(
   'brings only the listed files to a project in "%s" of its repository',
   (place) => {
@@ -65,14 +77,17 @@ it.skipIf(process.platform === 'win32').each(['.', 'app'])(
       git('-C', repository, 'config', 'diff.noprefix', 'true');
       git('-C', repository, 'config', 'color.ui', 'always');
       git('-C', repository, 'config', 'diff.external', 'false');
+      git('-C', repository, 'config', 'diff.context', '0');
+      git('-C', repository, 'config', 'diff.submodule', 'log');
+      git('-C', repository, 'config', 'apply.whitespace', 'error');
       mkdirSync(path.join(repository, 'app'));
-      writeFileSync(path.join(repository, 'a.txt'), 'antes\n');
+      writeFileSync(path.join(repository, 'a.txt'), '1\n2\n3\nantes\n4\n5\n6\n');
       writeFileSync(path.join(repository, 'app/velho.txt'), 'sai\n');
       git('-C', repository, 'add', '-A');
       git('-C', repository, 'commit', '-qm', 'base');
       const base = git('-C', repository, 'rev-parse', 'HEAD');
       git('-C', repository, 'worktree', 'add', '-q', '--detach', folder);
-      writeFileSync(path.join(folder, 'a.txt'), 'depois\n');
+      writeFileSync(path.join(folder, 'a.txt'), '1\n2\n3\ndepois \n4\n5\n6\n');
       writeFileSync(path.join(folder, 'app/novo [1].bin'), Buffer.from([0, 1, 2, 255]));
       writeFileSync(path.join(folder, 'NAO_LISTADO.txt'), 'sobra de uma verificacao\n');
       rmSync(path.join(folder, 'app/velho.txt'));
@@ -86,7 +101,9 @@ it.skipIf(process.platform === 'win32').each(['.', 'app'])(
         path.join(repository, place),
       );
       execFileSync('sh', ['-c', delivery?.command || 'false'], { stdio: 'ignore' });
-      expect(readFileSync(path.join(repository, 'a.txt'), 'utf8')).toBe('depois\n');
+      expect(readFileSync(path.join(repository, 'a.txt'), 'utf8')).toBe(
+        '1\n2\n3\ndepois \n4\n5\n6\n',
+      );
       expect([...readFileSync(path.join(repository, 'app/novo [1].bin'))]).toEqual([0, 1, 2, 255]);
       expect(existsSync(path.join(repository, 'app/velho.txt'))).toBe(false);
       expect(existsSync(path.join(repository, 'NAO_LISTADO.txt'))).toBe(false);

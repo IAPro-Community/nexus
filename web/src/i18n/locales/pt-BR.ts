@@ -4195,12 +4195,13 @@ export const ptBR = {
     },
     runAgent: 'Agente desta execução',
     deliveryTitle: 'Onde está o resultado',
-    deliveryIncomplete:
-      'A mudança é grande e esta lista mostra só uma parte. O comando traz tudo o que está na pasta do resultado.',
+    deliveryIncomplete: 'A mudança é grande e esta lista mostra só uma parte.',
     deliveryNotApplied:
       'O código está pronto em uma pasta separada. O Nexus não altera a pasta do projeto: você escolhe quando trazer as mudanças.',
     deliveryFolder: 'Pasta com o resultado',
     deliveryApply: 'Comando para trazer as mudanças',
+    deliveryApplyAllHint:
+      'Confira a pasta do resultado antes e faça um commit do que ainda não salvou no projeto. O comando traz tudo o que está nela, não só os arquivos desta lista, e não cria commit. Se o projeto mudou nos mesmos trechos, o Git marca os conflitos dentro dos arquivos.',
     deliveryApplyHint:
       'Confira os arquivos antes e faça um commit do que ainda não salvou no projeto. O comando traz só os arquivos listados e não cria commit. Se o projeto mudou nos mesmos trechos, o Git marca os conflitos dentro dos arquivos.',
     copyFolder: 'Copiar pasta',

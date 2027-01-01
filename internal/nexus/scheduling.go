@@ -198,6 +198,11 @@ func (n *Nexus) startScheduledMissionRun(ctx context.Context, planID string, rev
 	if err != nil {
 		return nil, fmt.Errorf("load scheduled plan revision: %w", err)
 	}
+	// Checked again when the run is created; here it gives the real reason before
+	// the resources that the active run is using refuse the schedule.
+	if err := requireNoActiveMissionRun(st, planID); err != nil {
+		return nil, err
+	}
 	accounts, resourceErr := n.ListResourcesContext(ctx)
 	preview, err := n.previewPlanExecutionWithContract(ctx, st, frozen, accounts, resourceErr, contract, true)
 	if err != nil {
