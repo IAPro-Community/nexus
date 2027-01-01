@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	DefaultLowQuotaThreshold = 0.30 // 30% remaining
+	DefaultLowQuotaThreshold = float64(quota.NearLimitPercent) / 100
 	DefaultQuotaStepDelta    = 0.05 // 5% minimum drop to trigger consecutive notification
 )
 
