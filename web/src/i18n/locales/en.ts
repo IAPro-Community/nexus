@@ -2106,6 +2106,9 @@ export const en = {
     },
   },
   discovery: {
+    secondOpinionTitle: 'A second opinion on the changes',
+    secondOpinionBody:
+      'In Review, ask another agent to read the changes and answer. It alters nothing and the answer stays in Chat.',
     agentInspectorTitle: 'Inspector in a window',
     agentInspectorBody:
       'From the agent menu, open the inspector and use Keep in a window to watch state, evidence and lineage beside your terminals.',
@@ -2325,6 +2328,9 @@ export const en = {
       'Inspect repository or worktree changes inline and send focused review feedback directly to the selected agent.',
   },
   tour: {
+    secondOpinionTitle: 'A second opinion on the changes',
+    secondOpinionBody:
+      'In Review, ask another agent to read the changes and answer. It alters nothing and the answer stays in Chat.',
     agentInspectorTitle: 'Inspector in a window',
     agentInspectorBody:
       'From the agent menu, open the inspector and use Keep in a window to watch state, evidence and lineage beside your terminals.',
@@ -4722,6 +4728,16 @@ export const en = {
     branchUnknown: 'Unknown branch',
   },
   review: {
+    secondOpinion: {
+      title: 'Second opinion',
+      note: 'Another agent reads the changes and answers. It alters nothing, and the conversation stays in Chat.',
+      who: 'Who gives the second opinion',
+      ask: 'Ask for a second opinion',
+      cancel: 'Cancel the request',
+      waiting: 'Reading the changes. It may take a few minutes.',
+      failed: 'There was no answer.',
+      noOther: 'A second opinion needs an agent other than the one who made the change.',
+    },
     title: 'Review',
     sections: 'Parts of the review',
     changes: 'Changes',

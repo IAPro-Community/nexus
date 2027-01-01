@@ -453,6 +453,22 @@ export const nexus = {
         signal,
       },
     ),
+  /** A second opinion: another agent reads the changes and answers. */
+  consultAgent: (
+    projectId: string,
+    body: {
+      requester_agent_id: string;
+      target_agent_id: string;
+      question: string;
+      worktree: string;
+    },
+  ) =>
+    repeatable(JSON.stringify(['consult', projectId, body]), (requestId) =>
+      request<WorkspaceChatRunView>(`/api/v1/projects/${projectId}/consultations`, {
+        method: 'POST',
+        body: JSON.stringify({ ...body, request_id: requestId }),
+      }),
+    ),
   getWorkspaceChatRun: (projectId: string, sessionId: string, runId: string) =>
     request<WorkspaceChatRunView>(
       `/api/v1/projects/${projectId}/workspace-chat/sessions/${sessionId}/runs/${runId}`,

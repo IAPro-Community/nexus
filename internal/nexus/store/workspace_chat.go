@@ -494,6 +494,11 @@ func workspaceChatRunByKey(q workspaceChatRunReader, sessionID, key string) (*Wo
 	return scanWorkspaceChatRun(q.QueryRow(workspaceChatRunSelect+"WHERE session_id=? AND idempotency_key=?", sessionID, key))
 }
 
+// WorkspaceChatRunByKey returns the run a request already opened, or nil.
+func (s *Store) WorkspaceChatRunByKey(sessionID, key string) (*WorkspaceChatRun, error) {
+	return workspaceChatRunByKey(s.db, sessionID, strings.TrimSpace(key))
+}
+
 // ActiveWorkspaceChatRun returns the in-flight (QUEUED/RUNNING) run of a thread.
 func (s *Store) ActiveWorkspaceChatRun(sessionID string) (*WorkspaceChatRun, error) {
 	return activeWorkspaceChatRun(s.db, sessionID)

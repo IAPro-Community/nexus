@@ -599,6 +599,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'inspector-window',
   },
   {
+    id: 'review-second-opinion',
+    revision: 1,
+    surfaces: ['terminals'],
+    openSurface: 'terminals',
+    target: '[data-tour="terminals-review"]',
+    title: 'discovery.secondOpinionTitle',
+    summary: 'discovery.secondOpinionBody',
+    tourStep: 'review-second-opinion',
+  },
+  {
     id: 'focus-queue',
     revision: 1,
     surfaces: ['notifications'],

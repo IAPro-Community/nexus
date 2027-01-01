@@ -2118,6 +2118,9 @@ export const ptBR = {
     },
   },
   discovery: {
+    secondOpinionTitle: 'Segunda opinião sobre as mudanças',
+    secondOpinionBody:
+      'No Review, peça que outro agente leia as mudanças e responda. Ele não altera nada e a resposta fica no Chat.',
     agentInspectorTitle: 'Inspetor em janela',
     agentInspectorBody:
       'No menu do agente, abra o inspetor e use Manter em janela para acompanhar estado, provas e linhagem ao lado dos terminais.',
@@ -2340,6 +2343,9 @@ export const ptBR = {
       'Inspecione alterações do repositório ou worktree no painel e envie comentários direcionados diretamente ao agente escolhido.',
   },
   tour: {
+    secondOpinionTitle: 'Segunda opinião sobre as mudanças',
+    secondOpinionBody:
+      'No Review, peça que outro agente leia as mudanças e responda. Ele não altera nada e a resposta fica no Chat.',
     agentInspectorTitle: 'Inspetor em janela',
     agentInspectorBody:
       'No menu do agente, abra o inspetor e use Manter em janela para acompanhar estado, provas e linhagem ao lado dos terminais.',
@@ -4761,6 +4767,16 @@ export const ptBR = {
     branchUnknown: 'Branch desconhecida',
   },
   review: {
+    secondOpinion: {
+      title: 'Segunda opinião',
+      note: 'Outro agente lê as mudanças e responde. Ele não altera nada, e a conversa fica no Chat.',
+      who: 'Quem dá a segunda opinião',
+      ask: 'Pedir segunda opinião',
+      cancel: 'Cancelar pedido',
+      waiting: 'Lendo as mudanças. Pode levar alguns minutos.',
+      failed: 'Não houve resposta.',
+      noOther: 'Para pedir uma segunda opinião é preciso outro agente além de quem fez a mudança.',
+    },
     title: 'Revisão',
     sections: 'Partes da revisão',
     changes: 'Mudanças',

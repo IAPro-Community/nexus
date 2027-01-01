@@ -2128,6 +2128,9 @@ export const es = {
     },
   },
   discovery: {
+    secondOpinionTitle: 'Una segunda opinión sobre los cambios',
+    secondOpinionBody:
+      'En Review, pide que otro agente lea los cambios y responda. No altera nada y la respuesta queda en el Chat.',
     agentInspectorTitle: 'Inspector en ventana',
     agentInspectorBody:
       'En el menú del agente, abre el inspector y usa Mantener en ventana para seguir el estado, las pruebas y el linaje junto a tus terminales.',
@@ -2349,6 +2352,9 @@ export const es = {
       'Inspeccione cambios del repositorio o worktree desde el panel y envíe comentarios dirigidos directamente al agente elegido.',
   },
   tour: {
+    secondOpinionTitle: 'Una segunda opinión sobre los cambios',
+    secondOpinionBody:
+      'En Review, pide que otro agente lea los cambios y responda. No altera nada y la respuesta queda en el Chat.',
     agentInspectorTitle: 'Inspector en ventana',
     agentInspectorBody:
       'En el menú del agente, abre el inspector y usa Mantener en ventana para seguir el estado, las pruebas y el linaje junto a tus terminales.',
@@ -4784,6 +4790,17 @@ export const es = {
     branchUnknown: 'Rama desconocida',
   },
   review: {
+    secondOpinion: {
+      title: 'Segunda opinión',
+      note: 'Otro agente lee los cambios y responde. No altera nada, y la conversación queda en el Chat.',
+      who: 'Quién da la segunda opinión',
+      ask: 'Pedir segunda opinión',
+      cancel: 'Cancelar la petición',
+      waiting: 'Leyendo los cambios. Puede tardar unos minutos.',
+      failed: 'No hubo respuesta.',
+      noOther:
+        'Para pedir una segunda opinión hace falta otro agente además de quien hizo el cambio.',
+    },
     title: 'Revisión',
     sections: 'Partes de la revisión',
     changes: 'Cambios',

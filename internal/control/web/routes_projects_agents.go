@@ -52,6 +52,12 @@ func (s *Server) routeProject(h *NexusHandler) http.HandlerFunc {
 			h.handleProjectAgentGroups(w, r)
 		case strings.HasSuffix(r.URL.Path, "/director"):
 			h.handleProjectDirector(w, r)
+		case strings.HasSuffix(r.URL.Path, "/consultations"):
+			if !sess.CanControl() {
+				writeError(w, http.StatusForbidden, "read-only session")
+				return
+			}
+			h.handleProjectConsultation(w, r)
 		case strings.HasSuffix(r.URL.Path, "/agents"):
 			if r.Method == http.MethodGet {
 				h.handleAgentsList(w, r)

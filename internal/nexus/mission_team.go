@@ -117,8 +117,8 @@ func BuildConsultationStep(flow *FlowDefinition, request ConsultationRequest) (F
 	request.TargetAgentID = strings.TrimSpace(request.TargetAgentID)
 	request.MaestroRuntimeID = strings.TrimSpace(request.MaestroRuntimeID)
 	request.DiffRevision = strings.TrimSpace(request.DiffRevision)
-	if request.RequestID == "" || request.RequesterAgentID == "" || request.TargetAgentID == "" || request.MaestroRuntimeID == "" {
-		return FlowStep{}, fmt.Errorf("consultation request, requester, target, and Maestro runtime are required")
+	if request.RequestID == "" || request.RequesterAgentID == "" || request.TargetAgentID == "" {
+		return FlowStep{}, fmt.Errorf("consultation request, requester and target are required")
 	}
 	if request.RequesterAgentID == request.TargetAgentID {
 		return FlowStep{}, fmt.Errorf("consultation target must differ from requester")
@@ -149,7 +149,7 @@ func BuildConsultationStep(flow *FlowDefinition, request ConsultationRequest) (F
 	handoff, _ := json.Marshal(PhaseHandoff{
 		MissionObjective:   objective,
 		PhaseObjective:     objective,
-		RelevantDecisions:  []string{"consultation_request_id=" + request.RequestID, "requester_agent_id=" + request.RequesterAgentID, "target_agent_id=" + request.TargetAgentID, "maestro_runtime_id=" + request.MaestroRuntimeID, "diff_revision=" + request.DiffRevision, "consultation_hop=1"},
+		RelevantDecisions:  consultationDecisions(request),
 		ChangedArtifacts:   scope,
 		Evidence:           append([]string{"diff:" + request.DiffRevision}, context...),
 		AcceptanceCriteria: []string{"opinion linked to the supplied diff and scope", "no file writes", "no external actions"},
@@ -189,6 +189,16 @@ func BuildConsultationStep(flow *FlowDefinition, request ConsultationRequest) (F
 	}
 	flow.Steps = append(flow.Steps, step)
 	return step, nil
+}
+
+// consultationDecisions records who asked whom about which state. The Maestro
+// runtime appears only when a Maestro takes part in the consultation.
+func consultationDecisions(request ConsultationRequest) []string {
+	decisions := []string{"consultation_request_id=" + request.RequestID, "requester_agent_id=" + request.RequesterAgentID, "target_agent_id=" + request.TargetAgentID}
+	if request.MaestroRuntimeID != "" {
+		decisions = append(decisions, "maestro_runtime_id="+request.MaestroRuntimeID)
+	}
+	return append(decisions, "diff_revision="+request.DiffRevision, "consultation_hop=1")
 }
 
 type MissionTeamPresetDefinition struct {

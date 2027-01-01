@@ -154,6 +154,7 @@ export const ReviewPanel: React.FC<{
           }
           folder={worktree || project.canonical_path}
           onSent={onSentToAgent}
+          consult={{ projectId: project.id, worktree }}
         />
       ) : null}
     </div>

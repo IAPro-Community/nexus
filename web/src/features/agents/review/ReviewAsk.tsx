@@ -12,6 +12,7 @@ import { VoiceCaptureButton } from '../../voice/VoiceCaptureButton';
 import styles from './ReviewPanel.module.scss';
 import { splitMarks } from './reviewMarks';
 import { ReviewNotes } from './ReviewNotes';
+import { ReviewSecondOpinion } from './ReviewSecondOpinion';
 import { useLastAgentInFolder } from './useLastAgentInFolder';
 
 /** A line chosen in the diff; `at` tells one choice from the next. */
@@ -33,7 +34,9 @@ export const ReviewAsk: React.FC<{
   notes: string[];
   onNotes: (update: (current: string[]) => string[]) => void;
   onSent?: (agent: Agent) => void;
-}> = ({ diff, agents, selectedFile, folder, pickedLine, notes, onNotes, onSent }) => {
+  /** Where a second opinion can be asked about these changes. */
+  consult?: { projectId: string; worktree: string };
+}> = ({ diff, agents, selectedFile, folder, pickedLine, notes, onNotes, onSent, consult }) => {
   const { t } = useTranslation();
   const [agentId, setAgentId] = useState('');
   const [comment, setComment] = useState('');
@@ -151,6 +154,14 @@ export const ReviewAsk: React.FC<{
             : t('agents.diffDialog.sendToAgent')}
         </Button>
       </div>
+      {consult ? (
+        <ReviewSecondOpinion
+          {...consult}
+          authorId={author}
+          agents={agents}
+          question={comment.trim()}
+        />
+      ) : null}
     </div>
   );
 };

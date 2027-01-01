@@ -436,6 +436,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       body: 'tour.reviewWindowBody',
     },
     {
+      id: 'review-second-opinion',
+      target: '[data-tour="terminals-review"]',
+      title: 'tour.secondOpinionTitle',
+      body: 'tour.secondOpinionBody',
+    },
+    {
       id: 'running',
       target: '[data-tour="terminals-layout"]',
       title: 'tour.runningHereTitle',
