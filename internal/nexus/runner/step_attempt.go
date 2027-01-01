@@ -28,6 +28,23 @@ func uncertainAttemptOptions(packageID string) []InterventionOption {
 	}
 }
 
+// UpgradeIntervention gives a question left open by an earlier version, which only
+// knew how to continue, the answer that redoes the step.
+func UpgradeIntervention(run *MissionRun) {
+	if run == nil || run.State != StateBlockedNeedsUser || run.NeedsHuman == nil || run.NeedsHuman.Resolved {
+		return
+	}
+	options := run.NeedsHuman.Options
+	if len(options) != 1 || options[0].Operation != InterventionConfirmExternalOutcome {
+		return
+	}
+	pkg := packageForIntervention(run, options[0])
+	if pkg == nil || pkg.ReviewReplayProhibited || (pkg.DispatchState != DispatchFailed && pkg.DispatchState != DispatchUnknownExternalOutcome) {
+		return
+	}
+	run.NeedsHuman.Options = uncertainAttemptOptions(pkg.PackageID)
+}
+
 func noChangesOptions(packageID string) []InterventionOption {
 	return []InterventionOption{
 		{ID: "redo-step", Operation: InterventionRedoStep, Label: "Redo this step", PackageID: packageID},

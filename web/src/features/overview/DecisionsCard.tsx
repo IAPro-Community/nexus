@@ -73,21 +73,28 @@ export const DecisionsCard: React.FC<{
               </li>
             );
           })}
-          {runs.map((run) => (
-            <li key={run.id} className={rows.row}>
-              <span className={rows.copy}>
-                <strong>{run.needs_human?.summary || t('overview.needsYou')}</strong>
-                <span className={rows.muted}>
-                  {[run.needs_human?.question, ago(run.needs_human?.timestamp)]
-                    .filter(Boolean)
-                    .join(', ')}
+          {runs.map((run) => {
+            const question = run.needs_human;
+            // The server explains in English; the situations people meet are translated.
+            const reason = question?.reason_code
+              ? t(`flowRun.reason.${question.reason_code}`, { defaultValue: '' })
+              : '';
+            return (
+              <li key={run.id} className={rows.row}>
+                <span className={rows.copy}>
+                  <strong>{reason || question?.summary || t('overview.needsYou')}</strong>
+                  <span className={rows.muted}>
+                    {[reason ? '' : question?.question, ago(question?.timestamp)]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </span>
                 </span>
-              </span>
-              <Button size="sm" onClick={() => onOpenRun(run)}>
-                {t('overview.openInFlow')}
-              </Button>
-            </li>
-          ))}
+                <Button size="sm" onClick={() => onOpenRun(run)}>
+                  {t('overview.openInFlow')}
+                </Button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </OverviewCard>

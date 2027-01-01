@@ -135,6 +135,23 @@ describe('home page', () => {
     expect(onOpenRun).toHaveBeenCalledWith(run);
   });
 
+  it('explains in the language of the interface why a Flow run stopped', async () => {
+    const run = {
+      id: 'run-1',
+      project_id: 'p',
+      needs_human: {
+        reason_code: 'PAUSED_DURING_STEP',
+        summary: 'The run was paused while this step was working.',
+        question: 'Redo the interrupted step?',
+        resolved: false,
+      },
+    } as MissionRun;
+    await render({ flowRuns: [run], onOpenRun: vi.fn() });
+    const text = card('overview-resume-title')?.textContent ?? '';
+    expect(text).toContain('Você pausou enquanto o agente trabalhava');
+    expect(text).not.toMatch(/paused|Redo/);
+  });
+
   it('does not claim that a running process is working', async () => {
     await render({ runtimes: [runtime('r')] });
     expect(card('overview-runtimes-title')?.textContent).toContain('Ativo');

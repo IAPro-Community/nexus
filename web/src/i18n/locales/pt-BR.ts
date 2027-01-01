@@ -4212,7 +4212,8 @@ export const ptBR = {
       NO_CHANGES_PRODUCED: 'A etapa terminou sem mudar nenhum arquivo. Como quer continuar?',
       DISPATCH_OUTCOME_UNKNOWN:
         'O agente parou e não dá para saber se ele terminou a etapa. Como quer continuar?',
-      PROVIDER_FAILURE_REPLAY_UNPROVEN: 'A IA falhou no meio da etapa. Como quer continuar?',
+      PROVIDER_FAILURE_REPLAY_UNPROVEN:
+        'A IA parou no meio da etapa, por uma falha ou porque o Nexus reiniciou. Como quer continuar?',
       REVIEW_OUTCOME_UNKNOWN: 'A revisão foi interrompida antes de dar um resultado.',
       NO_PROGRESS: 'A etapa foi tentada várias vezes sem avançar.',
     },

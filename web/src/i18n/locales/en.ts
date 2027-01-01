@@ -4177,7 +4177,7 @@ export const en = {
       DISPATCH_OUTCOME_UNKNOWN:
         'The agent stopped and it is not known whether it finished the step. How do you want to continue?',
       PROVIDER_FAILURE_REPLAY_UNPROVEN:
-        'The AI failed in the middle of the step. How do you want to continue?',
+        'The AI stopped in the middle of the step, because of a failure or because Nexus restarted. How do you want to continue?',
       REVIEW_OUTCOME_UNKNOWN: 'The review was interrupted before giving a result.',
       NO_PROGRESS: 'The step was tried several times without progress.',
     },

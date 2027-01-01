@@ -170,6 +170,7 @@ func decodeMissionRun(rec *store.MissionRunRecord) (*runner.MissionRun, error) {
 	if !rec.UpdatedAt.IsZero() {
 		run.UpdatedAt = rec.UpdatedAt
 	}
+	runner.UpgradeIntervention(&run)
 	return &run, nil
 }
 

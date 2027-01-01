@@ -178,3 +178,27 @@ func TestOnlyStepsThatMustChangeFilesAreAskedAboutIt(t *testing.T) {
 		}
 	}
 }
+
+// A question left open by the previous version only knew how to continue.
+func TestAnOpenQuestionOfAnEarlierVersionCanRedoTheStep(t *testing.T) {
+	question := func(state DispatchState, operation InterventionOperation) *MissionRun {
+		return &MissionRun{State: StateBlockedNeedsUser,
+			PackageRuns: []PackageRun{{PackageID: "a", DispatchState: state}},
+			NeedsHuman:  &HumanIntervention{ID: "i", TaskID: "a", Options: []InterventionOption{{ID: "old", Operation: operation, PackageID: "a"}}},
+		}
+	}
+	for _, test := range []struct {
+		run  *MissionRun
+		want string
+	}{
+		{question(DispatchFailed, InterventionConfirmExternalOutcome), "REDO_STEP CONFIRM_EXTERNAL_COMPLETION"},
+		{question(DispatchUnknownExternalOutcome, InterventionConfirmExternalOutcome), "REDO_STEP CONFIRM_EXTERNAL_COMPLETION"},
+		{question(DispatchCompleted, InterventionConfirmExternalOutcome), "CONFIRM_EXTERNAL_COMPLETION"},
+		{question(DispatchFailed, InterventionRetryReview), "RETRY_REVIEW"},
+	} {
+		UpgradeIntervention(test.run)
+		if got := operationsOf(test.run.NeedsHuman.Options); got != test.want {
+			t.Errorf("%s: options = %s, want %s", test.run.PackageRuns[0].DispatchState, got, test.want)
+		}
+	}
+}

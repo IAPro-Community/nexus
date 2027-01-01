@@ -4235,7 +4235,7 @@ export const es = {
       DISPATCH_OUTCOME_UNKNOWN:
         'El agente se detuvo y no se sabe si terminó la etapa. ¿Cómo quieres continuar?',
       PROVIDER_FAILURE_REPLAY_UNPROVEN:
-        'La IA falló en medio de la etapa. ¿Cómo quieres continuar?',
+        'La IA se detuvo en medio de la etapa, por un fallo o porque Nexus se reinició. ¿Cómo quieres continuar?',
       REVIEW_OUTCOME_UNKNOWN: 'La revisión se interrumpió antes de dar un resultado.',
       NO_PROGRESS: 'La etapa se intentó varias veces sin avanzar.',
     },
