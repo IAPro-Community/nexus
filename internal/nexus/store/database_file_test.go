@@ -212,16 +212,12 @@ func TestAFailingUpdateKeepsTheCopyFromBeforeIt(t *testing.T) {
 	if original == "" {
 		t.Fatal("no copy was made")
 	}
+	// One of its migrations was applied before the failure.
+	if _, err := s.db.Exec("INSERT INTO schema_migrations(version) VALUES(8999)"); err != nil {
+		t.Fatal(err)
+	}
 	for hour := 1; hour <= 4; hour++ {
-		for _, name := range migrationBackups(file) {
-			when := modified(name).Add(-2 * repeatedBackupInterval)
-			if err := os.Chtimes(name, when, when); err != nil {
-				t.Fatal(err)
-			}
-		}
-		// The names carry the second of the copy.
-		time.Sleep(1100 * time.Millisecond)
-		s.backupBeforeMigration(file, later)
+		laterCopy(t, s, file, later)
 	}
 	if got := NewestMigrationBackup(file); got != original || len(migrationBackups(file)) != keptMigrationBackups {
 		t.Fatalf("to restore: %s, want %s; kept %v", got, original, migrationBackups(file))
@@ -240,5 +236,53 @@ func TestAFailingUpdateKeepsTheCopyFromBeforeIt(t *testing.T) {
 	s.backupBeforeMigration(file, later)
 	if pendingMigrationBackup(file) == "" {
 		t.Fatalf("the next update made no copy: %v", migrationBackups(file))
+	}
+}
+
+// laterCopy is another start of the update, hours after the last one.
+func laterCopy(t *testing.T, s *Store, file string, later fstest.MapFS) {
+	t.Helper()
+	for _, name := range migrationBackups(file) {
+		when := modified(name).Add(-2 * repeatedBackupInterval)
+		if err := os.Chtimes(name, when, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The names carry the second of the copy.
+	time.Sleep(1100 * time.Millisecond)
+	s.backupBeforeMigration(file, later)
+}
+
+// An update failed without changing the database, which stayed in use until
+// another one: the copy to restore is the recent one, not the first.
+func TestAFailedUpdateDoesNotKeepAnOldCopyInFrontOfTheRecentOne(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "nexus.db")
+	s, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.backupBeforeMigration(file, fstest.MapFS{"migrations/9000_a.sql": &fstest.MapFile{Data: []byte("SELECT 1;")}})
+	if _, err := s.db.Exec("CREATE TABLE weeks(v TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	later := fstest.MapFS{"migrations/9001_b.sql": &fstest.MapFile{Data: []byte("SELECT 1;")}}
+	laterCopy(t, s, file, later)
+	recent := NewestMigrationBackup(file)
+	if _, err := s.db.Exec("INSERT INTO schema_migrations(version) VALUES(9000)"); err != nil {
+		t.Fatal(err)
+	}
+	laterCopy(t, s, file, later)
+	laterCopy(t, s, file, later)
+	if got := NewestMigrationBackup(file); got != recent {
+		t.Fatalf("to restore: %s, want %s", got, recent)
+	}
+	copied, err := Open(recent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copied.Close()
+	if _, err := copied.db.Exec("SELECT * FROM weeks"); err != nil {
+		t.Fatalf("the copy to restore does not have the recent work: %v", err)
 	}
 }

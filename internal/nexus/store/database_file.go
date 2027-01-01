@@ -100,7 +100,8 @@ func (s *Store) backupBeforeMigration(file string, files fs.FS) {
 		return
 	}
 	// A start that keeps failing does not make a copy each time.
-	if pendingMigrationBackup(file) != "" && slices.ContainsFunc(migrationBackups(file), func(earlier string) bool {
+	pending := pendingMigrationBackup(file)
+	if pending != "" && slices.ContainsFunc(migrationBackups(file), func(earlier string) bool {
 		return time.Since(modified(earlier)) < repeatedBackupInterval
 	}) {
 		return
@@ -124,6 +125,15 @@ func (s *Store) backupBeforeMigration(file string, files fs.FS) {
 		return
 	}
 	slog.Info("Nexus backed up the database before updating it", "file", backup)
+	// The failed update did not get to change the database, which may have been in
+	// use since: the new copy replaces the earlier one.
+	if pending != "" && databaseVersion(pending) == applied {
+		for _, earlier := range migrationBackups(file) {
+			if earlier != backup && strings.HasSuffix(earlier, pendingBackup) {
+				releaseBackup(earlier)
+			}
+		}
+	}
 	pruneMigrationBackups(file)
 }
 
@@ -138,11 +148,26 @@ func confirmMigration(file string, files fs.FS) {
 		if number, err := strconv.Atoi(version); err != nil || number > newestMigration(files) {
 			continue
 		}
-		if err := os.Rename(pending, strings.TrimSuffix(pending, pendingBackup)+".bak"); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			slog.Warn("Nexus could not rename the database backup", "file", pending, "error", err)
-		}
+		releaseBackup(pending)
 	}
 	pruneMigrationBackups(file)
+}
+
+func releaseBackup(pending string) {
+	if err := os.Rename(pending, strings.TrimSuffix(pending, pendingBackup)+".bak"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		slog.Warn("Nexus could not rename the database backup", "file", pending, "error", err)
+	}
+}
+
+// databaseVersion is zero when the file cannot be read.
+func databaseVersion(file string) int {
+	db, err := sql.Open("sqlite", "file:"+uriPath.Replace(file)+"?mode=ro")
+	if err != nil {
+		return 0
+	}
+	defer db.Close()
+	version, _ := appliedVersion(db)
+	return version
 }
 
 const backupName = ".before-v"
