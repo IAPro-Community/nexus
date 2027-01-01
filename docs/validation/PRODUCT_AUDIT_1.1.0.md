@@ -41,6 +41,7 @@ depois de um teste que falhava e passou a passar.
 | T6 | Terminal: queda de rede não reconectava (ou desistia em 7 s) e dizia que o host não estava rodando | Corrigido; teste com queda, volta da rede e processo confirmado como parado |
 | T7 | Terminal: o tamanho do texto voltava ao anterior depois de reconectar; colar que falhava não avisava | Corrigido; testes |
 | T8 | Terminal: a busca não encontrava nem marcava nada (faltava uma opção do xterm, erro engolido) | Corrigido; visto no aplicativo real |
+| T9 | #196: o host escrevia no PTY um byte por vez; o shell ecoava acentos e ideogramas errados ("ação" aparecia como "ao") | Corrigido; teste no filtro e 1.080 edições no aplicativo real em 60/80/120 colunas (REAL E2E PASS para shell; Codex e OpenCode NOT TESTED) |
 | D1 | Resposta a uma pergunta termina em `\n`; o envio normal usa `\r` | Pendente |
 | D2 | O terminal não confere se a pergunta ainda é a mesma | Pendente, sem reprodução |
 | C1 | Chat pode executar a mesma mensagem duas vezes | Pendente |
@@ -103,7 +104,7 @@ depende de aparelho físico.
 | Desktop | 7 | 7 | Muitas telas para a mesma informação | Média |
 | Mobile | 6 | 6 | M1, M2, M3 | Alta |
 | Connect | 6 | 6 | M2; sem prova em aparelho | Alta |
-| Terminal | 5 | 7 | Falta repetir pelo Nexus real | Alta |
+| Terminal | 5 | 7 | Falta repetir com Codex e OpenCode reais | Alta |
 | Chat do projeto | 5 | 5 | C1, C3; provedores sem resposta no modo seguro | Alta |
 | Agentes | 7 | 7 | Estado "desconectado" some do painel | Média |
 | Várias contas | 7 | 7 | Dois limiares de "perto do limite" | Média |

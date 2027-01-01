@@ -360,6 +360,12 @@ jobs:
         run: |
           set -o pipefail
           bun run test:e2e:mobile-flow 2>&1 | tee "$RUNNER_TEMP/nexus-browser-mobile-flow.log"
+      - id: terminal-editing-e2e
+        if: always()
+        working-directory: web
+        run: |
+          set -o pipefail
+          bun run test:e2e:terminal-editing 2>&1 | tee "$RUNNER_TEMP/nexus-browser-terminal-editing.log"
       - id: pwa-lifecycle-e2e
         if: always()
         working-directory: web
@@ -427,6 +433,7 @@ jobs:
           test '${{ steps.composer-vague-spine-e2e.outcome }}' = success
           test '${{ steps.composer-theme-e2e.outcome }}' = success
           test '${{ steps.mobile-flow-e2e.outcome }}' = success
+          test '${{ steps.terminal-editing-e2e.outcome }}' = success
           test '${{ steps.pwa-lifecycle-e2e.outcome }}' = success
           test '${{ steps.agent-terminal-follow-e2e.outcome }}' = success
           test '${{ steps.nex-p2-presence-e2e.outcome }}' = success

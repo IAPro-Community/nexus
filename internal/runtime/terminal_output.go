@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 )
 
 // TerminalOutputScrubber removes keyboard-protocol negotiation emitted by an
@@ -242,6 +243,12 @@ func (s *TerminalOutputScrubber) flushLocked(final bool) error {
 	pos := 0
 	for pos < len(s.pending) {
 		if s.pending[pos] != 0x1b {
+			// Attached streams arrive byte by byte. The child must get a whole
+			// character: a shell that reads half of one echoes it wrong. Invalid
+			// bytes count as whole, so nothing that is not UTF-8 is held.
+			if s.inputMetadata && !final && s.pending[pos] >= utf8.RuneSelf && !utf8.FullRune(s.pending[pos:]) {
+				break
+			}
 			clean = append(clean, s.pending[pos])
 			pos++
 			continue
