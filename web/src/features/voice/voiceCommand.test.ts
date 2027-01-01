@@ -30,6 +30,11 @@ it('only obeys the whole order, never a word inside another sentence', () => {
     kind: 'command',
     commandId: 'agents',
   });
+  // One command opens the projects; the palette lists it once.
+  expect(interpretNexusVoiceCommand('abrir projetos')).toEqual({
+    kind: 'command',
+    commandId: 'projects',
+  });
   expect(interpretNexusVoiceCommand('open settings please')).toEqual({
     kind: 'command',
     commandId: 'settings',

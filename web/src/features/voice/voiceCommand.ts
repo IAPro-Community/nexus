@@ -42,7 +42,7 @@ export const interpretNexusVoiceCommand = (transcript: string): NexusVoiceComman
   }
 
   const commands: Array<[string, string[]]> = [
-    ['project-manager', ['abrir projetos', 'projetos', 'project manager', 'projects']],
+    ['projects', ['abrir projetos', 'projetos', 'project manager', 'projects']],
     ['overview', ['abrir inicio', 'visao geral', 'overview', 'inicio']],
     ['terminals', ['abrir terminais', 'terminais', 'terminals']],
     ['agents', ['abrir agentes', 'agentes', 'agents']],

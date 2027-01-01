@@ -1094,7 +1094,7 @@ const WorkspaceCoordinator: React.FC<{
         id: 'projects',
         label: t('commands.open', { name: t('projectManager.desktopsTitle') }),
         group: t('commands.project'),
-        keywords: ['workspace', 'desktops', 'hub'],
+        keywords: ['workspace', 'desktops', 'hub', 'switch', 'create', 'manager', 'gerenciador'],
         run: () => openKind('projects'),
       },
       {
@@ -1283,13 +1283,6 @@ const WorkspaceCoordinator: React.FC<{
         group: 'Nexus',
         keywords: ['skills', 'gates', 'update', 'library'],
         run: () => setMaestroControlOpen(true),
-      },
-      {
-        id: 'project-manager',
-        label: t('projectManager.title'),
-        group: t('commands.project'),
-        keywords: ['switch', 'create', 'workspace'],
-        run: () => openKind('projects'),
       },
       {
         id: 'sessions',

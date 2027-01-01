@@ -97,6 +97,7 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   esclarecimentos, a Revisão e o preparo de tarefa ganham um microfone. Mostra o
   tempo, pausa, tenta de novo com o mesmo áudio e diz por que falhou. O texto
   fica no campo para revisar; nada é enviado sozinho.
+- **Paleta de comandos:** um só comando abre os Projetos.
 - **Comando de voz:** só a ordem inteira abre uma tela; "apague os agentes"
   não abre mais Agentes.
 - **Copiar código:** cada bloco de código de uma resposta tem seu botão, sem a
