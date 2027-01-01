@@ -20,6 +20,14 @@ export function rememberCommand(text: string): void {
 
 export const recentCommands = (): string[] => recent;
 
+// A session that ends for any reason takes the recent ones with it. Saved
+// commands stay until the person signs out: a session lasts only a day.
+if (typeof window !== 'undefined') {
+  window.addEventListener('nexus:session-expired', () => {
+    recent = [];
+  });
+}
+
 export function savedCommands(): string[] {
   try {
     const value = JSON.parse(localStorage.getItem(MOBILE_SAVED_COMMANDS_STORAGE_KEY) || '[]');

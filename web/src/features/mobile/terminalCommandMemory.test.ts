@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { logoutSession } from '../../api';
 import {
   recentCommands,
   rememberCommand,
@@ -26,5 +27,23 @@ describe('phone command memory', () => {
     expect(toggleSavedCommand('make test')).toEqual(['make test']);
     expect(savedCommands()).toEqual(['make test']);
     expect(toggleSavedCommand('make test')).toEqual([]);
+  });
+
+  it('forgets everything when the person signs out', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 204 }));
+    rememberCommand('export TOKEN=abc');
+    toggleSavedCommand('make deploy');
+    await logoutSession();
+    expect(savedCommands()).toEqual([]);
+    expect(recentCommands()).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps what was saved when the session only expires', () => {
+    rememberCommand('make test');
+    toggleSavedCommand('make test');
+    window.dispatchEvent(new CustomEvent('nexus:session-expired'));
+    expect(recentCommands()).toEqual([]);
+    expect(savedCommands()).toEqual(['make test']);
   });
 });

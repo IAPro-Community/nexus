@@ -13,6 +13,7 @@ import { isDesktopApp, getPlatformBridge } from './platform';
 import {
   clearLocalStorageNamespace,
   DIFF_ASK_DRAFT_STORAGE_PREFIX,
+  MOBILE_SAVED_COMMANDS_STORAGE_KEY,
   MOBILE_TERMINAL_DRAFT_STORAGE_PREFIX,
 } from './shared/localStorageNamespace';
 
@@ -513,6 +514,7 @@ export async function logoutSession(): Promise<boolean> {
     confirmed = false;
   }
   csrfToken = '';
+  clearLocalStorageNamespace(MOBILE_SAVED_COMMANDS_STORAGE_KEY);
   notifySessionExpired('leave');
   return confirmed;
 }
