@@ -13,9 +13,12 @@ import {
   Trash2,
   Unplug,
   X,
+  Search,
 } from 'lucide-react';
 import { Terminal } from 'xterm';
 import { createTerminalBundle } from './terminalFactory';
+import { TerminalSearchBar } from '../components/TerminalSearchBar';
+import type { SearchAddon } from 'xterm-addon-search';
 import { createTerminalFitController } from './terminalFitController';
 import { mayTakeFocus } from './terminalFocus';
 import { TERMINAL_SLOW_RETRY_MS, scheduleTerminalRetry, terminalRetryDelay } from './terminalRetry';
@@ -232,6 +235,8 @@ export const AgentTerminal: React.FC<{
   const surfaceHidden = useWorkspaceViewHidden(liveTitleKey);
   const surfaceHiddenRef = useRef(surfaceHidden);
   surfaceHiddenRef.current = surfaceHidden;
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchAddonRef = useRef<SearchAddon | null>(null);
   const [fontSize, setFontSize] = useState<number>(() => getStoredTerminalFontSize());
   // The size a new or rebuilt terminal starts with follows the latest choice.
   const fontSizeRef = useRef(fontSize);
@@ -386,7 +391,9 @@ export const AgentTerminal: React.FC<{
       container,
       fontSize: fontSizeRef.current,
       disableStdin: false,
+      onOpenSearch: () => setSearchOpen(true),
     });
+    searchAddonRef.current = bundle.search;
     const term = bundle.term;
     termInstance = term;
     termRef.current = term;
@@ -1687,6 +1694,17 @@ export const AgentTerminal: React.FC<{
           </button>
         </Tooltip>
       )}
+      <div className={styles.zoomGroup}>
+        <button
+          type="button"
+          className={styles.zoomBtn}
+          onClick={() => setSearchOpen(true)}
+          title={t('terminal.search')}
+          aria-label={t('terminal.search')}
+        >
+          <Search size={11} />
+        </button>
+      </div>
       {/* Terminal Font Size Zoom Controls */}
       <div className={styles.zoomGroup} role="group" aria-label={t('terminal.fontSizeGroup')}>
         <button
@@ -1850,6 +1868,15 @@ export const AgentTerminal: React.FC<{
         }}
       />
       <div className={styles.terminalViewport}>
+        {searchOpen && (
+          <TerminalSearchBar
+            addon={searchAddonRef}
+            onClose={() => {
+              setSearchOpen(false);
+              termRef.current?.focus();
+            }}
+          />
+        )}
         <div
           ref={containerRef}
           className="nx-agent-terminal__xterm"

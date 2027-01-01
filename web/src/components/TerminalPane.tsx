@@ -5,6 +5,7 @@ import type { FitAddon } from 'xterm-addon-fit';
 import type { SearchAddon } from 'xterm-addon-search';
 import { Button } from '../design-system';
 import { createTerminalBundle } from '../nexus/terminalFactory';
+import { TerminalSearchBar } from './TerminalSearchBar';
 import {
   Shield,
   ShieldAlert,
@@ -137,8 +138,6 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   fontSizeRef.current = fontSize;
   const [isScrolledUp, setIsScrolledUp] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchCaseSensitive, setSearchCaseSensitive] = useState(false);
 
   useEffect(() => {
     return subscribeTerminalFontSize((newSize) => {
@@ -833,61 +832,6 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     setIsScrolledUp(false);
   };
 
-  // --- Terminal search (review items 5/8): find anything in the scrollback.
-  const runSearch = (direction: 'next' | 'previous', query: string, caseSensitive: boolean) => {
-    const addon = searchAddonRef.current;
-    if (!addon || !query) return;
-    try {
-      if (direction === 'next') {
-        addon.findNext(query, {
-          caseSensitive,
-          decorations: {
-            matchBackground: '#5f4b1f',
-            activeMatchBackground: '#8a6d1f',
-            matchOverviewRuler: '#b58900',
-            activeMatchColorOverviewRuler: '#d4a017',
-          },
-        });
-      } else {
-        addon.findPrevious(query, {
-          caseSensitive,
-          decorations: {
-            matchBackground: '#5f4b1f',
-            activeMatchBackground: '#8a6d1f',
-            matchOverviewRuler: '#b58900',
-            activeMatchColorOverviewRuler: '#d4a017',
-          },
-        });
-      }
-    } catch {
-      // Search on a torn-down buffer is harmless; ignore.
-    }
-  };
-
-  const closeSearch = () => {
-    try {
-      searchAddonRef.current?.clearDecorations();
-    } catch {
-      // ignore
-    }
-    setSearchOpen(false);
-    termRef.current?.focus();
-  };
-
-  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      runSearch(event.shiftKey ? 'previous' : 'next', searchQuery, searchCaseSensitive);
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      closeSearch();
-    }
-  };
-
-  useEffect(() => {
-    if (searchOpen) runSearch('next', searchQuery, searchCaseSensitive);
-  }, [searchQuery, searchCaseSensitive, searchOpen]);
-
   const requestControl = () => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: 'lease_acquire' }));
@@ -1216,55 +1160,13 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
 
       {/* Scrollback search bar (review items 5/8) */}
       {searchOpen && (
-        <div className={styles.searchBar} role="search">
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={handleSearchKeyDown}
-            placeholder={t('terminal.searchPlaceholder')}
-            aria-label={t('terminal.search')}
-            className={styles.searchInput}
-            autoFocus
-          />
-          <button
-            type="button"
-            className={styles.zoomBtn}
-            onClick={() => runSearch('previous', searchQuery, searchCaseSensitive)}
-            title={t('terminal.searchPrevious')}
-            aria-label={t('terminal.searchPrevious')}
-          >
-            <ArrowDown size={11} style={{ transform: 'rotate(180deg)' }} />
-          </button>
-          <button
-            type="button"
-            className={styles.zoomBtn}
-            onClick={() => runSearch('next', searchQuery, searchCaseSensitive)}
-            title={t('terminal.searchNext')}
-            aria-label={t('terminal.searchNext')}
-          >
-            <ArrowDown size={11} />
-          </button>
-          <button
-            type="button"
-            className={`${styles.zoomBtn} ${searchCaseSensitive ? styles.searchCaseActive : ''}`}
-            onClick={() => setSearchCaseSensitive((v) => !v)}
-            title={t('terminal.searchCaseSensitive')}
-            aria-label={t('terminal.searchCaseSensitive')}
-            aria-pressed={searchCaseSensitive}
-          >
-            Aa
-          </button>
-          <button
-            type="button"
-            className={styles.zoomBtn}
-            onClick={closeSearch}
-            title={t('common.close', 'Fechar')}
-            aria-label={t('common.close', 'Fechar')}
-          >
-            <XSquare size={11} />
-          </button>
-        </div>
+        <TerminalSearchBar
+          addon={searchAddonRef}
+          onClose={() => {
+            setSearchOpen(false);
+            termRef.current?.focus();
+          }}
+        />
       )}
 
       {connecting && !disconnected && (

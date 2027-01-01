@@ -342,43 +342,6 @@
   }
 }
 
-.searchBar {
-  position: absolute;
-  top: 8px;
-  right: 20px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-  border-radius: var(--nx-radius-md);
-  border: 1px solid var(--nx-border-strong);
-  background: color-mix(in srgb, var(--nx-surface-2) 94%, transparent);
-  backdrop-filter: blur(8px);
-  z-index: 6;
-  box-shadow: var(--nx-shadow-md);
-}
-
-.searchInput {
-  width: 200px;
-  padding: 3px 8px;
-  border-radius: var(--nx-radius-md);
-  border: 1px solid var(--nx-border);
-  background: var(--nx-terminal-bg);
-  color: var(--nx-terminal-text);
-  font-size: var(--nx-font-size-2xs);
-
-  &:focus {
-    outline: none;
-    border-color: var(--nx-accent);
-  }
-}
-
-.searchCaseActive {
-  background: var(--nx-accent-soft);
-  color: var(--nx-accent);
-  border-color: var(--nx-accent);
-}
-
 .disconnectedOverlay {
   position: absolute;
   inset: 0;
