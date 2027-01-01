@@ -50,15 +50,15 @@ func TestAgentAskAdmissionDispatchesEachRequestIDOnce(t *testing.T) {
 		t.Fatalf("admitted %d times, want 1", got)
 	}
 
+	// While the first is still running, a repeat keeps its ID and waits.
 	_, rec := ask(id, "change the tax")
-	expect(rec, http.StatusConflict, "DELIVERY_UNKNOWN")
-	_, rec = ask(id, "another text")
-	expect(rec, http.StatusConflict, "REQUEST_ID_REUSED")
-
+	expect(rec, http.StatusConflict, "REQUEST_IN_PROGRESS")
 	// A write that may have reached the terminal keeps the ID taken.
 	owner.failed(fmt.Errorf("%w: broken pipe", nexus.ErrPromptSubmit))
 	_, rec = ask(id, "change the tax")
 	expect(rec, http.StatusConflict, "DELIVERY_UNKNOWN")
+	_, rec = ask(id, "another text")
+	expect(rec, http.StatusConflict, "REQUEST_ID_REUSED")
 
 	// A failure before the write frees it for another attempt.
 	owner.failed(errors.New("agent has no active runtime"))
@@ -69,6 +69,8 @@ func TestAgentAskAdmissionDispatchesEachRequestIDOnce(t *testing.T) {
 	again.delivered(map[string]any{"accepted": true})
 	_, rec = ask(id, "change the tax")
 	expect(rec, http.StatusOK, `"accepted":true`)
+	// The screen has to know that nothing new was sent.
+	expect(rec, http.StatusOK, `"replayed":true`)
 
 	_, rec = ask("short", "x")
 	expect(rec, http.StatusBadRequest, "request_id")

@@ -41,12 +41,21 @@ func (h *NexusHandler) admitAsk(w http.ResponseWriter, agentID, requestID string
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 		return askAdmission{}, false
 	}
+	admission := askAdmission{handler: h, agentID: agentID, requestID: requestID}
+	if _, running := h.askRunning.LoadOrStore(admission.key(), true); running {
+		writeJSON(w, http.StatusConflict, map[string]string{
+			"error": "this request is still being handled", "code": "REQUEST_IN_PROGRESS",
+		})
+		return askAdmission{}, false
+	}
 	known, err := st.AdmitAgentAsk(agentID, requestID, hash)
+	if err == nil && known.Admitted {
+		return admission, true
+	}
+	h.askRunning.Delete(admission.key())
 	switch {
 	case err != nil:
 		writeError(w, http.StatusServiceUnavailable, "unable to register the request")
-	case known.Admitted:
-		return askAdmission{handler: h, agentID: agentID, requestID: requestID}, true
 	case known.RequestHash != hash:
 		writeJSON(w, http.StatusConflict, map[string]string{
 			"error": "request_id was already used for another request", "code": "REQUEST_ID_REUSED",
@@ -57,14 +66,18 @@ func (h *NexusHandler) admitAsk(w http.ResponseWriter, agentID, requestID string
 			"code":  "DELIVERY_UNKNOWN",
 		})
 	default:
-		writeJSON(w, http.StatusOK, json.RawMessage(known.ResultJSON))
+		writeReplay(w, known.ResultJSON)
 	}
 	return askAdmission{}, false
 }
 
 // failed frees the ID unless the text may already be in the terminal.
 func (a askAdmission) failed(cause error) {
-	if a.handler == nil || errors.Is(cause, nexus.ErrPromptSubmit) {
+	if a.handler == nil {
+		return
+	}
+	defer a.handler.askRunning.Delete(a.key())
+	if errors.Is(cause, nexus.ErrPromptSubmit) {
 		return
 	}
 	if st, err := a.handler.nexus.OpenProject(); err == nil {
@@ -76,6 +89,7 @@ func (a askAdmission) delivered(result any) {
 	if a.handler == nil {
 		return
 	}
+	defer a.handler.askRunning.Delete(a.key())
 	encoded, err := json.Marshal(result)
 	if err != nil {
 		return
@@ -84,4 +98,17 @@ func (a askAdmission) delivered(result any) {
 	if st, err := a.handler.nexus.OpenProject(); err == nil {
 		_ = st.CompleteAgentAsk(a.agentID, a.requestID, string(encoded))
 	}
+}
+
+func (a askAdmission) key() string { return a.agentID + "\x00" + a.requestID }
+
+// writeReplay answers a repeat with the first answer, marked as such.
+func writeReplay(w http.ResponseWriter, resultJSON string) {
+	var result map[string]any
+	if err := json.Unmarshal([]byte(resultJSON), &result); err != nil {
+		writeJSON(w, http.StatusOK, json.RawMessage(resultJSON))
+		return
+	}
+	result["replayed"] = true
+	writeJSON(w, http.StatusOK, result)
 }

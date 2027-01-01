@@ -918,7 +918,9 @@ export const nexus = {
         { method: 'POST', body: JSON.stringify({ ...body, request_id: key }) },
       );
     // A screen that keeps the text across reloads keeps its own ID with it.
-    return requestId ? send(requestId) : repeatable(JSON.stringify(['ask', id, body]), send);
+    return requestId
+      ? send(requestId)
+      : repeatable(JSON.stringify(['ask', id, body]), send, { refuseReplay: true });
   },
   startProjectShell: (
     projectId: string,

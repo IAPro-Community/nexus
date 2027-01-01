@@ -65,6 +65,12 @@ export const ptBR = {
     en: 'English',
     es: 'Español',
   },
+  delivery: {
+    stillSending: 'O computador ainda está tratando este envio. Aguarde um instante.',
+    alreadyDelivered:
+      'Este pedido já tinha sido entregue na primeira tentativa. Envie de novo se quiser repetir.',
+    unknown: 'Não foi possível confirmar a entrega. Olhe o agente antes de enviar de novo.',
+  },
   common: {
     loading: 'Carregando…',
     closeDialog: 'Fechar janela',

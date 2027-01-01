@@ -65,6 +65,12 @@ export const es = {
     en: 'English',
     es: 'Español',
   },
+  delivery: {
+    stillSending: 'El equipo todavía está procesando este envío. Espera un momento.',
+    alreadyDelivered:
+      'Esta solicitud ya se había entregado en el primer intento. Envíala de nuevo si quieres repetirla.',
+    unknown: 'No se pudo confirmar la entrega. Revisa el agente antes de enviar de nuevo.',
+  },
   common: {
     loading: 'Cargando…',
     closeDialog: 'Cerrar ventana',

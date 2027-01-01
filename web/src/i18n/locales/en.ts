@@ -64,6 +64,12 @@ export const en = {
     en: 'English',
     es: 'Español',
   },
+  delivery: {
+    stillSending: 'The computer is still handling this request. Wait a moment.',
+    alreadyDelivered:
+      'This request had already been delivered on the first attempt. Send it again to repeat it.',
+    unknown: 'Delivery could not be confirmed. Check the agent before sending again.',
+  },
   common: {
     loading: 'Loading…',
     closeDialog: 'Close dialog',
