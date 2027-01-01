@@ -149,6 +149,7 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	}
 
 	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envMap))
+	args = spec.OpenCodePrivateServer(versionprobe.Detect(ctx, bin).Version, args)
 	return runtime.RunInteractiveWithProfileContext(ctx, bin, args, env, cwd, string(a.ID()), p.Name)
 }
 

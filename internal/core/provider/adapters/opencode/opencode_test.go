@@ -6,12 +6,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
+	"github.com/IAPro-Community/nexus/internal/testutil"
 )
 
 // stubOpenCodeBinary decouples auth tests from host state: the presence of
@@ -257,5 +259,33 @@ func TestOpenCode_InspectAuth_BinaryMissingFailsClosed(t *testing.T) {
 	}
 	if info.Health != model.HealthUnavailable {
 		t.Errorf("missing binary health = %v, want UNAVAILABLE", info.Health)
+	}
+}
+
+// The same rule holds for `nexus opencode`, outside the web terminals.
+func TestOpenCodeRunKeepsAPrivateServer(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake CLI that records its arguments is a shell script")
+	}
+	data := t.TempDir()
+	t.Setenv("AI_DATA_DIR", data)
+	t.Setenv("NEXUS_DATA_DIR", data)
+	t.Setenv("AI_MANAGER_DATA_DIR", data)
+	t.Setenv("HOME", t.TempDir())
+	binDir := t.TempDir()
+	recorded := filepath.Join(t.TempDir(), "args")
+	testutil.WriteFakeBinary(t, binDir, "opencode",
+		`if [ "$1" = --version ]; then echo 2.4.6; else echo "$@" > '`+recorded+`'; fi`)
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	if _, err := New().Run(context.Background(), model.Profile{Provider: "opencode", Name: "work"}, []string{"-s", "ses_1"}); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got, err := os.ReadFile(recorded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "--standalone -s ses_1"; strings.TrimSpace(string(got)) != want {
+		t.Fatalf("args = %q, want %q", strings.TrimSpace(string(got)), want)
 	}
 }

@@ -49,6 +49,10 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 
 ### Correções
 
+- **OpenCode 2 no terminal:** cada terminal usa um servidor próprio. Antes, com
+  outro OpenCode já aberto no computador, o agente quebrava ao iniciar ou podia
+  responder com o ambiente de outra conta.
+
 - **Celular quando o endereço muda:** a tela de projetos que não carregam
   também oferece **Reabrir pelo Connect**.
 - **Aparelho só leitura:** a tela de projetos explica a permissão em vez de

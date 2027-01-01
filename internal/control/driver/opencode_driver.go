@@ -171,7 +171,8 @@ func (d *OpenCodeDriver) BuildCommand(ctx context.Context, p model.Profile, extr
 		}
 	}
 
-	return bin, extraArgs, env, nil
+	det, _ := d.Detect(ctx)
+	return bin, spec.OpenCodePrivateServer(det.Version, extraArgs), env, nil
 }
 
 func (d *OpenCodeDriver) CanResume(ctx context.Context, p model.Profile, providerSessionID string) (bool, string) {
