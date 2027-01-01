@@ -61,11 +61,11 @@ type privateView struct {
 	socketsFirst, socketsLast []string
 }
 
-// hidePrivatePaths hides the private paths. inPlace covers the files where they
-// are instead of assembling their folders, which would take the write access
-// away from a workspace that contains them. opened are the folders of the launch
+// hidePrivatePaths hides the private paths. The files in writable, the workspace
+// when it contains some, are covered where they are: assembling their folders
+// would take the write access away from it. opened are the folders of the launch
 // and keep is a socket that it needs.
-func hidePrivatePaths(executables []string, inPlace bool, opened []string, keep string) (*privateView, error) {
+func hidePrivatePaths(executables []string, writable string, opened []string, keep string) (*privateView, error) {
 	empty, err := emptyFile()
 	if err != nil {
 		return nil, err
@@ -104,11 +104,16 @@ func hidePrivatePaths(executables []string, inPlace bool, opened []string, keep 
 			sockets = append(sockets, path)
 		}
 	}
-	var covered []string
-	if inPlace {
-		files, covered = nil, files
+	var covered, outside []string
+	for _, path := range files {
+		folder, err := filepath.EvalSymlinks(filepath.Dir(path))
+		if err == nil && writable != "" && insideAny(folder, []string{writable}) {
+			covered = append(covered, withCopies(folder, filepath.Base(path))...)
+		} else {
+			outside = append(outside, path)
+		}
 	}
-	assembly := assembleFolders(home, files, sockets, view.hidden, opened, empty)
+	assembly := assembleFolders(home, outside, sockets, view.hidden, opened, empty)
 	files = append(covered, assembly.files...)
 	view.args, view.assembled = assembly.args, assembly.folders
 	for _, path := range assembly.firstSockets {

@@ -361,7 +361,11 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 		// A workspace that contains private files comes first, so that they are
 		// hidden inside it too.
 		containsPrivate := workspaceContainsPrivateFiles(absWorkspace)
-		private, err := hidePrivatePaths(launchedFiles(helperExe, providerBinary, providerArgs), containsPrivate, opened, bridgeSocket)
+		writable := ""
+		if containsPrivate {
+			writable = absWorkspace
+		}
+		private, err := hidePrivatePaths(launchedFiles(helperExe, providerBinary, providerArgs), writable, opened, bridgeSocket)
 		if err != nil {
 			return nil, nil, nil, err
 		}

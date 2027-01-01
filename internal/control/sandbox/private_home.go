@@ -78,24 +78,38 @@ func assembleFolders(home string, files, sockets, hidden, opened []string, empty
 	// The folders with credentials come first, so that they fit in the limit.
 	order := slices.Sorted(maps.Keys(plans))
 	withSecrets := slices.Clone(order)
-	for _, path := range sockets {
+	var lasting []string
+	assembleAround := func(path string) {
 		folder, name := filepath.Dir(path), filepath.Base(path)
-		if !insideAny(folder, withSecrets) && !newSocket(path) {
-			result.firstSockets = append(result.firstSockets, path)
-			continue
-		}
 		for !slices.Contains(withSecrets, folder) && newFolder(folder) {
 			folder, name = filepath.Dir(folder), filepath.Base(folder)
 		}
 		if insideAny(home, []string{folder}) || slices.ContainsFunc(opened, func(dir string) bool { return insideAny(dir, []string{folder}) }) {
 			result.lateSockets = append(result.lateSockets, path)
-			continue
+			return
 		}
 		if plans[folder] == nil {
 			order = append(order, folder)
 		}
 		plan(folder).omitted = append(plan(folder).omitted, name)
 		plan(folder).sockets = append(plan(folder).sockets, path)
+	}
+	for _, path := range sockets {
+		if newSocket(path) {
+			assembleAround(path)
+		} else {
+			lasting = append(lasting, path)
+		}
+	}
+	// Assembling a folder brings back what is deeper in it, so its old sockets
+	// are left out too.
+	around := slices.Clone(order)
+	for _, path := range lasting {
+		if insideAny(filepath.Dir(path), around) {
+			assembleAround(path)
+		} else {
+			result.firstSockets = append(result.firstSockets, path)
+		}
 	}
 	entries := 0
 	mounts := map[string][]string{}
@@ -150,6 +164,18 @@ func copyOfSecret(name string, secrets []string) bool {
 	return slices.ContainsFunc(secrets, func(secret string) bool { return strings.HasPrefix(name, secret) })
 }
 
+// withCopies returns the credential and the copies of it that exist beside it.
+func withCopies(folder, secret string) []string {
+	files := []string{filepath.Join(folder, secret)}
+	entries, _ := os.ReadDir(folder)
+	for _, entry := range entries {
+		if entry.Name() != secret && !entry.IsDir() && copyOfSecret(entry.Name(), []string{secret}) {
+			files = append(files, filepath.Join(folder, entry.Name()))
+		}
+	}
+	return files
+}
+
 // installRoot is the folder that a program in a hidden folder needs to run: its
 // package tree or the version that holds its bin folder. It is the program
 // itself when that folder is the hidden one or a home, such as the one of another
@@ -166,16 +192,19 @@ func installRoot(executable string, hidden []string) string {
 			return executable
 		}
 	}
-	if strings.HasPrefix(filepath.Base(root), ".") || looksLikeHome(root) {
+	// ~/.local and the like hold many programs; a Python environment, only one.
+	_, err := os.Stat(filepath.Join(root, "pyvenv.cfg"))
+	if (strings.HasPrefix(filepath.Base(root), ".") && err != nil) || looksLikeHome(root) {
 		return executable
 	}
 	return root
 }
 
+// looksLikeHome only counts folders: a package may have a file such as .npmrc.
 func looksLikeHome(folder string) bool {
 	return slices.ContainsFunc(slices.Concat(privateHomeDirs, privateHomeFiles), func(entry string) bool {
 		first, _, _ := strings.Cut(entry, "/")
-		_, err := os.Lstat(filepath.Join(folder, first))
-		return err == nil
+		info, err := os.Stat(filepath.Join(folder, first))
+		return err == nil && info.IsDir()
 	})
 }

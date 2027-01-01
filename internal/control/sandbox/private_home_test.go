@@ -231,12 +231,34 @@ func TestBwrapSandboxHidesASocketThatHasJustBeenCreated(t *testing.T) {
 	}
 }
 
+// Mounting a folder without its new socket must not bring back the old ones that
+// are deeper in it.
+func TestBwrapSandboxHidesOldSocketsBesideANewOne(t *testing.T) {
+	home := newSandboxHome(t)
+	age := newSocketAge
+	newSocketAge = time.Second
+	t.Cleanup(func() { newSocketAge = age })
+	note := home.write("nota", ".omp", "run", "daemon", "nota.txt")
+	old, _ := home.listen(".omp", "run", "daemon", "old.sock")
+	alone, _ := home.listen(".omp", "run", "other", "old.sock")
+	time.Sleep(1100 * time.Millisecond)
+	recent, _ := home.listen(".omp", "run", "new.sock")
+	out := home.seen(physicalTempDir(t), "for s in "+old+" "+alone+" "+recent+"; do [ -S $s ] && echo socket; done; cat "+note)
+	if out != "nota" {
+		t.Fatalf("a socket is visible or the folder is not:\n%s", out)
+	}
+}
+
 func TestBwrapSandboxHidesTheCredentialsOfAProviderFolderUsedAsWorkspace(t *testing.T) {
 	home := newSandboxHome(t)
-	home.write("SEGREDO", ".claude", ".credentials.json")
-	home.write("SEGREDO", ".codex", "auth.json")
+	for _, name := range []string{".credentials.json", ".credentials.json.bak"} {
+		home.write("SEGREDO", ".claude", name)
+	}
+	for _, name := range []string{"auth.json", "auth.json.bak"} {
+		home.write("SEGREDO", ".codex", name)
+	}
 	home.write("comando", ".claude", "commands", "a.md")
-	out := home.seen(filepath.Join(home.dir, ".claude"), "cat .credentials.json ../.codex/auth.json commands/a.md; echo x > commands/b.md && echo gravou")
+	out := home.seen(filepath.Join(home.dir, ".claude"), "cat .credentials.json* ../.codex/auth.json* commands/a.md; echo x > commands/b.md && echo gravou")
 	if strings.Contains(out, "SEGREDO") || !strings.Contains(out, "comando") || !strings.Contains(out, "gravou") {
 		t.Fatalf("the credential must stay hidden and the workspace writable:\n%s", out)
 	}
@@ -255,6 +277,23 @@ func TestBwrapSandboxDoesNotReopenTheHomeOfAnotherAccount(t *testing.T) {
 		_ = cmd.Run()
 		if !strings.Contains(out.String(), "ABRIU") || strings.Contains(out.String(), "SEGREDO") {
 			t.Fatalf("%s must run without the rest of the home:\n%s", program, out)
+		}
+	}
+}
+
+func TestBwrapSandboxStartsAPythonProgramAndAPackageWithItsOwnSettings(t *testing.T) {
+	home := newSandboxHome(t)
+	home.write("", "d", "tools", ".venv", "pyvenv.cfg")
+	python := home.write("#!/bin/sh\necho ABRIU\n", "d", "tools", ".venv", "bin", "python")
+	library := home.write("echo ABRIU\n", "d", "package", "lib", "x.sh")
+	home.write("", "d", "package", ".npmrc")
+	for _, program := range []string{
+		home.write("#!/usr/bin/env -S "+python+"\n", "d", "tools", ".venv", "bin", "ia"),
+		home.write("#!/bin/sh\n. "+library+"\n", "d", "package", "bin", "ia"),
+	} {
+		cmd, out := home.command(physicalTempDir(t), "/usr/bin:/bin", program)
+		if err := cmd.Run(); err != nil || out.String() != "ABRIU\n" {
+			t.Errorf("%s did not run: %v\n%s", program, err, out)
 		}
 	}
 }
