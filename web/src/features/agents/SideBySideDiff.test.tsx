@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import '../../i18n';
 import { parseUnifiedPatchSideBySide, SideBySideDiff } from './SideBySideDiff';
 
 const patch = [
@@ -36,6 +39,30 @@ describe('parseUnifiedPatchSideBySide', () => {
     const rows = parseUnifiedPatchSideBySide(patch).filter((r) => r.kind === 'context');
     expect(rows[0].leftNo).toBe(1);
     expect(rows[0].rightNo).toBe(1);
+  });
+});
+
+describe('line numbers of changed lines', () => {
+  it('numbers removed and added lines on their own side', () => {
+    const rows = parseUnifiedPatchSideBySide(patch);
+    const pair = rows.find((r) => r.kind === 'pair');
+    expect([pair?.leftNo, pair?.rightNo]).toEqual([2, 2]);
+    expect(rows.find((r) => r.kind === 'add')?.rightNo).toBe(3);
+  });
+
+  it('offers a line to be commented, by the number a person sees', () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const node = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(node);
+    const pick = vi.fn();
+    act(() => root.render(<SideBySideDiff patch={patch} onPickLine={pick} />));
+    const line = [...node.querySelectorAll('button')].find(
+      (item) => item.getAttribute('aria-label') === 'Comentar a linha 3',
+    );
+    act(() => line!.click());
+    expect(pick).toHaveBeenCalledWith(3);
+    act(() => root.unmount());
+    node.remove();
   });
 });
 

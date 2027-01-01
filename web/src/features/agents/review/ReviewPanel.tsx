@@ -5,7 +5,7 @@ import { Badge, IconButton, InlineAlert, Segmented, Select } from '../../../desi
 import { asArray } from '../../../lib/safeArray';
 import { useSessionRole } from '../../../shared/useSessionRole';
 import type { Agent, GitDiffFile, GitDiffScope, Project } from '../../../types';
-import { ReviewAsk } from './ReviewAsk';
+import { ReviewAsk, type PickedLine } from './ReviewAsk';
 import { ReviewChanges } from './ReviewChanges';
 import { ReviewCommit } from './ReviewCommit';
 import { ReviewLock } from './ReviewLock';
@@ -38,6 +38,7 @@ export const ReviewPanel: React.FC<{
   const [scope, setScope] = useState<GitDiffScope>('all');
   const [tab, setTab] = useState('changes');
   const [selectedFile, setSelectedFile] = useState('');
+  const [pickedLine, setPickedLine] = useState<PickedLine>();
   const [unlocked, setUnlocked] = useState(false);
   const source = useProjectDiff(project.id, worktree, scope);
   const { diff, worktrees, loading, error, reload } = source;
@@ -68,6 +69,7 @@ export const ReviewPanel: React.FC<{
             value={worktree}
             onChange={(next) => {
               setSelectedFile('');
+              setPickedLine(undefined);
               // The release was given for the folder that was on screen.
               setUnlocked(false);
               setWorktree(next);
@@ -100,6 +102,7 @@ export const ReviewPanel: React.FC<{
             value={scope}
             onChange={(next) => {
               setSelectedFile('');
+              setPickedLine(undefined);
               setScope(next as GitDiffScope);
             }}
             options={SCOPES.map((entry) => ({ value: entry.value, label: t(entry.label) }))}
@@ -118,6 +121,10 @@ export const ReviewPanel: React.FC<{
               editable={editable}
               selectedFile={chosenFile}
               onSelectFile={setSelectedFile}
+              onPickLine={(path, line) => {
+                setSelectedFile(path);
+                setPickedLine({ path, line, at: Date.now() });
+              }}
             />
           </>
         ) : null}
@@ -134,6 +141,7 @@ export const ReviewPanel: React.FC<{
           diff={diff}
           agents={agents}
           selectedFile={chosenFile}
+          pickedLine={pickedLine}
           folder={worktree || project.canonical_path}
           onSent={onSentToAgent}
         />

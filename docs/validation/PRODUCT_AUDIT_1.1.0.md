@@ -248,3 +248,18 @@ chave. Achados, todos corrigidos com teste:
 | Quem só lê conseguia gravar no chat | PASS |
 | Um comando de voz recusado podia ser repetido | PASS |
 | O foco do teclado se perdia durante a transcrição | PASS |
+
+## Etapa 7: simplificação das telas
+
+| Item | Resultado |
+|---|---|
+| Telas `legacy-*` levadas às atuais, com redirecionamento de rotas e abas salvas | PASS (testes; três larguras em Chromium) |
+| Maestro em uma tela só | PASS (testes; três larguras em Chromium) |
+| Agentes sem nenhum agente deixa de mostrar filtros | PASS (teste) |
+| Alvos menores que 24 px nas telas principais, computador e celular | PASS: dois tinham 23 px e foram corrigidos |
+| Histórico vazio do Flow mostrava cabeçalhos sem linhas | PASS (teste) |
+| Linhas alteradas apareciam sem número na visão lado a lado | PASS (teste) |
+| Várias notas na Revisão em um só envio, no computador | PASS (testes; 1440 e 1180 de largura em Chromium) |
+
+No celular, a revisão continua com um pedido por arquivo, com rascunho guardado;
+juntar notas de vários arquivos fica para depois.

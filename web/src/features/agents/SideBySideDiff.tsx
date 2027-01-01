@@ -53,33 +53,22 @@ export function parseUnifiedPatchSideBySide(patch: string): DiffSideRow[] {
     }
     if (line.startsWith('-')) {
       // Collect the del run and pair with the following add run.
-      const dels: string[] = [];
+      const dels: [string, number][] = [];
       while (index < lines.length && lines[index].startsWith('-')) {
-        dels.push(lines[index].slice(1));
-        leftNo += 1;
+        dels.push([lines[index].slice(1), leftNo++]);
         index += 1;
       }
-      const adds: string[] = [];
+      const adds: [string, number][] = [];
       while (index < lines.length && lines[index].startsWith('+')) {
-        adds.push(lines[index].slice(1));
-        rightNo += 1;
+        adds.push([lines[index].slice(1), rightNo++]);
         index += 1;
       }
       const len = Math.max(dels.length, adds.length);
       for (let i = 0; i < len; i += 1) {
-        if (i < dels.length && i < adds.length) {
-          rows.push({
-            kind: 'pair',
-            left: dels[i],
-            right: adds[i],
-            leftNo: undefined,
-            rightNo: undefined,
-          });
-        } else if (i < dels.length) {
-          rows.push({ kind: 'del', left: dels[i] });
-        } else {
-          rows.push({ kind: 'add', right: adds[i] });
-        }
+        const [left, removed] = dels[i] ?? [];
+        const [right, added] = adds[i] ?? [];
+        const kind = left === undefined ? 'add' : right === undefined ? 'del' : 'pair';
+        rows.push({ kind, left, right, leftNo: removed, rightNo: added });
       }
       continue;
     }
@@ -106,12 +95,35 @@ export function parseUnifiedPatchSideBySide(patch: string): DiffSideRow[] {
   return rows;
 }
 
-export const SideBySideDiff: React.FC<{ patch: string }> = ({ patch }) => {
+export const SideBySideDiff: React.FC<{
+  patch: string;
+  /** When given, a line number starts a note about that line. */
+  onPickLine?: (line: number) => void;
+}> = ({ patch, onPickLine }) => {
   const { t } = useTranslation();
   const rows = useMemo(() => parseUnifiedPatchSideBySide(patch), [patch]);
 
+  const number = (line: number | undefined, pickable: boolean) =>
+    onPickLine && pickable && line !== undefined ? (
+      <button
+        type="button"
+        className={styles.pick}
+        aria-label={t('agents.diffDialog.commentLine', { line })}
+        onClick={() => onPickLine(line)}
+      >
+        {line}
+      </button>
+    ) : (
+      (line ?? '')
+    );
+
   return (
-    <div className={styles.sideBySide} role="table" aria-label={t('agents.diffDialog.sideBySide')}>
+    <div
+      className={styles.sideBySide}
+      data-pick={onPickLine ? '' : undefined}
+      role="table"
+      aria-label={t('agents.diffDialog.sideBySide')}
+    >
       {rows.map((row, index) => {
         if (row.kind === 'hunk') {
           return (
@@ -134,10 +146,10 @@ export const SideBySideDiff: React.FC<{ patch: string }> = ({ patch }) => {
         return (
           <div key={index} className={styles.sideRow}>
             <span className={`${styles.lineNo} ${leftKind === 'del' ? styles.lineDel : ''}`}>
-              {row.leftNo ?? ''}
+              {number(row.leftNo, row.rightNo === undefined)}
             </span>
             <span className={`${styles.lineNo} ${rightKind === 'add' ? styles.lineAdd : ''}`}>
-              {row.rightNo ?? ''}
+              {number(row.rightNo, true)}
             </span>
             <span className={`${styles.cell} ${leftKind === 'del' ? styles.cellDel : ''}`}>
               {row.left ?? ''}

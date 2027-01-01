@@ -1103,6 +1103,12 @@ export const ptBR = {
     groupsWorktree: 'Worktree',
     reviewDiff: 'Ver mudanças do projeto',
     diffDialog: {
+      addNote: 'Juntar nota',
+      sendNotes_one: 'Enviar {{count}} nota ao agente',
+      sendNotes: 'Enviar {{count}} notas ao agente',
+      removeNote: 'Retirar a nota {{number}}',
+      notesLabel: 'Notas a enviar',
+      commentLine: 'Comentar a linha {{line}}',
       diffScope: 'Escopo do diff',
       scopeAll: 'Todas as alterações',
       scopeStaged: 'No próximo commit',
@@ -2257,7 +2263,7 @@ export const ptBR = {
     settingsSectionsTitle: 'Configurações em seções',
     reviewWindowTitle: 'Revise ao lado do terminal',
     reviewWindowBody:
-      'A janela Revisão mostra mudanças, testes e provas ao lado dos terminais, só para leitura até você liberar.',
+      'A janela Revisão mostra mudanças, testes e provas ao lado dos terminais, só para leitura até você liberar. Clique no número de uma linha e envie várias notas de uma vez.',
     maestroInstallTitle: 'Instale o Maestro pelo Nexus',
     maestroInstallBody:
       'O Nexus escolhe uma versão compatível do Maestro e instala com a sua confirmação, sem mudar seus arquivos pessoais.',

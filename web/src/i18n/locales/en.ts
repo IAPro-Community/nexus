@@ -1096,6 +1096,12 @@ export const en = {
     groupsWorktree: 'Worktree',
     reviewDiff: 'View project changes',
     diffDialog: {
+      addNote: 'Add note',
+      sendNotes_one: 'Send {{count}} note to the agent',
+      sendNotes: 'Send {{count}} notes to the agent',
+      removeNote: 'Remove note {{number}}',
+      notesLabel: 'Notes to send',
+      commentLine: 'Comment on line {{line}}',
       diffScope: 'Diff scope',
       scopeAll: 'All changes',
       scopeStaged: 'Staged changes',
@@ -2242,7 +2248,7 @@ export const en = {
     settingsSectionsTitle: 'Settings in sections',
     reviewWindowTitle: 'Review beside the terminal',
     reviewWindowBody:
-      'The Review window shows changes, tests and proof beside the terminals, read only until you allow changes.',
+      'The Review window shows changes, tests and proof beside the terminals, read only until you allow changes. Click a line number and send several notes at once.',
     maestroInstallTitle: 'Install Maestro from Nexus',
     maestroInstallBody:
       'Nexus picks a compatible Maestro version and installs it after you confirm, without changing your personal files.',

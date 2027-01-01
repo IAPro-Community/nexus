@@ -9,7 +9,23 @@ import { buildDiffCommentPrompt } from '../diffCommentPrompt';
 import { appendDictation } from '../../voice/appendDictation';
 import { VoiceCaptureButton } from '../../voice/VoiceCaptureButton';
 import styles from './ReviewPanel.module.scss';
+import { ReviewNotes } from './ReviewNotes';
 import { useLastAgentInFolder } from './useLastAgentInFolder';
+
+/** Leading file references, such as `@src/app.ts:12 `. */
+const MARKS = /^(@\S+\s*)+/;
+const hasText = (comment: string) => comment.replace(MARKS, '').trim() !== '';
+
+/** A line chosen in the diff; `at` tells one choice from the next. */
+export interface PickedLine {
+  path: string;
+  line: number;
+  at: number;
+}
+
+/** Every reference to this file, with or without a line. */
+const marksOf = (path: string) =>
+  new RegExp(`@${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(:\\d+)?(\\s+|$)`, 'g');
 
 /** Sends a request about the changes to an agent. It alters nothing by itself. */
 export const ReviewAsk: React.FC<{
@@ -18,11 +34,13 @@ export const ReviewAsk: React.FC<{
   selectedFile: string;
   /** Folder under review, used to suggest who made the change. */
   folder: string;
+  pickedLine?: PickedLine;
   onSent?: (agent: Agent) => void;
-}> = ({ diff, agents, selectedFile, folder, onSent }) => {
+}> = ({ diff, agents, selectedFile, folder, pickedLine, onSent }) => {
   const { t } = useTranslation();
   const [agentId, setAgentId] = useState('');
   const [comment, setComment] = useState('');
+  const [notes, setNotes] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const author = useLastAgentInFolder(folder);
@@ -34,20 +52,46 @@ export const ReviewAsk: React.FC<{
   useEffect(() => {
     if (!selectedFile) return;
     const mark = `@${selectedFile} `;
-    setComment((current) => (current.includes(mark) ? current : `${mark}${current}`));
+    setComment((current) => {
+      if (!hasText(current)) return mark;
+      return current.includes(mark.trim()) ? current : `${mark}${current}`;
+    });
   }, [selectedFile]);
 
+  useEffect(() => {
+    if (!pickedLine) return;
+    const { path, line } = pickedLine;
+    setComment((current) => `@${path}:${line} ${current.replace(marksOf(path), '')}`);
+  }, [pickedLine]);
+
   if (!target) return <p className={styles.hint}>{t('review.noAgents')}</p>;
+
+  // A note keeps the file it was written about.
+  const named = () =>
+    MARKS.test(comment) || !selectedFile ? comment.trim() : `@${selectedFile} ${comment.trim()}`;
+  const total = notes.length + (hasText(comment) ? 1 : 0);
+
+  const addNote = () => {
+    setNotes((current) => [...current, named()]);
+    setComment('');
+  };
 
   const send = async () => {
     if (!diff) return;
     setSending(true);
     setError('');
     try {
-      const prompt = buildDiffCommentPrompt(diff, comment, selectedFile || undefined);
+      const all = hasText(comment) ? [...notes, named()] : notes;
+      const prompt = notes.length
+        ? buildDiffCommentPrompt(
+            diff,
+            all.map((note, index) => `${index + 1}. ${note}`).join('\n\n'),
+          )
+        : buildDiffCommentPrompt(diff, comment, selectedFile || undefined);
       await nexus.askAgent(target.id, prompt, true);
       toast.success(t('agents.diffDialog.sentToast', { name: target.name }));
       setComment('');
+      setNotes([]);
       onSent?.(target);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -58,6 +102,11 @@ export const ReviewAsk: React.FC<{
 
   return (
     <div className={styles.section}>
+      <ReviewNotes
+        notes={notes}
+        disabled={sending}
+        onRemove={(index) => setNotes((current) => current.filter((_, i) => i !== index))}
+      />
       <textarea
         className={styles.comment}
         aria-label={t('agents.diffDialog.commentLabel')}
@@ -79,13 +128,19 @@ export const ReviewAsk: React.FC<{
           disabled={sending}
           onTranscript={(said) => setComment((current) => appendDictation(current, said))}
         />
+        <Button size="sm" disabled={sending || !hasText(comment)} onClick={addNote}>
+          {t('agents.diffDialog.addNote')}
+        </Button>
         <Button
           size="sm"
           tone="brand"
-          disabled={sending || !comment.trim() || !diff}
+          disabled={sending || total === 0 || !diff}
           onClick={() => void send()}
         >
-          <Send size={13} aria-hidden="true" /> {t('agents.diffDialog.sendToAgent')}
+          <Send size={13} aria-hidden="true" />{' '}
+          {notes.length
+            ? t('agents.diffDialog.sendNotes', { count: total })
+            : t('agents.diffDialog.sendToAgent')}
         </Button>
       </div>
     </div>

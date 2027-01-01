@@ -70,3 +70,25 @@
   font-size: var(--nx-font-size-sm);
   resize: vertical;
 }
+
+.notes {
+  display: grid;
+  gap: var(--nx-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--nx-font-size-sm);
+
+  li {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--nx-space-2);
+  }
+
+  span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+}

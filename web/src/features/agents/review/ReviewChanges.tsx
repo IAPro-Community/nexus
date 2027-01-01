@@ -15,7 +15,9 @@ export const ReviewChanges: React.FC<{
   editable: boolean;
   selectedFile: string;
   onSelectFile: (path: string) => void;
-}> = ({ source, editable, selectedFile, onSelectFile }) => {
+  /** Starts a note about a line of the file on screen. */
+  onPickLine?: (path: string, line: number) => void;
+}> = ({ source, editable, selectedFile, onSelectFile, onPickLine }) => {
   const { t } = useTranslation();
   const [view, setView] = useState('side-by-side');
   const { diff, loading, indexBusy, runIndex } = source;
@@ -93,7 +95,10 @@ export const ReviewChanges: React.FC<{
         />
         <div className={styles.code} tabIndex={0} role="region" aria-label={chosen}>
           {patch && view === 'side-by-side' ? (
-            <SideBySideDiff patch={patch} />
+            <SideBySideDiff
+              patch={patch}
+              onPickLine={onPickLine && chosen ? (line) => onPickLine(chosen, line) : undefined}
+            />
           ) : (
             <pre>{patch || (patches.length === 0 && diff.diff_text) || t('review.noPatch')}</pre>
           )}

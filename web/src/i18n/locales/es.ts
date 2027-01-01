@@ -1111,6 +1111,12 @@ export const es = {
     groupsWorktree: 'Worktree',
     reviewDiff: 'Ver cambios del proyecto',
     diffDialog: {
+      addNote: 'Añadir nota',
+      sendNotes_one: 'Enviar {{count}} nota al agente',
+      sendNotes: 'Enviar {{count}} notas al agente',
+      removeNote: 'Quitar la nota {{number}}',
+      notesLabel: 'Notas por enviar',
+      commentLine: 'Comentar la línea {{line}}',
       diffScope: 'Alcance del diff',
       scopeAll: 'Todos los cambios',
       scopeStaged: 'En el próximo commit',
@@ -2265,7 +2271,7 @@ export const es = {
     settingsSectionsTitle: 'Configuración en secciones',
     reviewWindowTitle: 'Revisa junto al terminal',
     reviewWindowBody:
-      'La ventana Revisión muestra cambios, pruebas y evidencias junto a los terminales, solo para lectura hasta que lo permitas.',
+      'La ventana Revisión muestra cambios, pruebas y evidencias junto a los terminales, solo para lectura hasta que lo permitas. Haz clic en el número de una línea y envía varias notas a la vez.',
     maestroInstallTitle: 'Instala Maestro desde Nexus',
     maestroInstallBody:
       'Nexus elige una versión compatible de Maestro y la instala cuando lo confirmas, sin cambiar tus archivos personales.',
