@@ -162,8 +162,8 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 	}
 	kickoff = consultArgs(providerID, kickoff, providerSpec.ReviewMode, answerFile, gatewayURL)
 	kickoff = append(kickoff, attachmentArgs(providerID, req.AttachmentDir, req.Attachments)...)
-	workspace := ""
-	if st, openErr := n.OpenProject(); openErr == nil {
+	workspace := strings.TrimSpace(req.Workspace)
+	if st, openErr := n.OpenProject(); openErr == nil && workspace == "" {
 		if project, projectErr := st.GetProject(req.ProjectID); projectErr == nil {
 			workspace = project.CanonicalPath
 		}

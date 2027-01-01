@@ -4803,6 +4803,7 @@ export const en = {
   },
   review: {
     secondOpinion: {
+      conversation: 'Second opinion · {{name}}',
       title: 'Second opinion',
       note: 'Another agent reads the changes and answers. It alters nothing, and the conversation stays in Chat.',
       who: 'Who gives the second opinion',

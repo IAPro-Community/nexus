@@ -70,9 +70,20 @@ describe('ReviewSecondOpinion', () => {
       target_agent_id: 'a2',
       question: 'ok?',
       worktree: '',
+      title: i18n.t('review.secondOpinion.conversation', { name: 'Revisora' }),
     });
     await act(async () => vi.advanceTimersByTimeAsync(2000));
     expect(host.textContent).toContain('A soma ignora o zero.');
+  });
+
+  it('shows the answer of a consultation that had already finished', async () => {
+    vi.mocked(nexus.consultAgent).mockResolvedValue({ ...run, status: 'COMPLETED' });
+    vi.mocked(nexus.listWorkspaceChatTurns).mockResolvedValue([
+      { role: 'ASSISTANT', content: 'Falta o zero.' },
+    ] as Awaited<ReturnType<typeof nexus.listWorkspaceChatTurns>>);
+    await render();
+    await act(async () => button('review.secondOpinion.ask')!.click());
+    expect(host.textContent).toContain('Falta o zero.');
   });
 
   it('says why there is no one to ask', async () => {

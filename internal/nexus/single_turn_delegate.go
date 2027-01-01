@@ -43,6 +43,9 @@ type SingleTurnDelegateRequest struct {
 	// a read-only turn (native read-only agent when the provider enforces it,
 	// OS read-only sandbox otherwise) and requires no write consent.
 	Consult bool
+	// Workspace is the folder a read-only turn reads, already checked to belong
+	// to the project. Empty means the project folder.
+	Workspace string
 	// History carries the prior conversation of a multi-turn surface (oldest
 	// first). It is prepended to the compiled prompt inside bounded fences so
 	// a follow-up turn ("e o build depois disso?") has the real context

@@ -461,6 +461,7 @@ export const nexus = {
       target_agent_id: string;
       question: string;
       worktree: string;
+      title: string;
     },
   ) =>
     repeatable(JSON.stringify(['consult', projectId, body]), (requestId) =>

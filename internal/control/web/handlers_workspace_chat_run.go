@@ -185,6 +185,9 @@ func (h *NexusHandler) handleWorkspaceChatRun(w http.ResponseWriter, r *http.Req
 // executeWorkspaceChatRun runs the delegated turn to a terminal state. It
 // always persists the outcome — ASSISTANT turn on success, SYSTEM error turn
 // on failure — so the thread history stays complete regardless of the client.
+// delegateChatTurn runs one chat turn; tests replace it to see what is asked.
+var delegateChatTurn = (*nexus.Nexus).DelegateSingleTurn
+
 func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(), st *store.Store, admitted store.WorkspaceChatRun, content string, files chatTurnFiles, preferProvider, preferProfile, preferModel, executionMode string, viaMaestro bool) {
 	defer finish()
 	run := &admitted
@@ -238,7 +241,8 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(
 	}
 	currentProvider, currentProfile := "", ""
 	defer h.chatProgress.Delete(run.ID)
-	result, runErr := h.nexus.DelegateSingleTurn(runCtx, nexus.SingleTurnDelegateRequest{
+	result, runErr := delegateChatTurn(h.nexus, runCtx, nexus.SingleTurnDelegateRequest{
+		Workspace:      files.folder,
 		OnOutput:       func(progress string) { h.chatProgress.Store(run.ID, progress) },
 		ProjectID:      workspaceChatProjectID(st, run.SessionID),
 		Prompt:         content,

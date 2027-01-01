@@ -38,6 +38,7 @@ func (h *NexusHandler) handleProjectConsultation(w http.ResponseWriter, r *http.
 		Target    string `json:"target_agent_id"`
 		Question  string `json:"question"`
 		Worktree  string `json:"worktree"`
+		Title     string `json:"title"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
@@ -60,7 +61,11 @@ func (h *NexusHandler) handleProjectConsultation(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
-	if _, err := st.GetAgent(body.Requester, project.ID); err != nil {
+	// No agent worked in some folders: then the person is who asks.
+	requester := strings.TrimSpace(body.Requester)
+	if requester == "" {
+		requester = "person"
+	} else if _, err := st.GetAgent(requester, project.ID); err != nil {
 		writeError(w, http.StatusNotFound, "agent not found in project")
 		return
 	}
@@ -69,7 +74,7 @@ func (h *NexusHandler) handleProjectConsultation(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusNotFound, "agent not found in project")
 		return
 	}
-	if target.ID == body.Requester {
+	if target.ID == requester {
 		writeError(w, http.StatusBadRequest, "the consulted agent must be another one")
 		return
 	}
@@ -99,7 +104,7 @@ func (h *NexusHandler) handleProjectConsultation(w http.ResponseWriter, r *http.
 	}
 	digest := sha256.Sum256([]byte(patch))
 	step, err := nexus.BuildConsultationStep(&nexus.FlowDefinition{}, nexus.ConsultationRequest{
-		RequestID: body.RequestID, RequesterAgentID: body.Requester, TargetAgentID: target.ID,
+		RequestID: body.RequestID, RequesterAgentID: requester, TargetAgentID: target.ID,
 		Scope: scope, Context: []string{"Question: " + question, patch},
 		DiffRevision: hex.EncodeToString(digest[:6]), TimeoutSeconds: 300, Hop: 1,
 	})
@@ -107,12 +112,35 @@ func (h *NexusHandler) handleProjectConsultation(w http.ResponseWriter, r *http.
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.startConsultation(w, r, st, project.ID, sessionID, body.RequestID, target, step.CompiledPrompt)
+	h.startConsultation(w, r, st, consultation{
+		projectID: project.ID, sessionID: sessionID, requestID: body.RequestID,
+		target: target, prompt: step.CompiledPrompt, folder: dir,
+		title: consultationTitle(body.Title, target.Name),
+	})
+}
+
+type consultation struct {
+	projectID, sessionID, requestID string
+	target                          store.Agent
+	prompt                          string
+	// folder holds the changes: it is where the consulted agent reads.
+	folder, title string
+}
+
+// consultationTitle is the name of the conversation, in the asker's language
+// when the screen sends one.
+func consultationTitle(asked, agentName string) string {
+	if title := []rune(strings.TrimSpace(asked)); len(title) > 0 {
+		return string(title[:min(len(title), 120)])
+	}
+	return "Second opinion · " + agentName
 }
 
 // startConsultation opens the conversation that holds the answer and runs the
 // read-only turn on the consulted agent's account.
-func (h *NexusHandler) startConsultation(w http.ResponseWriter, r *http.Request, st *store.Store, projectID, sessionID, requestID string, target store.Agent, prompt string) {
+func (h *NexusHandler) startConsultation(w http.ResponseWriter, r *http.Request, st *store.Store, ask consultation) {
+	projectID, sessionID, requestID := ask.projectID, ask.sessionID, ask.requestID
+	target, prompt := ask.target, ask.prompt
 	if h.workspaceChatStopping.Load() {
 		writeError(w, http.StatusServiceUnavailable, "Nexus is shutting down")
 		return
@@ -133,7 +161,7 @@ func (h *NexusHandler) startConsultation(w http.ResponseWriter, r *http.Request,
 		// Through Maestro when the person has it ready: its route is the context
 		// the consulted agent receives besides the changes.
 		if _, err := st.CreateWorkspaceChatSession(store.WorkspaceChatSession{
-			ID: sessionID, ProjectID: projectID, Title: "2ª opinião · " + target.Name,
+			ID: sessionID, ProjectID: projectID, Title: ask.title,
 			Provider: provider, Profile: profile, Model: model, ExecutionMode: "SAFE",
 			ViaMaestro: viaMaestro,
 		}); err != nil {
@@ -155,7 +183,7 @@ func (h *NexusHandler) startConsultation(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	runCtx, finish := h.beginChatExecution(run.ID, run.SessionID)
-	go h.executeWorkspaceChatRun(runCtx, finish, st, *run, prompt, chatTurnFiles{}, provider, profile, model, "SAFE", viaMaestro)
+	go h.executeWorkspaceChatRun(runCtx, finish, st, *run, prompt, chatTurnFiles{folder: ask.folder}, provider, profile, model, "SAFE", viaMaestro)
 	writeJSON(w, http.StatusAccepted, workspaceRunView(run))
 }
 

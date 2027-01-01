@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
@@ -17,6 +19,13 @@ import (
 // A second opinion is a question another agent answers without being able to
 // change anything, about the uncommitted changes of the project.
 func TestConsultationAsksAnotherAgentAboutTheChanges(t *testing.T) {
+	consulted := make(chan string, 4)
+	previous := delegateChatTurn
+	delegateChatTurn = func(_ *nexus.Nexus, _ context.Context, req nexus.SingleTurnDelegateRequest) (*nexus.SingleTurnDelegateResult, error) {
+		consulted <- req.Workspace
+		return &nexus.SingleTurnDelegateResult{Output: "ok"}, nil
+	}
+	t.Cleanup(func() { delegateChatTurn = previous })
 	client, srv, csrf := csrfClient(t)
 	base := srv.URL()
 	repo := t.TempDir()
@@ -62,7 +71,7 @@ func TestConsultationAsksAnotherAgentAboutTheChanges(t *testing.T) {
 		t.Helper()
 		body, _ := json.Marshal(map[string]string{
 			"request_id": requestID, "requester_agent_id": requester, "target_agent_id": target,
-			"question": "A soma está certa?",
+			"question": "A soma está certa?", "title": "Segunda opinião · Revisora",
 		})
 		req, _ := http.NewRequest(http.MethodPost, base+"/api/v1/projects/"+projectID+"/consultations", bytes.NewReader(body))
 		req.Header.Set("X-CSRF-Token", csrf)
@@ -104,7 +113,7 @@ func TestConsultationAsksAnotherAgentAboutTheChanges(t *testing.T) {
 	if session.ExecutionMode != "SAFE" || session.Provider != "codex" || session.Profile != "segunda" {
 		t.Fatalf("read-only, on the consulted agent's account: %+v", session)
 	}
-	if !strings.Contains(session.Title, "Revisora") {
+	if session.Title != "Segunda opinião · Revisora" {
 		t.Fatalf("title = %q", session.Title)
 	}
 	turns, err := st.ListWorkspaceChatTurns(session.ID, 10)
@@ -115,6 +124,20 @@ func TestConsultationAsksAnotherAgentAboutTheChanges(t *testing.T) {
 		if !strings.Contains(turns[0].Content, want) {
 			t.Fatalf("question lacks %q:\n%s", want, turns[0].Content)
 		}
+	}
+
+	// The consulted agent reads the folder the changes are in, not another one.
+	select {
+	case folder := <-consulted:
+		if want, _ := store.CanonicalPath(repo); folder != want {
+			t.Fatalf("consulted in %q, want %q", folder, want)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the consultation never ran")
+	}
+	// A folder no agent worked in still gets an opinion: the person asks.
+	if status, got := ask("r4", "", reviewer.ID); status != http.StatusAccepted {
+		t.Fatalf("no known author: %d %v", status, got)
 	}
 
 	status, again := ask("r3", author.ID, reviewer.ID)

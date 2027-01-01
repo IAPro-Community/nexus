@@ -4865,6 +4865,7 @@ export const es = {
   },
   review: {
     secondOpinion: {
+      conversation: 'Segunda opinión · {{name}}',
       title: 'Segunda opinión',
       note: 'Otro agente lee los cambios y responde. No altera nada, y la conversación queda en el Chat.',
       who: 'Quién da la segunda opinión',

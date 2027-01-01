@@ -345,6 +345,8 @@ type chatTurnFiles struct {
 	payloadJSON string
 	files       []nexus.SingleTurnAttachment
 	dir         string
+	// folder is what a consultation reads; empty means the project.
+	folder string
 }
 
 // resolveChatTurnFiles checks that every id belongs to this conversation and

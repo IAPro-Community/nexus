@@ -4842,6 +4842,7 @@ export const ptBR = {
   },
   review: {
     secondOpinion: {
+      conversation: '2ª opinião · {{name}}',
       title: 'Segunda opinião',
       note: 'Outro agente lê as mudanças e responde. Ele não altera nada, e a conversa fica no Chat.',
       who: 'Quem dá a segunda opinião',

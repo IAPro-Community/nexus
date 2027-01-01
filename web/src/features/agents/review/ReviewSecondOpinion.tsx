@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineAlert, Select } from '../../../design-system';
 import { asArray } from '../../../lib/safeArray';
@@ -33,6 +33,23 @@ export const ReviewSecondOpinion: React.FC<{
 
   const text = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
 
+  /** Shows a consultation as it stands, fetching what a finished one said. */
+  const settle = useCallback(
+    async (next: WorkspaceChatRunView, current: () => boolean) => {
+      if (next.status === 'COMPLETED') {
+        const turns = asArray<WorkspaceChatTurn>(
+          await nexus.listWorkspaceChatTurns(projectId, next.session_id),
+        );
+        if (!current()) return;
+        setAnswer(turns.filter((turn) => turn.role === 'ASSISTANT').pop()?.content ?? '');
+      } else if (next.status === 'FAILED') {
+        setError(next.error || t('review.secondOpinion.failed'));
+      }
+      setRun(next);
+    },
+    [projectId, t],
+  );
+
   useEffect(() => {
     if (!run || !running(run.status)) return;
     let current = true;
@@ -40,16 +57,7 @@ export const ReviewSecondOpinion: React.FC<{
       try {
         const next = await nexus.getWorkspaceChatRun(projectId, run.session_id, run.id);
         if (!current) return;
-        if (next.status === 'COMPLETED') {
-          const turns = asArray<WorkspaceChatTurn>(
-            await nexus.listWorkspaceChatTurns(projectId, run.session_id),
-          );
-          if (!current) return;
-          setAnswer(turns.filter((turn) => turn.role === 'ASSISTANT').pop()?.content ?? '');
-        } else if (next.status === 'FAILED') {
-          setError(next.error || t('review.secondOpinion.failed'));
-        }
-        setRun(next);
+        await settle(next, () => current);
       } catch {
         // The answer is still being written: ask again.
         if (current) setRun({ ...run });
@@ -59,7 +67,7 @@ export const ReviewSecondOpinion: React.FC<{
       current = false;
       window.clearTimeout(timer);
     };
-  }, [projectId, run, t]);
+  }, [projectId, run, settle]);
 
   if (!target) return <p className={styles.hint}>{t('review.secondOpinion.noOther')}</p>;
 
@@ -68,14 +76,14 @@ export const ReviewSecondOpinion: React.FC<{
     setError('');
     setAnswer('');
     try {
-      setRun(
-        await nexus.consultAgent(projectId, {
-          requester_agent_id: authorId ?? '',
-          target_agent_id: target.id,
-          question,
-          worktree,
-        }),
-      );
+      const next = await nexus.consultAgent(projectId, {
+        requester_agent_id: authorId ?? '',
+        target_agent_id: target.id,
+        question,
+        worktree,
+        title: t('review.secondOpinion.conversation', { name: target.name }),
+      });
+      await settle(next, () => true);
     } catch (reason) {
       setError(text(reason));
     } finally {
