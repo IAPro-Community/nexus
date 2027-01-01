@@ -64,9 +64,11 @@ type Config struct {
 
 // SessionHost manages a single supervised process runtime and its IPC listener.
 type SessionHost struct {
-	inputDraft        bool
-	draft             draftTracker
-	mu                sync.RWMutex
+	inputDraft bool
+	draft      draftTracker
+	mu         sync.RWMutex
+	// inputMu keeps a submitted text and its Enter together.
+	inputMu           sync.Mutex
 	session           registry.RuntimeSession
 	registry          *registry.Registry
 	cfg               Config
@@ -545,6 +547,13 @@ func (sh *SessionHost) processAttachedInput(conn net.Conn, data []byte) {
 }
 
 func (sh *SessionHost) writeTerminalInput(data []byte) error {
+	sh.inputMu.Lock()
+	defer sh.inputMu.Unlock()
+	return sh.writeTerminalInputLocked(data)
+}
+
+// writeTerminalInputLocked requires sh.inputMu.
+func (sh *SessionHost) writeTerminalInputLocked(data []byte) error {
 	if len(data) == 0 {
 		return nil
 	}
@@ -579,12 +588,24 @@ const submitEnterGap = 150 * time.Millisecond
 
 // submitTerminalText types the text and then presses Enter, as a person would.
 // Enter is a carriage return; a line feed only adds a line.
+// Nothing else is written between the two.
 func (sh *SessionHost) submitTerminalText(text []byte) error {
-	if err := sh.writeTerminalInput(text); err != nil {
+	sh.inputMu.Lock()
+	defer sh.inputMu.Unlock()
+	var asked string
+	if sh.detector != nil {
+		asked = sh.detector.questionShown()
+	}
+	if err := sh.writeTerminalInputLocked(text); err != nil {
 		return err
 	}
 	time.Sleep(submitEnterGap)
-	return sh.writeTerminalInput([]byte("\r"))
+	// A single key can answer a dialog and open the next one: the Enter would
+	// approve it unread.
+	if asked != "" && sh.detector.anotherQuestionSince(asked) {
+		return nil
+	}
+	return sh.writeTerminalInputLocked([]byte("\r"))
 }
 
 func (sh *SessionHost) normalizeShellPipeInputLocked(data []byte) []byte {

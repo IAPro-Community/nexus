@@ -80,6 +80,9 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 - **Rede:** repetir um pedido a um agente, a criação de agente ou de conversa
   depois de perder a resposta não duplica a ação.
 - **Chat:** reabre na conversa que estava na tela, em cada projeto.
+- **Respostas a perguntas:** o eco do que foi digitado no terminal não volta
+  como pergunta nova; uma tecla que abre outro diálogo não confirma o segundo;
+  dois envios simultâneos não se misturam.
 - **Somente leitura:** o chat mostra as conversas com um aviso, sem campo de
   mensagem ativo nem opções de criar, renomear ou apagar.
 - **Contas:** a troca automática mantém o aviso de retomada não verificada, e

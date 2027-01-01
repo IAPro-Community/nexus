@@ -205,6 +205,16 @@ func (a *terminalMissionAdmission) requestCancel(restorePrompt bool) {
 	}
 }
 
+// fallbackDefinitelyRejected tells a clean refusal, safe to send again, from a
+// delivery that may have happened: text already in the field is not one.
+func fallbackDefinitelyRejected(textTyped bool, err error) bool {
+	if textTyped || !isTerminalCommandRejected(err) {
+		return false
+	}
+	code := terminalCommandRejectionCode(err)
+	return code == "LEASE_NOT_HELD" || code == "REQUEST_TOO_LARGE"
+}
+
 func terminalPromptSafeForFallback(prompt string) bool {
 	// A tab is an interactive terminal command in many TUIs, not ordinary text.
 	// Do not replay it automatically through the Lead fallback path.
@@ -1048,6 +1058,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 					// The Enter goes apart from the text, or the program reads
 					// both as a paste and does not submit.
 					fallbackErr := sendHostInput(admission.prompt)
+					textTyped := fallbackErr == nil
 					if fallbackErr == nil {
 						time.Sleep(submitEnterGap)
 						fallbackErr = sendHostInput("\r")
@@ -1077,8 +1088,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 						}
 						return
 					}
-					definitelyRejected := isTerminalCommandRejected(fallbackErr) &&
-						(terminalCommandRejectionCode(fallbackErr) == "LEASE_NOT_HELD" || terminalCommandRejectionCode(fallbackErr) == "REQUEST_TOO_LARGE")
+					definitelyRejected := fallbackDefinitelyRejected(textTyped, fallbackErr)
 					if definitelyRejected {
 						promotionCode = "MISSION_ADMISSION_BLOCKED"
 					} else {

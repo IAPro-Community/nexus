@@ -164,6 +164,9 @@ type AttentionDetector struct {
 	// The person answering at the terminal closes the question for the phone.
 	typing             typedInput
 	typedSinceQuestion bool
+	askedLine          string // the prompt of the current question
+	askedYN            bool
+	answered           bool // submitted with Enter, or gone from the screen
 }
 
 // NewAttentionDetector creates an attention detector for a session.
@@ -222,7 +225,43 @@ func (d *AttentionDetector) SetRegistry(reg *registry.Registry) {
 func (d *AttentionDetector) AnswerState() (typed bool, prompt string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.typedSinceQuestion, d.lastPrompt
+	typed = d.typedSinceQuestion || (d.lastKind == AttentionNeedsUser && d.typing.loneEscape())
+	return typed, d.lastPrompt
+}
+
+// questionShown and anotherQuestionSince tell whether a second question took
+// the place of the one being answered.
+func (d *AttentionDetector) questionShown() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.askedLine
+}
+
+func (d *AttentionDetector) anotherQuestionSince(asked string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.lastKind == AttentionNeedsUser && d.askedLine != asked
+}
+
+// promptLine is the line of a question that stays the same while it is answered.
+func promptLine(context string) string {
+	line, _, _ := strings.Cut(context, "\n")
+	return strings.TrimSpace(strings.TrimSuffix(line, "..."))
+}
+
+// withoutEcho drops the lines where an answer was typed after the prompt: they
+// are the question already answered, not a new one.
+func withoutEcho(text, prompt string) string {
+	lines := strings.Split(text, "\n")
+	kept := lines[:0]
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if len(trimmed) > len(prompt) && strings.HasPrefix(trimmed, prompt) {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return strings.Join(kept, "\n")
 }
 
 // ObserveTerminalInput records a complete yes/no answer without clearing the
@@ -233,6 +272,12 @@ func (d *AttentionDetector) ObserveTerminalInput(data []byte) {
 	defer d.mu.Unlock()
 	if d.typing.holdsText(data) && d.lastKind == AttentionNeedsUser {
 		d.typedSinceQuestion = true
+	}
+	// Enter submits the answer: what is on screen is answered, and whatever the
+	// program asks next is another question. Yes/no prompts keep their own count.
+	if d.lastKind == AttentionNeedsUser && d.lastPrompt != PromptKindYN && bytes.IndexByte(data, '\r') >= 0 {
+		d.answered = true
+		d.buffer.Reset()
 	}
 	if d.lastKind != AttentionNeedsUser || d.lastPrompt != PromptKindYN {
 		d.ynInputBuffer = ""
@@ -375,6 +420,9 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 	}
 
 	cleanText := stripANSIKeepNewlines(d.buffer.String())
+	if d.typedSinceQuestion && d.askedLine != "" && !d.askedYN {
+		cleanText = withoutEcho(cleanText, d.askedLine)
+	}
 	recentLines := recentUsefulLines(cleanText, 2)
 	// AGY's ask_question UI redraws the prompt, options and key hints on
 	// separate TUI lines, frequently with the actual question outside the
@@ -506,17 +554,28 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 	}
 
 	// Same honest wait/error fingerprint = one radar/toast/OS/title mention.
-	if fingerprint != "" && fingerprint == d.lastFingerprint && kind == d.lastKind {
+	if fingerprint != "" && fingerprint == d.lastFingerprint && kind == d.lastKind && (!d.answered || kind != AttentionNeedsUser) {
 		return
 	}
 	askedAgain := promptKind == PromptKindYN && fingerprint != d.lastFingerprint
-	if !askedAgain && state == d.lastState && reason == d.lastReason && kind == d.lastKind && promptKind == d.lastPrompt && dynamicTitle == d.lastTitle && time.Since(d.lastUpdateAt) < 3*time.Second {
+	if !askedAgain && !d.answered && state == d.lastState && reason == d.lastReason && kind == d.lastKind && promptKind == d.lastPrompt && dynamicTitle == d.lastTitle && time.Since(d.lastUpdateAt) < 3*time.Second {
 		return
 	}
 
 	prevFingerprint := d.lastFingerprint
-	if kind == AttentionNeedsUser && fingerprint != prevFingerprint {
-		d.typedSinceQuestion = false
+	if kind != AttentionNeedsUser && d.lastKind == AttentionNeedsUser {
+		d.answered = true
+	}
+	if kind == AttentionNeedsUser && (fingerprint != prevFingerprint || d.answered) {
+		// An input box under the question changes its text while the person
+		// types: same prompt, same question, until Enter.
+		if line := promptLine(attentionCtx); d.answered || line != d.askedLine || askedAgain {
+			d.askedLine, d.answered, d.typedSinceQuestion = line, false, false
+			d.askedYN = promptKind == PromptKindYN
+			if d.typing.loneEscape() {
+				d.typing.state = typedPlain
+			}
+		}
 	}
 	d.lastState = state
 	d.lastReason = reason
@@ -775,6 +834,8 @@ func (d *AttentionDetector) Clear() {
 	d.ynInputSerial = 0
 	d.nativeStatus = false
 	d.nativeRoot = false
+	d.typing = typedInput{}
+	d.typedSinceQuestion, d.answered, d.askedLine = false, false, ""
 	d.lastState = registry.StateStopped
 }
 
