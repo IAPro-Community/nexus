@@ -18,6 +18,8 @@ type SandboxedRunResult struct {
 	EnforcementCopy string
 }
 
+const maxSandboxOpenings = 4
+
 // RunSandboxedProvider runs one provider command inside the OS sandbox and
 // returns its output. The caller owns cleanup via the returned function.
 func RunSandboxedProvider(ctx context.Context, d ProviderBuilder, profile model.Profile, args []string, workspace string, mode SandboxMode, forwardPorts []int, mounts ...sandbox.HostMount) (*SandboxedRunResult, func(), error) {
@@ -45,33 +47,41 @@ func RunSandboxedProvider(ctx context.Context, d ProviderBuilder, profile model.
 			_ = os.RemoveAll(bridgeDir)
 		}
 	}
-	spec, wrappedArgs, env, specCleanup, err := BuildSandboxedCommandWithOptions(ctx, d, profile, args, workspace, mode, sandbox.SandboxOptions{
-		BridgeSocket: result.BridgeSocket,
-		Mounts:       mounts,
-	})
-	if err != nil {
-		cleanup()
-		return nil, nil, err
-	}
-	runCleanup := func() {
-		specCleanup()
-		cleanup()
-	}
-	result.Args = wrappedArgs
-	var binary string
-	runArgs := wrappedArgs
-	if spec == nil {
-		if len(wrappedArgs) == 0 {
-			return result, runCleanup, fmt.Errorf("unwrapped provider command is empty")
+	runCleanup := cleanup
+	// A socket of another program can disappear between being listed and being
+	// covered, and then the sandbox refuses to open.
+	for attempt := 1; ; attempt++ {
+		spec, wrappedArgs, env, specCleanup, err := BuildSandboxedCommandWithOptions(ctx, d, profile, args, workspace, mode, sandbox.SandboxOptions{
+			BridgeSocket: result.BridgeSocket,
+			Mounts:       mounts,
+		})
+		if err != nil {
+			runCleanup()
+			return nil, nil, err
 		}
-		binary, runArgs = wrappedArgs[0], wrappedArgs[1:]
-	} else {
-		binary = spec.Binary
+		previous := runCleanup
+		runCleanup = func() {
+			specCleanup()
+			previous()
+		}
+		result.Args = wrappedArgs
+		var binary string
+		runArgs := wrappedArgs
+		if spec == nil {
+			if len(wrappedArgs) == 0 {
+				return result, runCleanup, fmt.Errorf("unwrapped provider command is empty")
+			}
+			binary, runArgs = wrappedArgs[0], wrappedArgs[1:]
+		} else {
+			binary = spec.Binary
+		}
+		output, runErr := runContainedCapture(ctx, binary, runArgs, env, workspace, profile)
+		result.Output = output
+		if runErr == nil {
+			return result, runCleanup, nil
+		}
+		if attempt == maxSandboxOpenings || ctx.Err() != nil || spec == nil || !sandbox.LostMountPoint(output) {
+			return result, runCleanup, fmt.Errorf("sandboxed provider run: %w", runErr)
+		}
 	}
-	output, runErr := runContainedCapture(ctx, binary, runArgs, env, workspace, profile)
-	result.Output = output
-	if runErr != nil {
-		return result, runCleanup, fmt.Errorf("sandboxed provider run: %w", runErr)
-	}
-	return result, runCleanup, nil
 }

@@ -368,3 +368,107 @@ func TestInstallRoot(t *testing.T) {
 		}
 	}
 }
+
+// bwrap creates what it covers, so a socket that disappears meanwhile would leave
+// an empty file that its program cannot open again.
+func TestBwrapSandboxLeavesNothingWhereASocketDisappeared(t *testing.T) {
+	home := newSandboxHome(t)
+	workspace := filepath.Join(home.dir, "p")
+	path, listener := home.listen("p", "a.sock")
+	kept := home.write("", "p", "vazio")
+	spec, args, env, err := BuildSandbox(SandboxWorkspaceWrite, workspace, "/bin/true", nil, []string{"HOME=" + t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = listener.Close()
+	cmd := exec.Command(spec.Binary, args...)
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatalf("bwrap no longer creates the mount point, so the cleanup can go: %v", err)
+	}
+	spec.Cleanup()
+	again, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatalf("the program cannot open its socket again: %v", err)
+	}
+	spec.Cleanup()
+	_, socketErr := os.Lstat(path)
+	_ = again.Close()
+	if _, err := os.Stat(kept); err != nil || socketErr != nil {
+		t.Fatalf("the cleanup removed something else: %v, %v", err, socketErr)
+	}
+}
+
+func TestBwrapSandboxHasItsOwnTemporaryFolder(t *testing.T) {
+	newSandboxHome(t)
+	elsewhere := t.TempDir()
+	for _, mode := range []SandboxMode{SandboxReadOnly, SandboxReadOnlyOnline, SandboxWorkspaceWrite} {
+		spec, args, env, err := BuildSandbox(mode, t.TempDir(), "/bin/sh", []string{"-c", "mktemp && echo $TMPDIR$TMP$TEMP"},
+			[]string{"HOME=" + t.TempDir(), "PATH=/usr/bin:/bin", "TMPDIR=" + elsewhere, "TMP=" + elsewhere, "TEMP=" + elsewhere})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(spec.Binary, args...)
+		cmd.Env = env
+		if out, err := cmd.CombinedOutput(); err != nil || !strings.HasSuffix(string(out), "/tmp/tmp/tmp\n") {
+			t.Errorf("%s: %v\n%s", mode, err, out)
+		}
+	}
+}
+
+// In a read-only workspace bwrap cannot create the mount point and gives up
+// before the command: that is the one failure after which opening again is safe.
+func TestBwrapSandboxSaysWhenItLostWhatItWouldCover(t *testing.T) {
+	home := newSandboxHome(t)
+	_, listener := home.listen("p", "a.sock")
+	open := func(closeFirst bool) (string, error) {
+		spec, args, env, err := BuildSandbox(SandboxReadOnlyOnline, filepath.Join(home.dir, "p"), "/bin/echo", []string{"abriu"}, []string{"HOME=" + t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if closeFirst {
+			_ = listener.Close()
+		}
+		cmd := exec.Command(spec.Binary, args...)
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := open(true); err == nil || !LostMountPoint(out) {
+		t.Fatalf("lost mount point not recognised: %v %q", err, out)
+	}
+	if out, err := open(false); err != nil || out != "abriu\n" {
+		t.Fatalf("the second opening: %v %q", err, out)
+	}
+	for _, out := range []string{"", "bwrap: execvp x: No such file or directory", "bwrap: Can't create file at /x: y\nanswer", "I saw bwrap: Can't create file at /x"} {
+		if LostMountPoint(out) {
+			t.Errorf("%q would run the command twice", out)
+		}
+	}
+}
+
+// People keep projects behind a link, as in ~/projects, and so may be the profile.
+func TestBwrapSandboxOpensAWorkspaceBehindALink(t *testing.T) {
+	home := newSandboxHome(t)
+	home.write("conteudo", "disco", "p", "a")
+	secret := home.write("SEGREDO", ".codex", "auth.json")
+	home.write("perfil", "disco", "perfil", "b")
+	link := filepath.Join(home.dir, "projetos")
+	if err := os.Symlink(filepath.Join(home.dir, "disco"), link); err != nil {
+		t.Fatal(err)
+	}
+	script := "cat a " + link + "/p/a $HOME/b; cat " + secret + "; echo x > novo && echo x > $HOME/novo && echo gravou"
+	spec, args, env, err := BuildSandbox(SandboxWorkspaceWrite, link+"/p", "/bin/sh", []string{"-c", script}, []string{"HOME=" + link + "/perfil", "PATH=/usr/bin:/bin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(spec.Binary, args...)
+	cmd.Env = env
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "conteudoconteudoperfil") || !strings.Contains(string(out), "gravou") || strings.Contains(string(out), "SEGREDO") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}

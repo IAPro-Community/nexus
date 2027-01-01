@@ -70,6 +70,8 @@ type privateView struct {
 	// socketsFirst come before args, and socketsLast after the folders of the
 	// launch, which bring their own sockets.
 	socketsFirst, socketsLast []string
+	// mountPoints are the covered sockets in folders that may be written to.
+	mountPoints []string
 }
 
 // hidePrivatePaths hides the private paths. The files in writable, the workspace
@@ -111,6 +113,7 @@ func hidePrivatePaths(executables []string, writable string, opened []string, ke
 		switch {
 		case insideAny(path, opened):
 			view.socketsLast = append(view.socketsLast, coverSocket(path, keep, "")...)
+			view.mountPoints = append(view.mountPoints, path)
 		case !insideAny(path, append([]string{"/tmp", "/dev", "/proc"}, view.hidden...)):
 			sockets = append(sockets, path)
 		}
@@ -240,6 +243,26 @@ func coverSocket(path, keep, emptyDir string) []string {
 		return []string{"--ro-bind-try", throughFolder(folder, emptyDir), folder}
 	}
 	return []string{"--ro-bind-try", throughFolder(folder, "/dev/null"), path}
+}
+
+// removeMountPoints deletes the empty files that bwrap leaves where a socket was
+// covered and disappeared while the sandbox was opening. The program that owned
+// the socket could not open it again.
+func removeMountPoints(paths []string) {
+	for _, path := range paths {
+		info, err := os.Lstat(path)
+		if err == nil && info.Mode().IsRegular() && info.Size() == 0 && info.Mode().Perm()&0o222 == 0 {
+			_ = os.Remove(path)
+		}
+	}
+}
+
+// LostMountPoint reports that bwrap gave up before starting the command because
+// something to be covered disappeared meanwhile. Opening again is safe.
+func LostMountPoint(output string) bool {
+	output = strings.TrimSpace(output)
+	return strings.HasPrefix(output, "bwrap: Can't ") && !strings.Contains(output, "\n") &&
+		(strings.Contains(output, "create file at ") || strings.Contains(output, "mkdir "))
 }
 
 // throughFolder names target by a route that only exists while folder does, so

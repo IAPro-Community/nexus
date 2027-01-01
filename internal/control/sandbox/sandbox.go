@@ -65,7 +65,7 @@ type SandboxSpec struct {
 	Binary    string   // bwrap or sandbox-exec
 	Args      []string // wrapper argv prefix; provider binary/args follow
 	Mechanism string   // "bwrap" | "sandbox-exec"
-	// Cleanup removes launch-scoped host files (sandbox helper scripts). It
+	// Cleanup removes launch-scoped host files (empty mount points). It
 	// must be called only after the wrapped process exits.
 	Cleanup func()
 }
@@ -310,6 +310,9 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 	switch runtime.GOOS {
 	case "linux":
 		online := mode == SandboxReadOnlyOnline
+		// bwrap cannot mount on a path that goes through a link. The link itself
+		// stays visible, so the provider can use either path.
+		absWorkspace = realPath(absWorkspace)
 		helperExe, err := sandboxHelperExecutable()
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("sandbox helper executable: %w", err)
@@ -357,7 +360,7 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 			if mount.Path == "" || !filepath.IsAbs(mount.Path) {
 				continue
 			}
-			mount.Path = filepath.Clean(mount.Path)
+			mount.Path = realPath(filepath.Clean(mount.Path))
 			if mount.Path == absWorkspace || mount.Path == "/" {
 				continue
 			}
@@ -415,6 +418,10 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 		// already exposes it read-only. Helpers run in the same namespace.
 		args = append(args, "--", "/bin/sh", "-c", shellCmd)
 		spec.Args = args
+		if len(private.mountPoints) > 0 {
+			spec.Cleanup = func() { removeMountPoints(private.mountPoints) }
+		}
+		env = append(withoutEnv(env, temporaryDirEnv...), "TMPDIR=/tmp", "TMP=/tmp", "TEMP=/tmp")
 		if online {
 			return spec, args, env, nil
 		}
@@ -545,6 +552,24 @@ func joinShellArgs(args []string) string {
 		b.WriteString(shellQuote(arg))
 	}
 	return b.String()
+}
+
+func realPath(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return path
+}
+
+// temporaryDirEnv name the temporary folder. The one of the host may be read-only
+// inside the sandbox, which brings its own.
+var temporaryDirEnv = []string{"TMPDIR", "TMP", "TEMP"}
+
+func withoutEnv(env []string, keys ...string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
+		name, _, _ := strings.Cut(entry, "=")
+		return slices.Contains(keys, name)
+	})
 }
 
 func envValue(env []string, key string) string {
