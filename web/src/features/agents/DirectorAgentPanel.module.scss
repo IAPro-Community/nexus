@@ -169,3 +169,10 @@
     gap: 0.4em;
   }
 }
+
+.detail {
+  flex-basis: 100%;
+  color: var(--nx-text-muted);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}

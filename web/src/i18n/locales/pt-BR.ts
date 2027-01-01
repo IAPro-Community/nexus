@@ -1012,6 +1012,18 @@ export const ptBR = {
     focusMode: 'Layout: Modo Foco (Janela ativa)',
   },
   director: {
+    health: {
+      title: 'Saúde da sessão',
+      unavailable: 'Diagnóstico indisponível para esta sessão.',
+      signals: {
+        lease: 'Controle de continuidade',
+        pty: 'Terminal',
+        heartbeat: 'Sinal de vida',
+        pid: 'Processo',
+        provider_capability: 'Identidade do CLI',
+      },
+      status: { OK: 'OK', UNKNOWN: 'Desconhecido', ERROR: 'Erro' },
+    },
     cancelCta: 'Cancelar execução',
     cancelDone: 'Execução cancelada',
 
@@ -2189,6 +2201,9 @@ export const ptBR = {
     secondOpinionTitle: 'Segunda opinião sobre as mudanças',
     secondOpinionBody:
       'No Review, peça que outro agente leia as mudanças e responda. Ele não altera nada e a resposta fica no Chat.',
+    runtimeHealthTitle: 'Saúde da sessão no inspetor',
+    runtimeHealthBody:
+      'O inspetor do agente mostra o que dá para verificar sobre a sessão em execução: terminal, processo e sinais de vida. O que não dá para observar aparece como desconhecido.',
     agentInspectorTitle: 'Inspetor em janela',
     agentInspectorBody:
       'No menu do agente, abra o inspetor e use Manter em janela para acompanhar estado, provas e linhagem ao lado dos terminais.',
@@ -2420,6 +2435,9 @@ export const ptBR = {
     secondOpinionTitle: 'Segunda opinião sobre as mudanças',
     secondOpinionBody:
       'No Review, peça que outro agente leia as mudanças e responda. Ele não altera nada e a resposta fica no Chat.',
+    runtimeHealthTitle: 'Saúde da sessão no inspetor',
+    runtimeHealthBody:
+      'O inspetor do agente mostra o que dá para verificar sobre a sessão em execução: terminal, processo e sinais de vida. O que não dá para observar aparece como desconhecido.',
     agentInspectorTitle: 'Inspetor em janela',
     agentInspectorBody:
       'No menu do agente, abra o inspetor e use Manter em janela para acompanhar estado, provas e linhagem ao lado dos terminais.',

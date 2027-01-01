@@ -599,6 +599,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'inspector-window',
   },
   {
+    id: 'runtime-health',
+    revision: 1,
+    surfaces: ['agents'],
+    openSurface: 'agents',
+    target: '[data-tour="agent-roster"]',
+    title: 'discovery.runtimeHealthTitle',
+    summary: 'discovery.runtimeHealthBody',
+    tourStep: 'runtime-health',
+  },
+  {
     id: 'review-second-opinion',
     revision: 1,
     surfaces: ['terminals'],

@@ -12,6 +12,7 @@ import type {
   DirectorAvailability,
 } from '../../types';
 import styles from './DirectorAgentPanel.module.scss';
+import { RuntimeHealthSection } from './RuntimeHealthSection';
 import { useDirectorPolling } from './useDirectorPolling';
 
 const kinds: readonly DirectorActionKind[] = [
@@ -215,6 +216,9 @@ export function DirectorAgentPanel({
             </ol>
           ) : (
             <p className={styles.notice}>{t('director.lineageEmpty')}</p>
+          )}
+          {view.runtime_id && (
+            <RuntimeHealthSection runtimeId={view.runtime_id} revision={revision} />
           )}
           {observation && (
             <>

@@ -896,6 +896,10 @@ export const nexus = {
       `/api/v1/agents/${encodeURIComponent(agentId)}/wait?project_id=${encodeURIComponent(projectId)}&until=${encodeURIComponent(until)}&wait_ms=${Math.max(0, Math.min(15000, Math.trunc(waitMs)))}&after_revision=${Math.max(0, Math.trunc(afterRevision))}&after_generation=${encodeURIComponent(afterGeneration)}`,
       { signal },
     ),
+  getRuntimeHealth: (runtimeId: string) =>
+    request<import('../types').RuntimeHealth>(
+      `/api/v1/runtimes/${encodeURIComponent(runtimeId)}/health`,
+    ),
   getDirectorAgent: (projectId: string, agentId: string) =>
     request<import('../types').DirectorAgentProjection>(
       `/api/v1/agents/${encodeURIComponent(agentId)}/director?project_id=${encodeURIComponent(projectId)}`,

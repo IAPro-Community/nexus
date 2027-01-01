@@ -282,6 +282,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       body: 'tour.agentInspectorBody',
     },
     {
+      id: 'runtime-health',
+      target: '[data-tour="agent-roster"]',
+      title: 'tour.runtimeHealthTitle',
+      body: 'tour.runtimeHealthBody',
+    },
+    {
       id: 'timeline',
       target: '[data-tour="agent-timeline-entry"]',
       title: 'tour.agentTimelineTitle',

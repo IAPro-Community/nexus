@@ -1005,6 +1005,18 @@ export const en = {
     focusMode: 'Layout: Focus Mode (Active window)',
   },
   director: {
+    health: {
+      title: 'Session health',
+      unavailable: 'Diagnosis unavailable for this session.',
+      signals: {
+        lease: 'Continuity lease',
+        pty: 'Terminal',
+        heartbeat: 'Heartbeat',
+        pid: 'Process',
+        provider_capability: 'CLI identity',
+      },
+      status: { OK: 'OK', UNKNOWN: 'Unknown', ERROR: 'Error' },
+    },
     cancelCta: 'Cancel execution',
     cancelDone: 'Execution cancelled',
 
@@ -2177,6 +2189,9 @@ export const en = {
     secondOpinionTitle: 'A second opinion on the changes',
     secondOpinionBody:
       'In Review, ask another agent to read the changes and answer. It alters nothing and the answer stays in Chat.',
+    runtimeHealthTitle: 'Session health in the inspector',
+    runtimeHealthBody:
+      'The agent inspector shows what can be verified about the running session: terminal, process and heartbeat. What cannot be observed is shown as unknown.',
     agentInspectorTitle: 'Inspector in a window',
     agentInspectorBody:
       'From the agent menu, open the inspector and use Keep in a window to watch state, evidence and lineage beside your terminals.',
@@ -2405,6 +2420,9 @@ export const en = {
     secondOpinionTitle: 'A second opinion on the changes',
     secondOpinionBody:
       'In Review, ask another agent to read the changes and answer. It alters nothing and the answer stays in Chat.',
+    runtimeHealthTitle: 'Session health in the inspector',
+    runtimeHealthBody:
+      'The agent inspector shows what can be verified about the running session: terminal, process and heartbeat. What cannot be observed is shown as unknown.',
     agentInspectorTitle: 'Inspector in a window',
     agentInspectorBody:
       'From the agent menu, open the inspector and use Keep in a window to watch state, evidence and lineage beside your terminals.',

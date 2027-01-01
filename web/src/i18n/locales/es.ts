@@ -1021,6 +1021,18 @@ export const es = {
     focusMode: 'Layout: Modo Enfoque (Ventana activa)',
   },
   director: {
+    health: {
+      title: 'Salud de la sesión',
+      unavailable: 'Diagnóstico no disponible para esta sesión.',
+      signals: {
+        lease: 'Control de continuidad',
+        pty: 'Terminal',
+        heartbeat: 'Señal de vida',
+        pid: 'Proceso',
+        provider_capability: 'Identidad del CLI',
+      },
+      status: { OK: 'OK', UNKNOWN: 'Desconocido', ERROR: 'Error' },
+    },
     cancelCta: 'Cancelar ejecución',
     cancelDone: 'Ejecución cancelada',
 
@@ -2199,6 +2211,9 @@ export const es = {
     secondOpinionTitle: 'Una segunda opinión sobre los cambios',
     secondOpinionBody:
       'En Review, pide que otro agente lea los cambios y responda. No altera nada y la respuesta queda en el Chat.',
+    runtimeHealthTitle: 'Salud de la sesión en el inspector',
+    runtimeHealthBody:
+      'El inspector del agente muestra lo que se puede verificar de la sesión en ejecución: terminal, proceso y señales de vida. Lo que no se puede observar aparece como desconocido.',
     agentInspectorTitle: 'Inspector en ventana',
     agentInspectorBody:
       'En el menú del agente, abre el inspector y usa Mantener en ventana para seguir el estado, las pruebas y el linaje junto a tus terminales.',
@@ -2429,6 +2444,9 @@ export const es = {
     secondOpinionTitle: 'Una segunda opinión sobre los cambios',
     secondOpinionBody:
       'En Review, pide que otro agente lea los cambios y responda. No altera nada y la respuesta queda en el Chat.',
+    runtimeHealthTitle: 'Salud de la sesión en el inspector',
+    runtimeHealthBody:
+      'El inspector del agente muestra lo que se puede verificar de la sesión en ejecución: terminal, proceso y señales de vida. Lo que no se puede observar aparece como desconocido.',
     agentInspectorTitle: 'Inspector en ventana',
     agentInspectorBody:
       'En el menú del agente, abre el inspector y usa Mantener en ventana para seguir el estado, las pruebas y el linaje junto a tus terminales.',

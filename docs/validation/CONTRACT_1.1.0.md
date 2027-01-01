@@ -50,7 +50,8 @@ Além de provas incompletas, estas frases têm parte não implementada:
   tela não mostra trechos, agente nem commit de base.
 - release-desk: não junta provas nem diff; os critérios não são impostos.
 - resource-recommendations: recomenda conta, não modelo.
-- runtime-health: o diagnóstico só sai na linha de comando com `--json`.
+- runtime-health: o diagnóstico aparece no inspetor do agente; não há ação de
+  recuperação a partir dele.
 - agent-compare: critérios explícitos não aparecem na tela.
 - review-handoff: o diff segue para o revisor pela segunda opinião do Review;
   a resposta fica em uma conversa, sem registro ligado ao dono do Run.

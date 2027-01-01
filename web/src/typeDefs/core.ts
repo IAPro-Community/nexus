@@ -158,6 +158,20 @@ export interface Agent {
   last_started_at?: string;
 }
 
+export interface HealthSignal {
+  status: 'OK' | 'UNKNOWN' | 'ERROR';
+  detail: string;
+}
+
+export interface RuntimeHealth {
+  runtime_id: string;
+  lease: HealthSignal;
+  pty: HealthSignal;
+  heartbeat: HealthSignal;
+  pid: HealthSignal;
+  provider_capability: HealthSignal;
+}
+
 export interface ChallengeParticipant {
   agent_id: string;
   name: string;
