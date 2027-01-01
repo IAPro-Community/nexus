@@ -6,6 +6,7 @@ import type { ProviderChoice } from './ChatThread';
 import type { useChatRun } from './useChatRun';
 import { useLiveOutput } from './useLiveOutput';
 import { isMaestroRefusal, isStopUnconfirmed } from './chatTurns';
+import { useSessionRole } from '../../shared/useSessionRole';
 import styles from './ChatThread.module.scss';
 
 /** The turn in progress, or what to do about the one that gave no answer. */
@@ -17,6 +18,7 @@ export const ChatRunStatus: React.FC<{
   onCancelUpload?: () => void;
 }> = ({ chat, providers, onRetry, onCancelUpload }) => {
   const { t, i18n } = useTranslation();
+  const readOnly = useSessionRole() === 'viewer';
   const { run } = chat;
   const output = useLiveOutput(run?.runtime_id ?? '');
 
@@ -44,9 +46,11 @@ export const ChatRunStatus: React.FC<{
               })}
             </small>
           </span>
-          <Button size="sm" disabled={chat.cancelling} onClick={() => void chat.cancel()}>
-            {t(chat.cancelling ? 'workspaceChat.cancelling' : 'workspaceChat.cancelRun')}
-          </Button>
+          {readOnly ? null : (
+            <Button size="sm" disabled={chat.cancelling} onClick={() => void chat.cancel()}>
+              {t(chat.cancelling ? 'workspaceChat.cancelling' : 'workspaceChat.cancelRun')}
+            </Button>
+          )}
         </div>
         {output ? (
           <details>

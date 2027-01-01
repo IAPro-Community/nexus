@@ -217,12 +217,14 @@ export const ChatThread: React.FC<{
       throw new Error(t('workspaceChat.uploadFailed'), { cause });
     }
   };
+  const keepDelivery = useRef<(text: string, delivered: boolean) => void>(() => undefined);
   const chat = useChatRun({
     projectId,
     initialRun: session?.active_run,
     ensureSession,
     prepareFiles,
     onAccepted: chatFiles.clear,
+    onDelivery: (text, delivered) => keepDelivery.current(text, delivered),
     reload,
     onChanged,
   });
@@ -292,6 +294,12 @@ export const ChatThread: React.FC<{
   }, [runtime]);
   const draftListener = useRef(onDraft);
   draftListener.current = onDraft;
+  // A message that did not arrive is kept for this conversation, and one that
+  // did is not offered again. What is typed in the field has priority.
+  keepDelivery.current = (text, delivered) => {
+    if (runtime.thread.composer.getState().text) return;
+    draftListener.current?.(delivered ? '' : text);
+  };
   useEffect(() => {
     const composer = runtime.thread.composer;
     return composer.subscribe(() => draftListener.current?.(composer.getState().text));

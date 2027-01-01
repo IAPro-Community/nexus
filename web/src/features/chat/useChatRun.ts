@@ -29,6 +29,7 @@ export function useChatRun({
   ensureSession,
   prepareFiles,
   onAccepted,
+  onDelivery,
   reload,
   onChanged,
 }: {
@@ -39,6 +40,8 @@ export function useChatRun({
   prepareFiles?: (sessionId: string) => Promise<string[]>;
   /** The server took the message: nothing of it needs to stay in the composer. */
   onAccepted?: (attachmentIds: string[]) => void;
+  /** Whether the text reached the computer, told even after the screen is gone. */
+  onDelivery?: (text: string, delivered: boolean) => void;
   reload: (sessionId: string) => Promise<void>;
   /** The list of conversations should be read again. */
   onChanged: () => void;
@@ -58,8 +61,9 @@ export function useChatRun({
   const alive = useRef(true);
   const busyRef = useRef(Boolean(initialRun));
   const request = useRef<{ text: string; key: string } | null>(null);
-  const latest = useRef({ ensureSession, prepareFiles, onAccepted, reload, onChanged });
-  latest.current = { ensureSession, prepareFiles, onAccepted, reload, onChanged };
+  const callbacks = { ensureSession, prepareFiles, onAccepted, onDelivery, reload, onChanged };
+  const latest = useRef(callbacks);
+  latest.current = callbacks;
 
   const follow = useCallback(
     async (started: WorkspaceChatRunView, text: string) => {
@@ -86,6 +90,8 @@ export function useChatRun({
       if (!alive.current) return;
       if (current.status !== 'COMPLETED') setRetryText(text);
       await latest.current.reload(started.session_id);
+      // The conversation now holds the message itself.
+      if (alive.current) setPending('');
     },
     [projectId],
   );
@@ -155,6 +161,7 @@ export function useChatRun({
           },
         );
         accepted = true;
+        latest.current.onDelivery?.(text, true);
         request.current = null;
         retryFiles.current = files;
         latest.current.onAccepted?.(files);
@@ -168,6 +175,7 @@ export function useChatRun({
         latest.current.onChanged();
         await follow(started, text);
       } catch (cause) {
+        if (!accepted) latest.current.onDelivery?.(text, false);
         if (!alive.current) return;
         // A 409 carries the turn already running here, started elsewhere.
         const other = (cause as { payload?: { active_run?: WorkspaceChatRunView } } | null)?.payload

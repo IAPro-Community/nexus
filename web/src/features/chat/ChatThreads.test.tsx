@@ -348,4 +348,24 @@ describe('Chat conversations', () => {
     expect(host.querySelector('button[aria-haspopup="menu"]')).toBeNull();
     role.current = 'controller';
   });
+
+  it('does not offer a read-only device to cancel a turn in progress', async () => {
+    window.localStorage.clear();
+    role.current = 'viewer';
+    const run = {
+      id: 'r',
+      session_id: 'a',
+      status: 'RUNNING',
+      provider: 'codex',
+      created_at: NOW,
+    } as never;
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([
+      { ...session('a', 'Primeira'), active_run: run },
+    ]);
+    vi.spyOn(nexus, 'getWorkspaceChatRun').mockResolvedValue(run);
+    await render();
+    expect(thread()).toContain('resposta de a');
+    expect(host.textContent).not.toContain('Parar resposta');
+    role.current = 'controller';
+  });
 });
