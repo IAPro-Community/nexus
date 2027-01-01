@@ -35,6 +35,7 @@ import { resolveHarnessProfile, type HarnessId, type HarnessShortcut } from './t
 import { usePhoneTerminal } from './usePhoneTerminal';
 import { usePhoneTerminalMission } from './usePhoneTerminalMission';
 import terminalPalette from '../../workspace/terminals/terminalPalette.module.scss';
+import { ReopenViaConnect } from './ReopenViaConnect';
 import styles from './PhoneTerminal.module.scss';
 
 const TerminalCommandSheet = lazy(() => import('./TerminalCommandSheet'));
@@ -499,6 +500,7 @@ export const PhoneTerminalScreen: React.FC<{
         <p className={styles.feedback} role="status" aria-live="polite" aria-atomic="true">
           {feedback}
         </p>
+        {status === 'reconnecting' ? <ReopenViaConnect /> : null}
         {missingEnter && typing ? (
           <div className={styles.enterRetry}>
             <Button onClick={() => void sendOnlyEnter()} disabled={sending}>

@@ -58,7 +58,7 @@ depois de um teste que falhava e passou a passar.
 | C2 | Repetir pedido, criar agente ou conversa após queda de rede duplica | Pendente, sem reprodução |
 | C3 | Rascunho do chat se perdia ao trocar de conversa; os do terminal e da revisão, quando a sessão expira | Chat corrigido (em memória; teste). Terminal e revisão: apagar na expiração (24 h) é proteção de privacidade existente; **decisão do dono pendente** |
 | M1 | No celular, "Retomar o agente" só navegava | Corrigido; 2 testes |
-| M2 | Endereço do túnel muda com o app aberto e não há saída na tela | Pendente, sem reprodução |
+| M2 | Endereço do túnel muda com o app aberto e não há saída na tela | Botão na lista e no terminal; teste (SIMULATED PASS). Troca real de endereço: etapa 8 |
 | M3 | Uma falha ao ler o papel escondia Responder e Parar naquela tela | Corrigido; nova tentativa com espera crescente; teste |
 | A1 | `docs:capture` deixa um terminal rodando ao terminar | Pendente; é o roteiro, não o produto |
 | Q1 | `PhoneTerminalScreen.test.tsx` falha às vezes com a máquina carregada | Pendente; passa isolado (17/17) |
