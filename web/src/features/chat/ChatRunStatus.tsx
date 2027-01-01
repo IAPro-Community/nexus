@@ -20,7 +20,9 @@ export const ChatRunStatus: React.FC<{
   const { t, i18n } = useTranslation();
   const readOnly = useSessionRole() === 'viewer';
   const { run } = chat;
-  const output = useLiveOutput(run?.runtime_id ?? '');
+  const terminal = useLiveOutput(run?.runtime_id ?? '');
+  // A turn without a terminal brings its output with the run.
+  const output = terminal || run?.progress || '';
 
   if (run) {
     const baseName = providers.find(({ value }) => value === run.provider)?.label ?? run.provider;

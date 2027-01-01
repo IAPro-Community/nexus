@@ -234,6 +234,17 @@ describe('Chat conversations', () => {
     expect(host.querySelector('details pre')?.textContent).toBe('lendo');
   });
 
+  it('shows what a safe-mode answer printed so far, as polling brings it', async () => {
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([session('a', 'A', run('a'))]);
+    vi.spyOn(nexus, 'getWorkspaceChatRun').mockResolvedValue({
+      ...run('a'),
+      progress: '· Read notes.txt\nO valor é',
+    });
+    await render();
+    await tick(1600);
+    expect(host.querySelector('details pre')?.textContent).toBe('· Read notes.txt\nO valor é');
+  });
+
   it('names a new conversation, keeps the text of a failed send and never runs it twice', async () => {
     vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([]);
     const create = vi

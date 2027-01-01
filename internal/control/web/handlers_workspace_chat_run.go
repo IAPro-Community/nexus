@@ -237,7 +237,9 @@ func (h *NexusHandler) executeWorkspaceChatRun(ctx context.Context, finish func(
 		route, guidance = &prepared, prepared.Guidance()
 	}
 	currentProvider, currentProfile := "", ""
+	defer h.chatProgress.Delete(run.ID)
 	result, runErr := h.nexus.DelegateSingleTurn(runCtx, nexus.SingleTurnDelegateRequest{
+		OnOutput:       func(progress string) { h.chatProgress.Store(run.ID, progress) },
 		ProjectID:      workspaceChatProjectID(st, run.SessionID),
 		Prompt:         content,
 		Guidance:       guidance,
@@ -447,7 +449,11 @@ func (h *NexusHandler) handleWorkspaceChatRunStatus(w http.ResponseWriter, r *ht
 		writeError(w, http.StatusNotFound, "workspace chat run not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, workspaceRunView(run))
+	view := workspaceRunView(run)
+	if progress, ok := h.chatProgress.Load(run.ID); ok {
+		view["progress"] = progress
+	}
+	writeJSON(w, http.StatusOK, view)
 }
 
 // handleWorkspaceChatRunCancel aborts the delegated turn of one run. It is

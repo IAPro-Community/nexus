@@ -66,13 +66,13 @@ func TestConsultAnswerPrefersTheFinalMessageFile(t *testing.T) {
 	if err := os.WriteFile(file, []byte("  só a resposta \n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := consultAnswer("banner\nsó a resposta", file); got != "só a resposta" {
+	if got := consultAnswer("codex", "banner\nsó a resposta", file); got != "só a resposta" {
 		t.Fatalf("answer = %q", got)
 	}
-	if got := consultAnswer("banner", filepath.Join(t.TempDir(), "missing")); got != "" {
+	if got := consultAnswer("codex", "banner", filepath.Join(t.TempDir(), "missing")); got != "" {
 		t.Fatalf("missing file = %q, want empty", got)
 	}
-	if got := consultAnswer(" resposta direta ", ""); got != "resposta direta" {
+	if got := consultAnswer("opencode", " resposta direta ", ""); got != "resposta direta" {
 		t.Fatalf("providers without a file = %q", got)
 	}
 }

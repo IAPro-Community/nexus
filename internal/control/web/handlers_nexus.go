@@ -27,6 +27,7 @@ type NexusHandler struct {
 	nexPendingRequests    sync.Map // [project, conversation] -> active request ID, or "" for mutations
 	maestroReviews        maestroReviews
 	askRunning            sync.Map // request IDs being handled right now
+	chatProgress          sync.Map // run ID -> what a running turn printed
 	auth                  *AuthManager
 	nexus                 *nexus.Nexus
 	drivers               *driver.Registry

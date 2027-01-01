@@ -317,6 +317,8 @@ export type WorkspaceChatRunView = {
   execution_mode?: 'SAFE' | 'YOLO' | string;
   runtime_id?: string;
   error?: string;
+  /** What a turn without a terminal printed so far; only while it runs. */
+  progress?: string;
   created_at: string;
   updated_at: string;
 };

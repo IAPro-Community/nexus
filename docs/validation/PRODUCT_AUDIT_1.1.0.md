@@ -174,3 +174,13 @@ Limites: os comandos de leitura seguem as permissões do usuário do computador,
 como já acontece com o codex; uma das execuções reais terminou com erro do
 próprio Claude sem causa visível (não se repetiu, e agora a causa é exibida).
 
+### Andamento da resposta no modo Seguro
+
+REAL E2E PASS com Claude (1 mensagem) e Codex (1 mensagem) por um Nexus
+isolado: o estado da execução trouxe quatro etapas antes da resposta. O texto é
+montado a partir dos eventos da CLI, sem o pedido, o raciocínio ou a saída dos
+comandos, passa pela remoção de segredos e existe só enquanto a execução roda.
+
+Observado, fora desta etapa: uma conta Codex escolhida à mão é recusada quando
+a última leitura de cota está velha, antes de qualquer atualização.
+

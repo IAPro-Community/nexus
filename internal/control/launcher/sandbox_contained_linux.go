@@ -103,6 +103,7 @@ func runContainedCapture(ctx context.Context, binary string, args, env []string,
 	}
 	waitDone := make(chan error, 1)
 	go func() { waitDone <- sup.Wait() }()
+	defer watchOutput(ctx, outPath)()
 	// Record the provider identity the supervisor publishes after it starts.
 	// This is traceability evidence only: the reservation still releases only
 	// when the drained attestation verifies. The wait never blocks past the

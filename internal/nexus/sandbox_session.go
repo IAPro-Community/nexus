@@ -171,6 +171,13 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 	if strings.TrimSpace(workspace) == "" {
 		return "", fmt.Errorf("project workspace is required for a sandboxed consult")
 	}
+	if req.OnOutput != nil {
+		ctx = launcher.WithOutputWatcher(ctx, func(raw string) {
+			if progress := consultProgress(providerID, raw); progress != "" {
+				req.OnOutput(security.Redact(progress))
+			}
+		})
+	}
 	result, cleanup, runErr := launcher.RunSandboxedProvider(ctx, driver, profile, kickoff, workspace, consultSandboxMode(providerID), gatewayForwardPorts(profileHome), attachmentMounts(req.AttachmentDir)...)
 	if cleanup != nil {
 		defer cleanup()
@@ -180,9 +187,9 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 		if result != nil {
 			said = result.Output
 		}
-		return "", consultFailure(providerID, runErr, said)
+		return "", consultFailure(providerID, runErr, consultSaid(providerID, said))
 	}
-	output := consultAnswer(result.Output, answerFile)
+	output := consultAnswer(providerID, result.Output, answerFile)
 	if output == "" {
 		return "", fmt.Errorf("provider %s:%s returned an empty answer", providerID, profileName)
 	}
@@ -348,12 +355,14 @@ func consultArgs(providerID string, args, review []string, answerFile, gatewayUR
 	if providerID == "claude" {
 		return append(args, "--safe-mode", "--strict-mcp-config", "--tools", "Read,Grep,Glob",
 			"--permission-mode", "dontAsk", "--setting-sources", "user",
-			"--no-session-persistence", "--output-format", "text")
+			// Events as they happen, so a running question shows progress.
+			"--no-session-persistence", "--output-format", "stream-json",
+			"--verbose", "--include-partial-messages")
 	}
 	if providerID != "codex" || len(args) == 0 || args[0] != "exec" {
 		return append(args, review...)
 	}
-	out := append(append([]string(nil), review...), "exec", "--ephemeral",
+	out := append(append([]string(nil), review...), "exec", "--ephemeral", "--json",
 		"--ignore-user-config", "--ignore-rules", "-c", `approval_policy="never"`)
 	for _, feature := range []string{"apps", "hooks", "plugins", "remote_plugin", "browser_use", "computer_use", "image_generation"} {
 		out = append(out, "--disable", feature)
@@ -397,17 +406,4 @@ func codexConfigGateway(profileHome string) (string, error) {
 		}
 	}
 	return baseURL, nil
-}
-
-// consultAnswer is the reply to show: the final message file when the provider
-// writes one, otherwise everything it printed.
-func consultAnswer(output, answerFile string) string {
-	if answerFile == "" {
-		return strings.TrimSpace(output)
-	}
-	data, err := os.ReadFile(answerFile)
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(data))
 }

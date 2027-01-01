@@ -55,7 +55,7 @@ func TestOnlyReachableAccountsAnswerQuestions(t *testing.T) {
 func TestClaudeQuestionsGetReadToolsOnly(t *testing.T) {
 	got := consultArgs("claude", []string{"-p", "why?"}, []string{"--permission-mode", "plan"}, "", "")
 	want := []string{"-p", "why?", "--safe-mode", "--strict-mcp-config", "--tools", "Read,Grep,Glob",
-		"--permission-mode", "dontAsk", "--setting-sources", "user", "--no-session-persistence", "--output-format", "text"}
+		"--permission-mode", "dontAsk", "--setting-sources", "user", "--no-session-persistence", "--output-format", "stream-json", "--verbose", "--include-partial-messages"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("claude consult args = %q", got)
 	}

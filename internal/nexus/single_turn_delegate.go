@@ -64,6 +64,8 @@ type SingleTurnDelegateRequest struct {
 	// provider/profile for this turn — before the CLI launches. Surfaces use
 	// it to show honest attribution ("running via codex") during the turn
 	// instead of "provider not chosen yet" for up to 10 minutes.
+	// OnOutput receives what a read-only question has printed so far.
+	OnOutput           func(progress string)
 	OnResourceSelected func(provider, profile string)
 	// OnAgentReady fires before the provider process is launched. It gives the
 	// caller an identity to stop even if the turn is lost during the launch.
