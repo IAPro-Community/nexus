@@ -353,6 +353,22 @@ lateral. Leitor de tela e aparelho físico: NOT TESTED.
 OpenCode e agy só funcionam pelo terminal; no chat, apenas com um modelo
 servido neste computador.
 
+### Telas novas e jornadas no commit `3112896f` (01/01/2027)
+
+Capturas em celular, tablet e computador das telas novas, abertas uma a uma.
+Defeitos achados nelas e corrigidos com teste: provedor "undefined" e códigos
+internos no painel de direção; saúde da sessão em inglês; pasta do desafio fora
+da tela no celular; "0 participante"; segunda opinião ausente no celular e
+sugerindo quem já ia receber o pedido; papel do agente com nomes diferentes;
+avisos na tela só em português.
+
+| Verificação | Resultado |
+|---|---|
+| Testes do web | 2496 de 2496 |
+| Jornadas no navegador | 21 de 21 roteiros; jornadas de trabalho 31 de 31 |
+| Toque no celular (p95, 30 agentes) | 72 a 80 ms com a máquina livre; passa de 100 ms com carga acima de 60 |
+| OpenCode real no terminal (#196) | PASS: 540 edições em três larguras, sem mensagem ao provedor |
+
 ## Triagem das issues abertas (01/01/2027)
 
 Leitura da descrição e do último comentário. Nada foi comentado nem fechado no
