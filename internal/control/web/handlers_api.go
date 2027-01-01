@@ -405,6 +405,12 @@ func (h *APIHandler) handleRuntimeDetail(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	// The same diagnosis `nexus doctor terminal` prints, for the screen.
+	if len(parts) == 2 && parts[1] == "health" && r.Method == http.MethodGet {
+		writeJSON(w, http.StatusOK, registry.DiagnoseRuntimeHealth(sess, time.Now().UTC()))
+		return
+	}
+
 	// DELETE runtime record
 	if len(parts) == 1 && r.Method == http.MethodDelete {
 		// The registry refuses to drop a row whose continuity recovery is still
