@@ -6,11 +6,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	stdruntime "runtime"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/sandbox"
+	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
 )
@@ -74,7 +76,7 @@ func (n *Nexus) ProbeSandboxEnforcement(ctx context.Context, providerID, profile
 	defer os.RemoveAll(workspace)
 	canaryInside := filepath.Join(workspace, "canary-inside.txt")
 	result.ProbeExecutable = "/bin/sh"
-	probeScript := []string{"-c", "touch " + shellCanary(canaryInside) + " 2>/dev/null && echo inside=ok || echo inside=deny"}
+	probeScript := []string{"-c", "touch " + shellCanary(canaryInside) + " 2>/dev/null && echo inside=ok || echo inside=deny" + isolationProbeScript()}
 
 	runMode := func(mode sandbox.SandboxMode) (string, error) {
 		// Resolve the provider profile environment (isolated HOME etc.) through
@@ -94,6 +96,9 @@ func (n *Nexus) ProbeSandboxEnforcement(ctx context.Context, providerID, profile
 		cmd := exec.CommandContext(ctx, wrappedSpec.Binary, args...)
 		cmd.Env = wrappedEnv
 		output, runErr := cmd.CombinedOutput()
+		if runErr == nil {
+			runErr = checkIsolationProbe(string(output))
+		}
 		return string(output), runErr
 	}
 
@@ -165,6 +170,37 @@ func sandboxBinaryName() string {
 		return "bwrap"
 	}
 	return "sandbox-exec"
+}
+
+// isolationProbeScript looks, from inside the sandbox, for what would let a
+// provider leave it: the host network, sockets and the Nexus data.
+func isolationProbeScript() string {
+	if stdruntime.GOOS != "linux" {
+		return ""
+	}
+	script := "; while read -r name rest; do case \"$name\" in lo:*|Inter-*|face*) ;; *) echo leak=network;; esac; done </proc/net/dev"
+	paths := []string{"/run/docker.sock", "/run/dbus/system_bus_socket", fmt.Sprintf("/run/user/%d/bus", os.Getuid()), fmt.Sprintf("/run/user/%d/systemd/private", os.Getuid())}
+	if dir, err := config.DataDir(); err == nil {
+		paths = append(paths, filepath.Join(dir, "nexus.db"))
+	}
+	for _, path := range paths {
+		script += "; [ -e " + shellCanary(path) + " ] && echo leak=" + shellCanary(path)
+	}
+	return script + "; echo isolation=checked"
+}
+
+func checkIsolationProbe(output string) error {
+	if stdruntime.GOOS != "linux" {
+		return nil
+	}
+	if _, leak, found := strings.Cut(output, "leak="); found {
+		leak, _, _ = strings.Cut(leak, "\n")
+		return fmt.Errorf("the sandbox reaches %s of the host", leak)
+	}
+	if !strings.Contains(output, "isolation=checked") {
+		return fmt.Errorf("the isolation check did not complete")
+	}
+	return nil
 }
 
 func shellCanary(path string) string {

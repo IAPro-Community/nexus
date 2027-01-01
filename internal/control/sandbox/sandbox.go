@@ -7,7 +7,8 @@
 // Boundaries:
 //
 //   - read-only: workspace mounted read-only, profile home writable (the CLI
-//     must persist its own session/config), everything else read-only.
+//     must persist its own session/config), everything else read-only or,
+//     for credentials, sockets and other programs, hidden (private_paths.go).
 //   - workspace-write: workspace mounted read-write, everything else
 //     read-only, profile home writable.
 //   - network lock: the process runs in a private network namespace with no
@@ -291,12 +292,6 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 				" --ports " + shellQuote(strings.Join(intsToStrings(forwardPorts), ",")) +
 				" --socket " + shellQuote(bridgeSocket) +
 				" >/dev/null 2>&1 </dev/null &) ; "
-			spec.Cleanup = func() {
-				// Kill the launcher-started helpers once the provider exits so
-				// no bridge outlives the turn (they are in the same process
-				// group as the sandboxed shell, but setsid detaches them).
-				killSandboxHelperProcesses(helperExe)
-			}
 		}
 		shellCmd := launch + "exec " + shellQuote(providerBinary) + joinShellArgs(providerArgs)
 		args := []string{
@@ -304,6 +299,10 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 			"--dev", "/dev",
 			"--proc", "/proc",
 			"--tmpfs", "/tmp",
+			// The helpers above live in this process namespace, so they end
+			// with the provider, and the provider cannot see or signal others.
+			"--unshare-pid",
+			"--unshare-ipc",
 			"--die-with-parent",
 			"--chdir", absWorkspace,
 		}
@@ -312,6 +311,12 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 		} else {
 			args = append(args, "--unshare-net")
 		}
+		privateArgs, hidden, err := hidePrivatePaths(append([]string{helperExe, providerBinary}, providerArgs...))
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		args = append(args, privateArgs...)
+		opened := []string{absWorkspace}
 		if bridgeSocket != "" {
 			if _, statErr := os.Stat(bridgeSocket); statErr == nil {
 				args = append(args, "--bind", bridgeSocket, bridgeSocket)
@@ -334,12 +339,14 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 			} else {
 				args = append(args, "--ro-bind", clean, clean)
 			}
+			opened = append(opened, clean)
 		}
 		if mode == SandboxWorkspaceWrite {
 			args = append(args, "--bind", absWorkspace, absWorkspace)
 		} else {
 			args = append(args, "--ro-bind", absWorkspace, absWorkspace)
 		}
+		args = append(args, hideListeningSocketsArgs(append(hidden, "/tmp", "/dev", "/proc"), opened, bridgeSocket)...)
 		// The provider binary lives outside the workspace; --ro-bind / / above
 		// already exposes it read-only. Helpers run in the same namespace.
 		args = append(args, "--", "/bin/sh", "-c", shellCmd)

@@ -25,21 +25,6 @@ func providerHomeMount(env []string) []sandbox.HostMount {
 	return []sandbox.HostMount{{Path: filepath.Clean(home), Writable: true}}
 }
 
-// runtimeStateMounts exposes Nexus state directories that a delegated turn may
-// legitimately write (session/browser env leak guards and the Nexus data root
-// behind the provider profile overlay).
-func runtimeStateMounts(env []string) []sandbox.HostMount {
-	var mounts []sandbox.HostMount
-	for _, key := range []string{"NEXUS_STATE_DIR", "NEXUS_DATA_DIR"} {
-		value := launcherEnvValue(env, key)
-		if value == "" || !filepath.IsAbs(value) {
-			continue
-		}
-		mounts = append(mounts, sandbox.HostMount{Path: filepath.Clean(value), Writable: true})
-	}
-	return mounts
-}
-
 // gatewayForward exposes loopback Nexus gateway ports to a sandboxed turn so
 // local model routing keeps working while external egress stays blocked.
 func gatewayForward(env []string) *sandbox.LoopbackForward {
@@ -65,13 +50,12 @@ func launcherEnvValue(env []string, key string) string {
 }
 
 // buildSandboxOptions assembles the host surface for a sandboxed launch: the
-// provider profile home, Nexus runtime state and (when configured) the local
-// gateway loopback ports.
+// provider profile home and (when configured) the local gateway loopback ports.
+// The Nexus data folder is never mounted: it holds every account and history.
 func buildSandboxOptions(mode sandbox.SandboxMode, env []string) sandbox.SandboxOptions {
 	if mode == sandbox.SandboxNone {
 		return sandbox.SandboxOptions{}
 	}
-	mounts := append(providerHomeMount(env), runtimeStateMounts(env)...)
 	forward := gatewayForward(env)
 	if forward == nil {
 		// Default: keep the local Nexus gateway reachable; external egress
@@ -79,7 +63,7 @@ func buildSandboxOptions(mode sandbox.SandboxMode, env []string) sandbox.Sandbox
 		forward = &sandbox.LoopbackForward{Ports: append([]int(nil), sandbox.DefaultForwardPorts...)}
 	}
 	options := sandbox.SandboxOptions{
-		Mounts:       mounts,
+		Mounts:       providerHomeMount(env),
 		Forward:      forward,
 		NoProxyPorts: forward.Ports,
 	}
