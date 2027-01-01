@@ -10,6 +10,7 @@ import {
   isHonestNeedsUser,
 } from './documentTitle';
 import { needsYou } from '../shared/needsYou';
+import { isReported } from '../shared/runtimeStatus';
 
 export type RadarBadge = 'needs_user' | 'working' | 'completed' | 'error' | 'idle';
 
@@ -37,13 +38,10 @@ export type RadarProjectGroup = {
 
 function badgeFor(runtime: RuntimeSession): RadarBadge {
   if (runtime.attention_kind === 'needs_user' || isHonestNeedsUser(runtime)) return 'needs_user';
-  if (
-    runtime.attention_kind === 'error' ||
-    runtime.attention_reason === 'ERROR' ||
-    runtime.state === 'FAILED'
-  ) {
-    return 'error';
-  }
+  if (runtime.state === 'FAILED') return 'error';
+  // Beyond this, only what the CLI reported: words on the screen prove nothing.
+  if (!isReported(runtime)) return 'idle';
+  if (runtime.attention_kind === 'error' || runtime.attention_reason === 'ERROR') return 'error';
   if (runtime.attention_kind === 'completed' || runtime.attention_reason === 'TASK_COMPLETED') {
     return 'completed';
   }

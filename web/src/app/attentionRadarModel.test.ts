@@ -38,11 +38,21 @@ describe('buildAttentionRadar', () => {
         state: 'RUNNING',
         attention_kind: 'working',
         attention_reason: 'WORKING',
+        attention_source: 'SIGNALLED',
       }),
     ]);
     expect(groups[0].projectName).toBe('Alpha');
     expect(groups[0].needsUserCount).toBe(1);
     expect(groups[1].items[0].badge).toBe('working');
+  });
+
+  it('shows no badge for a state only read on the screen', () => {
+    const groups = buildAttentionRadar(
+      (['completed', 'error', 'working'] as const).map((attention_kind) =>
+        rt({ runtime_id: attention_kind, project_id: 'p', state: 'RUNNING', attention_kind }),
+      ),
+    );
+    expect(groups[0].items.map((item) => item.badge)).toEqual(['idle', 'idle', 'idle']);
   });
 
   it('does not promote chrome-only waits without context', () => {
