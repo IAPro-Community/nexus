@@ -54,7 +54,7 @@ jobs:
       - name: Smoke test real Chromium if available
         env:
           NEXUS_BROWSER_INTEGRATION: '1'
-        run: go test ./internal/browsercontrol -run TestChromiumSmokeOptional -v -count=1
+        run: go test ./internal/browsercontrol -run 'TestChromium(Smoke|DesignInspect)' -v -count=1
       - name: Install frontend dependencies
         run: cd web && bun install --frozen-lockfile
       - name: Check Browser UI formatting

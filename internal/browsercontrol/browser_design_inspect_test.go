@@ -24,7 +24,9 @@ func TestInspectRejectsEmptyOrOversizedSelectorBeforeCDP(t *testing.T) {
 	}
 }
 
-func TestChromiumDesignInspectOptional(t *testing.T) {
+// inspectPage opens a page in a real Chromium, for machines that ask for it.
+func inspectPage(t *testing.T, page string) (*Session, context.Context) {
+	t.Helper()
 	if os.Getenv("NEXUS_BROWSER_INTEGRATION") != "1" {
 		t.Skip("set NEXUS_BROWSER_INTEGRATION=1 for real Chromium design-inspect test")
 	}
@@ -33,13 +35,13 @@ func TestChromiumDesignInspectOptional(t *testing.T) {
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(`<html><body><section id="card" style="width:240px;height:120px;padding:8px;background:#eee"><h1>Welcome person@example.test</h1><input type="email" value="secret@example.test"><button id="target">Inspect me</button></section></body></html>`))
+		_, _ = w.Write([]byte(page))
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
 	m := NewManager()
-	defer m.Shutdown()
+	t.Cleanup(m.Shutdown)
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	info, err := m.Create(ctx, "design-inspect-test", server.URL)
 	if err != nil {
 		t.Fatalf("create Chromium: %v", err)
@@ -55,6 +57,11 @@ func TestChromiumDesignInspectOptional(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	return session, ctx
+}
+
+func TestChromiumDesignInspectOptional(t *testing.T) {
+	session, ctx := inspectPage(t, `<html><body><section id="card" style="width:240px;height:120px;padding:8px;background:#eee"><h1>Welcome person@example.test</h1><input type="email" value="secret@example.test"><button id="target">Inspect me</button></section></body></html>`)
 	inspection, err := session.Inspect(ctx, "#card")
 	if err != nil {
 		t.Fatalf("inspect element: %v", err)
@@ -67,6 +74,31 @@ func TestChromiumDesignInspectOptional(t *testing.T) {
 	}
 	if len(inspection.CropJPEG) < 100 || !bytes.HasPrefix(inspection.CropJPEG, []byte{0xff, 0xd8}) {
 		t.Fatalf("expected a JPEG element crop, got %d bytes", len(inspection.CropJPEG))
+	}
+}
+
+// The crop and its masks are measured on the screen, so an element that had to be
+// scrolled into view must still be the one captured, with its field covered.
+func TestChromiumDesignInspectBelowTheFoldOptional(t *testing.T) {
+	session, ctx := inspectPage(t, `<html><body style="margin:0;background:#00f"><div style="height:2000px"></div>`+
+		`<section id="card" style="position:relative;width:400px;height:200px;background:#f00">`+
+		`<input type="email" value="secret@example.test" style="position:absolute;left:20px;top:20px;width:200px;height:40px;border:0;background:#fff">`+
+		`</section><div style="height:2000px"></div></body></html>`)
+	inspection, err := session.Inspect(ctx, "#card")
+	if err != nil {
+		t.Fatalf("inspect element: %v", err)
+	}
+	crop, err := jpeg.Decode(bytes.NewReader(inspection.CropJPEG))
+	if err != nil {
+		t.Fatal(err)
+	}
+	element := color.RGBAModel.Convert(crop.At(300, 150)).(color.RGBA)
+	if element.R < 200 || element.G > 60 || element.B > 60 {
+		t.Fatalf("the crop is not the selected element: %+v", element)
+	}
+	field := color.RGBAModel.Convert(crop.At(120, 40)).(color.RGBA)
+	if field.R > 60 || field.G > 60 || field.B > 70 {
+		t.Fatalf("the field inside the crop is not covered: %+v", field)
 	}
 }
 

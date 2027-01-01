@@ -46,6 +46,8 @@ type inspectPayload struct {
 	ComputedStyles map[string]string `json:"computedStyles"`
 	Rect           viewportRect      `json:"rect"`
 	Masks          []viewportRect    `json:"masks"`
+	// Scroll is where the screen starts inside the page.
+	Scroll viewportRect `json:"scroll"`
 }
 
 // Inspect selects exactly one element by CSS selector, reads a deliberately
@@ -94,7 +96,7 @@ func (s *Session) Inspect(ctx context.Context, selector string) (DesignInspectio
   }
   const text=sensitive(el)?'':(el.innerText||el.textContent||'').slice(0,2000);
   const name=sensitive(el)?(el.getAttribute('aria-label')||''):((el.getAttribute('aria-label')||el.getAttribute('alt')||'').slice(0,300));
-  return {selector,tag:el.tagName.toLowerCase(),role:el.getAttribute('role')||'',name,text,attributes,computedStyles,rect,masks};
+  return {selector,tag:el.tagName.toLowerCase(),role:el.getAttribute('role')||'',name,text,attributes,computedStyles,rect,masks,scroll:{x:window.scrollX,y:window.scrollY}};
 })()`
 	script := strings.Replace(expression, "SELECTOR", string(quoted), 1)
 	var evaluation struct {
@@ -150,7 +152,8 @@ func (s *Session) Inspect(ctx context.Context, selector string) (DesignInspectio
 	}
 	if err := s.call(ctx, "Page.captureScreenshot", map[string]any{
 		"format": "jpeg", "quality": 60, "fromSurface": true,
-		"clip": map[string]any{"x": r.X, "y": r.Y, "width": r.Width, "height": r.Height, "scale": scale},
+		// The clip is measured from the top of the page; r and the masks, from the screen.
+		"clip": map[string]any{"x": r.X + payload.Scroll.X, "y": r.Y + payload.Scroll.Y, "width": r.Width, "height": r.Height, "scale": scale},
 	}, &shot); err != nil {
 		return DesignInspection{}, err
 	}
