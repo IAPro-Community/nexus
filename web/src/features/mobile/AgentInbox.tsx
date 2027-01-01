@@ -21,7 +21,7 @@ import { PushInvite } from './PushInvite';
 import { useInboxFilter } from './useInboxFilter';
 import { useKeptScroll } from './useKeptScroll';
 import { useSessionRole } from '../../shared/useSessionRole';
-import { ReopenViaConnect } from './ReopenViaConnect';
+import { ReopenViaConnect } from '../../shared/ReopenViaConnect';
 import styles from './AgentInbox.module.scss';
 
 /** Below this the whole list fits a phone and filters only take space. */

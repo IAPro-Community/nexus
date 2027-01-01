@@ -35,7 +35,7 @@ import { resolveHarnessProfile, type HarnessId, type HarnessShortcut } from './t
 import { usePhoneTerminal } from './usePhoneTerminal';
 import { usePhoneTerminalMission } from './usePhoneTerminalMission';
 import terminalPalette from '../../workspace/terminals/terminalPalette.module.scss';
-import { ReopenViaConnect } from './ReopenViaConnect';
+import { ReopenViaConnect } from '../../shared/ReopenViaConnect';
 import styles from './PhoneTerminal.module.scss';
 
 const TerminalCommandSheet = lazy(() => import('./TerminalCommandSheet'));

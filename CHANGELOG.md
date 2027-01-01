@@ -49,6 +49,11 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 
 ### Correções
 
+- **Celular quando o endereço muda:** a tela de projetos que não carregam
+  também oferece **Reabrir pelo Connect**.
+- **Aparelho só leitura:** a tela de projetos explica a permissão em vez de
+  mostrar formulários que o computador recusaria.
+
 - **Estado dos agentes:** trabalhando, concluído, erro e parado só aparecem
   quando o próprio CLI relata. Sem relatório, a sessão aparece como "Ativo", e
   não há aviso de tarefa concluída. Nas versões testadas, Codex e Claude no

@@ -18,6 +18,13 @@
     radial-gradient(circle at 50% 15%, var(--nx-accent-soft), transparent 32%), var(--nx-bg);
 }
 
+.readOnly {
+  max-width: 680px;
+  margin: 0;
+  text-align: center;
+  color: var(--nx-text);
+}
+
 .brand {
   max-width: 680px;
   display: flex;

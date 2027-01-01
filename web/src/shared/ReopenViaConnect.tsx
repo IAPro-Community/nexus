@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { isLoopbackHostname } from '../../app/remoteRecovery';
-import { ConnectReturn } from '../../shared/ConnectReturn';
+import { isLoopbackHostname } from '../app/remoteRecovery';
+import { ConnectReturn } from './ConnectReturn';
 import styles from './ReopenViaConnect.module.scss';
 
 /**

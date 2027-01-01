@@ -17,6 +17,7 @@ import { DirectoryBrowserModal } from './DirectoryBrowserModal';
 import { ProjectScanModal } from './ProjectScanModal';
 import { selectProjectDirectory } from './projectDirectoryPicker';
 import { getRepositoryPathPlaceholderKey } from './repositoryPathPlaceholder';
+import { useSessionRole } from '../../shared/useSessionRole';
 import styles from './ProjectHub.module.scss';
 import { RegisterProviderModal } from '../usage/RegisterProviderModal';
 import { AccountLoginModal } from '../usage/AccountLoginModal';
@@ -31,6 +32,8 @@ export const ProjectHub: React.FC<{
   onCreated: (project: Project) => void;
 }> = ({ children, onCreated }) => {
   const { t } = useTranslation();
+  // The computer refuses a read-only device; offering the forms would only fail.
+  const readOnly = useSessionRole() === 'viewer';
   const pathPlaceholder = t(
     getRepositoryPathPlaceholderKey(typeof navigator === 'undefined' ? '' : navigator.userAgent),
   );
@@ -191,182 +194,199 @@ export const ProjectHub: React.FC<{
           </p>
         </div>
 
-        {/* A project is chosen from a real local directory; never invent a path. */}
-        <Card className={styles.create} data-testid="project-hub-create">
-          <div className="nx-work-card-icon">
-            <FolderGit2 size={20} />
-          </div>
-          <div className={styles.createHeader}>
-            <div>
-              <strong>{t('projects.addRepo')}</strong>
-              <small>{t('projects.addDescription')}</small>
-            </div>
-            <div className={styles.osActions}>
-              <Button size="sm" tone="ghost" onClick={() => void handleBrowseDirectory()}>
-                <FolderOpen size={13} />
-                <span>{t('projectManager.browseOS')}</span>
-              </Button>
-              <Button size="sm" tone="ghost" onClick={() => setScanModalOpen(true)}>
-                <RefreshCw size={13} />
-                <span>{t('projectManager.scanOS')}</span>
-              </Button>
-            </div>
-          </div>
+        {readOnly ? (
+          <p className={styles.readOnly} role="status">
+            {t('mobile.viewerNotice')}
+          </p>
+        ) : (
+          <>
+            {/* A project is chosen from a real local directory; never invent a path. */}
+            <Card className={styles.create} data-testid="project-hub-create">
+              <div className="nx-work-card-icon">
+                <FolderGit2 size={20} />
+              </div>
+              <div className={styles.createHeader}>
+                <div>
+                  <strong>{t('projects.addRepo')}</strong>
+                  <small>{t('projects.addDescription')}</small>
+                </div>
+                <div className={styles.osActions}>
+                  <Button size="sm" tone="ghost" onClick={() => void handleBrowseDirectory()}>
+                    <FolderOpen size={13} />
+                    <span>{t('projectManager.browseOS')}</span>
+                  </Button>
+                  <Button size="sm" tone="ghost" onClick={() => setScanModalOpen(true)}>
+                    <RefreshCw size={13} />
+                    <span>{t('projectManager.scanOS')}</span>
+                  </Button>
+                </div>
+              </div>
 
-          <div className={styles.inputs}>
-            <div className="nx-input-with-action">
-              <Input
-                value={path}
-                id="nexus-hub-project-path"
-                aria-label={t('projects.localPath')}
-                aria-invalid={invalidPath || undefined}
-                aria-describedby={invalidPath ? errorId : undefined}
-                onChange={(next) => {
-                  setError('');
-                  setPath(next);
-                }}
-                onEnter={() => create()}
-                placeholder={pathPlaceholder}
-                mono
-              />
-              <IconButton
-                label={t('projectManager.browseOS')}
-                onClick={() => void handleBrowseDirectory()}
-              >
-                <FolderOpen size={14} />
-              </IconButton>
-            </div>
-            <Input
-              value={name}
-              aria-label={t('rail.namePlaceholder')}
-              onChange={setName}
-              onEnter={() => create()}
-              placeholder={t('rail.namePlaceholder')}
-            />
-          </div>
-          {error && (
-            <p id={errorId} className={`nx-error-copy ${styles.error}`} role="alert">
-              {invalidPath ? t('projects.invalidLocalPath') : error}
-            </p>
-          )}
-          <Button
-            className={styles.submit}
-            tone="brand"
-            disabled={!path.trim() || busy}
-            onClick={() => create()}
-          >
-            <Plus size={14} />
-            {busy ? t('projects.adding') : t('projects.add')}
-          </Button>
-        </Card>
-
-        {/* Show a truthful, unobtrusive setup assessment before the first project. */}
-        <Card className={styles.readiness} data-testid="project-hub-readiness">
-          <div className={styles.readinessHeader}>
-            <span className={styles.readinessTitle}>
-              {readiness.status === 'ready' ? (
-                <CheckCircle2 size={17} aria-hidden="true" />
-              ) : (
-                <AlertCircle size={17} aria-hidden="true" />
+              <div className={styles.inputs}>
+                <div className="nx-input-with-action">
+                  <Input
+                    value={path}
+                    id="nexus-hub-project-path"
+                    aria-label={t('projects.localPath')}
+                    aria-invalid={invalidPath || undefined}
+                    aria-describedby={invalidPath ? errorId : undefined}
+                    onChange={(next) => {
+                      setError('');
+                      setPath(next);
+                    }}
+                    onEnter={() => create()}
+                    placeholder={pathPlaceholder}
+                    mono
+                  />
+                  <IconButton
+                    label={t('projectManager.browseOS')}
+                    onClick={() => void handleBrowseDirectory()}
+                  >
+                    <FolderOpen size={14} />
+                  </IconButton>
+                </div>
+                <Input
+                  value={name}
+                  aria-label={t('rail.namePlaceholder')}
+                  onChange={setName}
+                  onEnter={() => create()}
+                  placeholder={t('rail.namePlaceholder')}
+                />
+              </div>
+              {error && (
+                <p id={errorId} className={`nx-error-copy ${styles.error}`} role="alert">
+                  {invalidPath ? t('projects.invalidLocalPath') : error}
+                </p>
               )}
-              {t('projects.readinessEnvironment')}
-            </span>
-            <Button size="sm" tone="ghost" onClick={openGuide}>
-              {t('onboarding.guideCta')}
-            </Button>
-            <Button
-              size="sm"
-              tone="ghost"
-              disabled={readiness.status === 'checking' || importingSessions}
-              onClick={() => {
-                setSessionImportSummary(null);
-                setSetupError('');
-                void detectEnvironment();
-              }}
-            >
-              <RefreshCw size={13} aria-hidden="true" />
-              {t('projects.readinessVerifyAgain')}
-            </Button>
-          </div>
-          <div
-            id="nexus-hub-readiness"
-            tabIndex={-1}
-            role="status"
-            aria-live="polite"
-            className={styles.readinessMessage}
-          >
-            <strong>{t(readiness.titleKey, readiness.titleParams)}</strong>
-            <p>{t(readiness.descriptionKey)}</p>
-          </div>
-          {readiness.canImportSessions && (
-            <>
-              <p className={styles.readinessMessage}>{t('projects.readinessImportExplanation')}</p>
               <Button
-                size="sm"
+                className={styles.submit}
                 tone="brand"
-                disabled={importingSessions || readiness.status === 'checking'}
-                onClick={() => void importHostSessions()}
+                disabled={!path.trim() || busy}
+                onClick={() => create()}
               >
-                <RefreshCw size={14} aria-hidden="true" />
-                {importingSessions
-                  ? t('projects.readinessImporting')
-                  : t('projects.readinessImportButton')}
+                <Plus size={14} />
+                {busy ? t('projects.adding') : t('projects.add')}
               </Button>
-            </>
-          )}
-          {sessionImportSummary && (
-            <p role="status" className={styles.readinessMessage}>
-              {t('projects.readinessImportResult', sessionImportSummary)}
-            </p>
-          )}
-          {readiness.status === 'needs-account' && readiness.suggestedProvider && (
-            <Button
-              data-hub-account
-              size="sm"
-              tone="brand"
-              onClick={() => setAccountModalOpen(true)}
-            >
-              <Plus size={14} aria-hidden="true" />
-              {t('projects.readinessAddAccount', { provider: readiness.suggestedProvider })}
-            </Button>
-          )}
-          {readiness.status === 'needs-login' && (
-            <Button
-              size="sm"
-              tone="brand"
-              data-hub-account
-              disabled={loginBusy}
-              onClick={() => void openExistingLogin(readiness.suggestedProvider)}
-            >
-              {t('projects.readinessCompleteLogin')}
-            </Button>
-          )}
-          {readiness.status === 'needs-provider' && (
-            <div className={styles.installGuides}>
-              <span>{t('projects.readinessOfficialInstall')}</span>
-              {OFFICIAL_PROVIDER_INSTALL_GUIDES.map((guide) => (
-                <a key={guide.label} href={guide.href} target="_blank" rel="noopener noreferrer">
-                  {guide.label}
-                </a>
-              ))}
-            </div>
-          )}
-          {setupError && (
-            <p role="alert" className={styles.readinessWarning}>
-              {setupError}
-            </p>
-          )}
-          {desktopPrerequisite && (
-            <p className={styles.readinessWarning}>{t('projects.readinessDesktopPrerequisite')}</p>
-          )}
-        </Card>
+            </Card>
 
-        <div className={styles.tip}>
-          <Sparkles size={15} />
-          <span>{t('projects.tip')}</span>
-        </div>
+            {/* Show a truthful, unobtrusive setup assessment before the first project. */}
+            <Card className={styles.readiness} data-testid="project-hub-readiness">
+              <div className={styles.readinessHeader}>
+                <span className={styles.readinessTitle}>
+                  {readiness.status === 'ready' ? (
+                    <CheckCircle2 size={17} aria-hidden="true" />
+                  ) : (
+                    <AlertCircle size={17} aria-hidden="true" />
+                  )}
+                  {t('projects.readinessEnvironment')}
+                </span>
+                <Button size="sm" tone="ghost" onClick={openGuide}>
+                  {t('onboarding.guideCta')}
+                </Button>
+                <Button
+                  size="sm"
+                  tone="ghost"
+                  disabled={readiness.status === 'checking' || importingSessions}
+                  onClick={() => {
+                    setSessionImportSummary(null);
+                    setSetupError('');
+                    void detectEnvironment();
+                  }}
+                >
+                  <RefreshCw size={13} aria-hidden="true" />
+                  {t('projects.readinessVerifyAgain')}
+                </Button>
+              </div>
+              <div
+                id="nexus-hub-readiness"
+                tabIndex={-1}
+                role="status"
+                aria-live="polite"
+                className={styles.readinessMessage}
+              >
+                <strong>{t(readiness.titleKey, readiness.titleParams)}</strong>
+                <p>{t(readiness.descriptionKey)}</p>
+              </div>
+              {readiness.canImportSessions && (
+                <>
+                  <p className={styles.readinessMessage}>
+                    {t('projects.readinessImportExplanation')}
+                  </p>
+                  <Button
+                    size="sm"
+                    tone="brand"
+                    disabled={importingSessions || readiness.status === 'checking'}
+                    onClick={() => void importHostSessions()}
+                  >
+                    <RefreshCw size={14} aria-hidden="true" />
+                    {importingSessions
+                      ? t('projects.readinessImporting')
+                      : t('projects.readinessImportButton')}
+                  </Button>
+                </>
+              )}
+              {sessionImportSummary && (
+                <p role="status" className={styles.readinessMessage}>
+                  {t('projects.readinessImportResult', sessionImportSummary)}
+                </p>
+              )}
+              {readiness.status === 'needs-account' && readiness.suggestedProvider && (
+                <Button
+                  data-hub-account
+                  size="sm"
+                  tone="brand"
+                  onClick={() => setAccountModalOpen(true)}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  {t('projects.readinessAddAccount', { provider: readiness.suggestedProvider })}
+                </Button>
+              )}
+              {readiness.status === 'needs-login' && (
+                <Button
+                  size="sm"
+                  tone="brand"
+                  data-hub-account
+                  disabled={loginBusy}
+                  onClick={() => void openExistingLogin(readiness.suggestedProvider)}
+                >
+                  {t('projects.readinessCompleteLogin')}
+                </Button>
+              )}
+              {readiness.status === 'needs-provider' && (
+                <div className={styles.installGuides}>
+                  <span>{t('projects.readinessOfficialInstall')}</span>
+                  {OFFICIAL_PROVIDER_INSTALL_GUIDES.map((guide) => (
+                    <a
+                      key={guide.label}
+                      href={guide.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {guide.label}
+                    </a>
+                  ))}
+                </div>
+              )}
+              {setupError && (
+                <p role="alert" className={styles.readinessWarning}>
+                  {setupError}
+                </p>
+              )}
+              {desktopPrerequisite && (
+                <p className={styles.readinessWarning}>
+                  {t('projects.readinessDesktopPrerequisite')}
+                </p>
+              )}
+            </Card>
+
+            <div className={styles.tip}>
+              <Sparkles size={15} />
+              <span>{t('projects.tip')}</span>
+            </div>
+          </>
+        )}
       </main>
-      <HubReadiness.Provider value={detection}>{children}</HubReadiness.Provider>
+      {!readOnly && <HubReadiness.Provider value={detection}>{children}</HubReadiness.Provider>}
 
       <DirectoryBrowserModal
         open={dirPickerOpen}

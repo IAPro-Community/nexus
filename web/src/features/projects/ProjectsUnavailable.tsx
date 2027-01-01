@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, InlineAlert } from '../../design-system/primitives';
+import { ReopenViaConnect } from '../../shared/ReopenViaConnect';
 import styles from './ProjectsUnavailable.module.scss';
 
 /** Why the list of projects could not be read. */
@@ -64,6 +65,8 @@ export const ProjectsUnavailable: React.FC<{
         <Button tone="brand" aria-disabled={retrying} onClick={() => void retry()}>
           {retrying ? t('projectsUnavailable.retrying') : t('common.errorBoundaryTryAgain')}
         </Button>
+        {/* A remote address that changed never answers again. */}
+        {!database && <ReopenViaConnect />}
         <p role="status">{failedAgain ? t('projectsUnavailable.failedAgain') : ''}</p>
       </Card>
     </main>

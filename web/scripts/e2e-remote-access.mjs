@@ -224,6 +224,38 @@ async function stopServer(proc) {
   if (!proc.killed) proc.kill('SIGKILL');
 }
 
+/** Starts the tunnel and answers once it has published its address. */
+async function startTunnel(call, csrf) {
+  const requested = await call('/api/v1/tunnel/start', {
+    method: 'POST',
+    csrf,
+    timeoutMs: 180000,
+  });
+  assert.ok(
+    [200, 202].includes(requested.status),
+    `tunnel start failed: ${JSON.stringify(requested.body)}`,
+  );
+  // 202: the address is not published yet, and the status says when it is.
+  if (requested.status === 200) return requested;
+  return waitFor(
+    'the tunnel address',
+    async () => {
+      const res = await call('/api/v1/tunnel/status');
+      if (res.body?.error) throw new Error(res.body.error);
+      return res.body?.active && res.body.url ? res : null;
+    },
+    { timeout: 240000, interval: 2000 },
+  );
+}
+
+/** Keeps a picture of the screen when NEXUS_E2E_SHOTS names a folder. */
+async function shot(page, name) {
+  const dir = process.env.NEXUS_E2E_SHOTS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: path.join(dir, `${name}.png`) });
+}
+
 async function main() {
   console.log('=== Nexus Two-Device Remote Access E2E ===');
   console.log('1. Building nexus binary from the current checkout...');
@@ -276,28 +308,7 @@ async function main() {
     assert.ok(hostCsrf, 'host session must carry a CSRF token');
 
     console.log('5. Starting the public tunnel...');
-    const requested = await hostCall('/api/v1/tunnel/start', {
-      method: 'POST',
-      csrf: hostCsrf,
-      timeoutMs: 180000,
-    });
-    assert.ok(
-      [200, 202].includes(requested.status),
-      `tunnel start failed: ${JSON.stringify(requested.body)}`,
-    );
-    // 202: the address is not published yet, and the status says when it is.
-    const started =
-      requested.status === 200
-        ? requested
-        : await waitFor(
-            'the tunnel address',
-            async () => {
-              const res = await hostCall('/api/v1/tunnel/status');
-              if (res.body?.error) throw new Error(res.body.error);
-              return res.body?.active && res.body.url ? res : null;
-            },
-            { timeout: 240000, interval: 2000 },
-          );
+    const started = await startTunnel(hostCall, hostCsrf);
     const tunnelUrl = started.body && started.body.url;
     assert.ok(tunnelUrl && tunnelUrl.startsWith('https://'), 'tunnel must expose an HTTPS URL');
     // The operator-facing contract: the status must declare whether the
@@ -457,6 +468,15 @@ async function main() {
     );
     console.log('   Viewer refused on device listing and on mutation, with no side effect.');
 
+    // Forms the computer would refuse are not offered to a read-only phone.
+    await android.page.goto(new URL('/projects', tunnelUrl).toString(), {
+      waitUntil: 'domcontentloaded',
+    });
+    await android.page.getByTestId('project-hub-root').waitFor({ timeout: 60000 });
+    await android.page.locator('#nexus-hub-project-path').waitFor({ state: 'detached' });
+    await shot(android.page, 'viewer-hub');
+    console.log('   Viewer sees no project forms.');
+
     console.log('11. Asserting the host device registry...');
     const devices = await hostCall('/api/v1/remote/devices');
     assert.equal(devices.status, 200);
@@ -502,6 +522,12 @@ async function main() {
     // changes across a restart, the icon on the phone opens a dead host.
     const originBefore = new URL(tunnelUrl).origin;
     await stopServer(server);
+    // The phone is still open on an address that will never answer again.
+    await android.page
+      .getByRole('link', { name: /Reabrir (pelo|con) Connect|Reopen via Connect/ })
+      .waitFor({ timeout: 120000 });
+    await shot(android.page, 'viewer-address-gone');
+    console.log('   The phone offers the way back through Connect.');
     const restarted = await startServer(binPath, repoRoot, serverEnv, serverPort);
     server = restarted.proc;
 
@@ -520,16 +546,7 @@ async function main() {
       },
       { timeout: 60000 },
     );
-    const restartedTunnel = await restartCall('/api/v1/tunnel/start', {
-      method: 'POST',
-      csrf: restartSession.csrf_token,
-      timeoutMs: 180000,
-    });
-    assert.equal(
-      restartedTunnel.status,
-      200,
-      `tunnel start after restart failed: ${JSON.stringify(restartedTunnel.body)}`,
-    );
+    const restartedTunnel = await startTunnel(restartCall, restartSession.csrf_token);
     const originAfter = new URL(restartedTunnel.body.url).origin;
     assert.equal(
       restartedTunnel.body.stable_url,
