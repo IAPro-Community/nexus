@@ -260,7 +260,9 @@ func (c *ContinuityController) ContinueRuntime(ctx context.Context, runtimeID st
 			"nexus.continuity_blocked":          continuityBlockedEvidenceLabel(source, labelledAccounts),
 		}
 		if strings.EqualFold(target.Provider, source.ProviderID) {
-			labels["continuity"] = "ACCOUNT_HANDOFF"
+			// Same conversation on another account: nothing yet proves the
+			// provider resumed it, and the screens must say so.
+			labels["continuity"] = string(handoff.HandoffContinuityUnverified)
 		} else {
 			labels["continuity"] = "CONTEXT_HANDOFF"
 		}
