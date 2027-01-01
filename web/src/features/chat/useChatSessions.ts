@@ -10,19 +10,27 @@ export function useChatSessions(projectId: string) {
   const [sessions, setSessions] = useState<WorkspaceChatSession[] | null>(null);
   const [error, setError] = useState('');
   const turn = useRef(0);
+  // Older than the list holds, opened by a link: kept through the refreshes.
+  const opened = useRef(new Map<string, WorkspaceChatSession>());
 
   const refresh = useCallback(async () => {
     const mine = ++turn.current;
     try {
       const list = await nexus.listWorkspaceChatSessions(projectId);
       if (mine !== turn.current) return;
-      setSessions(asArray<WorkspaceChatSession>(list));
+      const recent = asArray<WorkspaceChatSession>(list);
+      // One that is written again comes back as recent, with what is new.
+      recent.forEach(({ id }) => opened.current.delete(id));
+      setSessions([...recent, ...opened.current.values()]);
       setError('');
     } catch (cause) {
       if (mine === turn.current) setError(cause instanceof Error ? cause.message : String(cause));
     }
   }, [projectId]);
 
+  useEffect(() => {
+    opened.current.clear();
+  }, [projectId]);
   useEffect(() => {
     void refresh();
     return () => {
@@ -34,11 +42,14 @@ export function useChatSessions(projectId: string) {
   const add = useCallback((session: WorkspaceChatSession) => {
     // An answer already on its way does not know this conversation.
     turn.current += 1;
+    opened.current.set(session.id, session);
     setSessions((current) => [session, ...(current ?? [])]);
   }, []);
 
   const replace = useCallback((updated: WorkspaceChatSession) => {
     turn.current += 1;
+    const kept = opened.current.get(updated.id);
+    if (kept) opened.current.set(updated.id, { ...kept, ...updated });
     setSessions((current) =>
       (current ?? []).map((session) =>
         session.id === updated.id ? { ...session, ...updated } : session,
@@ -48,6 +59,7 @@ export function useChatSessions(projectId: string) {
 
   const drop = useCallback((id: string) => {
     turn.current += 1;
+    opened.current.delete(id);
     setSessions((current) => (current ?? []).filter((session) => session.id !== id));
   }, []);
 

@@ -228,6 +228,16 @@ export const ChatThread: React.FC<{
     reload,
     onChanged,
   });
+  // Someone else wrote in this conversation: read it again, but never over a
+  // message of this screen still on its way.
+  const readAt = useRef(session?.updated_at);
+  const updatedAt = session?.updated_at;
+  useEffect(() => {
+    if (!updatedAt || updatedAt === readAt.current || chat.busy) return;
+    readAt.current = updatedAt;
+    // A conversation just created has nothing older to lose.
+    if (sessionId.current) reload(sessionId.current).catch(() => undefined);
+  }, [updatedAt, chat.busy, reload]);
   const team = useChatTeam({ projectId, sessionId: session?.id ?? '', ensureSession, reload });
   const working = chat.busy || team.busy;
   const proposed = team.promotion?.status === 'PREPARED' ? team.promotion : null;

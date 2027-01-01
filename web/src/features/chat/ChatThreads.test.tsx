@@ -368,4 +368,47 @@ describe('Chat conversations', () => {
     expect(host.textContent).not.toContain('Parar resposta');
     role.current = 'controller';
   });
+
+  it('shows what another device wrote in the open conversation', async () => {
+    window.localStorage.clear();
+    let listed = session('a', 'Primeira');
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockImplementation(async () => [listed]);
+    await render();
+    expect(thread()).toContain('resposta de a');
+
+    vi.mocked(nexus.listWorkspaceChatTurns).mockResolvedValue([
+      turn('a', 'resposta de a'),
+      { ...turn('a', 'escrito no celular'), sequence: 2 },
+    ]);
+    listed = { ...listed, updated_at: '2026-01-01T10:05:00Z' };
+    await tick(5100);
+    expect(thread()).toContain('escrito no celular');
+  });
+
+  it('keeps an old conversation, opened by a link, through the list refreshes', async () => {
+    window.localStorage.clear();
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockResolvedValue([session('a', 'Recente')]);
+    const get = vi
+      .spyOn(nexus, 'getWorkspaceChatSession')
+      .mockResolvedValue(session('old', 'Antiga'));
+    await act(async () => root.render(<ChatSurface projectId="p" sessionId="old" />));
+    await tick(5);
+    expect(thread()).toContain('resposta de old');
+    for (let poll = 0; poll < 3; poll += 1) await tick(5100);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain('Antiga');
+  });
+
+  it('follows an answer another device started while the conversation was open', async () => {
+    window.localStorage.clear();
+    let listed = session('a', 'Primeira');
+    vi.spyOn(nexus, 'listWorkspaceChatSessions').mockImplementation(async () => [listed]);
+    vi.spyOn(nexus, 'getWorkspaceChatRun').mockResolvedValue(run('a'));
+    await render();
+    expect(host.textContent).not.toContain('Parar resposta');
+
+    listed = session('a', 'Primeira', run('a'));
+    await tick(5100);
+    expect(host.textContent).toContain('Parar resposta');
+  });
 });

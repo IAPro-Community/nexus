@@ -61,12 +61,14 @@ export function useChatRun({
   const alive = useRef(true);
   const busyRef = useRef(Boolean(initialRun));
   const request = useRef<{ text: string; key: string } | null>(null);
+  const followed = useRef(new Set<string>());
   const callbacks = { ensureSession, prepareFiles, onAccepted, onDelivery, reload, onChanged };
   const latest = useRef(callbacks);
   latest.current = callbacks;
 
   const follow = useCallback(
     async (started: WorkspaceChatRunView, text: string) => {
+      followed.current.add(started.id);
       const deadline = Date.now() + GIVE_UP_MS;
       let current = started;
       setRun(started);
@@ -119,6 +121,16 @@ export function useChatRun({
       alive.current = false;
     };
   }, [follow, finish]);
+
+  // A turn another device started while this conversation was open.
+  useEffect(() => {
+    if (!initialRun || followed.current.has(initialRun.id) || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    void follow(initialRun, '')
+      .catch((cause: unknown) => alive.current && setError(messageOf(cause)))
+      .finally(finish);
+  }, [initialRun, follow, finish]);
 
   const send = useCallback(
     async (text: string, options: SendOptions) => {
