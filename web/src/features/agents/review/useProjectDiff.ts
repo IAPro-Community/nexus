@@ -41,6 +41,13 @@ export function useProjectDiff(projectId: string, worktree: string, scope: GitDi
     }
   }, [projectId, scope, worktree]);
 
+  // An action can finish after the folder or the scope changed. What happens
+  // next always concerns what is on screen now, never what was there before.
+  const current = useRef(reload);
+  useEffect(() => {
+    current.current = reload;
+  }, [reload]);
+
   useEffect(() => {
     setDiff(null);
     void reload();
@@ -68,10 +75,10 @@ export function useProjectDiff(projectId: string, worktree: string, scope: GitDi
           : undefined,
       );
       toast.success(t(`agents.diffDialog.${action === 'commit' ? 'commit' : `${action}d`}Done`));
-      await reload();
+      await current.current();
       return true;
     } catch (reason) {
-      setError(text(reason));
+      if (current.current === reload) setError(text(reason));
       return false;
     } finally {
       setIndexBusy('');

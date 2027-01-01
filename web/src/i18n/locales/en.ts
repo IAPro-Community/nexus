@@ -4548,7 +4548,7 @@ export const en = {
       no_compatible_version: 'npm has no Maestro version that this Nexus supports.',
       install_failed: 'npm could not install the package.',
       not_detected:
-        'npm finished, but Maestro did not answer Nexus. An older installation may be found first.',
+        'The installed Maestro did not answer Nexus. Another installation may be found first.',
       details: 'Show details',
     },
   },

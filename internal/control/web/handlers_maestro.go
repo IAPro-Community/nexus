@@ -311,6 +311,8 @@ func (h *NexusHandler) handleMaestroUpdate(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "explicit Maestro update requires product=maestro, target_version=compatible, and confirmed=true")
 		return
 	}
+	// npm may take minutes, longer than the server waits to write a reply.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(maestroUpdateDeadline))
 	result := performSystemUpdate()
 	// The cached status describes the computer before this change.
 	h.systemUpdatesMu.Lock()
@@ -318,6 +320,10 @@ func (h *NexusHandler) handleMaestroUpdate(w http.ResponseWriter, r *http.Reques
 	h.systemUpdatesMu.Unlock()
 	writeJSON(w, http.StatusOK, result)
 }
+
+// maestroUpdateDeadline covers the registry lookup, the npm install and the
+// detection that follows.
+const maestroUpdateDeadline = 8 * time.Minute
 
 // maestroUpdateAvailable reports an update only when the installed release is
 // known and the registry publishes a strictly newer one. An unknown installed

@@ -4608,7 +4608,7 @@ export const es = {
       no_compatible_version: 'npm no tiene una versión de Maestro que admita este Nexus.',
       install_failed: 'npm no pudo instalar el paquete.',
       not_detected:
-        'npm terminó, pero Maestro no respondió a Nexus. Puede haber otra instalación antigua primero.',
+        'El Maestro instalado no respondió a Nexus. Puede haber otra instalación primero.',
       details: 'Ver detalles',
     },
   },

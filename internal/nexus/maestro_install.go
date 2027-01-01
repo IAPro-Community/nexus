@@ -83,18 +83,27 @@ func parsePublishedMaestroVersions(raw []byte) []string {
 	return nil
 }
 
-// OutdatedVersion returns the release of an installed Maestro that is too old
-// for this Nexus, or "". Only the official package counts, because "maestro"
-// is also the command of unrelated tools.
-func (c *MaestroClient) OutdatedVersion() string {
-	if c.status.Available || c.maestroBin == "" {
+// officialVersion is the release of the installed Maestro package, or "". Only
+// the official package counts, because "maestro" is also the command of
+// unrelated tools.
+func (c *MaestroClient) officialVersion() string {
+	if c.maestroBin == "" {
 		return ""
 	}
 	resolved, err := filepath.EvalSymlinks(c.maestroBin)
 	if err != nil || !strings.Contains(filepath.ToSlash(resolved), "orquestrador-maestro") {
 		return ""
 	}
-	version := c.InstalledVersion()
+	return c.InstalledVersion()
+}
+
+// OutdatedVersion returns the release of an installed Maestro that is too old
+// for this Nexus, or "".
+func (c *MaestroClient) OutdatedVersion() string {
+	if c.status.Available {
+		return ""
+	}
+	version := c.officialVersion()
 	if version == "" || update.CompareVersions(version, MinMaestroVersion) >= 0 {
 		return ""
 	}
@@ -116,7 +125,10 @@ func systemMaestroInstallEnv() maestroInstallEnv {
 		run:     runNpm,
 		detect: func() (bool, string) {
 			client := NewMaestroClient()
-			return client.Status().Available, client.InstalledVersion()
+			if client.Status().Available {
+				return true, client.InstalledVersion()
+			}
+			return false, client.officialVersion()
 		},
 		link: func(npm string) {
 			if home, err := os.UserHomeDir(); err == nil && home != "" {
@@ -189,9 +201,15 @@ func installMaestro(ctx context.Context, env maestroInstallEnv) UpdateResult {
 	if target == "" {
 		return fail(MaestroErrNoCompatible, nil)
 	}
-	// A Maestro that answers and is newer stays: this never downgrades it.
-	if available && current != "" && update.CompareVersions(current, target) >= 0 {
-		return res
+	// A newer release stays, answering or not: this never downgrades it. The same
+	// release is installed again only when it does not answer.
+	if current != "" {
+		switch order := update.CompareVersions(current, target); {
+		case order > 0 && !available:
+			return fail(MaestroErrNotDetected, nil)
+		case order > 0, order == 0 && available:
+			return res
+		}
 	}
 
 	installCtx, cancelInstall := context.WithTimeout(ctx, maestroInstallTimeout)

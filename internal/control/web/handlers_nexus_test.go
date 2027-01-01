@@ -1127,6 +1127,30 @@ func TestResourcesRefreshReturnsAccounts(t *testing.T) {
 	}
 }
 
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	deadline time.Time
+}
+
+func (r *deadlineRecorder) SetWriteDeadline(at time.Time) error { r.deadline = at; return nil }
+
+// npm may take minutes; the server default would cut the reply and make a
+// successful install look like a failure.
+func TestMaestroInstallOutlivesTheServerWriteTimeout(t *testing.T) {
+	prev := performSystemUpdate
+	performSystemUpdate = func() nexus.UpdateResult { return nexus.UpdateResult{} }
+	t.Cleanup(func() { performSystemUpdate = prev })
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/maestro/update",
+		strings.NewReader(`{"product":"maestro","target_version":"compatible","confirmed":true}`))
+	res := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	(&NexusHandler{}).handleMaestroUpdate(res, req)
+
+	if res.Code != http.StatusOK || time.Until(res.deadline) < 6*time.Minute {
+		t.Fatalf("status %d, write deadline in %s", res.Code, time.Until(res.deadline))
+	}
+}
+
 func TestSystemUpdateReturnsJSONNot501(t *testing.T) {
 	prev := performSystemUpdate
 	performSystemUpdate = func() nexus.UpdateResult {

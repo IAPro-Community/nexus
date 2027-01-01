@@ -4588,7 +4588,7 @@ export const ptBR = {
       no_compatible_version: 'O npm não tem uma versão do Maestro que este Nexus aceite.',
       install_failed: 'O npm não conseguiu instalar o pacote.',
       not_detected:
-        'O npm terminou, mas o Maestro não respondeu ao Nexus. Pode haver outra instalação antiga na frente.',
+        'O Maestro instalado não respondeu ao Nexus. Pode haver outra instalação na frente.',
       details: 'Ver detalhes',
     },
   },

@@ -44,6 +44,8 @@ export const ReviewPanel: React.FC<{
   const files = asArray<GitDiffFile>(diff?.files);
   const verification = diff?.verification;
   const editable = canChange && unlocked;
+  // A committed file leaves the list; its selection goes with it.
+  const chosenFile = files.some((file) => file.path === selectedFile) ? selectedFile : '';
 
   const folders = [
     { value: '', label: t('agents.diffDialog.primaryWorktree') },
@@ -66,6 +68,8 @@ export const ReviewPanel: React.FC<{
             value={worktree}
             onChange={(next) => {
               setSelectedFile('');
+              // The release was given for the folder that was on screen.
+              setUnlocked(false);
               setWorktree(next);
               onWorkspaceChange?.(next);
             }}
@@ -112,7 +116,7 @@ export const ReviewPanel: React.FC<{
             <ReviewChanges
               source={source}
               editable={editable}
-              selectedFile={selectedFile}
+              selectedFile={chosenFile}
               onSelectFile={setSelectedFile}
             />
           </>
@@ -122,12 +126,14 @@ export const ReviewPanel: React.FC<{
           <ReviewProof runId={verification?.run_id} revision={verification?.updated_at} />
         ) : null}
       </div>
-      {editable && tab === 'changes' ? <ReviewCommit source={source} /> : null}
+      {editable && tab === 'changes' ? <ReviewCommit key={worktree} source={source} /> : null}
       {canChange ? (
         <ReviewAsk
+          // What was written about one set of changes must not travel to another.
+          key={`${worktree}\n${scope}`}
           diff={diff}
           agents={agents}
-          selectedFile={selectedFile}
+          selectedFile={chosenFile}
           folder={worktree || project.canonical_path}
           onSent={onSentToAgent}
         />

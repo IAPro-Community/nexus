@@ -263,9 +263,12 @@ func summarizeMissionRunVerifications(
 		if commitSHA == "" {
 			commitSHA = strings.TrimSpace(v.WorkspaceHead)
 		}
-		if v.Passed {
+		switch {
+		case v.Skipped:
+			// It proved nothing, so it is neither a pass nor a failure.
+		case v.Passed:
 			passedCount++
-		} else {
+		default:
 			failedCount++
 			if failCommand == "" && cmd != "" {
 				failCommand = cmd

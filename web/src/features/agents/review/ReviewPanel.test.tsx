@@ -163,4 +163,71 @@ describe('ReviewPanel', () => {
     );
     expect(picker?.value).toBe('autor');
   });
+
+  describe('when the folder changes', () => {
+    const other = {
+      ...diff,
+      branch: 'outra',
+      files: [{ path: 'b.ts', status: 'modified', additions: 1, deletions: 0, index_status: ' ' }],
+      file_patches: [{ path: 'b.ts', patch: '@@ -1 +1 @@\n+na-pasta-b' }],
+    } as unknown as GitDiffResult;
+    const folderSelect = () =>
+      [...host.querySelectorAll('select')].find((item) =>
+        [...item.options].some((option) => option.value === '/repo-b'),
+      )!;
+    const choose = (element: HTMLSelectElement | HTMLTextAreaElement, value: string) =>
+      act(async () => {
+        const type = Object.getPrototypeOf(element);
+        Object.getOwnPropertyDescriptor(type, 'value')!.set!.call(element, value);
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+        element.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    beforeEach(() => {
+      vi.mocked(nexus.getProjectBranches).mockResolvedValue({
+        worktrees: [{ path: '/repo-b', branch: 'outra' }],
+      } as never);
+      vi.mocked(nexus.getProjectGitDiff).mockImplementation(async (_id, folder) =>
+        folder === '/repo-b' ? other : diff,
+      );
+    });
+
+    it('never shows the old folder because an action there finished late', async () => {
+      let finish = () => {};
+      vi.mocked(nexus.gitIndex).mockReturnValue(
+        new Promise((resolve) => {
+          finish = () => resolve({} as never);
+        }),
+      );
+      await render();
+      await press('Liberar alterações');
+      await press('Adicionar todos');
+      await choose(folderSelect(), '/repo-b');
+      await act(async () => finish());
+
+      expect(host.textContent).toContain('na-pasta-b');
+      expect(host.textContent).not.toContain('depois');
+    });
+
+    it('locks changes again and forgets the request written about the other one', async () => {
+      await render();
+      await press('Liberar alterações');
+      await choose(host.querySelector('textarea')!, 'ajuste isto');
+      await choose(folderSelect(), '/repo-b');
+
+      expect(button('Liberar alterações')).toBeDefined();
+      expect(button('Adicionar todos')).toBeUndefined();
+      expect(host.querySelector('textarea')!.value).toBe('');
+    });
+  });
+
+  it('falls back to the first file when the selected one is gone', async () => {
+    await render();
+    await press('novo.png');
+    vi.mocked(nexus.getProjectGitDiff).mockResolvedValue({
+      ...diff,
+      files: diff.files!.slice(0, 1),
+    });
+    await press('Atualizar');
+    expect(host.textContent).toContain('depois');
+  });
 });

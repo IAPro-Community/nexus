@@ -317,7 +317,7 @@ func TestProjectGitDiffVerification(t *testing.T) {
 			}},
 		})
 		got := resolveProjectGitDiffVerification(st, projID, ws, "main", fullSHA)
-		if got.Status != "passed" || got.PassedCount != 2 || got.FailedCount != 0 {
+		if got.Status != "passed" || got.PassedCount != 1 || got.FailedCount != 0 {
 			t.Fatalf("later skipped dependency setup did not supersede stale install failure: %+v", got)
 		}
 	})

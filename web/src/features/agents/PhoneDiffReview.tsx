@@ -99,6 +99,12 @@ export const PhoneDiffReview: React.FC<{
     }
   }, [project.id, t, worktree]);
 
+  // A commit can finish after another folder was chosen: reload what is shown.
+  const latestLoad = useRef(load);
+  useEffect(() => {
+    latestLoad.current = load;
+  }, [load]);
+
   useEffect(() => {
     void load();
     return () => {
@@ -189,6 +195,7 @@ export const PhoneDiffReview: React.FC<{
             aria-label={t('agents.diffDialog.worktreeLabel')}
             onChange={(next) => {
               setDiff(null);
+              setUnlocked(false);
               setWorktree(next);
             }}
             options={[
@@ -288,11 +295,12 @@ export const PhoneDiffReview: React.FC<{
         ) : null}
         {changes && files.length > 0 && editable && !file ? (
           <PhoneDiffCommit
+            key={worktree ?? ''}
             diff={changes}
             files={files}
             projectId={project.id}
             worktree={worktree || undefined}
-            onChanged={load}
+            onChanged={() => latestLoad.current()}
           />
         ) : null}
       </div>

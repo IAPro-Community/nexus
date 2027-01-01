@@ -110,6 +110,19 @@ func TestInstallMaestroNeverReplacesACompatibleNewerRelease(t *testing.T) {
 	}
 }
 
+// A newer release that does not answer is broken, not absent: installing over
+// it would replace it with an older one.
+func TestInstallMaestroNeverDowngradesAReleaseThatDoesNotAnswer(t *testing.T) {
+	host := &fakeMaestroHost{
+		npm: true, published: `["1.3.1"]`,
+		installed: []string{"2.1.0"}, available: []bool{false},
+	}
+	res := installMaestro(context.Background(), host.env())
+	if res.MaestroUpdated || res.MaestroError != MaestroErrNotDetected || len(host.calls) != 1 {
+		t.Fatalf("a newer release must not be replaced: %+v calls=%v", res, host.calls)
+	}
+}
+
 func TestInstallMaestroReportsWhyItFailed(t *testing.T) {
 	good := `["1.3.1"]`
 	for name, tc := range map[string]struct {

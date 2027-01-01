@@ -9,11 +9,17 @@ import { PhoneDiffReview } from './PhoneDiffReview';
 
 let check: () => Promise<boolean>;
 const askInstances = vi.hoisted(() => ({ count: 0 }));
+let committed: () => Promise<void>;
 vi.mock('../../nexus/api', () => ({
   nexus: { getProjectBranches: vi.fn(), listAgents: vi.fn(), getProjectGitDiff: vi.fn() },
 }));
 vi.mock('../../shared/useSessionRole', () => ({ useSessionRole: () => 'controller' }));
-vi.mock('./PhoneDiffCommit', () => ({ PhoneDiffCommit: () => <span data-commit /> }));
+vi.mock('./PhoneDiffCommit', () => ({
+  PhoneDiffCommit: ({ onChanged }: { onChanged: () => Promise<void> }) => {
+    committed = onChanged;
+    return <span data-commit />;
+  },
+}));
 vi.mock('./PhoneDiffAsk', async () => {
   const ReactModule = await import('react');
   return {
@@ -161,4 +167,21 @@ it('keeps the commit hidden until the phone review is released for changes', asy
   expect(release).toBeDefined();
   await act(async () => release!.click());
   expect(document.querySelector('[data-commit]')).not.toBeNull();
+});
+
+it('reloads the folder on screen, locked, after a commit started in another one', async () => {
+  vi.mocked(nexus.getProjectGitDiff).mockResolvedValue(diffOf('primary.ts'));
+  const unlock = [...document.querySelectorAll('button')].find((button) =>
+    button.textContent?.includes('Liberar alterações'),
+  )!;
+  await act(async () => unlock.click());
+  const lateCommit = committed;
+  const folder = document.querySelector('select') as HTMLSelectElement;
+  await act(async () => {
+    folder.value = '/repo-b';
+    folder.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(document.querySelector('[data-commit]')).toBeNull();
+  await act(async () => lateCommit());
+  expect(vi.mocked(nexus.getProjectGitDiff).mock.lastCall?.[1]).toBe('/repo-b');
 });
