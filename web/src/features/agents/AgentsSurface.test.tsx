@@ -132,6 +132,17 @@ describe('AgentsSurface', () => {
     expect(ids()).toEqual(['a2', 'a1']);
   });
 
+  it('shows no filters while there is no agent to filter', async () => {
+    await render([]);
+    expect(host.querySelector('input')).toBeNull();
+    expect(host.querySelector('select')).toBeNull();
+    expect(button(/^Todos/)).toBeUndefined();
+    expect(button('Atualizar')).toBeDefined();
+    await render();
+    expect(host.querySelector('input')).not.toBeNull();
+    expect(button(/^Todos/)).toBeDefined();
+  });
+
   it('keeps the saved order inside a group', async () => {
     await render();
     const select = host.querySelector<HTMLSelectElement>('[data-tour="agent-groups"] select')!;

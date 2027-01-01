@@ -7,6 +7,8 @@ import { ROSTER_BUCKETS, type RosterFilter } from './agentRosterModel';
 import styles from './AgentsSurface.module.scss';
 
 export const AgentsToolbar: React.FC<{
+  /** No agent yet: there is nothing to filter, search or group. */
+  empty?: boolean;
   counts: Record<RosterFilter, number>;
   filter: RosterFilter;
   onFilter: (filter: RosterFilter) => void;
@@ -20,6 +22,7 @@ export const AgentsToolbar: React.FC<{
   onRefresh: () => void;
   onNewAgent?: () => void;
 }> = ({
+  empty = false,
   counts,
   filter,
   onFilter,
@@ -41,45 +44,51 @@ export const AgentsToolbar: React.FC<{
 
   return (
     <div className={styles.toolbar}>
-      <div className={styles.filters}>
-        <Segmented
-          ariaLabel={t('agents.filterLabel')}
-          value={filter}
-          onChange={(value) => onFilter(value as RosterFilter)}
-          options={options.map((id) => ({
-            value: id,
-            label: `${t(`agents.filter.${id}`)} ${counts[id]}`,
-          }))}
-        />
-      </div>
-      <div className={styles.tools}>
-        <div className={styles.search}>
-          <SearchInput
-            value={query}
-            onChange={onQuery}
-            placeholder={t('agents.searchPlaceholder')}
+      {empty ? null : (
+        <div className={styles.filters}>
+          <Segmented
+            ariaLabel={t('agents.filterLabel')}
+            value={filter}
+            onChange={(value) => onFilter(value as RosterFilter)}
+            options={options.map((id) => ({
+              value: id,
+              label: `${t(`agents.filter.${id}`)} ${counts[id]}`,
+            }))}
           />
         </div>
-        <label className={styles.groupFilter} data-tour="agent-groups">
-          <span>{t('agents.groupsAssign')}</span>
-          <select
-            className="nx-select"
-            aria-label={t('agents.groupsFilter')}
-            value={groupFilter}
-            onChange={(event) => onGroupFilter(event.target.value)}
-          >
-            <option value="all">{t('agents.groupsAll')}</option>
-            <option value="">{t('agents.groupsUngrouped')}</option>
-            {groups.map((group) => (
-              <option key={group.id} value={group.id}>
-                {group.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button tone="ghost" onClick={onCreateGroup}>
-          <Plus size={14} aria-hidden="true" /> {t('agents.groupsCreate')}
-        </Button>
+      )}
+      <div className={styles.tools}>
+        {empty ? null : (
+          <>
+            <div className={styles.search}>
+              <SearchInput
+                value={query}
+                onChange={onQuery}
+                placeholder={t('agents.searchPlaceholder')}
+              />
+            </div>
+            <label className={styles.groupFilter} data-tour="agent-groups">
+              <span>{t('agents.groupsAssign')}</span>
+              <select
+                className="nx-select"
+                aria-label={t('agents.groupsFilter')}
+                value={groupFilter}
+                onChange={(event) => onGroupFilter(event.target.value)}
+              >
+                <option value="all">{t('agents.groupsAll')}</option>
+                <option value="">{t('agents.groupsUngrouped')}</option>
+                {groups.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button tone="ghost" onClick={onCreateGroup}>
+              <Plus size={14} aria-hidden="true" /> {t('agents.groupsCreate')}
+            </Button>
+          </>
+        )}
         <IconButton label={t('common.refresh')} onClick={onRefresh}>
           <RefreshCw size={15} aria-hidden="true" />
         </IconButton>

@@ -78,6 +78,7 @@ export const AgentsSurface: React.FC<{
       <div className={styles.page} data-feature-tour-scope="agent-groups">
         <h1 className="nx-sr-only">{t('nav.agents')}</h1>
         <AgentsToolbar
+          empty={agents.length === 0}
           counts={countRoster(inGroup)}
           filter={filter}
           onFilter={setFilter}
