@@ -103,6 +103,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   nada nas telas.
 - **Paleta de comandos:** abre também Novo Agente, Chat, Revisão (no
   computador) e cada seção de Configurações; um só comando abre os Projetos.
+- **Textos mais claros:** as telas dizem "agente", "processo" e "terminal" no
+  lugar de "runtime" e "enforcement".
 - **Comando de voz:** só a ordem inteira abre uma tela; "apague os agentes"
   não abre mais Agentes.
 - **Copiar código:** cada bloco de código de uma resposta tem seu botão, sem a

@@ -134,7 +134,7 @@ async function main() {
     });
     await page
       .getByText(
-        /Agent runtime disconnected|Runtime do Agente desconectado|Runtime del Agente desconectado/i,
+        /Agent disconnected|Agente desconectado/i,
       )
       .waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(sockets.length, 0, 'stopped Agent must not attempt a terminal WebSocket attach');
@@ -550,7 +550,7 @@ async function main() {
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
     await page
       .getByText(
-        /Agent runtime disconnected|Runtime do Agente desconectado|Runtime del Agente desconectado/i,
+        /Agent disconnected|Agente desconectado/i,
       )
       .waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(sockets.length, 7, 'ended runtime must not create another terminal WebSocket');
