@@ -453,3 +453,13 @@ func TestAccountWithoutWindowsWarnsOnceAroundZero(t *testing.T) {
 		t.Fatalf("warned %d times", warnings)
 	}
 }
+
+func TestEachProviderBlockWarnsOnceWithoutWindows(t *testing.T) {
+	m := NewQuotaDropMonitor(&notify.Recorder{}, events.NewBus(10), .30, .05)
+	for i, step := range []struct{ blocked, warns bool }{{true, true}, {true, false}, {false, false}, {true, true}, {false, false}, {true, true}} {
+		account := ProviderAccount{Provider: "codex", Profile: "x", RateLimited: step.blocked, QuotaRemaining: 10, QuotaTotal: 100, QuotaView: &quota.QuotaView{Status: "LIVE"}}
+		if got := m.CheckAccount(account) != nil; got != step.warns {
+			t.Fatalf("reading %d (blocked %v) warned = %v", i, step.blocked, got)
+		}
+	}
+}

@@ -53,8 +53,10 @@ type QuotaNotificationAction struct {
 type AccountQuotaState struct {
 	LastNotifiedRatio float64
 	Exhausted         bool
-	LastChecked       time.Time
-	ResetCycle        string
+	// Blocked means the provider refused the account, whatever its numbers.
+	Blocked     bool `json:",omitempty"`
+	LastChecked time.Time
+	ResetCycle  string
 }
 
 // QuotaDropMonitor tracks quota decaimento and emits step-down alerts down to 0%,
@@ -191,8 +193,8 @@ func (m *QuotaDropMonitor) CheckAccountWithPool(acc ProviderAccount, pool []Prov
 			}
 		}
 	}
-	if measured && !acc.RateLimited {
-		m.forgetBlock(acc)
+	if !acc.RateLimited {
+		m.forgetBlock(acc, measured)
 	}
 	// Preserve compatibility with callers that only provide the aggregate
 	// account fields, while all real QuotaView windows use independent keys.
@@ -205,17 +207,22 @@ func (m *QuotaDropMonitor) CheckAccountWithPool(acc ProviderAccount, pool []Prov
 	return nil
 }
 
-// forgetBlock lets the next provider block warn again once this one has ended.
-// Accounts with measured windows do not go through the reading that rearms it.
-func (m *QuotaDropMonitor) forgetBlock(acc ProviderAccount) {
+// forgetBlock lets the next provider block warn again once this one has ended. An
+// account without measured windows keeps the number already warned about.
+func (m *QuotaDropMonitor) forgetBlock(acc ProviderAccount, measured bool) {
 	key := fmt.Sprintf("%s:%s:%s", accountKey(acc), accountWindow, accountWindow)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if st := m.states[key]; st != nil && st.Exhausted && acc.QuotaRemaining > 0 {
-		st.Exhausted = false
-		st.LastNotifiedRatio = 1
-		m.persistLocked()
+	st := m.states[key]
+	if st == nil || !st.Exhausted || acc.QuotaRemaining <= 0 || (!measured && !st.Blocked) {
+		return
 	}
+	st.Exhausted, st.Blocked = false, false
+	st.LastNotifiedRatio = 1
+	if !measured && acc.QuotaTotal > 0 {
+		st.LastNotifiedRatio = acc.QuotaRemaining / acc.QuotaTotal
+	}
+	m.persistLocked()
 }
 
 func isTrustworthyQuotaStatus(status string) bool {
@@ -275,7 +282,7 @@ func (m *QuotaDropMonitor) checkWindow(acc ProviderAccount, group string, window
 			m.mu.Unlock()
 			return nil
 		}
-		st.Exhausted = true
+		st.Exhausted, st.Blocked = true, blocked
 		st.LastNotifiedRatio = 0
 		m.persistLocked()
 		m.mu.Unlock()
