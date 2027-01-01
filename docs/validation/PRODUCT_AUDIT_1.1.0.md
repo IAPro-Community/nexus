@@ -50,6 +50,7 @@ depois de um teste que falhava e passou a passar.
 | A1 | `docs:capture` deixa um terminal rodando ao terminar | Pendente; é o roteiro, não o produto |
 | Q1 | `PhoneTerminalScreen.test.tsx` falha às vezes com a máquina carregada | Pendente; passa isolado (17/17) |
 | Q2 | `ChatControls.test.tsx` estoura o tempo com a máquina muito carregada (passa sozinho) | Registrado |
+| Q3 | Primeiro uso: "Escolha a IA" não apareceu em 30 s no CI de `8d55fc39` e em 1 de 4 execuções locais, sob carga | Sem causa achada; acompanhar no CI |
 
 ## Jornadas
 
