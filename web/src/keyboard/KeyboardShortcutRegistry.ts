@@ -70,13 +70,15 @@ export class KeyboardShortcutRegistry {
     );
 
     // If focus is inside terminal, NEVER hijack standard shell / terminal keys
-    // Only allow safe IDE triggers (Palette, Zen Focus, Rail Drawer, Tab Switch, New/Close Terminal)
+    // Only allow safe IDE triggers (Palette, Zen Focus, Rail Drawer, Tab Switch, New/Close Terminal).
+    // Plain Ctrl+K and Ctrl+B are shell and tmux keys, so they stay with the CLI.
     if (isTerminalTarget && this.activeScope !== 'dialog') {
       const keyLower = event.key.toLowerCase();
       const isCtrlOrMeta = event.ctrlKey || event.metaKey;
-      const isPalette = isCtrlOrMeta && (keyLower === 'k' || (event.shiftKey && keyLower === 'p'));
+      const isPalette =
+        (event.metaKey && keyLower === 'k') || (isCtrlOrMeta && event.shiftKey && keyLower === 'p');
       const isZenKey = event.key === 'F11' || (isCtrlOrMeta && event.shiftKey && keyLower === 'f');
-      const isRailToggle = isCtrlOrMeta && keyLower === 'b';
+      const isRailToggle = keyLower === 'b' && (event.metaKey || (event.ctrlKey && event.shiftKey));
       const isAltTab =
         event.altKey && !event.ctrlKey && !event.metaKey && /^[1-9]$/.test(event.key);
       const isTerminalMgmt =

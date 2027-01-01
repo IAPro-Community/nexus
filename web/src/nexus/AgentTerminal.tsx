@@ -381,7 +381,9 @@ export const AgentTerminal: React.FC<{
     // search addon (this host previously lacked it) and keyboard semantics
     // all come from terminalFactory. Input stays enabled here; the lease
     // frames gate it per role.
+    let sendNewline = () => {};
     const bundle = createTerminalBundle({
+      onNewline: () => sendNewline(),
       container,
       fontSize: initialFontSizeRef.current,
       disableStdin: false,
@@ -1138,7 +1140,7 @@ export const AgentTerminal: React.FC<{
       };
     };
 
-    const dataDisposable = term.onData((data) => {
+    const handleData = (data: string) => {
       let isRecoveryPaste = false;
       if (recoveryPasteRef.current) {
         if (recoveryPasteRef.current.startsWith(data)) {
@@ -1197,7 +1199,9 @@ export const AgentTerminal: React.FC<{
         );
       }
       ws.send(JSON.stringify({ type: 'input', data: clean }));
-    });
+    };
+    const dataDisposable = term.onData(handleData);
+    sendNewline = () => handleData('\n');
 
     let flushFrame: number | undefined;
     const panelObserver = panel

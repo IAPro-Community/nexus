@@ -20,6 +20,8 @@ export interface TerminalFactoryOptions {
   disableStdin: boolean;
   /** Opens the scrollback search bar (Ctrl+F / toolbar). */
   onOpenSearch?: () => void;
+  /** Shift+Enter: send a line feed through the host's own input path. */
+  onNewline?: () => void;
 }
 
 export interface TerminalBundle {
@@ -39,7 +41,7 @@ export interface TerminalBundle {
  * diverge again.
  */
 export function createTerminalBundle(options: TerminalFactoryOptions): TerminalBundle {
-  const { container, fontSize, disableStdin, onOpenSearch } = options;
+  const { container, fontSize, disableStdin, onOpenSearch, onNewline } = options;
 
   const term = new Terminal({
     disableStdin,
@@ -55,7 +57,7 @@ export function createTerminalBundle(options: TerminalFactoryOptions): TerminalB
   });
 
   term.attachCustomKeyEventHandler(
-    createTerminalKeyEventHandler(term, defaultWriteClipboard, onOpenSearch),
+    createTerminalKeyEventHandler(term, defaultWriteClipboard, onOpenSearch, undefined, onNewline),
   );
   const linkProviderDisposable = term.registerLinkProvider(createWrappedUrlLinkProvider(term));
 

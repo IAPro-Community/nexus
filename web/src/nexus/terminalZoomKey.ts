@@ -7,11 +7,13 @@ import {
 export type TerminalZoomKeyEvent = Pick<
   KeyboardEvent,
   'ctrlKey' | 'metaKey' | 'key' | 'code' | 'type'
->;
+> & { shiftKey?: boolean };
 
 /** Interpret shortcuts without consuming unrelated provider/TUI keystrokes. */
 export function terminalZoomAction(event: TerminalZoomKeyEvent): 'in' | 'out' | 'reset' | null {
   if (!event.ctrlKey && !event.metaKey) return null;
+  // Ctrl+Shift+- is Ctrl+_, the shell's undo.
+  if (event.ctrlKey && event.shiftKey && (event.code === 'Minus' || event.key === '_')) return null;
   if (['=', '+'].includes(event.key) || ['Equal', 'NumpadAdd'].includes(event.code)) return 'in';
   if (['-', '_'].includes(event.key) || ['Minus', 'NumpadSubtract'].includes(event.code)) {
     return 'out';

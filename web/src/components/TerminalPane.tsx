@@ -211,7 +211,9 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     // Shared construction path (review item 5): theme, fonts, scrollback,
     // link provider, search addon and keyboard semantics come from
     // terminalFactory so the two hosts cannot drift again.
+    let sendNewline = () => {};
     const bundle = createTerminalBundle({
+      onNewline: () => sendNewline(),
       container: terminalContainer,
       fontSize: initialFontSizeRef.current,
       disableStdin: true,
@@ -615,7 +617,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     };
 
     // Forward terminal input to WebSocket with focus/CPR sequence filtering
-    const dataListener = term.onData((data) => {
+    const handleData = (data: string) => {
       if (disposed) return;
       if (shouldAutoScrollToBottomOnInput(data)) {
         term.scrollToBottom();
@@ -649,7 +651,11 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
         }
         ws.send(JSON.stringify({ type: 'input', data: clean }));
       }
-    });
+    };
+    const dataListener = term.onData(handleData);
+    sendNewline = () => {
+      if (!term.options.disableStdin) handleData('\n');
+    };
 
     // Resize handling now lives in the shared fit controller (started below).
 

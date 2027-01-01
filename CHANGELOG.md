@@ -39,6 +39,9 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 - **Terminal:** reconectar não perde nem repete saída; um aparelho lento recebe a
   tela de novo em vez de ficar com buracos; abrir um terminal em outro aparelho
   não toma o teclado de quem está digitando ("Assumir controle" continua lá).
+- **Terminal:** Ctrl+K, Ctrl+B, Ctrl+_ e F3 com modificador chegam à CLI, e
+  Shift+Enter abre linha nova. Dentro do terminal, a busca de comandos é
+  Ctrl+Shift+P e a barra de projetos é Ctrl+Shift+B.
 - **Desktop:** a janela entra de novo sozinha quando a sessão vence ou o serviço
   reinicia, em vez de parar em "Sessão Expirada ou Não Autenticada".
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a

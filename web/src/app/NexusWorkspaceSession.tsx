@@ -1527,6 +1527,17 @@ const WorkspaceCoordinator: React.FC<{
       preventDefault: true,
       action: () => setRailOpen((prev) => !prev),
     });
+    // Inside a terminal, where Ctrl+B is the CLI's, this is the way to the rail.
+    const unregisterRailShift = registry.register({
+      id: 'toggle-rail-shift',
+      key: 'b',
+      ctrlOrMeta: true,
+      shift: true,
+      scope: 'global',
+      description: 'Toggle Project Rail',
+      preventDefault: true,
+      action: () => setRailOpen((prev) => !prev),
+    });
     const unregisterNewTerm = registry.register({
       id: 'new-terminal-shortcut',
       key: 't',
@@ -1581,6 +1592,7 @@ const WorkspaceCoordinator: React.FC<{
       unregisterZen();
       unregisterF11();
       unregisterRail();
+      unregisterRailShift();
       unregisterNewTerm();
       unregisterExecutionRole();
       unregisterAltTabs.forEach((unreg) => unreg());

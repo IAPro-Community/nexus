@@ -1,3 +1,8 @@
+// F3 with Shift, Alt or Ctrl is ESC[1;<2-8>R, the same shape as a cursor report
+// from the top row. Keeping the key matters more than dropping that report.
+// eslint-disable-next-line no-control-regex
+const MODIFIED_F3_RE = /^\x1b\[1;[2-8]R$/;
+
 /** Returns whether xterm input is safe to forward to the provider PTY. */
 export function shouldForwardTerminalInput(data: string, allowMouse = false): boolean {
   if (!data) return false;
@@ -22,7 +27,7 @@ export function shouldForwardTerminalInput(data: string, allowMouse = false): bo
     // callback may deliver ESC first and "[A"/""[B]" next; the server-side
     // stateful coalescer must receive both pieces intact.
     // eslint-disable-next-line no-control-regex
-    /^\x1b\[\d+;\d+R$/.test(data) ||
+    (/^\x1b\[\d+;\d+R$/.test(data) && !MODIFIED_F3_RE.test(data)) ||
     /^\[\d+;\d+R$/.test(data)
   ) {
     return false;
@@ -84,7 +89,9 @@ export function shouldAutoScrollToBottomOnInput(data: string, isFollowing = true
  */
 export function stripEmbeddedTerminalMetadata(data: string, allowMouse = false): string {
   if (!data) return data;
-  const clean = data.replace(EMBEDDED_FOCUS_RE, '').replace(EMBEDDED_CPR_RE, '');
+  const clean = data
+    .replace(EMBEDDED_FOCUS_RE, '')
+    .replace(EMBEDDED_CPR_RE, (report) => (MODIFIED_F3_RE.test(report) ? report : ''));
   return allowMouse
     ? clean
     : clean

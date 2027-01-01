@@ -176,9 +176,27 @@ export function createTerminalKeyEventHandler(
   writeClipboard: (text: string) => void = defaultWriteClipboard,
   onOpenSearch?: () => void,
   readClipboard: () => Promise<string> = defaultReadClipboard,
+  onNewline?: () => void,
 ): (event: KeyboardEvent) => boolean {
   return (event: KeyboardEvent): boolean => {
     if (!handleTerminalZoomKey(event)) return false;
+
+    // xterm sends the same byte for Enter and Shift+Enter. A line feed (Ctrl+J)
+    // is a new line in agent CLIs and still runs the line in a shell.
+    if (
+      onNewline &&
+      event.key === 'Enter' &&
+      event.shiftKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.metaKey
+    ) {
+      if (event.type === 'keydown') {
+        event.preventDefault();
+        onNewline();
+      }
+      return false;
+    }
 
     const keyLower = event.key.toLowerCase();
     const isCtrlShiftCopy =

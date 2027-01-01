@@ -37,6 +37,7 @@ depois de um teste que falhava e passou a passar.
 | R5 | Comando pulado contava como verificação aprovada | Corrigido |
 | T3 | Abrir terminal em outro computador toma o controle de quem digita | Corrigido; teste com duas sessões |
 | T4 | Terminal que reconecta ou assume o controle rouba o foco | Corrigido; teste no painel e na regra de foco |
+| T5 | Terminal: Ctrl+K, Ctrl+B, Ctrl+_ e Shift+F3 não chegavam à CLI; Shift+Enter enviava | Corrigido; testes por tecla |
 | D1 | Resposta a uma pergunta termina em `\n`; o envio normal usa `\r` | Pendente |
 | D2 | O terminal não confere se a pergunta ainda é a mesma | Pendente, sem reprodução |
 | C1 | Chat pode executar a mesma mensagem duas vezes | Pendente |
@@ -47,6 +48,7 @@ depois de um teste que falhava e passou a passar.
 | M3 | Falha ao ler o papel esconde Responder e Parar | Pendente |
 | A1 | `docs:capture` deixa um terminal rodando ao terminar | Pendente; é o roteiro, não o produto |
 | Q1 | `PhoneTerminalScreen.test.tsx` falha às vezes com a máquina carregada | Pendente; passa isolado (17/17) |
+| Q2 | `ChatControls.test.tsx` estoura o tempo com a máquina muito carregada (passa sozinho) | Registrado |
 
 ## Jornadas
 
@@ -97,7 +99,7 @@ depende de aparelho físico.
 | Desktop | 7 | 7 | Muitas telas para a mesma informação | Média |
 | Mobile | 6 | 6 | M1, M2, M3 | Alta |
 | Connect | 6 | 6 | M2; sem prova em aparelho | Alta |
-| Terminal | 5 | 7 | Falta repetir pelo Nexus real; teclas da CLI interceptadas | Alta |
+| Terminal | 5 | 7 | Falta repetir pelo Nexus real | Alta |
 | Chat do projeto | 5 | 5 | C1, C3; provedores sem resposta no modo seguro | Alta |
 | Agentes | 7 | 7 | Estado "desconectado" some do painel | Média |
 | Várias contas | 7 | 7 | Dois limiares de "perto do limite" | Média |
