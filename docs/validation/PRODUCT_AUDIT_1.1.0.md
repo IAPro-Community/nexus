@@ -75,14 +75,14 @@ depois de um teste que falhava e passou a passar.
 
 | Jornada | Computador | Celular (390 px) | Observação |
 |---|---|---|---|
-| Iniciar um agente numa conta | REAL E2E PASS com CLI falsa | NOT TESTED | Sem provedor de IA real até agora |
+| Iniciar um agente numa conta | REAL E2E PASS com Codex, Claude, OpenCode e agy | NOT TESTED | Ver "IA real pelo terminal" |
 | Parar um agente | REAL E2E PASS | NOT TESTED | Processo encerra na hora |
 | Responder uma pergunta pelo aviso | SIMULATED PASS | NOT TESTED | `e2e-notice-answer.mjs`; envio do navegador simulado |
 | Revisar mudanças e liberar escrita | REAL E2E PASS | REAL E2E PASS (navegador) | Aparelho físico NOT TESTED |
 | Reconectar um terminal com saída correndo | PASS | NOT TESTED | Falta repetir pelo Nexus real em 60, 80 e 120 colunas |
-| Conversar no chat do projeto | NOT TESTED | NOT TESTED | Etapa 5 |
-| Ditar um texto | NOT TESTED | NOT TESTED | Etapa 6 |
-| Acesso remoto pelo túnel | NOT TESTED | BLOCKED | Precisa do celular do dono |
+| Conversar no chat do projeto | REAL E2E PASS com Codex e Claude | NOT TESTED | Ver "IA real pelo chat" |
+| Ditar um texto | PASS (navegador, microfone simulado) | PASS (navegador, microfone simulado) | Microfone físico e provedor de voz real: NOT TESTED |
+| Acesso remoto pelo túnel | REAL E2E PASS (túnel real, dois navegadores no tamanho de celular) | BLOCKED | Precisa do celular do dono: `ROTEIRO_CELULAR_1.1.0.md` |
 
 Windows, macOS, Android e iPhone físicos: NOT TESTED.
 
@@ -117,27 +117,27 @@ depende de aparelho físico.
 | Dimensão | Inicial | Atual | O que segura a nota | Prioridade |
 |---|---|---|---|---|
 | Primeiro uso | 7 | 7 | Não exercitado nesta auditoria | Média |
-| Desktop | 7 | 7 | Muitas telas para a mesma informação | Média |
-| Mobile | 6 | 6 | M1, M2, M3 | Alta |
-| Connect | 6 | 6 | M2; sem prova em aparelho | Alta |
-| Terminal | 5 | 7 | Falta repetir com Codex e OpenCode reais | Alta |
-| Chat do projeto | 5 | 5 | C1, C3; provedores sem resposta no modo seguro | Alta |
+| Desktop | 7 | 8 | Sem defeito grave conhecido; muitas telas ainda | Média |
+| Mobile | 6 | 8 | Sem prova em aparelho físico | Alta |
+| Connect | 6 | 8 | Sem prova em aparelho físico; endereço temporário muda a cada reinício | Alta |
+| Terminal | 5 | 8 | Um envio do Claude em três virou quebra de linha, sem repetir | Alta |
+| Chat do projeto | 5 | 7 | OpenCode e agy recusam antes de enviar | Alta |
 | Agentes | 7 | 8 | Falta repetir com queda real de processo | Média |
 | Várias contas | 7 | 8 | Falta prova com troca real de conta | Média |
 | Composer | 6 | 6 | Sobreposição com Flow; sem exercício | Baixa |
 | Flow | 6 | 6 | Sem exercício | Baixa |
-| Gestão de projetos | 7 | 7 | Telas `legacy-*` ainda no ar | Média |
+| Gestão de projetos | 7 | 8 | Sem lacuna grave conhecida | Média |
 | Git e worktrees | 6 | 7 | Revisão provada; falta nota em várias linhas | Média |
-| Áudio | 4 | 4 | Só nuvem; falha perde o áudio; sem ditado no chat | Alta |
-| Tomada de decisões | 5 | 5 | Critério único no servidor; falta prova com CLI real pelo Nexus | Alta |
-| Continuidade | 7 | 7 | Rascunhos se perdem (C3) | Média |
-| Confiabilidade | 6 | 6 | C1, C2; certificação de 8 horas pendente | Alta |
+| Áudio | 4 | 7 | Sem microfone físico nem provedor de voz real | Alta |
+| Tomada de decisões | 5 | 7 | Falta prova com CLI real respondendo pelo aviso | Alta |
+| Continuidade | 7 | 8 | Rascunhos de terminal e revisão são apagados na expiração, por privacidade | Média |
+| Confiabilidade | 6 | 7 | Certificação de 8 horas pendente | Alta |
 | Performance | 7 | 7 | Medida inicial feita; sem comparação ainda | Baixa |
-| Acessibilidade | 6 | 6 | Alvos menores que 24 px; sem varredura completa | Média |
-| Consistência visual | 7 | 7 | Defeitos em Provedores e Missões | Média |
+| Acessibilidade | 6 | 7 | Sem leitor de tela nem aparelho físico | Média |
+| Consistência visual | 7 | 8 | Terminal do agente corta ações em janela pequena (T18) | Média |
 | Manutenibilidade | 7 | 7 | Arquivos muito grandes no cliente | Baixa |
 | Segurança | 4 | 7 | Binários publicados ainda sem a correção | Alta |
-| Competitividade | 6 | 6 | Sem fila única de pendências | Média |
+| Competitividade | 6 | 7 | Notas em vários arquivos só no computador | Média |
 
 Limites desta avaliação: uma pessoa só julgou as notas, sem teste com
 usuários; "Inicial" não foi medida em uso. O critério de conclusão de cada
@@ -352,6 +352,30 @@ lateral. Leitor de tela e aparelho físico: NOT TESTED.
 
 OpenCode e agy só funcionam pelo terminal; no chat, apenas com um modelo
 servido neste computador.
+
+### IA real pelo terminal (01/01/2027)
+
+Nexus isolado, projeto descartável, uma conta de cada provedor, uma mensagem
+curta digitada no terminal da web.
+
+| Provedor | Resultado |
+|---|---|
+| Codex 0.180 | REAL E2E PASS; o Nexus avisou "Tarefa concluída" |
+| agy 1.6.7 | REAL E2E PASS |
+| OpenCode 2.4.6 | Quebrava ao abrir com outro OpenCode rodando no computador; corrigido com teste e depois REAL E2E PASS, com o outro ainda aberto |
+| Claude 2.1.358 | REAL E2E PASS em 2 de 3 tentativas depois de confiar na pasta; em uma, o Enter virou quebra de linha |
+
+O caso do Claude não se repetiu em duas execuções com os bytes registrados: a
+tela manda `\r`. Fica registrado, sem correção.
+
+### Túnel real com dois aparelhos (01/01/2027)
+
+`web/scripts/e2e-remote-access.mjs`, com Quick Tunnel: pareamento de controle e
+de leitura, app instalável na origem pública, leitor sem formulários e recusado
+ao mudar algo, registro e revogação, e a saída pelo Connect quando o endereço
+morre com o app aberto. REAL E2E PASS. Dois defeitos achados nesta rodada e
+corrigidos com teste: o leitor via o formulário de novo projeto, e a tela de
+projetos não oferecia o Connect.
 
 ### Telas novas e jornadas no commit `3112896f` (01/01/2027)
 
