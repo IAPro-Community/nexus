@@ -138,3 +138,35 @@ describe('agent inbox', () => {
     expect(sections[0].items[0].title).toBe('Revisor');
   });
 });
+
+describe('an agent that lost its process', () => {
+  const agents = [
+    { id: 'a1', name: 'Loja' },
+    { id: 'a2', name: 'API' },
+    { id: 'a3', name: 'Docs' },
+    { id: 'a4', name: 'Antigo' },
+  ];
+  const lost = (id: string, agent: string, patch: Partial<RuntimeSession> = {}) =>
+    runtime(id, { agent_id: agent, state: 'STALE', ...patch });
+  const disconnected = (runtimes: RuntimeSession[]) =>
+    buildAgentInbox(runtimes, agents, NOW)
+      .find((section) => section.kind === 'disconnected')
+      ?.items.map((item) => item.runtime.runtime_id) ?? [];
+
+  it('stays on the list until it runs again or a day has passed', () => {
+    expect(
+      disconnected([
+        lost('gone', 'a1'),
+        // Resumed since: only the live one counts.
+        lost('old', 'a2', { started_at: '2026-12-24T07:00:00Z' }),
+        runtime('new', { agent_id: 'a2' }),
+        // Stopped on purpose after an earlier loss.
+        lost('before', 'a3', { started_at: '2026-12-24T07:00:00Z' }),
+        runtime('stopped', { agent_id: 'a3', state: 'STOPPED' }),
+        lost('last-week', 'a4', { updated_at: '2026-12-17T11:00:00Z' }),
+        lost('unknown', 'deleted-agent'),
+        runtime('plain', { state: 'STALE' }),
+      ]),
+    ).toEqual(['gone']);
+  });
+});

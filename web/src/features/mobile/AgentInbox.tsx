@@ -108,6 +108,7 @@ export const AgentInbox: React.FC<{
             <span
               className={styles.statusDot}
               data-waiting={waiting + missions > 0}
+              data-unknown={summaryStatus !== 'ready' || reading.state !== 'ready'}
               aria-hidden="true"
             />
             <span>

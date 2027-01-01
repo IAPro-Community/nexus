@@ -5124,6 +5124,7 @@ export const ptBR = {
       working: 'Trabalhando',
       completed: 'Concluídos',
       idle: 'Parados',
+      disconnected: 'Desconectados',
     },
   },
   attention: {
@@ -5495,6 +5496,7 @@ export const ptBR = {
       completed: 'Concluído',
       error: 'Erro',
       idle: 'Ocioso',
+      disconnected: 'Desconectado',
     },
     focusQueueTitle: 'Fila de pendências',
     focusQueueEmpty: 'Nada está esperando por você agora.',

@@ -1,10 +1,11 @@
 import { buildAttentionRadar, type RadarBadge } from '../../app/attentionRadarModel';
+import { isActiveAttentionRuntime } from '../../app/documentTitle';
 import { buildFocusQueue } from '../../app/focusQueueModel';
 import { wasAttentionAnswered } from '../../shared/attentionAnswered';
 import type { RuntimeSession } from '../../types';
 
 /** `answered`: the reply left this screen and the agent has not reacted yet. */
-export type AgentInboxSectionKind = RadarBadge | 'answered';
+export type AgentInboxSectionKind = RadarBadge | 'answered' | 'disconnected';
 
 export type NamedAgent = { id: string; name: string };
 
@@ -29,6 +30,7 @@ const SECTION_ORDER: readonly AgentInboxSectionKind[] = [
   'needs_user',
   'answered',
   'error',
+  'disconnected',
   'working',
   'completed',
   'idle',
@@ -47,6 +49,35 @@ export function agentTitle(runtime: RuntimeSession, agents: NamedAgent[]): strin
     ? agents.find((entry) => entry.id === runtime.agent_id)
     : undefined;
   return agent?.name || runtime.title || runtime.dynamic_title || runtime.runtime_id;
+}
+
+/** A lost session stays on the home screen this long; later, on the agent's. */
+const LOST_KEPT_MS = 24 * 60 * 60 * 1000;
+
+/** Agents whose latest session lost its process: still there, and resumable. */
+function lostSessions(
+  runtimes: RuntimeSession[],
+  agents: NamedAgent[],
+  now: number,
+): RuntimeSession[] {
+  const startedAt = (runtime: RuntimeSession) => Date.parse(runtime.started_at || '') || 0;
+  const latest = new Map<string, RuntimeSession>();
+  for (const runtime of runtimes) {
+    if (!runtime.agent_id) continue;
+    const kept = latest.get(runtime.agent_id);
+    if (!kept || startedAt(runtime) > startedAt(kept)) latest.set(runtime.agent_id, runtime);
+  }
+  const known = new Set(agents.map(({ id }) => id));
+  const running = new Set(
+    runtimes.filter(isActiveAttentionRuntime).map(({ agent_id }) => agent_id),
+  );
+  return [...latest.values()].filter(
+    (runtime) =>
+      runtime.state === 'STALE' &&
+      known.has(runtime.agent_id as string) &&
+      !running.has(runtime.agent_id) &&
+      now - changedAt(runtime) < LOST_KEPT_MS,
+  );
 }
 
 /**
@@ -79,6 +110,18 @@ export function buildAgentInbox(
         answered,
       });
     }
+  }
+
+  for (const runtime of lostSessions(active, agents, now)) {
+    const projectId = runtime.project_id || runtime.workspace;
+    items.push({
+      runtime,
+      kind: 'disconnected',
+      title: agentTitle(runtime, agents),
+      projectId,
+      projectName: runtime.project_name || projectId,
+      answered: false,
+    });
   }
 
   return SECTION_ORDER.map((kind) => ({

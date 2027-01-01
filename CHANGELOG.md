@@ -75,6 +75,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   página.
 - **Atenção:** "Precisa de você" tem um critério só, no servidor, para telas,
   avisos e HUD: uma pergunta ativa, legível e ainda sem resposta.
+- **Celular:** agente que perdeu o processo aparece em "Desconectados" por um
+  dia, em vez de sumir; o ponto do topo fica neutro quando nada foi verificado.
 - **Desktop:** a janela entra de novo sozinha quando a sessão vence ou o serviço
   reinicia, em vez de parar em "Sessão Expirada ou Não Autenticada".
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a

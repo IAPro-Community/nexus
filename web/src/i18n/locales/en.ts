@@ -5079,6 +5079,7 @@ export const en = {
       working: 'Working',
       completed: 'Completed',
       idle: 'Idle',
+      disconnected: 'Disconnected',
     },
   },
   attention: {
@@ -5448,6 +5449,7 @@ export const en = {
       completed: 'Completed',
       error: 'Error',
       idle: 'Idle',
+      disconnected: 'Disconnected',
     },
     focusQueueTitle: 'Focus queue',
     focusQueueEmpty: 'Nothing is waiting for you right now.',

@@ -5144,6 +5144,7 @@ export const es = {
       working: 'Trabajando',
       completed: 'Completados',
       idle: 'Parados',
+      disconnected: 'Desconectados',
     },
   },
   attention: {
@@ -5516,6 +5517,7 @@ export const es = {
       completed: 'Completado',
       error: 'Error',
       idle: 'Inactivo',
+      disconnected: 'Desconectado',
     },
     focusQueueTitle: 'Cola de pendientes',
     focusQueueEmpty: 'Nada espera por ti en este momento.',

@@ -1,5 +1,14 @@
 import React from 'react';
-import { CircleAlert, CircleCheck, CirclePause, FileDiff, Hand, Loader, Send } from 'lucide-react';
+import {
+  CircleAlert,
+  CircleCheck,
+  CirclePause,
+  FileDiff,
+  Hand,
+  Loader,
+  Send,
+  Unplug,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../design-system';
 import { AttentionReply } from '../../components/AttentionReply';
@@ -14,6 +23,7 @@ const ICONS: Record<AgentInboxSectionKind, React.ElementType> = {
   needs_user: Hand,
   answered: Send,
   error: CircleAlert,
+  disconnected: Unplug,
   working: Loader,
   completed: CircleCheck,
   idle: CirclePause,
@@ -64,7 +74,7 @@ export const AgentInboxRow: React.FC<{
             ) : null}
           </span>
         </button>
-        {canControl ? (
+        {canControl && item.kind !== 'disconnected' ? (
           <StopAgentButton
             runtimeId={runtime.runtime_id}
             agentId={runtime.agent_id}

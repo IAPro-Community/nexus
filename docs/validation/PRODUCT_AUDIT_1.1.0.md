@@ -117,14 +117,14 @@ depende de aparelho físico.
 | Connect | 6 | 6 | M2; sem prova em aparelho | Alta |
 | Terminal | 5 | 7 | Falta repetir com Codex e OpenCode reais | Alta |
 | Chat do projeto | 5 | 5 | C1, C3; provedores sem resposta no modo seguro | Alta |
-| Agentes | 7 | 7 | Estado "desconectado" some do painel | Média |
+| Agentes | 7 | 8 | Falta repetir com queda real de processo | Média |
 | Várias contas | 7 | 7 | Dois limiares de "perto do limite" | Média |
 | Composer | 6 | 6 | Sobreposição com Flow; sem exercício | Baixa |
 | Flow | 6 | 6 | Sem exercício | Baixa |
 | Gestão de projetos | 7 | 7 | Telas `legacy-*` ainda no ar | Média |
 | Git e worktrees | 6 | 7 | Revisão provada; falta nota em várias linhas | Média |
 | Áudio | 4 | 4 | Só nuvem; falha perde o áudio; sem ditado no chat | Alta |
-| Tomada de decisões | 5 | 5 | D1, D2; três regras de "precisa de você" | Alta |
+| Tomada de decisões | 5 | 5 | Critério único no servidor; falta prova com CLI real pelo Nexus | Alta |
 | Continuidade | 7 | 7 | Rascunhos se perdem (C3) | Média |
 | Confiabilidade | 6 | 6 | C1, C2; certificação de 8 horas pendente | Alta |
 | Performance | 7 | 7 | Medida inicial feita; sem comparação ainda | Baixa |
