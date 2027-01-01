@@ -142,6 +142,9 @@ func (u *Updater) ApplyUpdate(prevVersion, newVersion string, newBinaryData []by
 
 // Rollback swaps the current binary with the one it replaced. The swap keeps
 // both, so calling it again returns to the newer version.
+//
+// A receipt together with an error means that the previous version is back and
+// only the cleanup or the record failed.
 func (u *Updater) Rollback() (*Receipt, error) {
 	backupPath := u.BinaryPath + ".bak"
 	if info, err := os.Lstat(backupPath); err != nil || !info.Mode().IsRegular() {
@@ -156,14 +159,13 @@ func (u *Updater) Rollback() (*Receipt, error) {
 		_ = os.Rename(setAside, u.BinaryPath)
 		return nil, fmt.Errorf("failed to restore backup binary: %w", err)
 	}
-	if err := os.Rename(setAside, backupPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("previous version restored, but the newer one stayed in %s: %w", setAside, err)
-	}
-
 	receipt := &Receipt{
 		Timestamp: time.Now().UTC(),
 		Status:    StatusRolledBack,
 		Message:   "Rolled back to previous binary version from backup",
+	}
+	if err := os.Rename(setAside, backupPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return receipt, fmt.Errorf("the previous version is back, but the newer one stayed in %s: %w", setAside, err)
 	}
 	if err := u.saveReceipt(receipt); err != nil {
 		return receipt, fmt.Errorf("rollback completed but receipt could not be persisted: %w", err)

@@ -185,18 +185,26 @@ EOF
 chmod +x "$root/tools/systemctl"
 units="$HOME/.config/systemd/user"
 mkdir -p "$units"
-printf 'ExecStart="%s/nexus" control web\n' "$LOCAL_BIN" >"$units/iapro-nexus-web.service"
+# The format that internal/service writes, with the links of the path resolved.
+unit_for() { printf '[Service]\nExecStart=%s web --listen=127.0.0.1 --port=4319 --no-open\n' "$1"; }
+unit_for "$(cd "$LOCAL_BIN" && pwd -P)/nexus" >"$units/iapro-nexus-web.service"
+mkdir -p "$units/iapro-nexus-web.service.d"
 touch "$LOCAL_BIN/nexus"
-printf 'someone else\n' >"$LOCAL_BIN/ai"
+printf '#!/bin/sh\n# see github.com/IAPro-Community/nexus\n' >"$LOCAL_BIN/ai"
 printf 'someone else\n' >"$LOCAL_BIN/orquestrador"
 ln -sfn /opt/node/bin/orquestrador-maestro "$LOCAL_BIN/maestro"
 bash "$root/uninstall.sh"
-[[ ! -e "$units/iapro-nexus-web.service" && ! -L "$LOCAL_BIN/maestro" ]]
+[[ ! -e "$units/iapro-nexus-web.service" && ! -e "$units/iapro-nexus-web.service.d" && ! -L "$LOCAL_BIN/maestro" ]]
 [[ -f "$LOCAL_BIN/ai" && -f "$LOCAL_BIN/orquestrador" ]]
 grep -Fxq -- '--user disable --now iapro-nexus-web.service' "$root/systemctl.log"
+# The same installation reached through a link and with a slash at the end.
+ln -sfn "$(dirname "$LOCAL_BIN")" "$root/linked"
+unit_for "$(cd "$LOCAL_BIN" && pwd -P)/nexus" >"$units/iapro-nexus-web.service"
+PREFIX="$root/linked/" bash "$root/uninstall.sh"
+[[ ! -e "$units/iapro-nexus-web.service" ]]
 # A service of another installation, and an older Nexus command.
 : >"$root/systemctl.log"
-printf 'ExecStart="/opt/other/bin/nexus" control web\n' >"$units/iapro-nexus-web.service"
+unit_for /opt/other/bin/nexus >"$units/iapro-nexus-web.service"
 printf 'ELF github.com/IAPro-Community/nexus\n' >"$LOCAL_BIN/ai"
 bash "$root/uninstall.sh"
 [[ -f "$units/iapro-nexus-web.service" && ! -e "$LOCAL_BIN/ai" && ! -s "$root/systemctl.log" ]]

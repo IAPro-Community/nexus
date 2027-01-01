@@ -169,8 +169,12 @@ func updateCmd(args []string) error {
 
 func rollbackUpdate(svc *update.Service, asJSON bool) error {
 	receipt, err := svc.Rollback()
-	if err != nil {
+	if receipt == nil {
 		return fmt.Errorf("rollback failed: %w", err)
+	}
+	if err != nil {
+		// The versions were already swapped; running it again would undo that.
+		fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
 	}
 	if asJSON {
 		b, _ := json.MarshalIndent(receipt, "", "  ")
