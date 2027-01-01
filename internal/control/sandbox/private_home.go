@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Covering a file in place is not enough: the cover belongs to the file that
@@ -70,7 +71,7 @@ func assembleFolders(home string, files, sockets, hidden, opened []string, empty
 			continue
 		}
 		if folder == home {
-			result.files = append(result.files, path)
+			result.files = append(result.files, withCopies(folder, filepath.Base(path))...)
 			continue
 		}
 		plan(folder).secrets = append(plan(folder).secrets, filepath.Base(path))
@@ -102,11 +103,10 @@ func assembleFolders(home string, files, sockets, hidden, opened []string, empty
 		}
 	}
 	// Assembling a folder brings back what is deeper in it, so its old sockets
-	// are left out too.
-	around := slices.Clone(order)
+	// are covered after it.
 	for _, path := range lasting {
-		if insideAny(filepath.Dir(path), around) {
-			assembleAround(path)
+		if insideAny(filepath.Dir(path), order) {
+			result.lateSockets = append(result.lateSockets, path)
 		} else {
 			result.firstSockets = append(result.firstSockets, path)
 		}
@@ -117,7 +117,7 @@ func assembleFolders(home string, files, sockets, hidden, opened []string, empty
 		args, count, ok := assembleFolder(folder, plans[folder], empty)
 		if !ok || entries+count > maxAssembledEntries {
 			for _, name := range plans[folder].secrets {
-				result.files = append(result.files, filepath.Join(folder, name))
+				result.files = append(result.files, withCopies(folder, name)...)
 			}
 			result.lateSockets = append(result.lateSockets, plans[folder].sockets...)
 			continue
@@ -164,13 +164,19 @@ func copyOfSecret(name string, secrets []string) bool {
 	return slices.ContainsFunc(secrets, func(secret string) bool { return strings.HasPrefix(name, secret) })
 }
 
-// withCopies returns the credential and the copies of it that exist beside it.
+// withCopies returns the credential and the copies of it that exist beside it. One
+// that has just been written is the temporary file of a program: it may be gone
+// before it is covered, and bwrap would refuse to start.
 func withCopies(folder, secret string) []string {
 	files := []string{filepath.Join(folder, secret)}
 	entries, _ := os.ReadDir(folder)
 	for _, entry := range entries {
-		if entry.Name() != secret && !entry.IsDir() && copyOfSecret(entry.Name(), []string{secret}) {
-			files = append(files, filepath.Join(folder, entry.Name()))
+		path := filepath.Join(folder, entry.Name())
+		if entry.Name() == secret || !copyOfSecret(entry.Name(), []string{secret}) {
+			continue
+		}
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && time.Since(info.ModTime()) >= newFileAge {
+			files = append(files, path)
 		}
 	}
 	return files

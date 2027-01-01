@@ -252,7 +252,16 @@ func workspaceContainsPrivateFiles(workspace string) bool {
 		workspace = resolved
 	}
 	return slices.ContainsFunc(privateHomeFiles, func(file string) bool {
-		return insideAny(filepath.Join(home, file), []string{workspace})
+		path := filepath.Join(home, file)
+		if insideAny(path, []string{workspace}) {
+			return true
+		}
+		// The folder or the file may be a link, as with dotfiles kept in a project.
+		if folder, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil && insideAny(filepath.Join(folder, filepath.Base(path)), []string{workspace}) {
+			return true
+		}
+		target, err := filepath.EvalSymlinks(path)
+		return err == nil && insideAny(target, []string{workspace})
 	})
 }
 

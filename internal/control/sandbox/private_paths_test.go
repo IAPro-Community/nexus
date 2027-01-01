@@ -32,9 +32,9 @@ func shortHome(t *testing.T) string {
 // coverNewSockets is for the sockets that a test has just created.
 func coverNewSockets(t *testing.T) {
 	t.Helper()
-	age := newSocketAge
-	newSocketAge = 0
-	t.Cleanup(func() { newSocketAge = age })
+	age := newFileAge
+	newFileAge = 0
+	t.Cleanup(func() { newFileAge = age })
 }
 
 // A mission must not reach what would let it leave the sandbox.

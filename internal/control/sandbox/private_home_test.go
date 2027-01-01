@@ -201,8 +201,8 @@ func TestBwrapSandboxHidesASocketBelowTheFolderOfAProvider(t *testing.T) {
 	log := home.write("registro", ".codex", "control", "log.txt")
 	path, _ := home.listen(".codex", "control", "a.sock")
 	alone, _ := home.listen(".codex", "daemon", "b.sock")
-	out := home.seen(physicalTempDir(t), "ls "+path+" "+alone+"; cat "+log+"; true")
-	if strings.Contains(out, path+"\n") || strings.Contains(out, alone+"\n") || !strings.Contains(out, "registro") {
+	out := home.seen(physicalTempDir(t), "for s in "+path+" "+alone+"; do [ -S $s ] && echo socket; done; cat "+log)
+	if out != "registro" {
 		t.Fatalf("the sockets must be hidden and the rest of the folder visible:\n%s", out)
 	}
 }
@@ -212,9 +212,9 @@ func TestBwrapSandboxHidesASocketBelowTheFolderOfAProvider(t *testing.T) {
 func TestBwrapSandboxHidesASocketThatHasJustBeenCreated(t *testing.T) {
 	home := newSandboxHome(t)
 	note := home.write("nota", ".omp", "run", "nota.txt")
-	age := newSocketAge
-	newSocketAge = time.Second
-	t.Cleanup(func() { newSocketAge = age })
+	age := newFileAge
+	newFileAge = time.Second
+	t.Cleanup(func() { newFileAge = age })
 	time.Sleep(1100 * time.Millisecond)
 	stays, _ := home.listen(".omp", "run", "a.sock")
 	deep, _ := home.listen(".omp", "run", "new", "b.sock")
@@ -235,9 +235,9 @@ func TestBwrapSandboxHidesASocketThatHasJustBeenCreated(t *testing.T) {
 // are deeper in it.
 func TestBwrapSandboxHidesOldSocketsBesideANewOne(t *testing.T) {
 	home := newSandboxHome(t)
-	age := newSocketAge
-	newSocketAge = time.Second
-	t.Cleanup(func() { newSocketAge = age })
+	age := newFileAge
+	newFileAge = time.Second
+	t.Cleanup(func() { newFileAge = age })
 	note := home.write("nota", ".omp", "run", "daemon", "nota.txt")
 	old, _ := home.listen(".omp", "run", "daemon", "old.sock")
 	alone, _ := home.listen(".omp", "run", "other", "old.sock")
@@ -250,6 +250,7 @@ func TestBwrapSandboxHidesOldSocketsBesideANewOne(t *testing.T) {
 }
 
 func TestBwrapSandboxHidesTheCredentialsOfAProviderFolderUsedAsWorkspace(t *testing.T) {
+	coverNewSockets(t)
 	home := newSandboxHome(t)
 	for _, name := range []string{".credentials.json", ".credentials.json.bak"} {
 		home.write("SEGREDO", ".claude", name)
@@ -261,6 +262,61 @@ func TestBwrapSandboxHidesTheCredentialsOfAProviderFolderUsedAsWorkspace(t *test
 	out := home.seen(filepath.Join(home.dir, ".claude"), "cat .credentials.json* ../.codex/auth.json* commands/a.md; echo x > commands/b.md && echo gravou")
 	if strings.Contains(out, "SEGREDO") || !strings.Contains(out, "comando") || !strings.Contains(out, "gravou") {
 		t.Fatalf("the credential must stay hidden and the workspace writable:\n%s", out)
+	}
+}
+
+// Programs leave copies of a credential beside it and in folders of their own.
+func TestBwrapSandboxHidesTheCopiesOfACredential(t *testing.T) {
+	coverNewSockets(t)
+	home := newSandboxHome(t)
+	secrets := []string{
+		home.write("SEGREDO", ".claude", "backups", ".claude.json.backup.1"),
+		home.write("SEGREDO", ".claude.json.backup.2"), home.write("SEGREDO", ".npmrc.bak"),
+	}
+	home.write("x", ".npmrc.d", "a")
+	home.write("conversa", ".claude", "projects", "a.jsonl")
+	script := "cat " + strings.Join(secrets, " ") + "; cat " + home.dir + "/.claude/projects/a.jsonl"
+	for _, workspace := range []string{physicalTempDir(t), home.dir} {
+		if out := home.seen(workspace, script); strings.Contains(out, "SEGREDO") || !strings.Contains(out, "conversa") {
+			t.Errorf("%s: a copy is visible or the history is not:\n%s", workspace, out)
+		}
+	}
+}
+
+// People keep the folder of a provider in a repository of settings.
+func TestBwrapSandboxHidesCredentialsLinkedIntoTheWorkspace(t *testing.T) {
+	home := newSandboxHome(t)
+	secret := home.write("SEGREDO", "dotfiles", "claude", ".credentials.json")
+	file := home.write("SEGREDO", "dotfiles", "codex.json")
+	home.write("x", ".codex", "x")
+	for link, target := range map[string]string{".claude": filepath.Dir(secret), ".codex/auth.json": file} {
+		if err := os.Symlink(target, filepath.Join(home.dir, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := home.seen(filepath.Join(home.dir, "dotfiles"), "cat "+secret+" "+file+"; echo x > claude/novo && echo gravou")
+	if strings.Contains(out, "SEGREDO") || !strings.Contains(out, "gravou") {
+		t.Fatalf("the credential must stay hidden and the workspace writable:\n%s", out)
+	}
+}
+
+// The folder of an old socket may also disappear while the mission opens.
+func TestBwrapSandboxStartsWhenTheFolderOfAnOldSocketDisappears(t *testing.T) {
+	home := newSandboxHome(t)
+	age := newFileAge
+	newFileAge = time.Second
+	t.Cleanup(func() { newFileAge = age })
+	home.write("", ".omp", "run", "x", "nota")
+	old, listener := home.listen(".omp", "run", "x", "session", "old.sock")
+	time.Sleep(1100 * time.Millisecond)
+	home.listen(".omp", "run", "new.sock")
+	cmd, out := home.command(physicalTempDir(t), "/usr/bin:/bin", "/bin/sh", "-c", "echo ABRIU")
+	_ = listener.Close()
+	if err := os.RemoveAll(filepath.Dir(old)); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Run(); err != nil || out.String() != "ABRIU\n" {
+		t.Fatalf("the mission must start: %v\n%s", err, out)
 	}
 }
 

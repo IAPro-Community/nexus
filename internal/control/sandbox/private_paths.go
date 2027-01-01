@@ -23,6 +23,7 @@ import (
 var privateHomeDirs = []string{
 	".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".oci", ".pki",
 	".password-store", ".mozilla", ".mcp-auth", ".codex-accounts", ".caam",
+	".claude/backups",
 	".config", ".local/share/keyrings", ".local/share/containers",
 	".local/share/nexus", ".local/share/ai-cli", ".local/share/ai-manager",
 	".local/state/nexus", ".local/state/ai-cli", ".local/state/ai-manager",
@@ -135,7 +136,7 @@ func hidePrivatePaths(executables []string, writable string, opened []string, ke
 		view.args = append(view.args, reopenExecutableArgs(executable, view.hidden)...)
 	}
 	for _, path := range assembly.lateSockets {
-		view.args = append(view.args, coverSocket(path, keep, "")...)
+		view.args = append(view.args, coverSocket(path, keep, emptyDir)...)
 	}
 	return view, nil
 }
@@ -180,17 +181,17 @@ func reopenExecutableArgs(executable string, hidden []string) []string {
 	return args
 }
 
-// newSocketAge is how long a socket or folder must exist to be expected to last.
-var newSocketAge = time.Minute
+// newFileAge is how long a file or folder must exist to be expected to last.
+var newFileAge = time.Minute
 
 func newSocket(path string) bool {
 	info, err := os.Lstat(path)
-	return err == nil && time.Since(info.ModTime()) < newSocketAge
+	return err == nil && time.Since(info.ModTime()) < newFileAge
 }
 
 func newFolder(path string) bool {
 	created, ok := creationTime(path)
-	return ok && time.Since(created) < newSocketAge
+	return ok && time.Since(created) < newFileAge
 }
 
 // listeningSockets are the sockets in files where the programs of the machine
