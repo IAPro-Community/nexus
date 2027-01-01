@@ -17,8 +17,10 @@ const terminal = vi.hoisted(() => ({
   onScroll: vi.fn(() => ({ dispose: vi.fn() })),
   onTitleChange: vi.fn(() => ({ dispose: vi.fn() })),
 }));
+const sizes = vi.hoisted(() => [] as number[]);
 vi.mock('../nexus/terminalFactory', () => ({
-  createTerminalBundle: () => ({
+  createTerminalBundle: ({ fontSize }: { fontSize: number }) => ({
+    ...(sizes.push(fontSize), {}),
     term: terminal,
     fit: { fit: vi.fn() },
     search: { findNext: vi.fn(), findPrevious: vi.fn(), clearDecorations: vi.fn() },
@@ -40,6 +42,7 @@ vi.mock('../features/voice/VoiceCaptureButton', () => ({ VoiceCaptureButton: () 
 vi.mock('../nexus/TerminalActionDialog', () => ({ TerminalActionDialog: () => null }));
 
 import { TerminalPane } from './TerminalPane';
+import { storeTerminalFontSize } from '../nexus/terminalSettings';
 
 class Socket {
   static OPEN = 1;
@@ -73,6 +76,8 @@ beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers();
   Socket.made = 0;
+  sizes.length = 0;
+  localStorage.clear();
   vi.stubGlobal('WebSocket', Socket);
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -104,6 +109,15 @@ describe('TerminalPane after the connection drops', () => {
       window.dispatchEvent(new Event('online'));
     });
     expect(Socket.made).toBe(10);
+  });
+
+  it('keeps the chosen text size in the terminal rebuilt by a reconnection', async () => {
+    await live();
+    await act(async () => {
+      storeTerminalFontSize(19);
+    });
+    await drop(500);
+    expect(sizes.at(-1)).toBe(19);
   });
 
   it('stops after a few attempts when the terminal never attached', async () => {

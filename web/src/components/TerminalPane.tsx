@@ -132,7 +132,9 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
   // Survive the reattach, which rebuilds the terminal.
   const reconnectRef = useRef({ attempt: 0, wasLive: false });
   const [fontSize, setFontSize] = useState<number>(() => getStoredTerminalFontSize());
-  const initialFontSizeRef = useRef(fontSize);
+  // The size a new or rebuilt terminal starts with follows the latest choice.
+  const fontSizeRef = useRef(fontSize);
+  fontSizeRef.current = fontSize;
   const [isScrolledUp, setIsScrolledUp] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -219,7 +221,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
     const bundle = createTerminalBundle({
       onNewline: () => sendNewline(),
       container: terminalContainer,
-      fontSize: initialFontSizeRef.current,
+      fontSize: fontSizeRef.current,
       disableStdin: true,
       onOpenSearch: () => setSearchOpen(true),
     });

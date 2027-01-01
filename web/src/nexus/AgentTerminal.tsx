@@ -233,7 +233,9 @@ export const AgentTerminal: React.FC<{
   const surfaceHiddenRef = useRef(surfaceHidden);
   surfaceHiddenRef.current = surfaceHidden;
   const [fontSize, setFontSize] = useState<number>(() => getStoredTerminalFontSize());
-  const initialFontSizeRef = useRef(fontSize);
+  // The size a new or rebuilt terminal starts with follows the latest choice.
+  const fontSizeRef = useRef(fontSize);
+  fontSizeRef.current = fontSize;
   const [isScrolledUp, setIsScrolledUp] = useState(false);
   const [followsOutput, setFollowsOutput] = useState(true);
   const followsOutputRef = useRef(true);
@@ -382,7 +384,7 @@ export const AgentTerminal: React.FC<{
     const bundle = createTerminalBundle({
       onNewline: () => sendNewline(),
       container,
-      fontSize: initialFontSizeRef.current,
+      fontSize: fontSizeRef.current,
       disableStdin: false,
     });
     const term = bundle.term;
