@@ -7,6 +7,7 @@ import type { Agent } from '../../types';
 import { agentStatusTone } from '../../shared/agentStatusTone';
 import { OverviewCard } from './OverviewCard';
 import rows from './OverviewRows.module.scss';
+import { agentRoleLabel } from '../../shared/agentRoleLabel';
 
 /** Agents of the project without a live session, and how to bring each back. */
 export const IdleAgentsCard: React.FC<{
@@ -30,7 +31,7 @@ export const IdleAgentsCard: React.FC<{
                 <strong>{name}</strong>
                 <span className={rows.muted}>
                   {[
-                    agent.role || t('overview.developmentAgent'),
+                    agent.role ? agentRoleLabel(t, agent.role) : t('overview.developmentAgent'),
                     formatOpenedAgo(agent.last_started_at, i18n.language, t('common.never')),
                   ].join(', ')}
                 </span>

@@ -6,6 +6,7 @@ import { contextMenuFromEvent, type ContextMenuPoint } from '../../design-system
 import { formatOpenedAgo } from '../../shared/relativeTime';
 import type { ProjectOutlineAttention } from './useProjectRailOutline';
 import styles from './ProjectTreeItem.module.scss';
+import { agentRoleLabel } from '../../shared/agentRoleLabel';
 
 const MAX_FAILED = 3;
 
@@ -178,12 +179,14 @@ export const ProjectTreeItem: React.FC<ProjectTreeItemProps> = ({
                   event.preventDefault();
                   onAgentContextMenu(agent, contextMenuFromEvent(event));
                 }}
-                title={`${agent.name} · ${agent.role || t('agents.developer')} (${agent.status})`}
+                title={`${agent.name} · ${agent.role ? agentRoleLabel(t, agent.role) : t('agents.developer')} (${agent.status})`}
               >
                 <span className="nx-status-dot" data-status={agent.status} />
                 <span className={styles.childCopy}>
                   <strong>{agent.name}</strong>
-                  <small>{agent.role || t('agents.developer')}</small>
+                  <small>
+                    {agent.role ? agentRoleLabel(t, agent.role) : t('agents.developer')}
+                  </small>
                 </span>
                 <TerminalSquare size={12} aria-hidden />
               </button>

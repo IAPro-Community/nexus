@@ -10,6 +10,7 @@ import {
   type SharedView,
 } from './sharedViewModel';
 import styles from './SharedViewPage.module.scss';
+import { agentRoleLabel } from '../../shared/agentRoleLabel';
 
 const REFRESH_MS = 10_000;
 
@@ -91,9 +92,7 @@ export function SharedViewPage() {
                 {agents.map((agent) => (
                   <li key={agent.id} className={styles.agent}>
                     <span className={styles.name}>{agent.name}</span>
-                    <span className={styles.note}>
-                      {t(`sharedView.roles.${agent.role}`, { defaultValue: agent.role })}
-                    </span>
+                    <span className={styles.note}>{agentRoleLabel(t, agent.role)}</span>
                     <span className={styles.state} data-state={sharedState(agent.state)}>
                       {t(`sharedView.states.${sharedState(agent.state)}`)}
                     </span>

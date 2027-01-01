@@ -11,6 +11,7 @@ import { AgentRowMenu, type AgentRowActions } from './AgentRowMenu';
 import { parkingStatusKey } from './agentParkingModel';
 import type { RosterRow } from './agentRosterModel';
 import styles from '../../shared/listTable.module.scss';
+import { agentRoleLabel } from '../../shared/agentRoleLabel';
 
 export const AgentRosterTable: React.FC<{
   rows: RosterRow[];
@@ -60,9 +61,7 @@ export const AgentRosterTable: React.FC<{
           {rows.map((row) => {
             const { agent, runtime, status, action } = row;
             const name = agent.name || agent.id;
-            const role = agent.role
-              ? t(`agents.agentModes.${agent.role}.name`, { defaultValue: agent.role })
-              : '';
+            const role = agent.role ? agentRoleLabel(t, agent.role) : '';
             const group = groups.find((candidate) => candidate.agent_ids.includes(agent.id));
             const account = [
               runtime?.provider_id || runtime?.provider,

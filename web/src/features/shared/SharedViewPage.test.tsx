@@ -46,7 +46,7 @@ describe('SharedViewPage', () => {
     expect(host.textContent).toContain('Espera uma pessoa');
     expect(host.textContent).toContain('1,50');
     expect(host.textContent).toContain('1 registro sem preço');
-    expect(host.textContent).toContain('Desenvolvimento');
+    expect(host.textContent).toContain('Desenvolvedor');
     expect(host.textContent).not.toContain('é parte do total');
   });
 
