@@ -11,8 +11,8 @@ implementado sem teste que o sustente.
 
 | Resultado | Frases |
 |---|---|
-| COMPROVADO | 38 |
-| PARCIAL | 57 |
+| COMPROVADO | 39 |
+| PARCIAL | 56 |
 | AUSENTE | 0 |
 | SEM PROVA | 2 |
 
@@ -52,7 +52,8 @@ Além de provas incompletas, estas frases têm parte não implementada:
 - resource-recommendations: recomenda conta, não modelo.
 - runtime-health: o diagnóstico só sai na linha de comando com `--json`.
 - agent-compare: critérios explícitos não aparecem na tela.
-- review-handoff: o revisor recebe o pedido de inspecionar, não o diff.
+- review-handoff: o diff segue para o revisor pela segunda opinião do Review;
+  a resposta fica em uma conversa, sem registro ligado ao dono do Run.
 - browser-automation: não há trilha de auditoria.
 - visual-diff: não guarda a imagem de antes nem o resultado.
 - remote-generated-outputs: não há prazo de expiração.
