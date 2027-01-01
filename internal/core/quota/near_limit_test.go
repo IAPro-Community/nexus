@@ -9,7 +9,7 @@ import (
 
 // The accounts screen and what the computer says use the same line.
 func TestNearLimitMatchesTheInterface(t *testing.T) {
-	source, err := os.ReadFile("../../../web/src/features/usage/accountRowModel.ts")
+	source, err := os.ReadFile("../../../web/src/lib/nearLimit.ts")
 	if err != nil {
 		t.Fatal(err)
 	}

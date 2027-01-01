@@ -181,6 +181,9 @@
   background: var(--nx-surface-2);
   color: var(--nx-muted);
 }
+.nx-inline-alert > svg {
+  flex-shrink: 0;
+}
 .nx-inline-alert > div {
   display: grid;
   gap: 3px;
