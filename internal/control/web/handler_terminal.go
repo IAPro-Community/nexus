@@ -42,6 +42,9 @@ type TerminalMessage struct {
 	Prompt string `json:"prompt,omitempty"`
 	// ID is a stable delivery key for identified input and its Mission progress.
 	ID string `json:"id,omitempty"`
+	// IfFree marks a lease request sent by opening the terminal, not by a click:
+	// it must not take the keyboard from someone typing on another device.
+	IfFree bool `json:"if_free,omitempty"`
 	// AdmissionID uniquely identifies one Mission admission across reconnects.
 	AdmissionID string `json:"admission_id,omitempty"`
 	Acks        bool   `json:"acks,omitempty"`
@@ -548,6 +551,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 	if role == "VIEW_ONLY" {
 		_ = safeWriteJSON(TerminalMessage{Type: "lease", Role: role})
 	}
+	broker.SetSession(agentID, ws, sessionID)
 	broker.WriteCurrentMissionAdmissionStatus(agentID, ws)
 	defer broker.Detach(agentID, ws)
 
@@ -1631,6 +1635,12 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 			queueTerminalResize(resizeRequests, broker.IsWriter(agentID, ws), msg.Rows, msg.Cols)
 
 		case "lease_acquire":
+			if msg.IfFree && broker.HeldElsewhere(agentID, ws, h.auth.SameWebSocketSession) {
+				broker.writeLeaseStatusIfCurrent(agentID, ws, false,
+					TerminalMessage{Type: "lease", Role: "VIEW_ONLY"},
+				)
+				continue
+			}
 			inputMu.Lock()
 			unlockLease := lockTerminalLease(runtimeID)
 			if !broker.IsWriter(agentID, ws) {

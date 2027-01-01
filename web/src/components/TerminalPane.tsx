@@ -348,7 +348,8 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       setDisconnected(false);
       safeFit(true);
       if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'lease_acquire' }));
+        // Opening is not a request to take the keyboard from another device.
+        ws.send(JSON.stringify({ type: 'lease_acquire', if_free: true }));
       }
       scheduleRedrawPulse();
       if (!panel || panel.dataset.active === 'true') {

@@ -121,6 +121,7 @@ type TerminalObserver struct {
 	created   time.Time
 	writeMu   *sync.Mutex
 	passive   bool         // never promoted: it writes only after an explicit request
+	session   string       // authenticated session, which identifies the device
 	onPromote func() error // bind the SessionHost lease before notifying the browser
 }
 
@@ -286,6 +287,31 @@ func (b *AgentTerminalBroker) attach(agentID string, conn *websocket.Conn, hasRu
 	}
 
 	return role
+}
+
+// SetSession records which signed-in device a connection belongs to.
+func (b *AgentTerminalBroker) SetSession(agentID string, conn *websocket.Conn, session string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if state := b.agents[agentID]; state != nil {
+		if observer, attached := state.connections[conn]; attached {
+			observer.session = session
+			state.connections[conn] = observer
+		}
+	}
+}
+
+// HeldElsewhere reports whether another device holds the terminal.
+func (b *AgentTerminalBroker) HeldElsewhere(agentID string, conn *websocket.Conn, sameDevice func(string, string) bool) bool {
+	b.mu.Lock()
+	state := b.agents[agentID]
+	if state == nil || state.writerConn == nil || state.writerConn == conn {
+		b.mu.Unlock()
+		return false
+	}
+	writer, own := state.connections[state.writerConn].session, state.connections[conn].session
+	b.mu.Unlock()
+	return !sameDevice(writer, own)
 }
 
 // SetPromotionHook binds a fully attached host IPC stream to this WebSocket.

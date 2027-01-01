@@ -36,6 +36,9 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 
 ### Correções
 
+- **Terminal:** reconectar não perde nem repete saída; um aparelho lento recebe a
+  tela de novo em vez de ficar com buracos; abrir um terminal em outro aparelho
+  não toma o teclado de quem está digitando ("Assumir controle" continua lá).
 - **Desktop:** a janela entra de novo sozinha quando a sessão vence ou o serviço
   reinicia, em vez de parar em "Sessão Expirada ou Não Autenticada".
 - O Flow recusa uma composição do Maestro feita para outro prompt e guarda a
