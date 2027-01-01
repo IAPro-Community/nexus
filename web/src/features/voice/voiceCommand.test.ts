@@ -15,3 +15,23 @@ describe('Nexus deterministic voice commands', () => {
     expect(interpretNexusVoiceCommand('apague todo o projeto')).toEqual({ kind: 'unknown' });
   });
 });
+
+it('only obeys the whole order, never a word inside another sentence', () => {
+  for (const said of [
+    'Apague os agentes',
+    'não abrir agentes',
+    'os agentes terminaram?',
+    'delete all sessions',
+    'quero configurar a voz dos agentes depois',
+  ]) {
+    expect(interpretNexusVoiceCommand(said), said).toEqual({ kind: 'unknown' });
+  }
+  expect(interpretNexusVoiceCommand('Abrir agentes, por favor.')).toEqual({
+    kind: 'command',
+    commandId: 'agents',
+  });
+  expect(interpretNexusVoiceCommand('open settings please')).toEqual({
+    kind: 'command',
+    commandId: 'settings',
+  });
+});

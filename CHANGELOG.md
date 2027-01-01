@@ -93,6 +93,8 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
   (Codex) e os apelidos do Claude; outro nome continua podendo ser digitado.
 - **Busca dentro das conversas:** a busca do chat encontra palavras escritas
   nas mensagens, mostra o trecho, e há um botão para as conversas mais antigas.
+- **Comando de voz:** só a ordem inteira abre uma tela; "apague os agentes"
+  não abre mais Agentes.
 - **Copiar código:** cada bloco de código de uma resposta tem seu botão, sem a
   quebra de linha final, que executaria o comando ao colar no terminal.
 - **Conta do chat:** a conta mostrada antes do envio leva em conta o
