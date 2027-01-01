@@ -42,6 +42,7 @@ import { countOverviewDecisions } from '../features/overview/overviewResumeModel
 import { ProjectRail } from '../features/projects/ProjectRail';
 import { railToolFor } from '../features/projects/railTools';
 import { ProjectHub } from '../features/projects/ProjectHub';
+import { ProjectsUnavailable } from '../features/projects/ProjectsUnavailable';
 import { subscribeDesktopCommand, type DesktopCommandPayload } from '../platform/desktopEvents';
 import { destinationCommands } from './commands/destinations';
 import type { NexusCommand } from './commands/registry';
@@ -530,6 +531,16 @@ const NexusWorkspaceSessionBody: React.FC<{
 
   if (data.loading) {
     return <NexusSplashScreen stage="loading" />;
+  }
+
+  if (data.projectsProblem && data.projects.length === 0) {
+    return (
+      <ProjectsUnavailable
+        problem={data.projectsProblem.kind}
+        detail={data.projectsProblem.detail}
+        onRetry={data.refreshMetadata}
+      />
+    );
   }
 
   if (initialGlobalSurface === 'projects' || !selected) {

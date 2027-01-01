@@ -42,6 +42,8 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("ping nexus store: %w", err)
 	}
 	s := &Store{db: db, memoryFenceDir: filepath.Dir(path)}
+	secureDatabaseFile(path)
+	s.backupBeforeMigration(path, migrationsFS)
 	if err := s.migrate(); err != nil {
 		_ = db.Close()
 		return nil, err

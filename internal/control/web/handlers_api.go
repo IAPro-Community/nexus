@@ -80,6 +80,7 @@ func stableErrorCode(status int, message string) string {
 		fragment string
 		code     string
 	}{
+		{nexus.ErrDatabaseUnavailable.Error(), "DATABASE_UNAVAILABLE"},
 		{"intervention_already_resolved", "INTERVENTION_ALREADY_RESOLVED"},
 		{"stale_intervention", "STALE_INTERVENTION"},
 		{"unknown_external_outcome", "UNKNOWN_EXTERNAL_OUTCOME"},

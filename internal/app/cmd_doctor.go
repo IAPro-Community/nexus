@@ -145,6 +145,9 @@ func doctorCmd(args []string) error {
 	fmt.Println("\n=== Platform Checks ===")
 	for _, check := range report.Checks {
 		fmt.Printf("%s %-28s %s\n", check.Status, check.ID, check.Summary)
+		if check.Status != diagnostic.Pass && check.Remediation != "" {
+			fmt.Printf("     %-28s -> %s\n", "", check.Remediation)
+		}
 	}
 
 	ps, _ := profile.List()

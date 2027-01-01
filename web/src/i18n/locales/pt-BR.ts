@@ -783,6 +783,21 @@ export const ptBR = {
     publicStatusHint: 'Estado público do serviço; não representa a quota da sua conta.',
     publicStatusUnknown: 'Indisponível ou desatualizado',
   },
+  projectsUnavailable: {
+    databaseTitle: 'O Nexus não conseguiu abrir o banco de dados',
+    unreachableTitle: 'Não foi possível carregar seus projetos',
+    nothingDeleted: 'Seus projetos não foram apagados. Só não deu para ler a lista agora.',
+    databaseExplain:
+      'O arquivo onde o Nexus guarda projetos e histórico pode estar danificado, sem espaço em disco ou ter sido alterado por outra versão. Não adicione os projetos de novo: isso não recupera o histórico.',
+    stepDoctor: 'No terminal, veja a causa com',
+    stepBackup:
+      'Se o arquivo estiver danificado, guarde uma cópia dele e restaure o backup indicado no resultado.',
+    stepRestart: 'Reinicie o Nexus e tente novamente.',
+    unreachableExplain:
+      'O Nexus não respondeu como esperado. Confira se ele continua aberto no computador e tente de novo.',
+    detail: 'Detalhe técnico',
+    retrying: 'Tentando…',
+  },
   projects: {
     invalidLocalPath:
       'Não foi possível abrir a pasta. Confira o caminho e a permissão de acesso ou selecione outra pasta.',

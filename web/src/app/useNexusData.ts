@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../api';
+import { api, NexusRequestError } from '../api';
+import type { ProjectsProblem } from '../features/projects/ProjectsUnavailable';
 import { nexus, type SearchDirectory } from '../nexus/api';
 import { asArray } from '../lib/safeArray';
 import type {
@@ -138,6 +139,11 @@ export function useNexusData() {
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // Separate from `error`: the fast lane clears that one every few seconds.
+  const [projectsProblem, setProjectsProblem] = useState<{
+    kind: ProjectsProblem;
+    detail: string;
+  } | null>(null);
   const fastInFlight = useRef<Promise<{ runtimes: RuntimeSession[] }> | null>(null);
   const metadataInFlight = useRef<Promise<void> | null>(null);
   const providersInFlight = useRef<Promise<void> | null>(null);
@@ -199,18 +205,33 @@ export function useNexusData() {
     void refreshDirectory();
     return runDeduped(metadataInFlight, async () => {
       try {
-        const [projectList, workspaceList, profileList] = await Promise.all([
+        const [projectList, details] = await Promise.allSettled([
           nexus.listProjects(),
-          api.getWorkspaces(),
-          api.getProfiles(),
+          Promise.all([api.getWorkspaces(), api.getProfiles()]),
         ]);
-        const nextProjects = asArray<Project>(projectList);
-        const nextWorkspaces = asArray<Workspace>(workspaceList);
-        const nextProfiles = asArray<ProfileInfo>(profileList);
-
+        // Projects stand on their own: a failure in the details must not make
+        // a populated installation look empty.
+        if (projectList.status === 'rejected') {
+          const cause: unknown = projectList.reason;
+          setProjectsProblem({
+            kind:
+              cause instanceof NexusRequestError && cause.code === 'DATABASE_UNAVAILABLE'
+                ? 'database'
+                : 'unreachable',
+            detail: cause instanceof Error ? cause.message : '',
+          });
+          throw cause;
+        }
+        const nextProjects = asArray<Project>(projectList.value);
+        setProjectsProblem(null);
         setProjects((current) =>
           sameProjectSnapshot(current, nextProjects) ? current : nextProjects,
         );
+        if (details.status === 'rejected') throw details.reason;
+        const [workspaceList, profileList] = details.value;
+        const nextWorkspaces = asArray<Workspace>(workspaceList);
+        const nextProfiles = asArray<ProfileInfo>(profileList);
+
         setWorkspaces((current) =>
           sameIdList(current, nextWorkspaces, (item) => item.id || '') ? current : nextWorkspaces,
         );
@@ -346,6 +367,8 @@ export function useNexusData() {
     events,
     loading,
     error,
+    projectsProblem,
+    refreshMetadata,
     refreshGlobal,
     refreshAgents,
   };

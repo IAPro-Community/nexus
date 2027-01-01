@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -41,6 +42,9 @@ func TestRuntimeDetailResponsePreservesContractFields(t *testing.T) {
 func TestStableErrorCodeDoesNotTreatUnknownAsZero(t *testing.T) {
 	if got := stableErrorCode(http.StatusServiceUnavailable, "quota unavailable"); got != "QUOTA_UNKNOWN" {
 		t.Fatalf("code = %q, want QUOTA_UNKNOWN", got)
+	}
+	if got := stableErrorCode(http.StatusServiceUnavailable, fmt.Errorf("%w: file is not a database", nexus.ErrDatabaseUnavailable).Error()); got != "DATABASE_UNAVAILABLE" {
+		t.Fatalf("database code = %q", got)
 	}
 	if got := stableErrorCode(http.StatusInternalServerError, "something failed"); got != "INTERNAL_ERROR" {
 		t.Fatalf("code = %q, want INTERNAL_ERROR", got)

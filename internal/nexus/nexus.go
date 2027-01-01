@@ -55,10 +55,12 @@ func (p *prodLauncher) Stop(runtimeID string) error {
 // Nexus is the product-level service bridging the durable store and the
 // control plane runtime layer.
 type Nexus struct {
-	mu                         sync.RWMutex
-	agentLifecycleMu           sync.Mutex
-	agentLifecycleLocks        map[string]*agentLifecycleLock
-	st                         *store.Store
+	mu                  sync.RWMutex
+	agentLifecycleMu    sync.Mutex
+	agentLifecycleLocks map[string]*agentLifecycleLock
+	st                  *store.Store
+	// storeErr is why st is nil in the shared instance.
+	storeErr                   error
 	launcher                   Launcher
 	drivers                    *driver.Registry
 	runtimeReg                 *registry.Registry
@@ -327,8 +329,10 @@ func Default() *Nexus {
 			// The web layer surfaces errors per-request; keep a nil store so
 			// runtime features degrade gracefully instead of panicking.
 			st = nil
+			slog.Error("Nexus could not open its database: projects and history are unavailable, and nothing was deleted", "error", security.Redact(err.Error()))
 		}
 		defaultNexus = NewWithStoreAndExecutor(st, nil)
+		defaultNexus.storeErr = err
 		defaultNexus.quotaMonitor = NewQuotaMonitorService(DefaultQuotaDropMonitor(), events.DefaultBus())
 		defaultNexus.wireQuotaContinuity(defaultNexus.quotaMonitor)
 		defaultNexus.wireQuotaPatternContinuity()
@@ -559,10 +563,17 @@ func OpenStore() (*store.Store, error) {
 // Store returns the underlying store (nil when unavailable).
 func (n *Nexus) Store() *store.Store { return n.st }
 
+// ErrDatabaseUnavailable means the database did not open. Nothing was deleted,
+// so clients must not present it as an empty installation.
+var ErrDatabaseUnavailable = errors.New("nexus database unavailable")
+
 // OpenProject returns the store or an error when the DB is unavailable.
 func (n *Nexus) OpenProject() (*store.Store, error) {
 	if n.st == nil {
-		return nil, fmt.Errorf("nexus store unavailable (MAESTRO_DEGRADED-style degraded mode): sqlite open failed")
+		if n.storeErr != nil {
+			return nil, fmt.Errorf("%w: %w", ErrDatabaseUnavailable, n.storeErr)
+		}
+		return nil, ErrDatabaseUnavailable
 	}
 	return n.st, nil
 }

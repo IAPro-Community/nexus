@@ -15,6 +15,7 @@ import (
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/executil"
+	"github.com/IAPro-Community/nexus/internal/nexus/store"
 	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
 )
 
@@ -60,7 +61,7 @@ func BuildReport(version string, detections map[string]model.DetectionResult, ca
 		Providers:   detections,
 		Credentials: capability,
 	}
-	report.Checks = append(report.Checks, checkDirectory("data_directory", config.DataDir), checkDirectory("config_directory", config.ConfigDir), checkDirectory("state_directory", config.StateDir))
+	report.Checks = append(report.Checks, checkDirectory("data_directory", config.DataDir), checkDirectory("config_directory", config.ConfigDir), checkDirectory("state_directory", config.StateDir), checkDatabase(), checkConfig())
 	report.Checks = append(report.Checks, Check{ID: "credentials.capability", Status: capabilityStatus(capability.Status), Summary: string(capability.Status) + " — " + capability.Mechanism, Remediation: capability.Reason})
 
 	processes := InspectProcesses()
@@ -239,6 +240,35 @@ func checkDirectory(id string, resolver func() (string, error)) Check {
 		return Check{ID: id, Status: Fail, Summary: "path is not a directory: " + path}
 	}
 	return Check{ID: id, Status: Pass, Summary: "directory is available: " + path}
+}
+
+// checkDatabase tells a damaged or newer database apart from a new installation.
+func checkDatabase() Check {
+	const id = "database"
+	dir, err := config.DataDir()
+	if err != nil {
+		return Check{ID: id, Status: Fail, Summary: "data directory could not be resolved"}
+	}
+	file := filepath.Join(dir, "nexus.db")
+	health := store.InspectDatabase(file)
+	switch {
+	case health.Problem != "":
+		return Check{ID: id, Status: Fail, Summary: "database cannot be used: " + file + ": " + health.Problem, Remediation: "nothing was deleted; stop Nexus, keep a copy of this file and restore the newest " + filepath.Base(file) + ".before-v*.bak or your own backup"}
+	case !health.Exists:
+		return Check{ID: id, Status: Warn, Summary: "database does not exist yet: " + file, Remediation: "start Nexus once to create it"}
+	case health.NewerThanProgram():
+		return Check{ID: id, Status: Warn, Summary: fmt.Sprintf("database was changed by a newer Nexus (version %d, this program knows %d)", health.Version, health.Supported), Remediation: "update Nexus"}
+	default:
+		return Check{ID: id, Status: Pass, Summary: fmt.Sprintf("database is readable (version %d): %s", health.Version, file)}
+	}
+}
+
+// checkConfig reports a configuration file that is ignored because it is damaged.
+func checkConfig() Check {
+	if _, err := config.LoadConfig(); err != nil {
+		return Check{ID: "config_file", Status: Fail, Summary: "configuration cannot be read, so its settings are not applied: " + err.Error(), Remediation: "fix or remove the configuration file"}
+	}
+	return Check{ID: "config_file", Status: Pass, Summary: "configuration is readable"}
 }
 
 func capabilityStatus(status nexusruntime.CredentialCapabilityStatus) Status {

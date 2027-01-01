@@ -776,6 +776,21 @@ export const en = {
     publicStatusHint: 'Public service status; it does not represent your account quota.',
     publicStatusUnknown: 'Unavailable or outdated',
   },
+  projectsUnavailable: {
+    databaseTitle: 'Nexus could not open its database',
+    unreachableTitle: 'Your projects could not be loaded',
+    nothingDeleted: 'Your projects were not deleted. The list just could not be read right now.',
+    databaseExplain:
+      'The file where Nexus keeps projects and history may be damaged, out of disk space or changed by another version. Do not add the projects again: that does not bring the history back.',
+    stepDoctor: 'In a terminal, find the cause with',
+    stepBackup:
+      'If the file is damaged, keep a copy of it and restore the backup named in the result.',
+    stepRestart: 'Restart Nexus and try again.',
+    unreachableExplain:
+      'Nexus did not answer as expected. Check that it is still open on the computer and try again.',
+    detail: 'Technical detail',
+    retrying: 'Trying…',
+  },
   projects: {
     invalidLocalPath:
       'Could not open the folder. Check the path and your access permissions or select another folder.',

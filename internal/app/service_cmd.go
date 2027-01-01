@@ -64,11 +64,12 @@ Flags:
 	case "install":
 		if *enableRemote {
 			cfg, err := config.LoadConfig()
-			if err == nil {
-				cfg.RemoteAutoConnect = true
-				if saveErr := config.SaveConfig(cfg); saveErr != nil {
-					return fmt.Errorf("save RemoteAutoConnect config: %w", saveErr)
-				}
+			if err != nil {
+				return fmt.Errorf("remote access was not enabled: %w", err)
+			}
+			cfg.RemoteAutoConnect = true
+			if err := config.SaveConfig(cfg); err != nil {
+				return fmt.Errorf("save RemoteAutoConnect config: %w", err)
 			}
 		}
 		dataDir, _ := config.DataDir()

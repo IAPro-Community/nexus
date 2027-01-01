@@ -1,0 +1,138 @@
+package store
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func backupsOf(t *testing.T, file string) []string {
+	t.Helper()
+	found, err := filepath.Glob(file + ".before-v*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
+
+func TestOpenBacksUpBeforeMigratingAndKeepsTheData(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "nexus.db")
+	s, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := backupsOf(t, file); len(got) != 0 {
+		t.Fatalf("a new database needs no backup: %v", got)
+	}
+	if _, err := s.db.Exec("CREATE TABLE kept(value TEXT); INSERT INTO kept VALUES('meu projeto')"); err != nil {
+		t.Fatal(err)
+	}
+	// A later version arrives with one more migration.
+	later := fstest.MapFS{}
+	later["migrations/9000_later.sql"] = &fstest.MapFile{Data: []byte("SELECT 1;")}
+	s.backupBeforeMigration(file, later)
+	s.backupBeforeMigration(file, later)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	backups := backupsOf(t, file)
+	if len(backups) != 1 || !strings.HasSuffix(backups[0], ".before-v9000.bak") {
+		t.Fatalf("backups = %v", backups)
+	}
+	if health := InspectDatabase(backups[0]); health.Problem != "" || health.Version != newestMigration(migrationsFS) {
+		t.Fatalf("backup = %+v", health)
+	}
+	restored, err := Open(backups[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	var value string
+	if err := restored.db.QueryRow("SELECT value FROM kept").Scan(&value); err != nil || value != "meu projeto" {
+		t.Fatalf("restored value = %q, %v", value, err)
+	}
+}
+
+func TestMigrationBackupsDoNotAccumulate(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "nexus.db")
+	for _, version := range []string{"0101", "0102", "0103"} {
+		if err := os.WriteFile(file+".before-v"+version+".bak", nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pruneMigrationBackups(file)
+	got := backupsOf(t, file)
+	if len(got) != 2 || !strings.Contains(got[0], "0102") || !strings.Contains(got[1], "0103") {
+		t.Fatalf("backups = %v", got)
+	}
+}
+
+func TestInspectDatabaseNeverCreatesOrRepairs(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "nexus.db")
+	if health := InspectDatabase(file); health.Exists || health.Problem != "" {
+		t.Fatalf("missing database = %+v", health)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatal("inspection created the database")
+	}
+	damaged := []byte(strings.Repeat("not a database ", 200))
+	if err := os.WriteFile(file, damaged, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if health := InspectDatabase(file); !health.Exists || health.Problem == "" {
+		t.Fatalf("damaged database = %+v", health)
+	}
+	if got, _ := os.ReadFile(file); string(got) != string(damaged) {
+		t.Fatal("inspection changed the file")
+	}
+}
+
+func TestInspectDatabaseReportsNewerVersion(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "nexus.db")
+	s, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec("INSERT INTO schema_migrations(version) VALUES(9999)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if health := InspectDatabase(file); !health.NewerThanProgram() || health.Problem != "" {
+		t.Fatalf("health = %+v", health)
+	}
+	// A rollback still opens: refusing would leave no way back.
+	s, err = Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+}
+
+func TestOpenKeepsTheDatabasePrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file modes do not apply")
+	}
+	file := filepath.Join(t.TempDir(), "nexus.db")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, name := range []string{file, file + "-wal", file + "-shm"} {
+		info, err := os.Stat(name)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || info.Mode().Perm() != 0o600 {
+			t.Fatalf("%s: mode %v, %v", name, info.Mode(), err)
+		}
+	}
+}

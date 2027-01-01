@@ -437,7 +437,10 @@ func LoadConfig() (Config, error) {
 	}
 
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return cfg, err
+		// Callers that go on with the defaults must not loosen a stricter
+		// choice that can no longer be read.
+		cfg.IsolationPreset = model.IsolationStrict
+		return cfg, fmt.Errorf("read %s: %w", configPath, err)
 	}
 	if cfg.ConfigVersion < CurrentConfigVersion {
 		// Version 1 treated automatic account fallback as enabled by default.

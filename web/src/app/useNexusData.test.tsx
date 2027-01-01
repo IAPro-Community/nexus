@@ -9,7 +9,7 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-import { api } from '../api';
+import { api, NexusRequestError } from '../api';
 import { nexus } from '../nexus/api';
 import { FAST_POLL_MS, METADATA_POLL_MS, PROVIDERS_POLL_MS, useNexusData } from './useNexusData';
 
@@ -234,6 +234,35 @@ describe('useNexusData polling lanes', () => {
     });
     expect(listAgents).toHaveBeenCalledTimes(1);
     expect(hook.result.current.agents).toEqual([]);
+    hook.unmount();
+  });
+
+  it('tells a database that did not open apart from an installation without projects', async () => {
+    const payload = { error: 'nexus database unavailable', code: 'DATABASE_UNAVAILABLE' };
+    vi.spyOn(nexus, 'listProjects').mockRejectedValueOnce(
+      new NexusRequestError(503, payload, payload.error),
+    );
+    const hook = renderHook(useNexusData);
+    await wait(0);
+    expect(hook.result.current.loading).toBe(false);
+    expect(hook.result.current.projectsProblem?.kind).toBe('database');
+
+    // The fast lane clears the general error; the reason must survive it.
+    await wait(FAST_POLL_MS);
+    expect(hook.result.current.projectsProblem?.kind).toBe('database');
+
+    await wait(METADATA_POLL_MS);
+    expect(hook.result.current.projectsProblem).toBeNull();
+    hook.unmount();
+  });
+
+  it('keeps the projects when only the profiles cannot be read', async () => {
+    vi.spyOn(nexus, 'listProjects').mockResolvedValue([{ id: 'p1', name: 'App' } as never]);
+    vi.spyOn(api, 'getProfiles').mockRejectedValue(new Error('profiles failed'));
+    const hook = renderHook(useNexusData);
+    await wait(0);
+    expect(hook.result.current.projects).toHaveLength(1);
+    expect(hook.result.current.projectsProblem).toBeNull();
     hook.unmount();
   });
 });
