@@ -1,0 +1,121 @@
+# Auditoria de produto para a 1.1.0
+
+Iniciada em 31/12/2026 sobre `aa0c455b`. Documento vivo: cada etapa atualiza
+os defeitos, as jornadas e as notas. Não é certificação de release.
+
+O inventário de capacidades já existe e não é repetido aqui: ver
+[inventário](../product-review/05-feature-inventory.md) e
+[mapa das 82 capacidades](../product-review/functional-review/mapa.md).
+
+## Como ler os resultados
+
+| Marca | Significa |
+|---|---|
+| REAL E2E PASS | Executado no Nexus construído, com processos e Git verdadeiros |
+| PASS | Teste automatizado passou |
+| SIMULATED PASS | Passou com provedor, aparelho ou rede simulados |
+| FAIL | Reproduzido e ainda não corrigido |
+| BLOCKED | Depende de algo que não está disponível |
+| NOT TESTED | Ninguém executou |
+
+Os diagnósticos vieram de leitura de código. Um defeito só vira "corrigido"
+depois de um teste que falhava e passou a passar.
+
+## Defeitos
+
+| ID | Defeito | Estado |
+|---|---|---|
+| S1 | Aparelho só de leitura mudava o projeto por rotas de leitura | Corrigido, publicado (`89bda95c`) |
+| S2 | Link de observação visível a quem só lê, sem prazo e sem limite por agente | Corrigido, publicado (`d166d16a`) |
+| S3 | Revogar o aparelho não fechava a transmissão do navegador | Corrigido, publicado (`647d865d`) |
+| R1 | Quatro brechas menores achadas na revisão da correção acima | Corrigido, publicado (`1c7fd804`) |
+| T1 | Quem reconectava perdia ou repetia saída do terminal | Corrigido; teste com 40 rodadas e detector de corrida |
+| T2 | Leitor lento perdia saída sem redesenho da tela | Corrigido; o leitor recebe a tela de novo |
+| R2 | Revisão: trocar de pasta com ação em andamento agia na pasta errada | Corrigido no computador e no celular |
+| R3 | Maestro mais novo e sem resposta era trocado por um mais antigo | Corrigido |
+| R4 | Instalação do Maestro podia passar do prazo de resposta do servidor | Corrigido |
+| R5 | Comando pulado contava como verificação aprovada | Corrigido |
+| T3 | Abrir terminal em outro computador toma o controle de quem digita | Pendente |
+| T4 | Terminal que reconecta rouba o foco | Pendente, sem reprodução |
+| D1 | Resposta a uma pergunta termina em `\n`; o envio normal usa `\r` | Pendente |
+| D2 | O terminal não confere se a pergunta ainda é a mesma | Pendente, sem reprodução |
+| C1 | Chat pode executar a mesma mensagem duas vezes | Pendente |
+| C2 | Repetir pedido, criar agente ou conversa após queda de rede duplica | Pendente, sem reprodução |
+| C3 | Rascunho se perde ao trocar de conversa ou expirar a sessão | Pendente, sem reprodução |
+| M1 | "Retomar o agente" no celular só navega | Pendente, sem reprodução |
+| M2 | Endereço do túnel muda com o app aberto e não há saída na tela | Pendente, sem reprodução |
+| M3 | Falha ao ler o papel esconde Responder e Parar | Pendente |
+| A1 | `docs:capture` deixa um terminal rodando ao terminar | Pendente; é o roteiro, não o produto |
+| Q1 | `PhoneTerminalScreen.test.tsx` falha às vezes com a máquina carregada | Pendente; passa isolado (17/17) |
+
+## Jornadas
+
+| Jornada | Computador | Celular (390 px) | Observação |
+|---|---|---|---|
+| Iniciar um agente numa conta | REAL E2E PASS com CLI falsa | NOT TESTED | Sem provedor de IA real até agora |
+| Parar um agente | REAL E2E PASS | NOT TESTED | Processo encerra na hora |
+| Responder uma pergunta pelo aviso | SIMULATED PASS | NOT TESTED | `e2e-notice-answer.mjs`; envio do navegador simulado |
+| Revisar mudanças e liberar escrita | REAL E2E PASS | REAL E2E PASS (navegador) | Aparelho físico NOT TESTED |
+| Reconectar um terminal com saída correndo | PASS | NOT TESTED | Falta repetir pelo Nexus real em 60, 80 e 120 colunas |
+| Conversar no chat do projeto | NOT TESTED | NOT TESTED | Etapa 5 |
+| Ditar um texto | NOT TESTED | NOT TESTED | Etapa 6 |
+| Acesso remoto pelo túnel | NOT TESTED | BLOCKED | Precisa do celular do dono |
+
+Windows, macOS, Android e iPhone físicos: NOT TESTED.
+
+## Medida inicial
+
+Medida com as etapas 1 e 2 já aplicadas, em Linux de 10 núcleos com carga
+média perto de 9,6. Serve para comparar nesta mesma máquina, não como número
+de produto.
+
+| Medida | Valor |
+|---|---|
+| Servidor pronto após iniciar | 278 ms |
+| Abrir Terminais no computador (mediana de 5) | 973 ms |
+| Abrir o início no celular (mediana de 5) | 905 ms |
+| Tecla até aparecer no terminal | 2,1 ms (p50), 4,7 ms (p95) |
+| CPU do servidor parado | 0,1 % |
+| Memória do servidor com um terminal | 61 MB |
+| Pacote web | 5.710 KB de 8.000 KB |
+| `nex-v2.css` | 49,3 KB de 50 KB: quase no limite |
+
+## Notas
+
+Critério: **9 a 10** jornada principal provada em uso real nas plataformas
+alvo, sem defeito grave conhecido; **7 a 8** funciona e tem teste, com lacuna
+média ou sem prova em aparelho real; **5 a 6** defeito grave conhecido ou
+jornada incompleta; **até 4** recurso ausente ou falha no uso comum.
+
+"Inicial" é `aa0c455b`, julgado por leitura de código e pelos testes que já
+existiam. "Atual" só muda onde há evidência nova. Meta: 8 em tudo o que não
+depende de aparelho físico.
+
+| Dimensão | Inicial | Atual | O que segura a nota | Prioridade |
+|---|---|---|---|---|
+| Primeiro uso | 7 | 7 | Não exercitado nesta auditoria | Média |
+| Desktop | 7 | 7 | Muitas telas para a mesma informação | Média |
+| Mobile | 6 | 6 | M1, M2, M3 | Alta |
+| Connect | 6 | 6 | M2; sem prova em aparelho | Alta |
+| Terminal | 5 | 6 | T3 aberto; T1 e T2 corrigidos | Alta |
+| Chat do projeto | 5 | 5 | C1, C3; provedores sem resposta no modo seguro | Alta |
+| Agentes | 7 | 7 | Estado "desconectado" some do painel | Média |
+| Várias contas | 7 | 7 | Dois limiares de "perto do limite" | Média |
+| Composer | 6 | 6 | Sobreposição com Flow; sem exercício | Baixa |
+| Flow | 6 | 6 | Sem exercício | Baixa |
+| Gestão de projetos | 7 | 7 | Telas `legacy-*` ainda no ar | Média |
+| Git e worktrees | 6 | 7 | Revisão provada; falta nota em várias linhas | Média |
+| Áudio | 4 | 4 | Só nuvem; falha perde o áudio; sem ditado no chat | Alta |
+| Tomada de decisões | 5 | 5 | D1, D2; três regras de "precisa de você" | Alta |
+| Continuidade | 7 | 7 | Rascunhos se perdem (C3) | Média |
+| Confiabilidade | 6 | 6 | C1, C2; certificação de 8 horas pendente | Alta |
+| Performance | 7 | 7 | Medida inicial feita; sem comparação ainda | Baixa |
+| Acessibilidade | 6 | 6 | Alvos menores que 24 px; sem varredura completa | Média |
+| Consistência visual | 7 | 7 | Defeitos em Provedores e Missões | Média |
+| Manutenibilidade | 7 | 7 | Arquivos muito grandes no cliente | Baixa |
+| Segurança | 4 | 7 | Binários publicados ainda sem a correção | Alta |
+| Competitividade | 6 | 6 | Sem fila única de pendências | Média |
+
+Limites desta avaliação: uma pessoa só julgou as notas, sem teste com
+usuários; "Inicial" não foi medida em uso. O critério de conclusão de cada
+lacuna é o teste ou a jornada correspondente passar nas tabelas acima.
