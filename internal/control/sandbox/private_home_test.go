@@ -259,9 +259,9 @@ func TestBwrapSandboxHidesTheCredentialsOfAProviderFolderUsedAsWorkspace(t *test
 	for _, name := range []string{"auth.json", "auth.json.bak"} {
 		home.write("SEGREDO", ".codex", name)
 	}
-	home.write("comando", ".claude", "commands", "a.md")
+	home.write("roteiro", ".claude", "commands", "a.md")
 	out := home.seen(filepath.Join(home.dir, ".claude"), "cat .credentials.json* ../.codex/auth.json* commands/a.md; echo x > commands/b.md && echo gravou")
-	if strings.Contains(out, "SEGREDO") || !strings.Contains(out, "comando") || !strings.Contains(out, "gravou") {
+	if strings.Contains(out, "SEGREDO") || !strings.Contains(out, "roteiro") || !strings.Contains(out, "gravou") {
 		t.Fatalf("the credential must stay hidden and the workspace writable:\n%s", out)
 	}
 }
@@ -454,7 +454,7 @@ func TestBwrapSandboxSaysWhenItLostWhatItWouldCover(t *testing.T) {
 	}
 	path := filepath.Join(home.dir, "p", "a.sock")
 	if out, err := open(true); err == nil || !spec.LostMountPoint(out) {
-		t.Fatalf("lost mount point not recognised: %v %q", err, out)
+		t.Fatalf("lost mount point not recognized: %v %q", err, out)
 	}
 	lost := "bwrap: Can't create file at " + path + ": Read-only file system"
 	for _, out := range []string{"", "bwrap: execvp x: No such file or directory", "bwrap: Can't create file at /x: y", lost + "\nanswer", "I saw " + lost} {

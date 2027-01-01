@@ -97,7 +97,7 @@ func TestBwrapSandboxHidesSocketsCredentialsAndOtherAccounts(t *testing.T) {
 	}
 	script.WriteString("cat '" + filepath.Join(home, ".npmrc") + "' && echo 'npmrc abre'\n")
 	script.WriteString("touch '" + profileHome + "/sessao' && echo 'perfil grava'\n")
-	script.WriteString("ls -d /proc/[0-9]* | wc -l | sed 's/^/processos=/'\n")
+	script.WriteString("ls -d /proc/[0-9]* | wc -l | sed 's/^/quantos=/'\n")
 	env := []string{"HOME=" + profileHome, "PATH=" + os.Getenv("PATH")}
 	spec, args, wrapped, err := BuildSandbox(SandboxWorkspaceWrite, workspace, program, []string{"-c", script.String()}, env)
 	if err != nil {
@@ -128,7 +128,7 @@ func TestBwrapSandboxHidesSocketsCredentialsAndOtherAccounts(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
 	}
-	if _, count, ok := strings.Cut(out, "processos="); !ok || len(strings.TrimSpace(count)) > 1 {
+	if _, count, ok := strings.Cut(out, "quantos="); !ok || len(strings.TrimSpace(count)) > 1 {
 		t.Errorf("the sandbox sees processes of the host: %s", out)
 	}
 }

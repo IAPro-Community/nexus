@@ -31,12 +31,12 @@ const (
 	maxReceiptFiles   = 256
 )
 
-func capStrings(values []string, limit int) []string {
-	if limit <= 0 || len(values) == 0 {
+func capStrings(values []string) []string {
+	if len(values) == 0 {
 		return []string{}
 	}
 	seen := map[string]struct{}{}
-	out := make([]string, 0, min(limit, len(values)))
+	out := make([]string, 0, min(maxCapsuleStrings, len(values)))
 	for _, value := range values {
 		value = strings.TrimSpace(value)
 		if value == "" {
@@ -47,7 +47,7 @@ func capStrings(values []string, limit int) []string {
 		}
 		seen[value] = struct{}{}
 		out = append(out, value)
-		if len(out) >= limit {
+		if len(out) >= maxCapsuleStrings {
 			break
 		}
 	}
@@ -217,7 +217,7 @@ func capsuleConstraints(contract AutonomyContract) []string {
 		out = append(out, "Deploy/publish/release is not authorized.")
 	}
 	if len(contract.AllowedFilePatterns) > 0 {
-		out = append(out, "Allowed file patterns: "+strings.Join(capStrings(contract.AllowedFilePatterns, maxCapsuleStrings), ", "))
+		out = append(out, "Allowed file patterns: "+strings.Join(capStrings(contract.AllowedFilePatterns), ", "))
 	}
 	return out
 }
@@ -311,8 +311,8 @@ func (r *MissionRunner) ensureContextCapsule(ctx context.Context, run *MissionRu
 		skillIDs = append(skillIDs, pkg.MaestroSkills...)
 	}
 	capsule := &ContextCapsule{ID: "capsule_" + ids.NewRuntimeID(), RunID: run.ID, ProjectID: run.ProjectID, FlowID: run.PlanID, FlowRevision: run.PlanRevision, Branch: branch, Head: head, DirtyFingerprint: snapshotFingerprint(baseline), HandoffJSON: pkg.HandoffJSON,
-		Step:          ContextCapsuleStep{ID: pkg.PackageID, Title: pkg.Title, Goal: pkg.Goal, Role: pkg.Role, Dependencies: capStrings(pkg.Dependencies, maxCapsuleStrings), AssignmentStrategy: pkg.AssignmentStrategy, VerificationRequirements: capStrings(pkg.VerificationRequirements, maxCapsuleStrings)},
-		RelevantPaths: capStrings(pkg.RelevantPaths, maxCapsuleStrings), DurableContextRefs: durableContextRefs(pkg.Workspace), DependencyReceipts: r.directDependencyReceipts(ctx, run, pkg), SkillIDs: capStrings(skillIDs, maxCapsuleStrings), MaestroSkills: capStrings(pkg.MaestroSkills, maxCapsuleStrings), AcceptanceCriteria: capStrings(pkg.AcceptanceCriteria, maxCapsuleStrings), Constraints: capsuleConstraints(run.Contract), BaselineWorkspaceSnapshot: baseline, CreatedAt: time.Now().UTC()}
+		Step:          ContextCapsuleStep{ID: pkg.PackageID, Title: pkg.Title, Goal: pkg.Goal, Role: pkg.Role, Dependencies: capStrings(pkg.Dependencies), AssignmentStrategy: pkg.AssignmentStrategy, VerificationRequirements: capStrings(pkg.VerificationRequirements)},
+		RelevantPaths: capStrings(pkg.RelevantPaths), DurableContextRefs: durableContextRefs(pkg.Workspace), DependencyReceipts: r.directDependencyReceipts(ctx, run, pkg), SkillIDs: capStrings(skillIDs), MaestroSkills: capStrings(pkg.MaestroSkills), AcceptanceCriteria: capStrings(pkg.AcceptanceCriteria), Constraints: capsuleConstraints(run.Contract), BaselineWorkspaceSnapshot: baseline, CreatedAt: time.Now().UTC()}
 	if err := evidence.SaveContextCapsule(ctx, capsule); err != nil {
 		// Keep storage/SQL details out of the user-facing error while retaining
 		// an errors.Is classification for the runner and telemetry.
@@ -330,7 +330,7 @@ func receiptCommands(results []VerificationResult) []string {
 			out = append(out, result.Command)
 		}
 	}
-	return capStrings(out, maxCapsuleStrings)
+	return capStrings(out)
 }
 
 func (r *MissionRunner) ensureWorkReceipt(ctx context.Context, run *MissionRun, pkg *PackageRun) error {
