@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/buildinfo"
+
+	"github.com/IAPro-Community/nexus/internal/core/config"
 )
 
 const (
@@ -350,6 +352,31 @@ func (s *Service) Apply(ctx context.Context) (*Receipt, error) {
 	return updater.ApplyUpdate(s.currentVer, manifest.Version, binaryData, hex.EncodeToString(sum[:]))
 }
 
+// Rollback returns to the binary that the last update replaced.
+func (s *Service) Rollback() (*Receipt, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.method.AllowsSelfUpdate() {
+		return nil, fmt.Errorf("installation method %s does not allow rollback here; install the earlier package instead", s.method)
+	}
+	return NewUpdater(s.execPath, dataDirForUpdates()).Rollback()
+}
+
+// OutdatedCompanions lists the Nexus programs beside the updated one. Only the
+// command line is replaced, so these stay on the earlier version.
+func (s *Service) OutdatedCompanions() []string {
+	var found []string
+	for _, name := range []string{"nexus-desktop", "nexus-hud"} {
+		if runtime.GOOS == "windows" {
+			name += ".exe"
+		}
+		if info, err := os.Stat(filepath.Join(filepath.Dir(s.execPath), name)); err == nil && info.Mode().IsRegular() {
+			found = append(found, name)
+		}
+	}
+	return found
+}
+
 // downloadArtifact streams the artifact to disk without loading entire body into memory.
 func (s *Service) downloadArtifact(ctx context.Context, art Artifact) ([]byte, error) {
 	// The shared client carries a short timeout for metadata calls; a release
@@ -484,10 +511,7 @@ func (s *Service) fetchDetachedSignature(ctx context.Context, signatureURL strin
 }
 
 func dataDirForUpdates() string {
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		return home
-	}
-	if dir, err := os.UserConfigDir(); err == nil && dir != "" {
+	if dir, err := config.DataDir(); err == nil && dir != "" {
 		return dir
 	}
 	return filepath.Join(os.TempDir(), "nexus-update")

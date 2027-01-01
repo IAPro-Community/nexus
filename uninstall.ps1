@@ -85,6 +85,19 @@ if (Test-Path -LiteralPath $InstallDir -PathType Container) {
     if (-not $InstallRecognized) {
         throw "Refusing to delete an unrecognized directory: $InstallDir. Run the original uninstaller or reinstall Nexus into this location before uninstalling."
     }
+    # Without this the logon task would keep trying to start a removed program.
+    if ($IsWindowsOS -and (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue)) {
+        $Task = Get-ScheduledTask -TaskName "IAProNexusWeb" -ErrorAction SilentlyContinue
+        $NexusExe = Join-Path $InstallDir "nexus.exe"
+        $IsOurs = $null -ne $Task -and @($Task.Actions | Where-Object {
+            ("$($_.Execute) $($_.Arguments)").IndexOf($NexusExe, [StringComparison]::OrdinalIgnoreCase) -ge 0
+        }).Count -gt 0
+        if ($IsOurs) {
+            Stop-ScheduledTask -InputObject $Task -ErrorAction SilentlyContinue
+            Unregister-ScheduledTask -InputObject $Task -Confirm:$false -ErrorAction SilentlyContinue
+            Write-Host "Removed the Nexus background task" -ForegroundColor Green
+        }
+    }
     $KnownNames = @("nexus.exe", "ai.exe", "nexus-desktop.exe", "nexus-hud.exe", "maestro.cmd")
     if ($null -ne $Ownership) {
         # Validate the list before deleting anything. A matching directory

@@ -380,7 +380,7 @@ func TestServiceApplyInterruptedDownloadPreservesBinaryAndConfig(t *testing.T) {
 	if string(gotConfig) != string(originalConfig) {
 		t.Fatalf("configuration changed after interrupted download: %q", gotConfig)
 	}
-	for _, path := range []string{binaryPath + ".tmp", binaryPath + ".bak", filepath.Join(home, "receipts")} {
+	for _, path := range []string{binaryPath + ".tmp", binaryPath + ".bak", filepath.Join(home, ".local", "share", "nexus", "receipts"), filepath.Join(home, "receipts")} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("interrupted download left update artifact %q (stat error %v)", path, err)
 		}

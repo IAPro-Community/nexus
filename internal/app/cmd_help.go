@@ -163,7 +163,7 @@ var commandHelpPages = map[string]commandHelpPage{
 		},
 	},
 	"update": {
-		usage: []string{"{{.P}} update [check] [--json] [--channel <stable|beta>]"},
+		usage: []string{"{{.P}} update [check|rollback] [--json] [--channel <stable|beta>]"},
 		flags: []string{"--json", "--channel <stable|beta>"},
 	},
 	"completion": {

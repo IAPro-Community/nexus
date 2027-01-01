@@ -990,10 +990,20 @@ if [ -z "$MAESTRO_BIN" ]; then
         fi
     done
 fi
+# Another program may already use the name: replace only an earlier link of ours.
+link_maestro() {
+    local path="$1"
+    if { [ -e "$path" ] || [ -L "$path" ]; } &&
+        { [ ! -L "$path" ] || [[ "$(readlink "$path")" != */orquestrador-maestro ]]; }; then
+        echo "Kept the existing $path"
+        return 0
+    fi
+    ln -sfn "$MAESTRO_BIN" "$path"
+    echo "✓ Linked Maestro ($path)"
+}
 if [ -n "$MAESTRO_BIN" ]; then
-    ln -sf "$MAESTRO_BIN" "${TARGET_DIR}/maestro"
-    ln -sf "$MAESTRO_BIN" "${TARGET_DIR}/orquestrador"
-    echo "✓ Linked Maestro binaries (${TARGET_DIR}/maestro, ${TARGET_DIR}/orquestrador)"
+    link_maestro "${TARGET_DIR}/maestro"
+    link_maestro "${TARGET_DIR}/orquestrador"
 fi
 
 append_path_rc() {

@@ -195,12 +195,47 @@ remove_file() {
     fi
 }
 
+# Other programs use these names too: remove only what Nexus created.
+remove_maestro_link() {
+    local path="$1"
+    if [ -L "$path" ] && [[ "$(readlink "$path")" == */orquestrador-maestro ]]; then
+        remove_file "$path"
+    elif [ -e "$path" ] || [ -L "$path" ]; then
+        echo "Kept $path (not created by Nexus)"
+    fi
+}
+remove_legacy_ai() {
+    local path="$1"
+    if [ -f "$path" ] && grep -aq 'github.com/IAPro-Community/nexus' "$path"; then
+        remove_file "$path"
+    elif [ -e "$path" ] || [ -L "$path" ]; then
+        echo "Kept $path (not created by Nexus)"
+    fi
+}
+
+# Without this the service would keep trying to start a removed program.
+remove_background_service() {
+    local unit="$REAL_HOME/.config/systemd/user/iapro-nexus-web.service"
+    local plist="$REAL_HOME/Library/LaunchAgents/com.iapro.nexus.plist"
+    if [ -f "$unit" ] && grep -Fq "$PREFIX/bin/nexus" "$unit"; then
+        systemctl --user disable --now iapro-nexus-web.service >/dev/null 2>&1 || true
+        remove_file "$unit"
+        systemctl --user daemon-reload >/dev/null 2>&1 || true
+    fi
+    if [ -f "$plist" ] && grep -Fq "$PREFIX/bin/nexus" "$plist"; then
+        launchctl bootout "gui/$(id -u)" "$plist" >/dev/null 2>&1 || true
+        remove_file "$plist"
+    fi
+}
+remove_background_service
+
+remove_legacy_ai "$PREFIX/bin/ai"
 remove_file "$PREFIX/bin/nexus"
-remove_file "$PREFIX/bin/ai"
+remove_file "$PREFIX/bin/nexus.bak"
 remove_file "$PREFIX/bin/nexus-desktop"
 remove_file "$PREFIX/bin/nexus-hud"
-remove_file "$PREFIX/bin/maestro"
-remove_file "$PREFIX/bin/orquestrador"
+remove_maestro_link "$PREFIX/bin/maestro"
+remove_maestro_link "$PREFIX/bin/orquestrador"
 rm -rf "$PREFIX/lib/nexus" "$PREFIX/lib/ai-manager"
 
 # Linux desktop integration created by install.sh.

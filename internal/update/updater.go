@@ -34,6 +34,9 @@ type Updater struct {
 	DataDir    string
 }
 
+// ErrNoBackup means no update of this binary left a previous version behind.
+var ErrNoBackup = errors.New("no backup binary found for rollback: no update has saved a previous version here")
+
 // ApplyManifest validates the signed-manifest policy and binds the bytes being
 // installed to the selected target artifact. Callers must verify the manifest
 // signature with KeyRing before invoking this method.
@@ -137,20 +140,24 @@ func (u *Updater) ApplyUpdate(prevVersion, newVersion string, newBinaryData []by
 	return receipt, nil
 }
 
+// Rollback swaps the current binary with the one it replaced. The swap keeps
+// both, so calling it again returns to the newer version.
 func (u *Updater) Rollback() (*Receipt, error) {
 	backupPath := u.BinaryPath + ".bak"
-	if _, err := os.Stat(backupPath); err != nil {
-		return nil, errors.New("no backup binary found for rollback")
+	if info, err := os.Lstat(backupPath); err != nil || !info.Mode().IsRegular() {
+		return nil, ErrNoBackup
 	}
-
-	restorePath := u.BinaryPath + ".restore"
-	_ = os.Remove(restorePath)
-	if err := os.Rename(backupPath, restorePath); err != nil {
-		return nil, fmt.Errorf("failed to stage backup binary: %w", err)
+	// Renaming also works on Windows while the program is running.
+	setAside := u.BinaryPath + ".restore"
+	if err := os.Rename(u.BinaryPath, setAside); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("failed to set the current binary aside: %w", err)
 	}
-	if err := os.Rename(restorePath, u.BinaryPath); err != nil {
-		_ = os.Rename(restorePath, backupPath)
+	if err := os.Rename(backupPath, u.BinaryPath); err != nil {
+		_ = os.Rename(setAside, u.BinaryPath)
 		return nil, fmt.Errorf("failed to restore backup binary: %w", err)
+	}
+	if err := os.Rename(setAside, backupPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("previous version restored, but the newer one stayed in %s: %w", setAside, err)
 	}
 
 	receipt := &Receipt{

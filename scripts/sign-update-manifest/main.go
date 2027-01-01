@@ -84,7 +84,7 @@ func main() {
 		Version:       strings.TrimPrefix(*version, "v"),
 		SourceSHA:     normalizeSourceSHA(*sourceSHA),
 		ReleaseDate:   time.Now().UTC().Format(time.RFC3339),
-		ExpiresAt:     time.Now().UTC().Add(30 * 24 * time.Hour).Format(time.RFC3339),
+		ExpiresAt:     time.Now().UTC().Add(validity(channel(*version))).Format(time.RFC3339),
 		KeyID:         *keyID,
 		Artifacts:     map[string]artifact{},
 	}
@@ -139,6 +139,16 @@ func defaultArtifactBaseURL(version string) string {
 		tag = "channel-beta"
 	}
 	return "https://github.com/IAPro-Community/nexus/releases/download/" + tag
+}
+
+// validity is how long installed copies accept this manifest. Each release signs
+// a new one, and an expired manifest stops every installation from checking for
+// updates. An older version is refused regardless of this date.
+func validity(channel string) time.Duration {
+	if channel == "stable" {
+		return 365 * 24 * time.Hour
+	}
+	return 90 * 24 * time.Hour
 }
 
 func normalizeSourceSHA(value string) string {

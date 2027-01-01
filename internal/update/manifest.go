@@ -74,7 +74,7 @@ type ManifestPolicy struct {
 }
 
 var (
-	ErrManifestExpired       = errors.New("update manifest has expired")
+	ErrManifestExpired       = errors.New("the published update information has expired; the installed version keeps working, and updates return when the project publishes it again")
 	ErrManifestChannel       = errors.New("update manifest channel is not allowed")
 	ErrManifestDowngrade     = errors.New("update manifest would downgrade the installed version")
 	ErrNoUpdateAvailable     = errors.New("no newer signed Nexus release is available")

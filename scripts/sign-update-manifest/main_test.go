@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestWriteSignedManifestSignsPublishedBytes(t *testing.T) {
@@ -158,5 +159,15 @@ func TestDefaultArtifactBaseURLUsesCanonicalDistributionIdentity(t *testing.T) {
 		if got := defaultArtifactBaseURL(version); got != want {
 			t.Errorf("defaultArtifactBaseURL(%q)=%q want=%q", version, got, want)
 		}
+	}
+}
+
+func TestValidityOutlivesTheTimeBetweenReleases(t *testing.T) {
+	day := 24 * time.Hour
+	if got := validity(channel("v1.1.0")); got != 365*day {
+		t.Fatalf("stable = %v", got)
+	}
+	if got := validity(channel("v1.1.0-beta.2")); got != 90*day {
+		t.Fatalf("beta = %v", got)
 	}
 }

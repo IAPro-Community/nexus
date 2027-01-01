@@ -176,3 +176,35 @@ for variant in edited linked broken linked-baseline other-prefix custom-icon cus
         fi
     done
 done
+
+# The service and the command names that other programs also use.
+cat > "$root/tools/systemctl" <<EOF
+#!/bin/sh
+echo "\$*" >>"$root/systemctl.log"
+EOF
+chmod +x "$root/tools/systemctl"
+units="$HOME/.config/systemd/user"
+mkdir -p "$units"
+printf 'ExecStart="%s/nexus" control web\n' "$LOCAL_BIN" >"$units/iapro-nexus-web.service"
+touch "$LOCAL_BIN/nexus"
+printf 'someone else\n' >"$LOCAL_BIN/ai"
+printf 'someone else\n' >"$LOCAL_BIN/orquestrador"
+ln -sfn /opt/node/bin/orquestrador-maestro "$LOCAL_BIN/maestro"
+bash "$root/uninstall.sh"
+[[ ! -e "$units/iapro-nexus-web.service" && ! -L "$LOCAL_BIN/maestro" ]]
+[[ -f "$LOCAL_BIN/ai" && -f "$LOCAL_BIN/orquestrador" ]]
+grep -Fxq -- '--user disable --now iapro-nexus-web.service' "$root/systemctl.log"
+# A service of another installation, and an older Nexus command.
+: >"$root/systemctl.log"
+printf 'ExecStart="/opt/other/bin/nexus" control web\n' >"$units/iapro-nexus-web.service"
+printf 'ELF github.com/IAPro-Community/nexus\n' >"$LOCAL_BIN/ai"
+bash "$root/uninstall.sh"
+[[ -f "$units/iapro-nexus-web.service" && ! -e "$LOCAL_BIN/ai" && ! -s "$root/systemctl.log" ]]
+# shellcheck disable=SC1090
+source <(sed -n '/^link_maestro() {$/,/^}$/p' "$root/install.sh")
+# shellcheck disable=SC2034
+MAESTRO_BIN=/opt/new/bin/orquestrador-maestro
+ln -sfn /opt/node/bin/orquestrador-maestro "$LOCAL_BIN/maestro"
+link_maestro "$LOCAL_BIN/maestro"
+link_maestro "$LOCAL_BIN/orquestrador"
+[[ "$(readlink "$LOCAL_BIN/maestro")" == "$MAESTRO_BIN" && ! -L "$LOCAL_BIN/orquestrador" ]]
