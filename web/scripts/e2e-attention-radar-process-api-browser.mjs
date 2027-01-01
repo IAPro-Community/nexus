@@ -75,6 +75,10 @@ async function main() {
       path: path.join(artifacts, 'process-attention-structured-options.png'),
       fullPage: true,
     });
+    // One card at a time, oldest first: walk the queue to the one under test.
+    const next = page.getByRole('button', { name: /^(Próxima pergunta|Next question)$/ });
+    await page.locator('[data-attention-deck]').waitFor({ state: 'visible', timeout: 10000 });
+    if (!(await alphaAttention.isVisible()) && (await next.count())) await next.click();
     const allowOnce = alphaAttention.getByRole('button', { name: 'Allow once', exact: true });
     await allowOnce.waitFor({ state: 'visible', timeout: 10000 });
     await allowOnce.click();
@@ -84,12 +88,17 @@ async function main() {
         const runtimes = await response.json();
         const alphaRuntime = runtimes.find((runtime) => runtime.runtime_id === alphaId);
         const betaRuntime = runtimes.find((runtime) => runtime.runtime_id === 'radar-browser-beta');
-        return alphaRuntime?.attention_kind === 'completed' && betaRuntime?.attention_kind === 'needs_user';
+        return (
+          alphaRuntime?.attention_kind === 'completed' &&
+          betaRuntime?.attention_kind === 'needs_user'
+        );
       },
       alphaRuntimeId,
       { timeout: 10000 },
     );
-    console.log('PASS UI option is delivered by interaction ID; only Alpha settles and Beta remains pending');
+    console.log(
+      'PASS UI option is delivered by interaction ID; only Alpha settles and Beta remains pending',
+    );
     const dismissPendingCard = async () => {
       // The deck renders one card at a time. Alpha can still be visible
       // while the UI catches up with the runtime API. Wait for its successor.
