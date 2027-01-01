@@ -14,13 +14,19 @@ import {
   terminateProcess,
   terminateProcessOnExit,
 } from './e2e-fixture.mjs';
-import { startComposerIntelligenceMock, configureComposerIntelligence } from './e2e-composer-intelligence-mock.mjs';
+import {
+  startComposerIntelligenceMock,
+  configureComposerIntelligence,
+} from './e2e-composer-intelligence-mock.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(webDir, '..');
 const binPath = nexusBinaryPath(repoRoot);
-const outDir = path.resolve(repoRoot, 'DEV/validation/composer-workspace');
+const outDir = path.resolve(
+  repoRoot,
+  process.env.NEXUS_E2E_ARTIFACTS_DIR || 'DEV/validation/composer-workspace',
+);
 
 mkdirSync(outDir, { recursive: true });
 
@@ -153,19 +159,26 @@ async function main() {
   console.log('project', created.id);
 
   // Without a provider Composer must fail closed and persist no session.
-  const missingIntelligence = await page.evaluate(async ({ projectId, csrfToken }) => {
-    const response = await fetch(`/api/v1/projects/${projectId}/composer-sessions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-      body: JSON.stringify({ goal: 'Should not be persisted', input_mode: 'IDEA' }),
-    });
-    return response.status;
-  }, { projectId: created.id, csrfToken: session.csrf_token });
+  const missingIntelligence = await page.evaluate(
+    async ({ projectId, csrfToken }) => {
+      const response = await fetch(`/api/v1/projects/${projectId}/composer-sessions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        body: JSON.stringify({ goal: 'Should not be persisted', input_mode: 'IDEA' }),
+      });
+      return response.status;
+    },
+    { projectId: created.id, csrfToken: session.csrf_token },
+  );
   assert.equal(missingIntelligence, 400, 'Composer must reject writes before AI configuration');
 
   intelligenceMock = await startComposerIntelligenceMock();
   const configured = await configureComposerIntelligence(
-    context, origin, session.csrf_token, created.id, intelligenceMock,
+    context,
+    origin,
+    session.csrf_token,
+    created.id,
+    intelligenceMock,
   );
   assert.equal(configured.available, true, 'mock Intelligence must be configured');
 
@@ -263,7 +276,11 @@ async function main() {
   const staticQuestions = (stored.brief?.unknowns || []).filter(
     (item) => item.status === 'OPEN' && ['ARCHETYPE', 'REFINERY'].includes(item.source),
   );
-  assert.deepEqual(staticQuestions, [], 'default Composer must not manufacture static checklist questions');
+  assert.deepEqual(
+    staticQuestions,
+    [],
+    'default Composer must not manufacture static checklist questions',
+  );
 
   await page.screenshot({ path: path.join(outDir, 'e2e-desktop-1440.png') });
 
@@ -276,7 +293,10 @@ async function main() {
   const toggle = page.getByRole('button', { name: /mostrar detalhes|show details/i });
   if ((await toggle.count()) > 0) {
     await toggle.first().click();
-    await page.getByRole('heading', { name: /próximo passo|next step/i }).first().waitFor({ timeout: 8000 });
+    await page
+      .getByRole('heading', { name: /próximo passo|next step/i })
+      .first()
+      .waitFor({ timeout: 8000 });
   }
   await page.screenshot({ path: path.join(outDir, 'e2e-mobile-390.png') });
 
@@ -299,7 +319,9 @@ main()
     }
     await stop();
     if (intelligenceMock) {
-      try { await intelligenceMock.close(); } catch (_) {}
+      try {
+        await intelligenceMock.close();
+      } catch (_) {}
     }
     try {
       rmSync(isolatedDataDir, { recursive: true, force: true });

@@ -56,6 +56,8 @@ jobs:
             'Security'
             'Release configuration'
             'Browser E2E, Axe & visual smoke'
+            'Browser journeys (1/2)'
+            'Browser journeys (2/2)'
             'Linux E2E (Go 1.26.12)'
             'Cross-platform compile guard'
             'Desktop Linux (Wails v3 native build)'
