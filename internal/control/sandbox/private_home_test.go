@@ -356,6 +356,9 @@ func TestBwrapSandboxStartsAPythonProgramAndAPackageWithItsOwnSettings(t *testin
 }
 
 func TestInstallRoot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("only the Linux sandbox uses these paths")
+	}
 	hidden := []string{"/h/.config", "/h/data"}
 	for program, want := range map[string]string{
 		"/h/.config/nvm/v22/bin/node":                     "/h/.config/nvm/v22",

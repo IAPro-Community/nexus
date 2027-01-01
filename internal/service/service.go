@@ -176,26 +176,6 @@ func DefaultInstallCommand() string {
 // every restart.
 const systemdKillMode = "KillMode=process"
 
-// withSessionSafeKillMode adds the setting to a unit written by an older
-// version. A unit that already chooses a KillMode is the user's decision.
-func withSessionSafeKillMode(unit string) (string, bool) {
-	lines := strings.Split(unit, "\n")
-	serviceLine := -1
-	for i, line := range lines {
-		switch trimmed := strings.TrimSpace(line); {
-		case strings.HasPrefix(trimmed, "KillMode="):
-			return unit, false
-		case trimmed == "[Service]" && serviceLine < 0:
-			serviceLine = i
-		}
-	}
-	if serviceLine < 0 {
-		return unit, false
-	}
-	lines = append(lines[:serviceLine+1], append([]string{systemdKillMode}, lines[serviceLine+1:]...)...)
-	return strings.Join(lines, "\n"), true
-}
-
 // RenderSystemdUserUnit builds the systemd --user unit file for `nexus web`.
 func RenderSystemdUserUnit(cfg Config) string {
 	listen := cfg.Listen
