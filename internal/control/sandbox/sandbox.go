@@ -33,6 +33,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/IAPro-Community/nexus/internal/core/config"
 )
 
 // SandboxMode describes the OS-level filesystem/network boundary applied to a
@@ -238,6 +240,30 @@ type SandboxOptions struct {
 	BridgeSocket string
 }
 
+func workspaceContainsHome(workspace string) bool {
+	home, err := filepath.EvalSymlinks(config.BaseHome())
+	if err != nil {
+		return false
+	}
+	if resolved, err := filepath.EvalSymlinks(workspace); err == nil {
+		workspace = resolved
+	}
+	return insideAny(home, []string{workspace})
+}
+
+// launchedFiles are the programs to keep visible. The first argument counts only
+// when it is the script that the binary interprets: any other path is data.
+func launchedFiles(helper, binary string, args []string) []string {
+	files := []string{helper, binary}
+	if len(args) > 0 && filepath.IsAbs(args[0]) {
+		switch strings.ToLower(filepath.Ext(args[0])) {
+		case ".js", ".mjs", ".cjs", ".py":
+			files = append(files, args[0])
+		}
+	}
+	return files
+}
+
 // BuildSandboxWithOptions is the full sandbox builder.
 func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string, providerArgs, env []string, opts SandboxOptions) (*SandboxSpec, []string, []string, error) {
 	if mode == SandboxNone {
@@ -311,42 +337,60 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 		} else {
 			args = append(args, "--unshare-net")
 		}
-		privateArgs, hidden, err := hidePrivatePaths(append([]string{helperExe, providerBinary}, providerArgs...))
+		mounts := []HostMount{}
+		opened := []string{absWorkspace}
+		for _, mount := range append([]HostMount{{Path: profileHome, Writable: true}}, opts.Mounts...) {
+			if mount.Path == "" || !filepath.IsAbs(mount.Path) {
+				continue
+			}
+			mount.Path = filepath.Clean(mount.Path)
+			if mount.Path == absWorkspace || mount.Path == "/" {
+				continue
+			}
+			if info, statErr := os.Stat(mount.Path); statErr != nil || !info.IsDir() {
+				continue
+			}
+			mounts = append(mounts, mount)
+			opened = append(opened, mount.Path)
+		}
+		// A workspace that contains the home comes first, so that the private
+		// paths are hidden inside it too.
+		containsHome := workspaceContainsHome(absWorkspace)
+		private, err := hidePrivatePaths(launchedFiles(helperExe, providerBinary, providerArgs), containsHome)
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		args = append(args, privateArgs...)
-		opened := []string{absWorkspace}
+		socketsFirst, socketsLast := private.socketCoverArgs(opened, bridgeSocket)
+		args = append(args, socketsFirst...)
+		workspaceMount := []string{"--ro-bind", absWorkspace, absWorkspace}
+		if mode == SandboxWorkspaceWrite {
+			workspaceMount[0] = "--bind"
+		}
+		if containsHome {
+			args = append(args, workspaceMount...)
+		}
+		args = append(args, private.args...)
 		if bridgeSocket != "" {
 			if _, statErr := os.Stat(bridgeSocket); statErr == nil {
 				args = append(args, "--bind", bridgeSocket, bridgeSocket)
 			}
 		}
-		mounts := append([]HostMount{{Path: profileHome, Writable: true}}, opts.Mounts...)
 		for _, mount := range mounts {
-			if mount.Path == "" || !filepath.IsAbs(mount.Path) {
-				continue
-			}
-			clean := filepath.Clean(mount.Path)
-			if clean == absWorkspace || clean == "/" {
-				continue
-			}
-			if info, statErr := os.Stat(clean); statErr != nil || !info.IsDir() {
-				continue
-			}
 			if mount.Writable {
-				args = append(args, "--bind", clean, clean)
+				args = append(args, "--bind", mount.Path, mount.Path)
 			} else {
-				args = append(args, "--ro-bind", clean, clean)
+				args = append(args, "--ro-bind", mount.Path, mount.Path)
 			}
-			opened = append(opened, clean)
 		}
-		if mode == SandboxWorkspaceWrite {
-			args = append(args, "--bind", absWorkspace, absWorkspace)
-		} else {
-			args = append(args, "--ro-bind", absWorkspace, absWorkspace)
+		if !containsHome {
+			args = append(args, workspaceMount...)
 		}
-		args = append(args, hideListeningSocketsArgs(append(hidden, "/tmp", "/dev", "/proc"), opened, bridgeSocket)...)
+		args = append(args, socketsLast...)
+		for _, dir := range private.assembled {
+			if !insideAny(dir, opened) {
+				args = append(args, "--remount-ro", dir)
+			}
+		}
 		// The provider binary lives outside the workspace; --ro-bind / / above
 		// already exposes it read-only. Helpers run in the same namespace.
 		args = append(args, "--", "/bin/sh", "-c", shellCmd)

@@ -29,11 +29,20 @@ func shortHome(t *testing.T) string {
 	return dir
 }
 
+// coverNewSockets is for the sockets that a test has just created.
+func coverNewSockets(t *testing.T) {
+	t.Helper()
+	age := newSocketAge
+	newSocketAge = 0
+	t.Cleanup(func() { newSocketAge = age })
+}
+
 // A mission must not reach what would let it leave the sandbox.
 func TestBwrapSandboxHidesSocketsCredentialsAndOtherAccounts(t *testing.T) {
 	if runtime.GOOS != "linux" || !SandboxAvailable(SandboxReadOnly) {
 		t.Skip("bwrap not available on this host")
 	}
+	coverNewSockets(t)
 	home := shortHome(t)
 	dataDir := filepath.Join(home, "d")
 	t.Setenv("NEXUS_REAL_HOME", home)

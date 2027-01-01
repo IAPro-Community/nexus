@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
 )
@@ -15,15 +17,18 @@ import (
 // and Docker would run any command outside) and a read-only credential can
 // still be read. Everything below is hidden from a sandboxed provider.
 
-// privateHomeEntries are folders and files of the real home that hold
-// credentials or personal data. Folders of the providers stay visible, without
-// their credentials, because profiles link to the histories kept there.
-var privateHomeEntries = []string{
+// privateHomeDirs are folders of the real home with credentials or personal
+// data. The folders of the providers stay visible, without the files below,
+// because profiles link to the histories kept there.
+var privateHomeDirs = []string{
 	".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".oci", ".pki",
 	".password-store", ".mozilla", ".mcp-auth", ".codex-accounts", ".caam",
 	".config", ".local/share/keyrings", ".local/share/containers",
 	".local/share/nexus", ".local/share/ai-cli", ".local/share/ai-manager",
 	".local/state/nexus", ".local/state/ai-cli", ".local/state/ai-manager",
+}
+
+var privateHomeFiles = []string{
 	".netrc", ".git-credentials", ".npmrc", ".yarnrc.yml", ".pypirc", ".pgpass",
 	".my.cnf", ".vault-token", ".Xauthority", ".terraformrc",
 	".cargo/credentials", ".cargo/credentials.toml", ".gem/credentials",
@@ -43,50 +48,68 @@ var volatileSystemDirs = []string{"/run", "/var/run", "/var/tmp"}
 // programs of NixOS and projects kept on removable disks.
 var reopenedSystemPaths = []string{"/run/current-system", "/run/media"}
 
-// hidePrivatePaths returns the bwrap arguments that hide the private paths and
-// the folders they cover. The arguments come before the mounts of the launch,
-// which reopen what it needs.
-func hidePrivatePaths(executables []string) (args, hidden []string, err error) {
+// privateView is what a sandboxed provider sees instead of the private paths.
+type privateView struct {
+	// args come before the mounts of the launch, which reopen what it needs.
+	args []string
+	// hidden are the folders shown empty.
+	hidden []string
+	// assembled are the folders shown without their credentials.
+	assembled []string
+	emptyDir  string
+}
+
+// hidePrivatePaths hides the private paths. inPlace covers the files where they
+// are instead of assembling their folders, which would take the write access
+// away from a workspace that contains them.
+func hidePrivatePaths(executables []string, inPlace bool) (*privateView, error) {
 	empty, err := emptyFile()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	hide := func(path string) {
-		resolved, err := filepath.EvalSymlinks(path)
-		if err != nil || resolved == "/" || insideAny(resolved, hidden) {
-			return
-		}
-		info, err := os.Stat(resolved)
-		if err != nil {
-			return
-		}
-		if info.IsDir() {
-			args = append(args, "--tmpfs", resolved)
-			hidden = append(hidden, resolved)
-		} else {
-			args = append(args, "--ro-bind", empty, resolved)
-		}
+	view := &privateView{emptyDir: filepath.Join(filepath.Dir(empty), "empty.d")}
+	if err := os.MkdirAll(view.emptyDir, 0o700); err != nil {
+		return nil, fmt.Errorf("hide private files: %w", err)
 	}
-	for _, dir := range volatileSystemDirs {
-		hide(dir)
-	}
+	var dirs, files []string
 	for _, resolver := range []func() (string, error){config.DataDir, config.StateDir, config.ConfigDir} {
 		if dir, err := resolver(); err == nil {
-			hide(dir)
+			dirs = append(dirs, dir)
 		}
 	}
-	if home := config.BaseHome(); filepath.IsAbs(home) {
-		for _, entry := range privateHomeEntries {
-			hide(filepath.Join(home, entry))
+	home := config.BaseHome()
+	if filepath.IsAbs(home) {
+		for _, entry := range privateHomeDirs {
+			dirs = append(dirs, filepath.Join(home, entry))
+		}
+		for _, entry := range privateHomeFiles {
+			files = append(files, filepath.Join(home, entry))
+		}
+	}
+	for _, dir := range append(append([]string{}, volatileSystemDirs...), dirs...) {
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil && resolved != "/" && !insideAny(resolved, view.hidden) {
+			view.hidden = append(view.hidden, resolved)
+		}
+	}
+	if !inPlace {
+		view.args, files, view.assembled = assembleFolders(home, files, view.hidden, empty)
+	}
+	// Inside the assembled folders, so after them.
+	for _, dir := range view.hidden {
+		view.args = append(view.args, "--tmpfs", dir)
+	}
+	for _, path := range files {
+		if resolved, err := filepath.EvalSymlinks(path); err == nil && !insideAny(resolved, view.hidden) {
+			view.args = append(view.args, "--ro-bind", empty, resolved)
 		}
 	}
 	for _, path := range reopenedSystemPaths {
-		args = append(args, "--ro-bind-try", path, path)
+		view.args = append(view.args, "--ro-bind-try", path, path)
 	}
 	for _, executable := range executables {
-		args = append(args, reopenExecutableArgs(executable, hidden)...)
+		view.args = append(view.args, reopenExecutableArgs(executable, view.hidden)...)
 	}
-	return args, hidden, nil
+	return view, nil
 }
 
 // emptyFile is what a hidden file looks like. /dev/null does not work: opening
@@ -108,13 +131,14 @@ func emptyFile() (string, error) {
 	return path, file.Close()
 }
 
-// reopenExecutableArgs exposes only the program itself when it, or a link that
-// leads to it, lives in a hidden folder.
+// reopenExecutableArgs exposes the program, and the installation it needs, when
+// it or a link that leads to it lives in a hidden folder.
 func reopenExecutableArgs(executable string, hidden []string) []string {
 	var args []string
 	for hops := 0; hops < 16 && filepath.IsAbs(executable); hops++ {
 		if insideAny(executable, hidden) {
-			args = append(args, "--ro-bind-try", executable, executable)
+			root := installRoot(executable, hidden)
+			args = append(args, "--ro-bind-try", root, root)
 		}
 		target, err := os.Readlink(executable)
 		if err != nil {
@@ -128,16 +152,24 @@ func reopenExecutableArgs(executable string, hidden []string) []string {
 	return args
 }
 
-// hideListeningSocketsArgs covers the sockets that other programs keep in
-// folders that stay visible. A profile home, for example, can hold the control
-// socket of a provider that runs without a sandbox. It comes after the mounts.
-func hideListeningSocketsArgs(hidden, opened []string, keep string) []string {
+// newSocketAge is how long a socket of a read-only folder must exist to be
+// covered. bwrap refuses to start when one disappears while it mounts, and the
+// sockets that come and go are new ones. A socket created there after the launch
+// is not covered either.
+var newSocketAge = time.Minute
+
+// socketCoverArgs covers the sockets that other programs keep in folders that
+// stay visible. A profile home, for example, can hold the control socket of a
+// provider that runs without a sandbox. The first covers come before every other
+// mount, so that little time passes, and the last after the folders of the
+// launch, which bring their own sockets.
+func (v *privateView) socketCoverArgs(opened []string, keep string) (first, last []string) {
 	file, err := os.Open("/proc/net/unix")
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	defer file.Close()
-	var args []string
+	hidden := append([]string{"/tmp", "/dev", "/proc"}, v.hidden...)
 	seen := map[string]bool{}
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
@@ -145,19 +177,50 @@ func hideListeningSocketsArgs(hidden, opened []string, keep string) []string {
 		if path == "" || path == keep || seen[path] {
 			continue
 		}
-		if insideAny(path, hidden) && !insideAny(path, opened) {
-			continue
-		}
 		seen[path] = true
+		folder := filepath.Dir(path)
 		// A folder reached through a link was already handled by its real path.
 		if resolved, err := filepath.EvalSymlinks(path); err != nil || resolved != path {
 			continue
 		}
-		if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSocket != 0 {
-			args = append(args, "--ro-bind", "/dev/null", path)
+		info, err := os.Lstat(path)
+		if err != nil || info.Mode()&os.ModeSocket == 0 {
+			continue
+		}
+		if insideAny(path, opened) {
+			last = append(last, "--ro-bind-try", throughFolder(folder, "/dev/null"), path)
+			continue
+		}
+		if insideAny(path, hidden) || slices.Contains(v.assembled, folder) || seen[folder] || time.Since(info.ModTime()) < newSocketAge {
+			continue
+		}
+		if folder != filepath.Dir(keep) && onlySockets(folder) {
+			seen[folder] = true
+			first = append(first, "--ro-bind-try", throughFolder(folder, v.emptyDir), folder)
+		} else {
+			first = append(first, "--ro-bind-try", throughFolder(folder, "/dev/null"), path)
 		}
 	}
-	return args
+	return first, last
+}
+
+// throughFolder names target by a route that only exists while folder does, so
+// that bwrap skips the mount when the folder is gone.
+func throughFolder(folder, target string) string {
+	return folder + strings.Repeat("/..", strings.Count(folder, "/")) + target
+}
+
+func onlySockets(folder string) bool {
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.Type()&os.ModeSocket == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // listeningSocketPath reads one line of /proc/net/unix: address, references,
