@@ -92,7 +92,7 @@ jobs:
           node --test scripts/verify-agent-workspace-v1.test.mjs scripts/tests/agent-workspace-doc-sync.test.mjs
           node scripts/verify-agent-workspace-v1.mjs
       - name: Verify beta bump/rollback contract
-        run: node --test scripts/release-version.test.mjs
+        run: node --test scripts/release-version.test.mjs web/scripts/e2e-cleanup.test.mjs
       - name: Verify workspace acceptance evidence contract
         run: node --test scripts/workspace-acceptance-e2e.test.mjs
       - name: Verify frontend formatting

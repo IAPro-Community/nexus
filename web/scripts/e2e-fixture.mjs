@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, webkit } from 'playwright';
 import { ensureNexusBinary, fixtureFeatureEnvironment, nexusBinaryPath } from './e2e-platform.mjs';
 import { terminateProcess as baseTerminateProcess } from './process-termination.mjs';
+import { cleanupIsolatedHosts as cleanupHosts } from './e2e-cleanup.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,17 +26,7 @@ export function registerServerCleanup(proc, cleanupFn) {
 }
 
 export function cleanupIsolatedHosts(env, binary = binPath) {
-  if (!env) return;
-  try {
-    spawnSync(binary, ['control', 'cleanup'], {
-      cwd: repoRoot,
-      env,
-      timeout: 4000,
-      stdio: 'ignore',
-    });
-  } catch (_) {
-    /* best-effort isolated host cleanup */
-  }
+  cleanupHosts(env, binary, repoRoot);
 }
 
 export function terminateProcessOnExit(proc) {

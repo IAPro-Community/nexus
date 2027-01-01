@@ -14,7 +14,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { ensureNexusBinary, fixtureFeatureEnvironment, nexusBinaryPath } from './e2e-platform.mjs';
-import { terminateProcess, terminateProcessOnExit } from './e2e-fixture.mjs';
+import {
+  cleanupIsolatedHosts,
+  registerServerCleanup,
+  terminateProcess,
+  terminateProcessOnExit,
+} from './e2e-fixture.mjs';
 import { dumpWorkspaceStateInPage } from './workspace-state.mjs';
 
 const webDir = path.resolve(import.meta.dirname, '..');
@@ -87,6 +92,7 @@ const server = spawn(binPath, ['web', '--port', '0', '--listen', '127.0.0.1', '-
   stdio: ['ignore', 'pipe', 'pipe'],
   env: serverEnv,
 });
+registerServerCleanup(server, () => cleanupIsolatedHosts(serverEnv, binPath));
 let output = '';
 const backendStages = () =>
   output
@@ -1002,7 +1008,9 @@ try {
   }
   await capture('VIS-001', 'workspace-overview.png', 'web/workspace');
   const directButton = page
-    .locator('button:visible', { hasText: /abrir ia no terminal|open ai in the terminal|nova sessão ia|new ai session/i })
+    .locator('button:visible', {
+      hasText: /abrir ia no terminal|open ai in the terminal|nova sessão ia|new ai session/i,
+    })
     .first();
   if (!(await directButton.count())) {
     const headerButtons = await page.evaluate(() =>
