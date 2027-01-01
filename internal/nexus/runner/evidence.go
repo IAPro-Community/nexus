@@ -65,6 +65,14 @@ func gitText(ctx context.Context, workspace string, args ...string) string {
 }
 
 func mutationPaths(ctx context.Context, workspace string) []string {
+	paths, _ := readMutationPaths(ctx, workspace)
+	return paths
+}
+
+// readMutationPaths also reports that Git could not answer, for callers that
+// must not take an unread workspace for an unchanged one.
+func readMutationPaths(ctx context.Context, workspace string) ([]string, error) {
+	var failure error
 	commands := [][]string{
 		{"-C", workspace, "diff", "--name-only", "-z"},
 		{"-C", workspace, "diff", "--cached", "--name-only", "-z"},
@@ -74,6 +82,7 @@ func mutationPaths(ctx context.Context, workspace string) []string {
 	for _, args := range commands {
 		out, err := executil.GitCommandContext(ctx, "git", args...).Output()
 		if err != nil {
+			failure = errors.Join(failure, err)
 			continue
 		}
 		for _, raw := range bytes.Split(out, []byte{0}) {
@@ -88,7 +97,7 @@ func mutationPaths(ctx context.Context, workspace string) []string {
 		out = append(out, name)
 	}
 	sort.Strings(out)
-	return out
+	return out, failure
 }
 
 func workspaceMutationSnapshot(ctx context.Context, workspace string) map[string]string {
@@ -284,9 +293,7 @@ func (r *MissionRunner) ensureContextCapsule(ctx context.Context, run *MissionRu
 	if pkg.ContextCapsule != nil && !pkg.ContextRefreshRequired {
 		return nil
 	}
-	if pkg.ContextRefreshRequired {
-		pkg.ContextCapsule = nil
-	}
+	previous := pkg.ContextCapsule
 	evidence, err := evidenceRepository(r.repo)
 	if err != nil {
 		return err
@@ -294,6 +301,11 @@ func (r *MissionRunner) ensureContextCapsule(ctx context.Context, run *MissionRu
 	branch := gitText(ctx, pkg.Workspace, "branch", "--show-current")
 	head := gitText(ctx, pkg.Workspace, "rev-parse", "HEAD")
 	baseline := workspaceMutationSnapshot(ctx, pkg.Workspace)
+	if previous != nil && previous.Head != "" {
+		// The step continues in the same folder: what an interrupted attempt left
+		// there is part of this step, not of the starting point.
+		head, baseline = previous.Head, previous.BaselineWorkspaceSnapshot
+	}
 	skillIDs := append([]string(nil), pkg.SkillIDs...)
 	if len(skillIDs) == 0 {
 		skillIDs = append(skillIDs, pkg.MaestroSkills...)

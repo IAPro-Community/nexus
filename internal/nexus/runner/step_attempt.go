@@ -37,7 +37,8 @@ func noChangesOptions(packageID string) []InterventionOption {
 
 // implementedNothing reports an implementation step that left its workspace as
 // it found it. Passing checks prove nothing then: they already passed before.
-// Without an observed starting point it answers false, as nothing is known.
+// Without an observed starting point, or when Git cannot be read, it answers
+// false, as nothing is known.
 func implementedNothing(ctx context.Context, pkg *PackageRun) bool {
 	if pkg.NoChangesAccepted || pkg.ContextCapsule == nil || strings.TrimSpace(pkg.ContextCapsule.Head) == "" {
 		return false
@@ -49,7 +50,14 @@ func implementedNothing(ctx context.Context, pkg *PackageRun) bool {
 	if head == "" || head != pkg.ContextCapsule.Head {
 		return false
 	}
-	return len(changedSinceSnapshot(pkg.ContextCapsule.BaselineWorkspaceSnapshot, workspaceMutationSnapshot(ctx, pkg.Workspace))) == 0
+	if _, err := readMutationPaths(ctx, pkg.Workspace); err != nil {
+		return false
+	}
+	after := workspaceMutationSnapshot(ctx, pkg.Workspace)
+	if ctx.Err() != nil {
+		return false
+	}
+	return len(changedSinceSnapshot(pkg.ContextCapsule.BaselineWorkspaceSnapshot, after)) == 0
 }
 
 // mustImplement is true for steps whose purpose is to change files. Plans made by
@@ -73,6 +81,7 @@ func redoStep(pkg *PackageRun) error {
 	}
 	resetDispatch(pkg)
 	pkg.ReplayProhibited = false
+	pkg.NoChangesAccepted = false
 	pkg.PromptVersionID = ""
 	pkg.CompiledPrompt = ""
 	pkg.ContextRefreshRequired = true

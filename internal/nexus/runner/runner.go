@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -547,6 +548,10 @@ func (r *MissionRunner) ExecuteNextStep(ctx context.Context, runID string) (*Mis
 		}
 		if allocation.AgentID == "" || allocation.Workspace == "" {
 			return r.packageFailureFrom(ctx, run, pkg, StateAllocating, fmt.Errorf("allocator returned incomplete assignment"))
+		}
+		if pkg.ContextRefreshRequired && filepath.Clean(pkg.Workspace) != filepath.Clean(allocation.Workspace) {
+			// The starting point of the previous attempt belongs to another folder.
+			pkg.ContextCapsule = nil
 		}
 		pkg.AssignedAgent, pkg.AssignedAgentKind, pkg.Workspace = allocation.AgentID, allocation.Kind, allocation.Workspace
 		pkg.State = StateCompiling

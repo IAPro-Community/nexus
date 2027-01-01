@@ -94,7 +94,7 @@ func (e *nexusPackageExecutor) IntegrateDelivery(ctx context.Context, run *runne
 		}
 	}
 
-	if len(applied) == 0 {
+	if len(applied) == 0 && !acceptedWithoutChanges(run) {
 		return runner.DeliveryIntegrationEvidence{}, fmt.Errorf("no verified package delivery could be materialized")
 	}
 	files := sortedMapKeys(changed)
@@ -108,6 +108,27 @@ func (e *nexusPackageExecutor) IntegrateDelivery(ctx context.Context, run *runne
 		ChangedFiles: files,
 		IntegratedAt: time.Now().UTC(),
 	}, nil
+}
+
+// acceptedWithoutChanges is true when the person confirmed that a step had
+// nothing to change, so an empty delivery is the expected result.
+func acceptedWithoutChanges(run *runner.MissionRun) bool {
+	for _, pkg := range run.PackageRuns {
+		if pkg.NoChangesAccepted {
+			return true
+		}
+	}
+	return false
+}
+
+// stepWorkspaceIsNew is true when the step has not worked in this folder yet: on
+// its first attempt, and when another Agent takes over in a folder of its own,
+// which must also receive what the previous steps delivered.
+func stepWorkspaceIsNew(pkg *runner.PackageRun, workspace string) bool {
+	if pkg.ContextCapsule == nil {
+		return true
+	}
+	return pkg.Workspace != "" && filepath.Clean(pkg.Workspace) != filepath.Clean(workspace)
 }
 
 // prepareAutonomousPackageWorkspace proves a package worktree starts from the
