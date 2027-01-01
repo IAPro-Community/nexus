@@ -23,6 +23,7 @@ import {
 import { ProtocolScrubber, decodeTerminalSocketEnvelope } from '../nexus/terminalProtocol';
 import { refreshTerminalAfterActivation, streamTerminalOutput } from '../nexus/terminalOutput';
 import { createTerminalFitController } from '../nexus/terminalFitController';
+import { mayTakeFocus } from '../nexus/terminalFocus';
 import { observeTerminalPaneResize } from './terminalPaneResize';
 import { applyTerminalPaneLease } from './terminalPaneLease';
 import {
@@ -449,7 +450,9 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
           setPromotionPrompt('');
         }
         if (nextRole === 'CONTROL' && (!panel || panel.dataset.active === 'true')) {
-          window.requestAnimationFrame(() => term.focus());
+          window.requestAnimationFrame(() => {
+            if (mayTakeFocus(containerRef.current)) term.focus();
+          });
         }
       } else if (msg.type === 'promotion') {
         const promotionRole = String(msg.role || '').toUpperCase();

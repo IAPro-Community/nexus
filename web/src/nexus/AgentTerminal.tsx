@@ -17,6 +17,7 @@ import {
 import { Terminal } from 'xterm';
 import { createTerminalBundle } from './terminalFactory';
 import { createTerminalFitController } from './terminalFitController';
+import { mayTakeFocus } from './terminalFocus';
 import { FitAddon } from 'xterm-addon-fit';
 import { nexus } from './api';
 import { getDesktopAuthToken, getDesktopWebSocketBaseUrl } from '../api';
@@ -715,6 +716,7 @@ export const AgentTerminal: React.FC<{
         term.options.disableStdin = true;
         lastFailureCode = '';
         setDiagnosticCode('');
+        const isReconnect = openedOnce;
         if (openedOnce) {
           // A reattach replays historical ANSI commands. Applying them over
           // the existing framebuffer is not idempotent. Queue RIS first so
@@ -738,7 +740,13 @@ export const AgentTerminal: React.FC<{
           fitAndResize(true);
           refreshVisibleTerminal();
           if (disposed) return;
-          if (!panel || panel.dataset.active === 'true') term.focus();
+          // The first connection follows a click; a reconnection does not.
+          if (
+            (!panel || panel.dataset.active === 'true') &&
+            (!isReconnect || mayTakeFocus(container))
+          ) {
+            term.focus();
+          }
           scheduleRedrawPulse();
         });
       };
@@ -838,7 +846,9 @@ export const AgentTerminal: React.FC<{
                   : tRef.current('terminal.readOnlyNotice'),
           );
           if (next === 'CONTROL' && (!panel || panel.dataset.active === 'true')) {
-            window.requestAnimationFrame(() => term.focus());
+            window.requestAnimationFrame(() => {
+              if (mayTakeFocus(container)) term.focus();
+            });
           }
           maybeSendInitialPrompt();
         } else if (payload.type === 'runtime_changed') {
