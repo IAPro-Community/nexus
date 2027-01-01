@@ -1,4 +1,5 @@
 .wrap {
+  position: relative;
   gap: var(--nx-space-1);
   display: inline-flex;
   align-items: center;
@@ -16,6 +17,7 @@
   border-radius: var(--nx-radius-sm);
   background: var(--nx-surface-2);
   color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-sm);
   cursor: pointer;
 }
 
@@ -35,7 +37,8 @@
   cursor: not-allowed;
 }
 
-.button[data-state='recording'] {
+.button[data-state='recording'],
+.button[data-state='paused'] {
   border-color: var(--nx-danger);
   color: var(--nx-danger);
   background: color-mix(in srgb, var(--nx-danger) 12%, var(--nx-surface-2));
@@ -43,6 +46,33 @@
 
 .button[data-state='error'] {
   border-color: var(--nx-warning);
+}
+
+.time {
+  min-width: 4ch;
+  color: var(--nx-danger);
+  font-size: var(--nx-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.time[data-paused] {
+  color: var(--nx-text-soft);
+}
+
+// Floats over the button so a long reason never squeezes the field beside it.
+.failure {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: calc(100% + var(--nx-space-1));
+  width: max-content;
+  max-width: min(32ch, 70vw);
+  padding: var(--nx-space-1) var(--nx-space-2);
+  border: 1px solid var(--nx-warning);
+  border-radius: var(--nx-radius-sm);
+  background: var(--nx-surface-2);
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-xs);
 }
 
 .spin {

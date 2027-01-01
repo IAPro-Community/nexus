@@ -121,7 +121,8 @@ export const en = {
       title: 'Voice',
       privacy: 'Audio is only sent after you press the microphone.',
       enable: 'Use voice features',
-      enableHint: 'When off, no audio leaves this computer.',
+      enableHint:
+        'When on, text fields get a dictation button. When off, no audio leaves this computer.',
       terminal: 'Dictate in the terminal',
       terminalHint: 'Types the text without pressing Enter.',
       control: 'Control Nexus by voice',
@@ -2011,6 +2012,9 @@ export const en = {
     composerPlanBody:
       'Read goal, criteria and decisions on one page, and switch to the conversation whenever you want.',
     composerPlanTitle: 'The Composer plan is now a document',
+    dictationTitle: 'Dictation in text fields',
+    dictationBody:
+      'With voice turned on in Settings, the chat, Composer, clarifications, Review and task preparation get a microphone. The text goes into the field for you to review; nothing is sent by itself.',
     chatSearchTitle: 'Search inside conversations',
     chatSearchBody:
       'Chat search now also finds words written in the messages and shows the passage.',
@@ -2259,6 +2263,9 @@ export const en = {
     chatComposerTitle: 'Write your first question',
     chatComposerBody:
       'Each conversation gets a name and keeps its own progress, agent, account, model and mode. Before you send, see which account will run it.',
+    chatDictationTitle: 'Dictate the message',
+    chatDictationBody:
+      'The microphone next to Send records, can pause and can try again with the same audio. It needs a configured voice provider.',
     chatSearchTitle: 'Search the conversations',
     chatSearchBody: 'Type a word: the list shows titles and messages that contain it.',
     chatTeamProposalTitle: 'Invite a team through the chat',
@@ -5039,6 +5046,20 @@ export const en = {
     hideEditor: 'Return to direct typing',
     suggestions: 'Draft suggestions',
     voiceCapture: {
+      dictate: 'Dictate',
+      dismiss: 'Close the notice',
+      field: 'Dictate into this field',
+      paused: 'Recording paused.',
+      pause: 'Pause recording',
+      resume: 'Resume recording',
+      retry: 'Try again with the same audio',
+      discard: 'Discard the audio',
+      offline: 'The computer cannot be reached. The audio is still here: try again.',
+      errorKey: 'The voice provider rejected the key. Check it in the voice options.',
+      errorLimit: 'The voice provider reached its usage limit. Try again later.',
+      errorUnavailable: 'The voice provider did not answer. Try again.',
+      errorMisconfigured: 'The voice provider has no key or account configured.',
+      errorAudio: 'The voice provider rejected the audio. Record a shorter passage.',
       terminal: 'Dictate in the terminal',
       nexus: 'Control Nexus by voice',
       voice: 'Voice',

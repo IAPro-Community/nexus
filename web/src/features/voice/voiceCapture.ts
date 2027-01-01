@@ -17,6 +17,9 @@ export type VoiceRecording = {
 export type VoiceCaptureSession = {
   stop: () => Promise<VoiceRecording>;
   cancel: () => void;
+  /** Only where the recorder can: the computer's own capture cannot. */
+  pause?: () => void;
+  resume?: () => void;
 };
 
 export const chooseVoiceMimeType = (
@@ -137,6 +140,8 @@ const startWebVoiceCapture = async ({
 
   const chunks: Blob[] = [];
   const startedAt = performance.now();
+  let pausedAt = 0;
+  let pausedMs = 0;
   let settled = false;
   let stopPromise: Promise<VoiceRecording> | undefined;
   let resolveStop: ((recording: VoiceRecording) => void) | undefined;
@@ -172,7 +177,7 @@ const startWebVoiceCapture = async ({
       resolveStop({
         blob: new Blob(chunks, { type: mimeType }),
         mimeType,
-        durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+        durationMs: Math.max(1, Math.round((pausedAt || performance.now()) - startedAt - pausedMs)),
       });
     },
     { once: true },
@@ -210,7 +215,19 @@ const startWebVoiceCapture = async ({
       // Tracks have already been released.
     }
   };
-  return { stop, cancel };
+  if (typeof recorder.pause !== 'function') return { stop, cancel };
+  const pause = () => {
+    if (settled || stopPromise || recorder.state !== 'recording') return;
+    recorder.pause();
+    pausedAt = performance.now();
+  };
+  const resume = () => {
+    if (settled || stopPromise || recorder.state !== 'paused') return;
+    recorder.resume();
+    pausedMs += performance.now() - pausedAt;
+    pausedAt = 0;
+  };
+  return { stop, cancel, pause, resume };
 };
 
 export async function startVoiceCapture(

@@ -122,7 +122,8 @@ export const ptBR = {
       title: 'Voz',
       privacy: 'O áudio só é enviado depois que você toca no microfone.',
       enable: 'Usar recursos de voz',
-      enableHint: 'Desligado, nenhum áudio sai deste computador.',
+      enableHint:
+        'Ligado, os campos de texto ganham o botão de ditado. Desligado, nenhum áudio sai deste computador.',
       terminal: 'Ditar no terminal',
       terminalHint: 'Escreve o texto sem apertar Enter.',
       control: 'Comandar o Nexus por voz',
@@ -2024,6 +2025,9 @@ export const ptBR = {
     composerPlanBody:
       'Leia objetivo, critérios e decisões em uma página só, e troque para a conversa quando quiser.',
     composerPlanTitle: 'O plano do Composer virou um documento',
+    dictationTitle: 'Ditado nos campos de texto',
+    dictationBody:
+      'Com a voz ligada em Configurações, o chat, o Composer, os esclarecimentos, a Revisão e o preparo de tarefa ganham um microfone. O texto entra no campo para você revisar; nada é enviado sozinho.',
     chatSearchTitle: 'Busque dentro das conversas',
     chatSearchBody:
       'A busca do chat agora também encontra palavras escritas nas mensagens e mostra o trecho.',
@@ -2276,6 +2280,9 @@ export const ptBR = {
     chatComposerTitle: 'Escreva a primeira pergunta',
     chatComposerBody:
       'Cada conversa ganha nome e guarda o próprio andamento, agente, conta, modelo e modo. Antes de enviar, veja a conta que vai executar.',
+    chatDictationTitle: 'Ditar a mensagem',
+    chatDictationBody:
+      'O microfone ao lado de Enviar grava, permite pausar e tentar de novo com o mesmo áudio. Precisa de um provedor de voz configurado.',
     chatSearchTitle: 'Busca nas conversas',
     chatSearchBody: 'Digite uma palavra: a lista mostra títulos e mensagens que a contêm.',
     chatTeamProposalTitle: 'Convide uma equipe pelo chat',
@@ -5084,6 +5091,20 @@ export const ptBR = {
     hideEditor: 'Voltar à digitação direta',
     suggestions: 'Sugestões para o rascunho',
     voiceCapture: {
+      dictate: 'Ditar',
+      dismiss: 'Fechar o aviso',
+      field: 'Ditar neste campo',
+      paused: 'Gravação pausada.',
+      pause: 'Pausar gravação',
+      resume: 'Continuar gravação',
+      retry: 'Tentar de novo com o mesmo áudio',
+      discard: 'Descartar o áudio',
+      offline: 'Sem conexão com o computador. O áudio continua aqui: tente de novo.',
+      errorKey: 'O provedor de voz recusou a chave. Confira a chave nas opções de voz.',
+      errorLimit: 'O provedor de voz atingiu o limite de uso. Tente mais tarde.',
+      errorUnavailable: 'O provedor de voz não respondeu. Tente de novo.',
+      errorMisconfigured: 'O provedor de voz está sem chave ou conta configurada.',
+      errorAudio: 'O provedor de voz recusou o áudio. Grave um trecho mais curto.',
       terminal: 'Ditar no terminal',
       nexus: 'Controlar o Nexus por voz',
       voice: 'Voz',

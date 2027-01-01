@@ -6,6 +6,7 @@ import { nexus, type WorkspaceChatSession, type WorkspaceChatTurn } from '../../
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
 import { useSessionRole } from '../../shared/useSessionRole';
 import { ConversationSurface, useNexusConversationRuntime } from '../conversation';
+import { ChatDictation } from './ChatDictation';
 import { ChatControlsBar, type ChatAccountOption } from './ChatControlsBar';
 import { ChatProjectChoice } from './ChatProjectChoice';
 import { ChatRunStatus } from './ChatRunStatus';
@@ -322,6 +323,7 @@ export const ChatThread: React.FC<{
           </>
         }
         emptyLabel={loading || loadError ? ' ' : t('workspaceChat.composerEmpty')}
+        composerTrailing={<ChatDictation runtime={runtime} disabled={leaving} />}
         composerLeading={
           <ChatControlsBar
             providers={providers}

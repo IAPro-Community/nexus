@@ -1,44 +1,17 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { LoaderCircle, Mic, Square, X } from 'lucide-react';
+import React from 'react';
+import { LoaderCircle, Mic, Pause, Play, RotateCcw, Square, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useOptionalFeatures } from '../../app/composerFlowFlag';
-import { nexus } from '../../nexus/api';
-import {
-  extensionForVoiceMime,
-  isVoicePermissionDenied,
-  startVoiceCapture,
-  supportsVoiceCapture,
-  type VoiceCaptureSession,
-} from './voiceCapture';
-import type { VoiceSettingsView, VoiceTranscribeResult } from './voiceModel';
+import { useVoiceCapture } from './useVoiceCapture';
+import { supportsVoiceCapture } from './voiceCapture';
+import type { VoiceTranscribeResult } from './voiceModel';
 import styles from './VoiceCaptureButton.module.scss';
 
-let cachedSettings: VoiceSettingsView | null = null;
-let settingsPromise: Promise<VoiceSettingsView> | null = null;
-
-function loadSettings() {
-  if (cachedSettings) return Promise.resolve(cachedSettings);
-  if (settingsPromise) return settingsPromise;
-  const request = nexus
-    .getVoiceSettings()
-    .then((settings) => {
-      if (settingsPromise === request) cachedSettings = settings;
-      return settings;
-    })
-    .finally(() => {
-      if (settingsPromise === request) settingsPromise = null;
-    });
-  settingsPromise = request;
-  return request;
-}
-
-export const invalidateVoiceSettingsCache = () => {
-  cachedSettings = null;
-  settingsPromise = null;
-};
+export { invalidateVoiceSettingsCache } from './voiceSettingsCache';
 
 type VoiceCaptureButtonProps = {
-  context: 'terminal' | 'nexus';
+  /** Where the text goes: 'field' is a text box the person reviews before sending. */
+  context: 'terminal' | 'nexus' | 'field';
   sessionKey?: string;
   disabled?: boolean;
   showLabel?: boolean;
@@ -47,13 +20,12 @@ type VoiceCaptureButtonProps = {
   onTranscript: (text: string, result: VoiceTranscribeResult) => void | Promise<void>;
 };
 
-type Attempt = {
-  controller: AbortController;
-  capture?: VoiceCaptureSession;
-  timer?: number;
-  finishing?: boolean;
+const LABELS = { terminal: 'terminal', nexus: 'nexus', field: 'field' } as const;
+
+const clock = (ms: number) => {
+  const seconds = Math.floor(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
-type Phase = 'idle' | 'requesting' | 'recording' | 'transcribing' | 'error';
 
 const EnabledVoiceCaptureButton: React.FC<VoiceCaptureButtonProps> = ({
   context,
@@ -65,114 +37,13 @@ const EnabledVoiceCaptureButton: React.FC<VoiceCaptureButtonProps> = ({
   onTranscript,
 }) => {
   const { t } = useTranslation();
-  const [settings, setSettings] = useState<VoiceSettingsView | null>(cachedSettings);
-  const [state, setState] = useState<Phase>('idle');
-  const [detail, setDetail] = useState('');
-  const active = useRef<Attempt | null>(null);
-  const callbacks = useRef({ onFeedback, onTranscript });
-  useLayoutEffect(() => {
-    callbacks.current = { onFeedback, onTranscript };
-  }, [onFeedback, onTranscript]);
-
-  const report = useCallback((phase: Phase, message: string) => {
-    setState(phase);
-    setDetail(message);
-    callbacks.current.onFeedback?.(message);
-  }, []);
-
-  const discard = useCallback(() => {
-    const job = active.current;
-    active.current = null;
-    if (!job) return;
-    window.clearTimeout(job.timer);
-    job.controller.abort();
-    job.capture?.cancel();
-  }, []);
-
-  useLayoutEffect(() => {
-    setState('idle');
-    setDetail('');
-    const reset = () => {
-      discard();
-      report('idle', '');
-    };
-    window.addEventListener('pagehide', reset);
-    return () => {
-      window.removeEventListener('pagehide', reset);
-      discard();
-      callbacks.current.onFeedback?.('');
-    };
-  }, [context, sessionKey, disabled, discard, report]);
-
-  useEffect(() => {
-    let version = 0;
-    const refresh = () => {
-      const current = ++version;
-      void loadSettings()
-        .then((next) => {
-          if (current === version) setSettings(next);
-        })
-        .catch(() => {
-          if (current === version) report('error', t('mobile.voiceCapture.settingsFailed'));
-        });
-    };
-    const changed = () => {
-      discard();
-      report('idle', '');
-      setSettings(null);
-      if (cachedSettings) invalidateVoiceSettingsCache();
-      refresh();
-    };
-    refresh();
-    window.addEventListener('nexus:voice-settings', changed);
-    return () => {
-      version++;
-      window.removeEventListener('nexus:voice-settings', changed);
-    };
-  }, [discard, report, t]);
-
-  const finish = async (job: Attempt) => {
-    if (job !== active.current || !job.capture || job.finishing) return;
-    job.finishing = true;
-    window.clearTimeout(job.timer);
-    report('transcribing', t('mobile.voiceCapture.transcribing'));
-    let failure = t('mobile.voiceCapture.captureFailed');
-    try {
-      const recording = await job.capture.stop();
-      if (active.current !== job) return;
-      if (!recording.blob.size) {
-        report('error', t('mobile.voiceCapture.empty'));
-        return;
-      }
-      const form = new FormData();
-      form.append(
-        'audio',
-        recording.blob,
-        `nexus-voice.${extensionForVoiceMime(recording.mimeType)}`,
-      );
-      form.append('duration_ms', String(recording.durationMs));
-      if (settings?.language) form.append('language', settings.language);
-      failure = t('mobile.voiceCapture.failed');
-      const result = await nexus.transcribeVoice(form, job.controller.signal);
-      if (active.current !== job) return;
-      const text = result.text?.trim();
-      if (!text) {
-        report('error', t('mobile.voiceCapture.noText'));
-        return;
-      }
-      failure = t('mobile.voiceCapture.deliveryFailed');
-      await callbacks.current.onTranscript(text, result);
-      if (active.current === job) report('idle', t('mobile.voiceCapture.done'));
-    } catch {
-      if (active.current === job) report('error', failure);
-    } finally {
-      if (active.current === job) active.current = null;
-    }
-  };
+  const voice = useVoiceCapture({ context, sessionKey, disabled, onFeedback, onTranscript });
+  const { settings, state, detail } = voice;
 
   if (
     !settings?.enabled ||
-    !(context === 'terminal' ? settings.terminal_enabled : settings.nexus_control_enabled)
+    (context === 'terminal' && !settings.terminal_enabled) ||
+    (context === 'nexus' && !settings.nexus_control_enabled)
   )
     return null;
   const unavailable = !supportsVoiceCapture()
@@ -181,63 +52,26 @@ const EnabledVoiceCaptureButton: React.FC<VoiceCaptureButtonProps> = ({
       ? t('mobile.voiceCapture.provider')
       : '';
 
-  const start = async () => {
-    if (disabled || active.current) return;
-    if (unavailable) return report('error', unavailable);
-    const job: Attempt = { controller: new AbortController() };
-    active.current = job;
-    report('requesting', t('mobile.voiceCapture.request'));
-    const fail = (error?: unknown) => {
-      if (active.current !== job) return;
-      discard();
-      report(
-        'error',
-        isVoicePermissionDenied(error)
-          ? t('mobile.voiceCapture.permission')
-          : t('mobile.voiceCapture.captureFailed'),
-      );
-    };
-    try {
-      const capture = await startVoiceCapture({ signal: job.controller.signal, onError: fail });
-      if (active.current !== job) {
-        capture.cancel();
-        return;
-      }
-      job.capture = capture;
-      report('recording', t('mobile.voiceCapture.recording'));
-      job.timer = window.setTimeout(
-        () => void finish(job),
-        Math.max(5, settings.max_capture_seconds || 60) * 1000,
-      );
-    } catch (error) {
-      fail(error);
-    }
-  };
-
-  const recording = state === 'recording';
+  const capturing = state === 'recording' || state === 'paused';
   const busy = state === 'transcribing' || state === 'requesting';
-  const cancellable = recording || busy;
-  const cancel = () => {
-    discard();
-    report('idle', t('mobile.voiceCapture.cancelled'));
-  };
-  const cancelLabel =
-    state === 'transcribing' ? t('mobile.cancelTranscription') : t('mobile.voiceCapture.cancel');
-  const label = recording
+  const cancellable = capturing || busy;
+  const label = capturing
     ? t('mobile.voiceCapture.stop')
     : busy
       ? detail
-      : unavailable ||
-        (context === 'terminal'
-          ? t('mobile.voiceCapture.terminal')
-          : t('mobile.voiceCapture.nexus'));
+      : unavailable || t(`mobile.voiceCapture.${LABELS[context]}`);
+  const control = (name: string, action: () => void, icon: React.ReactNode) => (
+    <button type="button" className={styles.button} title={name} aria-label={name} onClick={action}>
+      {icon}
+    </button>
+  );
   return (
     <span
       className={`${styles.wrap} ${className}`}
       onKeyDown={(event) => {
         if (cancellable && event.key === 'Escape') {
           event.stopPropagation();
-          cancel();
+          voice.cancel();
         }
       }}
     >
@@ -247,43 +81,61 @@ const EnabledVoiceCaptureButton: React.FC<VoiceCaptureButtonProps> = ({
         data-state={state}
         aria-label={label}
         title={detail || label}
-        aria-pressed={recording}
+        aria-pressed={capturing}
         disabled={disabled || busy}
-        onClick={() => {
-          if (recording && active.current) void finish(active.current);
-          else void start();
-        }}
+        onClick={() => void (capturing ? voice.finish() : voice.start(unavailable))}
       >
         {busy ? (
           <LoaderCircle size={14} className={styles.spin} />
-        ) : recording ? (
+        ) : capturing ? (
           <Square size={12} />
         ) : (
           <Mic size={14} />
         )}
         {showLabel && (
           <span>
-            {recording
+            {capturing
               ? t('mobile.voiceCapture.stopShort')
               : busy
                 ? detail
-                : t('mobile.voiceCapture.voice')}
+                : t(`mobile.voiceCapture.${context === 'field' ? 'dictate' : 'voice'}`)}
           </span>
         )}
       </button>
-      {cancellable && (
-        <button
-          type="button"
-          className={styles.button}
-          title={cancelLabel}
-          aria-label={cancelLabel}
-          onClick={cancel}
-        >
-          <X size={14} aria-hidden="true" />
-        </button>
+      {capturing && (
+        <span className={styles.time} data-paused={state === 'paused' || undefined}>
+          {clock(voice.elapsedMs)}
+        </span>
       )}
+      {capturing &&
+        voice.canPause &&
+        (state === 'paused'
+          ? control(t('mobile.voiceCapture.resume'), voice.togglePause, <Play size={14} />)
+          : control(t('mobile.voiceCapture.pause'), voice.togglePause, <Pause size={14} />))}
+      {voice.canRetry &&
+        control(t('mobile.voiceCapture.retry'), () => void voice.retry(), <RotateCcw size={14} />)}
+      {cancellable &&
+        control(
+          state === 'transcribing'
+            ? t('mobile.cancelTranscription')
+            : t('mobile.voiceCapture.cancel'),
+          voice.cancel,
+          <X size={14} />,
+        )}
+      {voice.canRetry &&
+        !cancellable &&
+        control(t('mobile.voiceCapture.discard'), voice.cancel, <X size={14} />)}
+      {!onFeedback &&
+        !voice.canRetry &&
+        state === 'error' &&
+        control(t('mobile.voiceCapture.dismiss'), voice.dismiss, <X size={14} />)}
+      {/* Without someone else showing it, a failure has to be readable here. */}
       {!onFeedback && (
-        <span className={styles.srStatus} role="status" aria-live="polite">
+        <span
+          className={state === 'error' ? styles.failure : styles.srStatus}
+          role="status"
+          aria-live="polite"
+        >
           {detail}
         </span>
       )}

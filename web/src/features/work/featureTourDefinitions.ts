@@ -537,6 +537,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       title: 'tour.chatSearchTitle',
       body: 'tour.chatSearchBody',
     },
+    {
+      id: 'dictation',
+      target: '[data-tour="chat-composer"]',
+      title: 'tour.chatDictationTitle',
+      body: 'tour.chatDictationBody',
+    },
   ],
 };
 

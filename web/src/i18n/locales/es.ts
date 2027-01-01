@@ -123,7 +123,8 @@ export const es = {
       title: 'Voz',
       privacy: 'El audio solo se envía después de tocar el micrófono.',
       enable: 'Usar funciones de voz',
-      enableHint: 'Desactivado, ningún audio sale de este equipo.',
+      enableHint:
+        'Activado, los campos de texto tienen un botón de dictado. Desactivado, ningún audio sale de este equipo.',
       terminal: 'Dictar en la terminal',
       terminalHint: 'Escribe el texto sin pulsar Enter.',
       control: 'Controlar Nexus por voz',
@@ -2031,6 +2032,9 @@ export const es = {
     composerPlanBody:
       'Lee objetivo, criterios y decisiones en una sola página y cambia a la conversación cuando quieras.',
     composerPlanTitle: 'El plan de Composer ahora es un documento',
+    dictationTitle: 'Dictado en los campos de texto',
+    dictationBody:
+      'Con la voz activada en Configuración, el chat, Composer, las aclaraciones, Revisión y la preparación de tareas tienen un micrófono. El texto entra en el campo para que usted lo revise; nada se envía solo.',
     chatSearchTitle: 'Busque dentro de las conversaciones',
     chatSearchBody:
       'La búsqueda del chat ahora también encuentra palabras escritas en los mensajes y muestra el fragmento.',
@@ -2282,6 +2286,9 @@ export const es = {
     chatComposerTitle: 'Escribe tu primera pregunta',
     chatComposerBody:
       'Cada conversación recibe un nombre y guarda su propio avance, agente, cuenta, modelo y modo. Antes de enviar, mira qué cuenta la ejecutará.',
+    chatDictationTitle: 'Dictar el mensaje',
+    chatDictationBody:
+      'El micrófono junto a Enviar graba, permite pausar y reintentar con el mismo audio. Necesita un proveedor de voz configurado.',
     chatSearchTitle: 'Buscar en las conversaciones',
     chatSearchBody: 'Escriba una palabra: la lista muestra títulos y mensajes que la contienen.',
     chatTeamProposalTitle: 'Invita a un equipo por el chat',
@@ -5104,6 +5111,20 @@ export const es = {
     hideEditor: 'Volver a escribir directamente',
     suggestions: 'Sugerencias para el borrador',
     voiceCapture: {
+      dictate: 'Dictar',
+      dismiss: 'Cerrar el aviso',
+      field: 'Dictar en este campo',
+      paused: 'Grabación en pausa.',
+      pause: 'Pausar grabación',
+      resume: 'Continuar grabación',
+      retry: 'Reintentar con el mismo audio',
+      discard: 'Descartar el audio',
+      offline: 'No hay conexión con el equipo. El audio sigue aquí: inténtelo de nuevo.',
+      errorKey: 'El proveedor de voz rechazó la clave. Revísela en las opciones de voz.',
+      errorLimit: 'El proveedor de voz alcanzó su límite de uso. Inténtelo más tarde.',
+      errorUnavailable: 'El proveedor de voz no respondió. Inténtelo de nuevo.',
+      errorMisconfigured: 'El proveedor de voz no tiene clave o cuenta configurada.',
+      errorAudio: 'El proveedor de voz rechazó el audio. Grabe un fragmento más corto.',
       terminal: 'Dictar en el terminal',
       nexus: 'Controlar Nexus por voz',
       voice: 'Voz',

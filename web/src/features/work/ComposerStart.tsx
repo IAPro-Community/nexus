@@ -6,6 +6,8 @@ import { AgentActivity, type NexusActivityPayload } from '../conversation';
 import { ComposerAiProblem } from './ComposerAiProblem';
 import { ComposerSessions } from './ComposerSessions';
 import { FeatureHint } from './FeatureHint';
+import { appendDictation } from '../voice/appendDictation';
+import { VoiceCaptureButton } from '../voice/VoiceCaptureButton';
 import styles from './ComposerStart.module.scss';
 
 export type ComposerStartCreateArgs = {
@@ -105,6 +107,12 @@ export const ComposerStart: React.FC<{
             placeholder={t(
               existing ? 'work.composer.existingGoalPlaceholder' : 'work.composer.ideaPlaceholder',
             )}
+          />
+          <VoiceCaptureButton
+            context="field"
+            showLabel
+            disabled={busy}
+            onTranscript={(said) => setDraft(appendDictation(draft, said))}
           />
         </div>
         {existing ? (

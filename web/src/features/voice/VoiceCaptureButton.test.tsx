@@ -177,4 +177,119 @@ describe('VoiceCaptureButton', () => {
     expect(mocks.feedback).toHaveBeenLastCalledWith('mobile.voiceCapture.failed');
     expect(mocks.transcript).not.toHaveBeenCalled();
   });
+
+  const button = (label: string) =>
+    [...host.querySelectorAll('button')].find(
+      (node) => node.getAttribute('aria-label') === `mobile.voiceCapture.${label}`,
+    );
+  const press = (label: string) => act(async () => button(label)?.click());
+  const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+
+  it('counts the time, and a pause stops both the clock and the limit', async () => {
+    const pause = vi.fn();
+    const resume = vi.fn();
+    mocks.start.mockResolvedValue({ ...capture, pause, resume });
+    await render();
+    await click();
+    await pass(3000);
+    expect(host.textContent).toContain('0:03');
+    await press('pause');
+    expect(pause).toHaveBeenCalledOnce();
+    await pass(60_000);
+    expect(host.textContent).toContain('0:03');
+    expect(mocks.stop).not.toHaveBeenCalled();
+    await press('resume');
+    expect(resume).toHaveBeenCalledOnce();
+    await pass(1999);
+    expect(mocks.stop).not.toHaveBeenCalled();
+    await pass(1);
+    expect(mocks.stop).toHaveBeenCalledOnce();
+  });
+
+  it('offers no pause where the recorder cannot', async () => {
+    await render();
+    await click();
+    expect(button('pause')).toBeUndefined();
+  });
+
+  it('sends the same audio again after a failure, and only once it is asked', async () => {
+    mocks.transcribe.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await render();
+    await click();
+    await click();
+    expect(mocks.feedback).toHaveBeenLastCalledWith('mobile.voiceCapture.offline');
+    await press('retry');
+    expect(mocks.start).toHaveBeenCalledOnce();
+    expect(mocks.transcribe).toHaveBeenCalledTimes(2);
+    expect(mocks.transcribe.mock.calls[1][0]).toBe(mocks.transcribe.mock.calls[0][0]);
+    expect(mocks.transcript).toHaveBeenCalledWith('hi', { text: ' hi ' });
+    expect(button('retry')).toBeUndefined();
+  });
+
+  it('delivers an already transcribed text again without paying twice', async () => {
+    mocks.transcript.mockRejectedValueOnce(new Error('no control'));
+    await render();
+    await click();
+    await click();
+    await press('retry');
+    expect(mocks.transcribe).toHaveBeenCalledOnce();
+    expect(mocks.transcript).toHaveBeenCalledTimes(2);
+  });
+
+  it('forgets the audio when it is discarded or the session changes', async () => {
+    mocks.transcribe.mockRejectedValue(new Error('x'));
+    await render();
+    await click();
+    await click();
+    await press('discard');
+    expect(button('retry')).toBeUndefined();
+    await click();
+    await click();
+    await render('b');
+    expect(button('retry')).toBeUndefined();
+  });
+
+  it.each([
+    [['AUTH_ERROR'], 'errorKey'],
+    [['RATE_LIMITED'], 'errorLimit'],
+    [['QUOTA_EXHAUSTED'], 'errorLimit'],
+    [['TEMPORARILY_UNAVAILABLE'], 'errorUnavailable'],
+    [['MISCONFIGURED'], 'errorMisconfigured'],
+    [['INVALID_REQUEST'], 'errorAudio'],
+    [['MISCONFIGURED', 'RATE_LIMITED'], 'errorLimit'],
+  ])('says why it failed: %s', async (statuses, key) => {
+    mocks.transcribe.mockRejectedValueOnce({
+      status: 502,
+      payload: { attempts: statuses.map((status) => ({ status })) },
+    });
+    await render();
+    await click();
+    await click();
+    expect(mocks.feedback).toHaveBeenLastCalledWith(`mobile.voiceCapture.${key}`);
+  });
+
+  it('dictates into a text field whenever voice is on', async () => {
+    mocks.settings.mockResolvedValue({
+      enabled: true,
+      terminal_enabled: false,
+      nexus_control_enabled: false,
+      providers: [{ enabled: true, configured: true }],
+    });
+    await act(async () => {
+      root.render(<VoiceCaptureButton context="field" onTranscript={mocks.transcript} />);
+    });
+    expect(button('field')).toBeDefined();
+  });
+
+  it('lets a failure shown beside the button be closed', async () => {
+    mocks.start.mockRejectedValueOnce(new DOMException('device', 'NotAllowedError'));
+    await act(async () => {
+      root.render(<VoiceCaptureButton context="field" onTranscript={mocks.transcript} />);
+    });
+    await click();
+    expect(host.textContent).toContain('mobile.voiceCapture.permission');
+    await press('dismiss');
+    expect(host.textContent).not.toContain('mobile.voiceCapture.permission');
+    expect(button('dismiss')).toBeUndefined();
+  });
 });

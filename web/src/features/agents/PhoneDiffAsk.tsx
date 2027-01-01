@@ -6,6 +6,8 @@ import { NexusRequestError } from '../../api';
 import { Button, InlineAlert, Select } from '../../design-system';
 import { nexus } from '../../nexus/api';
 import type { Agent, GitDiffResult } from '../../types';
+import { appendDictation } from '../voice/appendDictation';
+import { VoiceCaptureButton } from '../voice/VoiceCaptureButton';
 import { buildDiffCommentPrompt } from './diffCommentPrompt';
 import {
   clearDiffAskDraftIfMatches,
@@ -100,6 +102,15 @@ export const PhoneDiffAsk: React.FC<{
     }
   };
 
+  // A changed text is a new request.
+  const write = (value: string) => {
+    keep(
+      draftKey,
+      value ? { comment: value, requestId: newRequestId(), savedAt: Date.now() } : undefined,
+    );
+    setError('');
+  };
+
   const saved = Boolean(drafts[draftKey]);
 
   return (
@@ -122,15 +133,14 @@ export const PhoneDiffAsk: React.FC<{
         aria-label={t('agents.diffDialog.commentLabel')}
         placeholder={t('mobile.review.askPlaceholder')}
         disabled={!agent || sending}
-        onChange={(event) => {
-          const value = event.target.value;
-          // A changed text is a new request.
-          keep(
-            draftKey,
-            value ? { comment: value, requestId: newRequestId(), savedAt: Date.now() } : undefined,
-          );
-          setError('');
-        }}
+        onChange={(event) => write(event.target.value)}
+      />
+      <VoiceCaptureButton
+        context="field"
+        showLabel
+        sessionKey={draftKey}
+        disabled={!agent || sending}
+        onTranscript={(said) => write(appendDictation(comment, said))}
       />
       {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
       <Button

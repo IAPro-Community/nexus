@@ -439,6 +439,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'search',
   },
   {
+    id: 'voice-dictation-fields',
+    revision: 1,
+    surfaces: ['chat'],
+    openSurface: 'chat',
+    target: '[data-tour="chat-composer"]',
+    title: 'discovery.dictationTitle',
+    summary: 'discovery.dictationBody',
+    tourStep: 'dictation',
+  },
+  {
     id: 'maestro-missions-screen',
     revision: 1,
     surfaces: ['maestro'],

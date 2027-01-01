@@ -6,6 +6,8 @@ import { Button, InlineAlert, Select } from '../../../design-system';
 import { nexus } from '../../../nexus/api';
 import type { Agent, GitDiffResult } from '../../../types';
 import { buildDiffCommentPrompt } from '../diffCommentPrompt';
+import { appendDictation } from '../../voice/appendDictation';
+import { VoiceCaptureButton } from '../../voice/VoiceCaptureButton';
 import styles from './ReviewPanel.module.scss';
 import { useLastAgentInFolder } from './useLastAgentInFolder';
 
@@ -70,6 +72,12 @@ export const ReviewAsk: React.FC<{
           value={target.id}
           onChange={setAgentId}
           options={agents.map((agent) => ({ value: agent.id, label: agent.name }))}
+        />
+        <VoiceCaptureButton
+          context="field"
+          sessionKey={folder}
+          disabled={sending}
+          onTranscript={(said) => setComment((current) => appendDictation(current, said))}
         />
         <Button
           size="sm"

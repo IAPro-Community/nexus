@@ -2,6 +2,8 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Input } from '../../design-system';
 import { asStringArray } from '../../lib/safeArray';
+import { appendDictation } from '../voice/appendDictation';
+import { VoiceCaptureButton } from '../voice/VoiceCaptureButton';
 import styles from './ClarificationPrompt.module.scss';
 
 export type ClarificationPromptItem = {
@@ -107,6 +109,12 @@ export const ClarificationPrompt: React.FC<{
             aria-labelledby={questionId}
             autoFocus={writing}
             disabled={busy}
+          />
+          <VoiceCaptureButton
+            context="field"
+            sessionKey={item.id}
+            disabled={busy}
+            onTranscript={(said) => setText((current) => appendDictation(current, said))}
           />
           <Button tone="brand" type="submit" disabled={busy || !text.trim()}>
             {t('work.composer.answer')}
