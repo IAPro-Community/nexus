@@ -893,6 +893,7 @@ export const en = {
     tip: 'After adding a Project, open New AI Session or Project Terminal. The radar notifies you when an Agent waits — even in another Project.',
   },
   commands: {
+    settingsSection: 'Settings: {{name}}',
     scopeConversations: 'Conversations',
     scopeMissions: 'Missions',
     agentStopped: 'Not running',

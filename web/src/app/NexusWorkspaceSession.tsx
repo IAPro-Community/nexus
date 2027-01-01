@@ -43,6 +43,7 @@ import { ProjectRail } from '../features/projects/ProjectRail';
 import { railToolFor } from '../features/projects/railTools';
 import { ProjectHub } from '../features/projects/ProjectHub';
 import { subscribeDesktopCommand, type DesktopCommandPayload } from '../platform/desktopEvents';
+import { destinationCommands } from './commands/destinations';
 import type { NexusCommand } from './commands/registry';
 import type { DirectSessionRequest } from '../features/work/DirectSessionLauncher';
 import { NexusShell } from './NexusShell';
@@ -612,7 +613,8 @@ const WorkspaceCoordinator: React.FC<{
   parsedRoute,
   layoutReady,
 }) => {
-  const { COMPOSER_FLOW_ENABLED, SMART_LAYOUTS_ENABLED } = useOptionalFeatures();
+  const { COMPOSER_FLOW_ENABLED, SMART_LAYOUTS_ENABLED, VOICE_ACTIONS_ENABLED } =
+    useOptionalFeatures();
   const compact = useCompactViewport();
   const { t, i18n } = useTranslation();
   const sysInfo = useSystemInfo();
@@ -875,6 +877,10 @@ const WorkspaceCoordinator: React.FC<{
     () => open(projectSurface(project.id, 'terminals')),
     [open, project.id],
   );
+  const openReview = useCallback(() => {
+    open(reviewSurface(project.id, t('review.title')), false);
+    openTerminals();
+  }, [open, openTerminals, project.id, t]);
   // The chat's team tracker asks to open the Mission that the approved
   // proposal dispatched. The Flow Run surface is the same projection of the
   // persisted Mission (no second source of truth).
@@ -1277,6 +1283,13 @@ const WorkspaceCoordinator: React.FC<{
         keywords: ['quota', 'provider', 'accounts'],
         run: () => openKind('resources'),
       },
+      ...destinationCommands({
+        t,
+        open: openKind,
+        newAgent: () => setNewAgentOpen(true),
+        review: compact ? undefined : openReview,
+        voice: VOICE_ACTIONS_ENABLED,
+      }),
       {
         id: 'maestro-control',
         label: t('maestroControl.title'),
@@ -1433,6 +1446,9 @@ const WorkspaceCoordinator: React.FC<{
       open,
       openKind,
       openNewAISession,
+      openReview,
+      compact,
+      VOICE_ACTIONS_ENABLED,
       config,
       shell,
     ],
@@ -1713,10 +1729,7 @@ const WorkspaceCoordinator: React.FC<{
           open(browserSurface(project.id), false);
           openTerminals();
         },
-        onReview: () => {
-          open(reviewSurface(project.id, t('review.title')), false);
-          openTerminals();
-        },
+        onReview: openReview,
         onProjectShell: () => {
           void shell();
         },

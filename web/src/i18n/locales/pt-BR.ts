@@ -900,6 +900,7 @@ export const ptBR = {
     tip: 'Depois de adicionar um Projeto, abra Nova sessão de IA ou Project Shell. O radar avisa quando um Agente espera — mesmo em outro Projeto.',
   },
   commands: {
+    settingsSection: 'Configurações: {{name}}',
     scopeConversations: 'Conversas',
     scopeMissions: 'Missões',
     agentStopped: 'Desligado',
