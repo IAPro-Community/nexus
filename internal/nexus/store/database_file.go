@@ -20,6 +20,10 @@ const keptMigrationBackups = 2
 
 const repeatedBackupInterval = time.Hour
 
+// pendingBackup ends the name of a copy until the migration it protects finishes.
+// It may be the only one from before the update, so it is never removed.
+const pendingBackup = ".pending.bak"
+
 // DatabaseHealth describes the database file without changing it.
 type DatabaseHealth struct {
 	Exists bool
@@ -95,15 +99,15 @@ func (s *Store) backupBeforeMigration(file string, files fs.FS) {
 	if applied == newest {
 		return
 	}
-	// The date tells apart the copies of a version that was undone and applied
-	// again. A start that keeps failing does not make a copy each time.
-	sameVersion, _ := filepath.Glob(fmt.Sprintf("%s.before-v%04d*.bak", file, newest))
-	for _, earlier := range sameVersion {
-		if info, err := os.Stat(earlier); err == nil && time.Since(info.ModTime()) < repeatedBackupInterval {
-			return
-		}
+	// A start that keeps failing does not make a copy each time.
+	if pendingMigrationBackup(file) != "" && slices.ContainsFunc(migrationBackups(file), func(earlier string) bool {
+		return time.Since(modified(earlier)) < repeatedBackupInterval
+	}) {
+		return
 	}
-	backup := fmt.Sprintf("%s.before-v%04d-%s.bak", file, newest, time.Now().UTC().Format("20060102T150405"))
+	// The date tells apart the copies of a version that was undone and applied
+	// again.
+	backup := fmt.Sprintf("%s%s%04d-%s%s", file, backupName, newest, time.Now().UTC().Format("20060102T150405"), pendingBackup)
 	partial := fmt.Sprintf("%s.%d.partial", backup, os.Getpid())
 	_ = os.Remove(partial)
 	defer os.Remove(partial)
@@ -123,13 +127,58 @@ func (s *Store) backupBeforeMigration(file string, files fs.FS) {
 	pruneMigrationBackups(file)
 }
 
-// NewestMigrationBackup is the last copy made before a migration, or empty.
-func NewestMigrationBackup(file string) string {
-	backups, _ := filepath.Glob(file + ".before-v*.bak")
-	if len(backups) == 0 {
-		return ""
+// confirmMigration marks the copies of the migrations that have just finished.
+func confirmMigration(file string, files fs.FS) {
+	for _, pending := range migrationBackups(file) {
+		if !strings.HasSuffix(pending, pendingBackup) {
+			continue
+		}
+		version, _, _ := strings.Cut(strings.TrimPrefix(pending, file+backupName), "-")
+		// An earlier program has nothing to migrate and proves nothing.
+		if number, err := strconv.Atoi(version); err != nil || number > newestMigration(files) {
+			continue
+		}
+		if err := os.Rename(pending, strings.TrimSuffix(pending, pendingBackup)+".bak"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			slog.Warn("Nexus could not rename the database backup", "file", pending, "error", err)
+		}
 	}
-	return slices.MaxFunc(backups, func(a, b string) int { return modified(a).Compare(modified(b)) })
+	pruneMigrationBackups(file)
+}
+
+const backupName = ".before-v"
+
+// migrationBackups are the copies made before a migration, oldest first.
+func migrationBackups(file string) []string {
+	entries, _ := os.ReadDir(filepath.Dir(file))
+	var backups []string
+	for _, entry := range entries {
+		if name := entry.Name(); strings.HasPrefix(name, filepath.Base(file)+backupName) && strings.HasSuffix(name, ".bak") {
+			backups = append(backups, file+strings.TrimPrefix(name, filepath.Base(file)))
+		}
+	}
+	slices.SortStableFunc(backups, func(a, b string) int { return modified(a).Compare(modified(b)) })
+	return backups
+}
+
+// pendingMigrationBackup is the oldest copy of an update that did not finish.
+func pendingMigrationBackup(file string) string {
+	backups := migrationBackups(file)
+	if i := slices.IndexFunc(backups, func(name string) bool { return strings.HasSuffix(name, pendingBackup) }); i >= 0 {
+		return backups[i]
+	}
+	return ""
+}
+
+// NewestMigrationBackup is the copy to restore, or empty: the one from before an
+// update that did not finish, or the last one.
+func NewestMigrationBackup(file string) string {
+	if pending := pendingMigrationBackup(file); pending != "" {
+		return pending
+	}
+	if backups := migrationBackups(file); len(backups) > 0 {
+		return backups[len(backups)-1]
+	}
+	return ""
 }
 
 func modified(file string) time.Time {
@@ -141,16 +190,19 @@ func modified(file string) time.Time {
 }
 
 func pruneMigrationBackups(file string) {
-	backups, err := filepath.Glob(file + ".before-v*.bak")
-	if err != nil {
-		return
-	}
-	slices.SortStableFunc(backups, func(a, b string) int { return modified(a).Compare(modified(b)) })
-	for len(backups) > keptMigrationBackups {
-		if err := os.Remove(backups[0]); err != nil {
-			slog.Warn("Nexus could not remove an old database backup", "file", backups[0], "error", err)
+	backups, pending := migrationBackups(file), pendingMigrationBackup(file)
+	excess := len(backups) - keptMigrationBackups
+	for _, backup := range backups {
+		if excess <= 0 {
+			return
 		}
-		backups = backups[1:]
+		if backup == pending {
+			continue
+		}
+		if err := os.Remove(backup); err != nil {
+			slog.Warn("Nexus could not remove an old database backup", "file", backup, "error", err)
+		}
+		excess--
 	}
 }
 

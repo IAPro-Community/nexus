@@ -191,3 +191,54 @@ func TestInspectDatabaseInAFolderWithURLCharacters(t *testing.T) {
 		t.Fatalf("health = %+v", health)
 	}
 }
+
+// An update that keeps failing may change the database halfway, so the copy from
+// before it is the one that the earlier version can open.
+func TestAFailingUpdateKeepsTheCopyFromBeforeIt(t *testing.T) {
+	// A folder name with the characters of a search pattern.
+	dir := filepath.Join(t.TempDir(), "dados [1]")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "nexus.db")
+	s, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	later := fstest.MapFS{"migrations/9000_later.sql": &fstest.MapFile{Data: []byte("SELECT 1;")}}
+	s.backupBeforeMigration(file, later)
+	original := NewestMigrationBackup(file)
+	if original == "" {
+		t.Fatal("no copy was made")
+	}
+	for hour := 1; hour <= 4; hour++ {
+		for _, name := range migrationBackups(file) {
+			when := modified(name).Add(-2 * repeatedBackupInterval)
+			if err := os.Chtimes(name, when, when); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// The names carry the second of the copy.
+		time.Sleep(1100 * time.Millisecond)
+		s.backupBeforeMigration(file, later)
+	}
+	if got := NewestMigrationBackup(file); got != original || len(migrationBackups(file)) != keptMigrationBackups {
+		t.Fatalf("to restore: %s, want %s; kept %v", got, original, migrationBackups(file))
+	}
+	// The earlier version opens the database without finishing the update.
+	confirmMigration(file, migrationsFS)
+	if got := NewestMigrationBackup(file); got != original {
+		t.Fatalf("an earlier version released the copy: %s", got)
+	}
+	confirmMigration(file, later)
+	if pending := pendingMigrationBackup(file); pending != "" {
+		t.Fatalf("the finished update left %s pending", pending)
+	}
+	// Right after a finished update, undoing it and updating again makes a copy.
+	time.Sleep(1100 * time.Millisecond)
+	s.backupBeforeMigration(file, later)
+	if pendingMigrationBackup(file) == "" {
+		t.Fatalf("the next update made no copy: %v", migrationBackups(file))
+	}
+}
