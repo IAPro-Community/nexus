@@ -1,6 +1,8 @@
 import type { IBufferLine, ILink, ILinkProvider, Terminal } from 'xterm';
 import { handleTerminalZoomKey } from '../nexus/terminalZoomKey';
 import { safeExternalUrl } from '../platform/externalUrl';
+import { toast } from 'sonner';
+import i18n from '../i18n';
 
 const URL_CANDIDATE_RE = /https?:\/\/[^\s<>"'`]+/g;
 const SIMPLE_TRAILING_PUNCTUATION = new Set(['.', ',', ';', ':', '!', '?', '"', "'"]);
@@ -162,6 +164,7 @@ async function defaultReadClipboard(): Promise<string> {
   try {
     return await navigator.clipboard.readText();
   } catch {
+    toast.error(i18n.t('terminal.pasteFailed'));
     return '';
   }
 }
@@ -222,6 +225,9 @@ export function createTerminalKeyEventHandler(
       !event.altKey &&
       keyLower === 'v';
     if (isPaste && term.paste && event.type === 'keydown') {
+      // Over plain HTTP the page cannot read the clipboard: the browser's own
+      // paste still reaches xterm if the key is not cancelled.
+      if (readClipboard === defaultReadClipboard && !navigator.clipboard?.readText) return false;
       event.preventDefault();
       void readClipboard().then((text) => {
         if (text) term.paste?.(text);

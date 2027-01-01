@@ -5322,6 +5322,8 @@ export const ptBR = {
     pauseFollowing: 'Pausar rolagem automática ao vivo',
     resumeFollowing: 'Retomar rolagem automática ao vivo',
     disconnected: 'Host do terminal desconectado',
+    pasteFailed:
+      'Não foi possível colar. Permita o acesso à área de transferência ou cole pelo menu do navegador.',
     hostNotRunning: 'O host do terminal não está em execução.',
     renameSessionTitle: 'Clique para renomear o título da sessão',
     closePane: 'Fechar painel',

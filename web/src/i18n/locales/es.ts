@@ -5342,6 +5342,8 @@ export const es = {
     pauseFollowing: 'Pausar desplazamiento automático en vivo',
     resumeFollowing: 'Reanudar desplazamiento automático en vivo',
     disconnected: 'Host del terminal desconectado',
+    pasteFailed:
+      'No se pudo pegar. Permita el acceso al portapapeles o pegue desde el menú del navegador.',
     hostNotRunning: 'El host del terminal no se está ejecutando.',
     renameSessionTitle: 'Clic para renombrar el título de la sesión',
     closePane: 'Cerrar panel',

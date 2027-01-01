@@ -5275,6 +5275,7 @@ export const en = {
     pauseFollowing: 'Pause live auto-scroll',
     resumeFollowing: 'Resume live auto-scroll',
     disconnected: 'Terminal host disconnected',
+    pasteFailed: 'Could not paste. Allow clipboard access or paste from the browser menu.',
     hostNotRunning: 'Terminal host is not running.',
     renameSessionTitle: 'Click to rename session title',
     closePane: 'Close pane',
