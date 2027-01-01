@@ -168,6 +168,7 @@ func (sh *SessionHost) quotaPatternPublisher() func(events.Event) {
 // pattern watcher. Both are strictly observational; the status probe is the
 // only one that answers the agent.
 func (sh *SessionHost) observeOutputChunk(chunk []byte) {
+	sh.observeForeground(chunk)
 	sh.answerStatusProbe(chunk)
 	if sh.detector != nil {
 		sh.detector.ProcessChunk(chunk)

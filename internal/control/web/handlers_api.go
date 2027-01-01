@@ -151,6 +151,9 @@ func sanitizeSession(s registry.RuntimeSession) registry.RuntimeSession {
 	s.AttentionSubmission = nil
 	needsYou := s.NeedsYou()
 	s.NeedsYouNow = &needsYou
+	if agent, ok := s.Foreground(); ok {
+		s.ForegroundAgent = &agent
+	}
 	return s
 }
 

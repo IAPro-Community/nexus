@@ -76,12 +76,17 @@ type claudeSessionRecord struct {
 }
 
 func liveClaudeSession(home string, pid int) claudeSessionRecord {
+	return liveClaudeSessionIn(filepath.Join(home, ".claude"), pid)
+}
+
+// liveClaudeSessionIn reads the records kept in a Claude settings folder.
+func liveClaudeSessionIn(folder string, pid int) claudeSessionRecord {
 	if pid <= 0 {
 		return claudeSessionRecord{}
 	}
 	for _, level := range processTree(pid) {
 		for _, candidate := range level {
-			raw, err := os.ReadFile(filepath.Join(home, ".claude", "sessions", strconv.Itoa(candidate)+".json"))
+			raw, err := os.ReadFile(filepath.Join(folder, "sessions", strconv.Itoa(candidate)+".json"))
 			if err != nil {
 				continue
 			}

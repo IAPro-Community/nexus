@@ -83,6 +83,7 @@ type SessionHost struct {
 	clients           map[net.Conn]bool
 	terminalObservers map[net.Conn]bool
 	statusProbe       statusProbe
+	foreground        foregroundWatch
 	clientIDs         map[net.Conn]string
 	clientActors      map[net.Conn]string
 	clientSequence    atomic.Uint64
@@ -375,6 +376,9 @@ func (sh *SessionHost) Start() error {
 	// so machine restarts restore terminal context seamlessly.
 	if sh.isSlottedShell() {
 		go sh.runShellSnapshotLoop()
+	}
+	if sh.watchesForeground() {
+		go sh.runForegroundLoop()
 	}
 	if startupCmd := sh.startupCommand(); startupCmd != "" {
 		go sh.runShellStartupCommand(startupCmd)
