@@ -6,6 +6,7 @@
 //   NEXUS_E2E_BINARY=<nexus> node scripts/e2e-work-journeys.mjs
 import AxeBuilder from '@axe-core/playwright';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -147,6 +148,37 @@ await journey('J17', 'the queue survives a 500 and a lost connection', async () 
   assert.equal(await cold.getByText(/Nenhum agente/).count(), 0);
   await cold.context().close();
   return 'kept and marked outdated; a failed first read never says "no agents"';
+});
+
+await journey('J29', 'two devices answer the same question at once', async () => {
+  const target = agent('Publicação do catálogo');
+  const phone = await openPage();
+  const tablet = await openPage({ width: 600, height: 900 });
+  const yes = row(phone, target.name).getByRole('button', { name: 'Sim (y)' });
+  const no = row(tablet, target.name).getByRole('button', { name: 'Não (n)' });
+  await Promise.all([yes.waitFor(), no.waitFor()]);
+  const answers = [];
+  for (const page of [phone, tablet]) {
+    page.on('response', (response) => {
+      if (/respond-attention$/.test(response.url())) answers.push(response.status());
+    });
+  }
+  await Promise.all([yes.tap(), no.tap()]);
+  await until(() => answers.length === 2, 'both screens heard from the computer');
+  await until(() => target.answer() !== null, 'the answer at the agent');
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.deepEqual(
+    answers.map((status) => status < 300).sort(),
+    [false, true],
+    `one accepted and one refused, got ${answers}`,
+  );
+  const first = target.answer();
+  assert.ok(['y', 'n'].includes(first), `the agent read ${first}`);
+  assert.equal(target.executed(), first === 'y');
+  assert.equal(target.typed(), '', 'the refused answer must not reach the terminal');
+  await phone.context().close();
+  await tablet.context().close();
+  return `one answer reached the agent (${first}), the other was refused`;
 });
 
 await journey('J03', 'approve and prove it ran', async () => {
@@ -400,6 +432,35 @@ await journey('J21', 'stop an answer in the middle', async () => {
   return 'cancelled on the server while opening and while working, one message recorded';
 });
 
+await journey('J30', 'a lost reply from the computer does not send twice', async () => {
+  const route = /\/workspace-chat\/sessions\/[^/]+\/run$/;
+  let sent = 0;
+  await home.route(route, async (call) => {
+    sent += 1;
+    if (sent > 1) return call.fallback();
+    // The computer takes the message; only its reply is lost on the way back.
+    await call.fetch();
+    await call.abort('connectionreset');
+  });
+  const words = 'SIGA sem repetir';
+  await say(home, words);
+  await until(() => sent === 1, 'the message leaving');
+  const again = home.getByRole('button', { name: 'Enviar de novo' });
+  await again.waitFor({ timeout: 15_000 });
+  await again.tap();
+  await until(() => sent === 2, 'the second attempt');
+  await until(
+    async () => (await chatTurns()).at(-1).content.includes('Resposta do agente'),
+    'the answer',
+    15_000,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  const turns = await chatTurns();
+  assert.equal(turns.filter(({ content }) => content === words).length, 1);
+  await home.unroute(route);
+  return 'two attempts, one message and one answer';
+});
+
 await journey('J09', 'a new conversation belongs to the open project', async () => {
   const base = `/projects/${chatOf.project.id}/workspace-chat/sessions`;
   const before = (await bench.call('GET', base)).length;
@@ -641,7 +702,9 @@ await journey('J27', 'the notice of a finished task leaves the main controls fre
       await send.waitFor({ timeout: 20_000 });
       if (list) {
         await page.goto(`${bench.origin}${list}`);
-        await page.locator(kind === 'terminal' ? '[data-tour="mobile-terminal"]' : '[data-tab="more"]').waitFor();
+        await page
+          .locator(kind === 'terminal' ? '[data-tour="mobile-terminal"]' : '[data-tab="more"]')
+          .waitFor();
       }
       return { page, width: size.width, kind, name: `${index}-${size.width}-${kind}` };
     }),
@@ -668,7 +731,10 @@ await journey('J27', 'the notice of a finished task leaves the main controls fre
                 own.width && own.left < x + w && own.right > x && own.top < y + h && own.bottom > y
               );
             })
-            .map((control) => control.getAttribute('aria-label') || control.className || control.textContent);
+            .map(
+              (control) =>
+                control.getAttribute('aria-label') || control.className || control.textContent,
+            );
         },
         { ...box, kind },
       );
@@ -681,91 +747,111 @@ await journey('J27', 'the notice of a finished task leaves the main controls fre
   return `nothing covered on ${screens.length} screens: chat at five sizes, both phone lists, phone terminal`;
 });
 
-await journey('J28', 'version pill, one-tap new chat, compact attention deck and mobile header', async () => {
-  const firstChat = bench.conversations[0];
-  const anyProject = bench.projects[0];
+await journey(
+  'J28',
+  'version pill, one-tap new chat, compact attention deck and mobile header',
+  async () => {
+    const firstChat = bench.conversations[0];
+    const anyProject = bench.projects[0];
 
-  // 1. Desktop rail version pill + Attention deck (1280x720)
-  const desktop = await openPage({
-    width: 1280,
-    height: 720,
-    phone: false,
-    start: `/p/${firstChat.project.id}/chat/${firstChat.id}`,
-  });
-  const pill = desktop.getByTestId('rail-version-pill');
-  await pill.waitFor();
-  const pillText = (await pill.textContent())?.trim() || '';
-  // A build from source has no number; a published one has.
-  assert.match(pillText, /^v(\d+\.\d+\.\d+|dev$)/, `unexpected version pill text: ${pillText}`);
-  const deck = desktop.locator('[data-attention-deck]');
-  if ((await deck.count()) > 0) {
-    assert.equal(await desktop.locator('.nx-uui-notification').count(), 1, 'at most one expanded card');
-    const sendBox = await desktop.getByRole('button', { name: 'Enviar', exact: true }).boundingBox();
-    const deckBox = await deck.boundingBox();
-    if (sendBox && deckBox) {
-      const overlaps =
-        sendBox.x < deckBox.x + deckBox.width &&
-        sendBox.x + sendBox.width > deckBox.x &&
-        sendBox.y < deckBox.y + deckBox.height &&
-        sendBox.y + sendBox.height > deckBox.y;
-      assert.equal(overlaps, false, 'attention deck overlaps chat Send button');
+    // 1. Desktop rail version pill + Attention deck (1280x720)
+    const desktop = await openPage({
+      width: 1280,
+      height: 720,
+      phone: false,
+      start: `/p/${firstChat.project.id}/chat/${firstChat.id}`,
+    });
+    const pill = desktop.getByTestId('rail-version-pill');
+    await pill.waitFor();
+    const pillText = (await pill.textContent())?.trim() || '';
+    // A build from source has no number; a published one has.
+    assert.match(pillText, /^v(\d+\.\d+\.\d+|dev$)/, `unexpected version pill text: ${pillText}`);
+    const deck = desktop.locator('[data-attention-deck]');
+    if ((await deck.count()) > 0) {
+      assert.equal(
+        await desktop.locator('.nx-uui-notification').count(),
+        1,
+        'at most one expanded card',
+      );
+      const sendBox = await desktop
+        .getByRole('button', { name: 'Enviar', exact: true })
+        .boundingBox();
+      const deckBox = await deck.boundingBox();
+      if (sendBox && deckBox) {
+        const overlaps =
+          sendBox.x < deckBox.x + deckBox.width &&
+          sendBox.x + sendBox.width > deckBox.x &&
+          sendBox.y < deckBox.y + deckBox.height &&
+          sendBox.y + sendBox.height > deckBox.y;
+        assert.equal(overlaps, false, 'attention deck overlaps chat Send button');
+      }
+      const nextBtn = desktop.getByRole('button', { name: 'Próxima pergunta' });
+      if ((await nextBtn.count()) > 0) await nextBtn.click();
+      await desktop.getByRole('button', { name: 'Recolher perguntas' }).click();
+      assert.equal(
+        await desktop.locator('.nx-uui-notification').count(),
+        0,
+        'collapsed hides card',
+      );
     }
-    const nextBtn = desktop.getByRole('button', { name: 'Próxima pergunta' });
-    if ((await nextBtn.count()) > 0) await nextBtn.click();
-    await desktop.getByRole('button', { name: 'Recolher perguntas' }).click();
-    assert.equal(await desktop.locator('.nx-uui-notification').count(), 0, 'collapsed hides card');
-  }
-  await pill.click();
-  await desktop.getByText('Versões').first().waitFor({ timeout: 8000 });
-  await desktop.context().close();
+    await pill.click();
+    await desktop.getByText('Versões').first().waitFor({ timeout: 8000 });
+    await desktop.context().close();
 
-  // 2. Phone chat 1-tap new conversation
-  const phoneChat = await openPage({
-    width: 390,
-    height: 844,
-    start: `/p/${firstChat.project.id}/chat/${firstChat.id}`,
-  });
-  const newBtn = phoneChat.locator('[data-tour="chat-phone-new"]');
-  await newBtn.waitFor();
-  await newBtn.tap();
-  await until(() => phoneChat.url().endsWith(`/p/${firstChat.project.id}/chat`), 'new chat opened');
-  assert.equal(await newBtn.count(), 0, 'new button hides while already in a new draft');
-  await phoneChat.context().close();
-
-  // 3. Mobile topbar project button width, right controls visible & zero overflow at 320px and 390px
-  for (const [width, minWidth] of [
-    [320, 100],
-    [390, 150],
-  ]) {
-    const mobile = await openPage({
-      width,
+    // 2. Phone chat 1-tap new conversation
+    const phoneChat = await openPage({
+      width: 390,
       height: 844,
-      start: `/p/${anyProject.id}/overview`,
+      start: `/p/${firstChat.project.id}/chat/${firstChat.id}`,
     });
-    await mobile.locator('.nx-topbar__project-btn').waitFor();
-    const metrics = await mobile.evaluate(() => {
-      const btn = document.querySelector('.nx-topbar__project-btn');
-      const status = document.querySelector('.nx-topbar__status');
-      const rect = btn?.getBoundingClientRect();
-      const statusRect = status?.getBoundingClientRect();
-      return {
-        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        btnWidth: rect?.width ?? 0,
-        statusRight: statusRect?.right ?? 0,
-        viewportWidth: window.innerWidth,
-      };
-    });
-    assert.equal(metrics.overflow, 0, `overflow at ${width}`);
-    assert.ok(metrics.btnWidth >= minWidth, `project btn width ${metrics.btnWidth} < ${minWidth} at ${width}`);
-    assert.ok(
-      metrics.statusRight > 0 && metrics.statusRight <= metrics.viewportWidth + 1,
-      `topbar right controls clipped at ${width}: right=${metrics.statusRight}`,
+    const newBtn = phoneChat.locator('[data-tour="chat-phone-new"]');
+    await newBtn.waitFor();
+    await newBtn.tap();
+    await until(
+      () => phoneChat.url().endsWith(`/p/${firstChat.project.id}/chat`),
+      'new chat opened',
     );
-    await mobile.context().close();
-  }
+    assert.equal(await newBtn.count(), 0, 'new button hides while already in a new draft');
+    await phoneChat.context().close();
 
-  return `pill ${pillText}, deck <= 1 card & Send free, 1-tap new chat, roomy mobile header`;
-});
+    // 3. Mobile topbar project button width, right controls visible & zero overflow at 320px and 390px
+    for (const [width, minWidth] of [
+      [320, 100],
+      [390, 150],
+    ]) {
+      const mobile = await openPage({
+        width,
+        height: 844,
+        start: `/p/${anyProject.id}/overview`,
+      });
+      await mobile.locator('.nx-topbar__project-btn').waitFor();
+      const metrics = await mobile.evaluate(() => {
+        const btn = document.querySelector('.nx-topbar__project-btn');
+        const status = document.querySelector('.nx-topbar__status');
+        const rect = btn?.getBoundingClientRect();
+        const statusRect = status?.getBoundingClientRect();
+        return {
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          btnWidth: rect?.width ?? 0,
+          statusRight: statusRect?.right ?? 0,
+          viewportWidth: window.innerWidth,
+        };
+      });
+      assert.equal(metrics.overflow, 0, `overflow at ${width}`);
+      assert.ok(
+        metrics.btnWidth >= minWidth,
+        `project btn width ${metrics.btnWidth} < ${minWidth} at ${width}`,
+      );
+      assert.ok(
+        metrics.statusRight > 0 && metrics.statusRight <= metrics.viewportWidth + 1,
+        `topbar right controls clipped at ${width}: right=${metrics.statusRight}`,
+      );
+      await mobile.context().close();
+    }
+
+    return `pill ${pillText}, deck <= 1 card & Send free, 1-tap new chat, roomy mobile header`;
+  },
+);
 
 await journey('J24', 'the chat and the queue do not depend on optional features', async () => {
   const page = await openPage({
@@ -781,6 +867,50 @@ await journey('J24', 'the chat and the queue do not depend on optional features'
   await page.locator('[data-workspace-chat]').waitFor();
   await page.context().close();
   return 'flags off, and their read failing, keep both working';
+});
+
+await journey('J31', 'an expired session is said on screen', async () => {
+  const page = await openPage();
+  await page.locator('[data-tab="chat"]').waitFor();
+  await page.context().clearCookies();
+  await page.getByRole('heading', { name: /Sessão Expirada/ }).waitFor({ timeout: 30_000 });
+  await page.context().close();
+  return 'the screen says the session ended instead of freezing';
+});
+
+await journey('J32', 'the computer sleeps and wakes with a terminal open', async () => {
+  const target = agent('Emissor de notas');
+  const page = await openPage({ start: '/agents' });
+  await (await search(page, 'emissor')).first().tap();
+  const type = page.getByRole('button', { name: 'Digitar', exact: true });
+  await until(async () => (await type.count()) && (await type.isEnabled()), 'control', 15_000);
+  // Server, terminals and agents all stop, as when the lid closes.
+  const everything = (signal) => {
+    spawnSync('pkill', [`-${signal}`, '-f', bench.root]);
+    bench.fixture.server.kill(`SIG${signal}`);
+  };
+  everything('STOP');
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 45_000));
+  } finally {
+    everything('CONT');
+  }
+  assert.ok(target.alive(), 'the agent is still running');
+  await until(
+    async () => (await type.count()) && (await type.isEnabled()),
+    'control again',
+    40_000,
+  );
+  await type.tap();
+  await page.locator('.xterm-helper-textarea').first().focus();
+  await page.keyboard.type('acordei');
+  await page.keyboard.press('Enter');
+  await until(() => target.typed().includes('acordei'), 'the typed line', 20_000);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  assert.equal(target.typed(), 'acordei\n');
+  await page.locator('.xterm-rows').getByText('Analisando acordei').first().waitFor();
+  await page.context().close();
+  return '45 s asleep; the terminal returned and one line was received once';
 });
 
 await journey('P95', 'touch feedback', async () => {

@@ -144,6 +144,12 @@ export const SCENES = [
   { project: 9, name: 'Gerador de gráficos', kind: 'done', text: '8 gráficos atualizados' },
   { project: 10, name: 'Guardião de sessões', kind: 'work', text: 'os acessos simultâneos' },
   { project: 11, name: 'Indexador semântico', kind: 'work', text: 'o índice de busca' },
+  {
+    project: 6,
+    name: 'Publicação do catálogo',
+    kind: 'approve',
+    text: 'Publicar o catálogo agora?',
+  },
 ];
 
 /** Same situations with other names, so a repeated trial is not a memory test. */
@@ -310,6 +316,8 @@ export async function startWorkBench({
       runtimeId: runtime.runtime_id,
       answer: () => (existsSync(file('answer')) ? readFileSync(file('answer'), 'utf8') : null),
       executed: () => existsSync(file('done')),
+      /** Everything typed after the first answer. */
+      typed: () => (existsSync(file('input')) ? readFileSync(file('input'), 'utf8') : ''),
       alive: () => {
         const pid = existsSync(file('pid')) ? Number(readFileSync(file('pid'), 'utf8')) : 0;
         try {
