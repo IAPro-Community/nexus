@@ -32,6 +32,7 @@ const SECTION_ORDER: readonly AgentInboxSectionKind[] = [
   'error',
   'disconnected',
   'working',
+  'active',
   'completed',
   'idle',
 ];

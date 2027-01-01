@@ -14,6 +14,7 @@ const badgeIcon: Record<RadarBadge, React.ReactNode> = {
   completed: <CheckCircle2 size={12} />,
   error: <AlertTriangle size={12} />,
   idle: <Circle size={12} />,
+  active: <Radio size={12} />,
 };
 
 const badgeLabel: Record<RadarBadge, string> = {
@@ -22,6 +23,7 @@ const badgeLabel: Record<RadarBadge, string> = {
   completed: 'concluído',
   error: 'erro',
   idle: 'ocioso',
+  active: 'ativo',
 };
 
 export const GlobalAttentionRadar: React.FC<{

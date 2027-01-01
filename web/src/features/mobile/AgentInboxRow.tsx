@@ -3,6 +3,7 @@ import {
   CircleAlert,
   CircleCheck,
   CirclePause,
+  CirclePlay,
   FileDiff,
   Hand,
   Loader,
@@ -25,6 +26,7 @@ const ICONS: Record<AgentInboxSectionKind, React.ElementType> = {
   error: CircleAlert,
   disconnected: Unplug,
   working: Loader,
+  active: CirclePlay,
   completed: CircleCheck,
   idle: CirclePause,
 };

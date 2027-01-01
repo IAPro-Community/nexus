@@ -5384,6 +5384,7 @@ export const ptBR = {
       answered: 'Resposta enviada',
       error: 'Com erro',
       working: 'Trabalhando',
+      active: 'Ativos',
       completed: 'Concluídos',
       idle: 'Parados',
       disconnected: 'Desconectados',

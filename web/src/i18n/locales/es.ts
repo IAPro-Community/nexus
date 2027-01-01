@@ -5406,6 +5406,7 @@ export const es = {
       answered: 'Respuesta enviada',
       error: 'Con error',
       working: 'Trabajando',
+      active: 'Activos',
       completed: 'Completados',
       idle: 'Parados',
       disconnected: 'Desconectados',

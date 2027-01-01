@@ -29,6 +29,11 @@ function runtime(id: string, patch: Partial<RuntimeSession> = {}): RuntimeSessio
   };
 }
 
+const reported = (attention_kind: RuntimeSession['attention_kind']) => ({
+  attention_kind,
+  attention_source: 'SIGNALLED' as const,
+});
+
 const asks = (id: string, patch: Partial<RuntimeSession> = {}) =>
   runtime(id, {
     attention_kind: 'needs_user',
@@ -44,12 +49,12 @@ describe('agent inbox', () => {
   it('puts who needs you first, longest wait on top, across projects', () => {
     const sections = buildAgentInbox(
       [
-        runtime('idle'),
-        runtime('busy', { attention_kind: 'working' }),
+        runtime('idle', reported('idle')),
+        runtime('busy', reported('working')),
         asks('recent', { updated_at: '2026-12-24T11:59:00Z' }),
-        runtime('broken', { attention_kind: 'error', attention_reason: 'ERROR' }),
+        runtime('broken', { ...reported('error'), attention_reason: 'ERROR' }),
         asks('old', { updated_at: '2026-12-24T09:00:00Z', project_id: 'p2', project_name: 'API' }),
-        runtime('done', { attention_kind: 'completed' }),
+        runtime('done', reported('completed')),
       ],
       [],
       NOW,
@@ -64,6 +69,15 @@ describe('agent inbox', () => {
     expect(sections[0].items.map((item) => item.runtime.runtime_id)).toEqual(['old', 'recent']);
     expect(sections[0].items[0].projectName).toBe('API');
     expect(countNeedsYou(sections)).toBe(2);
+  });
+
+  it('calls a running session active when its CLI said nothing', () => {
+    const sections = buildAgentInbox(
+      [runtime('quiet'), runtime('screen', { attention_kind: 'working' })],
+      [],
+      NOW,
+    );
+    expect(sections.map((section) => section.kind)).toEqual(['active']);
   });
 
   it('stops asking once the answer was sent', () => {
@@ -93,7 +107,7 @@ describe('agent inbox', () => {
   it('keeps the answered agent right after those still waiting, until it reacts', () => {
     const sections = buildAgentInbox(
       [
-        runtime('busy', { attention_kind: 'working' }),
+        runtime('busy', reported('working')),
         asks('sent', { attention_submitted_revision: 1 }),
         asks('open'),
       ],
@@ -107,8 +121,8 @@ describe('agent inbox', () => {
     const sections = buildAgentInbox(
       [
         asks('a'),
-        runtime('b', { attention_kind: 'working', provider_id: 'codex' }),
-        runtime('c', { attention_kind: 'working', project_id: 'p2', project_name: 'API' }),
+        runtime('b', { ...reported('working'), provider_id: 'codex' }),
+        runtime('c', { ...reported('working'), project_id: 'p2', project_name: 'API' }),
       ],
       [],
       NOW,

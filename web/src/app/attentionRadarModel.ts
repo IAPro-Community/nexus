@@ -12,7 +12,8 @@ import {
 import { needsYou } from '../shared/needsYou';
 import { isReported } from '../shared/runtimeStatus';
 
-export type RadarBadge = 'needs_user' | 'working' | 'completed' | 'error' | 'idle';
+/** `active`: running, and its CLI said nothing about what it is doing. */
+export type RadarBadge = 'needs_user' | 'working' | 'active' | 'completed' | 'error' | 'idle';
 
 export type RadarRuntimeItem = {
   runtimeId: string;
@@ -39,8 +40,9 @@ export type RadarProjectGroup = {
 function badgeFor(runtime: RuntimeSession): RadarBadge {
   if (runtime.attention_kind === 'needs_user' || isHonestNeedsUser(runtime)) return 'needs_user';
   if (runtime.state === 'FAILED') return 'error';
-  // Beyond this, only what the CLI reported: words on the screen prove nothing.
-  if (!isReported(runtime)) return 'idle';
+  // Beyond this, only what the CLI reported: words on the screen prove nothing,
+  // and saying it stopped would claim as much as saying it works.
+  if (!isReported(runtime)) return 'active';
   if (runtime.attention_kind === 'error' || runtime.attention_reason === 'ERROR') return 'error';
   if (runtime.attention_kind === 'completed' || runtime.attention_reason === 'TASK_COMPLETED') {
     return 'completed';
@@ -48,7 +50,7 @@ function badgeFor(runtime: RuntimeSession): RadarBadge {
   if (runtime.attention_kind === 'working' || runtime.attention_reason === 'WORKING') {
     return 'working';
   }
-  return 'idle';
+  return runtime.attention_kind === 'idle' ? 'idle' : 'active';
 }
 
 export function buildAttentionRadar(runtimes: RuntimeSession[]): RadarProjectGroup[] {

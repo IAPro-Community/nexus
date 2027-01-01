@@ -52,7 +52,7 @@ describe('buildAttentionRadar', () => {
         rt({ runtime_id: attention_kind, project_id: 'p', state: 'RUNNING', attention_kind }),
       ),
     );
-    expect(groups[0].items.map((item) => item.badge)).toEqual(['idle', 'idle', 'idle']);
+    expect(groups[0].items.map((item) => item.badge)).toEqual(['active', 'active', 'active']);
   });
 
   it('does not promote chrome-only waits without context', () => {
@@ -192,7 +192,7 @@ describe('buildAttentionRadar', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0].needsUserCount).toBe(1);
     expect(groups[0].items.map((item) => [item.runtimeId, item.badge])).toEqual([
-      ['idle', 'idle'],
+      ['idle', 'active'],
       ['active', 'needs_user'],
     ]);
   });
@@ -223,7 +223,7 @@ describe('buildAttentionRadar', () => {
         attention_kind: 'idle',
       }),
     ]);
-    expect(groups[0].items[0].badge).toBe('idle');
+    expect(groups[0].items[0].badge).toBe('active');
   });
 });
 

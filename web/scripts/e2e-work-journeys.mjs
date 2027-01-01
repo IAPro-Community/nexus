@@ -120,7 +120,7 @@ await journey('J14', '32 agents without an endless list', async () => {
     .getByRole('button', { name: /Mostrar mais/ })
     .first()
     .waitFor();
-  await home.getByRole('button', { name: /^Trabalhando/ }).tap();
+  await home.getByRole('button', { name: /^Ativos/ }).tap();
   const working = bench.agents.filter(({ kind }) => kind === 'work').length;
   await until(
     async () => (await home.locator('[data-stop-state]').count()) >= working / 2,
@@ -217,7 +217,7 @@ await journey('J05', 'text answer, sent and then received', async () => {
 await journey('J06', 'stop one agent and only that one', async () => {
   const target = agent('Fila de e-mails');
   const alive = bench.agents.filter((entry) => entry.alive()).length;
-  await home.getByRole('button', { name: /^Trabalhando/ }).tap();
+  await home.getByRole('button', { name: /^Ativos/ }).tap();
   await home.getByRole('button', { name: `Parar ${target.name}` }).tap();
   await home.getByRole('button', { name: 'Parar agente' }).tap();
   await until(() => !target.alive(), 'the end of the process', 15_000);
@@ -623,7 +623,7 @@ await journey('J22', 'double taps and old answers act once', async () => {
   assert.ok(refused, 'an answer to an old question must be refused');
   await home.goto(`${bench.origin}/agents`);
   const stop = home.getByRole('button', { name: `Parar ${extra.name}` });
-  if (!(await stop.count())) await home.getByRole('button', { name: /^Trabalhando/ }).tap();
+  if (!(await stop.count())) await home.getByRole('button', { name: /^Ativos/ }).tap();
   let calls = 0;
   home.on('request', (request) => {
     if (request.method() === 'POST' && /\/stop$/.test(request.url())) calls += 1;
@@ -925,7 +925,7 @@ await journey('P95', 'touch feedback', async () => {
     }).observe({ type: 'event', durationThreshold: 16, buffered: false });
   });
   for (let index = 0; index < 12; index += 1) {
-    await home.getByRole('button', { name: /^Trabalhando/ }).tap();
+    await home.getByRole('button', { name: /^Ativos/ }).tap();
     await home.getByRole('button', { name: /^Todos/ }).tap();
   }
   await home.waitForTimeout(300);

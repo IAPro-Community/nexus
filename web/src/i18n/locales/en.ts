@@ -5341,6 +5341,7 @@ export const en = {
       answered: 'Answer sent',
       error: 'With errors',
       working: 'Working',
+      active: 'Active',
       completed: 'Completed',
       idle: 'Idle',
       disconnected: 'Disconnected',
