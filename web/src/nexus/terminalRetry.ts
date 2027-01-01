@@ -30,3 +30,40 @@ export function scheduleTerminalRetry(retry: () => void, delay: number): () => v
   document.addEventListener('visibilitychange', visible);
   return cancel;
 }
+
+/** Any answer below a gateway error means the computer is reachable again. */
+const computerAnswers = () =>
+  fetch('/api/v1/health', { cache: 'no-store' }).then(
+    (response) => response.status < 500,
+    () => false,
+  );
+
+/**
+ * Schedules the next attach of a terminal that is rebuilt on each attempt. It
+ * waits for the computer to answer first, so the last screen stays while it is
+ * away. Mutates the attempt counter; does nothing once the attempts run out.
+ */
+export function scheduleTerminalReattach(
+  reattach: () => void,
+  state: { attempt: number; wasLive: boolean },
+): () => void {
+  let cancelled = false;
+  let cancel = () => {};
+  const next = () => {
+    const delay = terminalRetryDelay(state.attempt, state.wasLive);
+    if (delay === null) return;
+    state.attempt += 1;
+    cancel = scheduleTerminalRetry(() => {
+      void computerAnswers().then((up) => {
+        if (cancelled) return;
+        if (up) reattach();
+        else next();
+      });
+    }, delay);
+  };
+  next();
+  return () => {
+    cancelled = true;
+    cancel();
+  };
+}

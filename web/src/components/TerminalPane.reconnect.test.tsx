@@ -18,6 +18,7 @@ const terminal = vi.hoisted(() => ({
   onTitleChange: vi.fn(() => ({ dispose: vi.fn() })),
 }));
 const sizes = vi.hoisted(() => [] as number[]);
+const server = vi.hoisted(() => vi.fn());
 vi.mock('../nexus/terminalFactory', () => ({
   createTerminalBundle: ({ fontSize }: { fontSize: number }) => ({
     ...(sizes.push(fontSize), {}),
@@ -79,6 +80,9 @@ beforeEach(async () => {
   sizes.length = 0;
   localStorage.clear();
   vi.stubGlobal('WebSocket', Socket);
+  server.mockReset().mockResolvedValue({ status: 200 });
+  vi.stubGlobal('fetch', server);
+  terminal.focus.mockReset();
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
   await act(async () => root.render(<TerminalPane runtimeId="r" provider="codex" profile="p" />));
@@ -123,6 +127,28 @@ describe('TerminalPane after the connection drops', () => {
   it('stops after a few attempts when the terminal never attached', async () => {
     for (let attempt = 0; attempt < 8; attempt += 1) await drop(16_000);
     expect(Socket.made).toBe(6);
+  });
+
+  it('keeps the last screen while the computer does not answer', async () => {
+    await live();
+    server.mockRejectedValue(new TypeError('offline'));
+    await drop(60_000);
+    expect(Socket.made).toBe(1);
+    expect(sizes).toHaveLength(1);
+    server.mockResolvedValue({ status: 200 });
+    await act(async () => vi.advanceTimersByTimeAsync(16_000));
+    expect(Socket.made).toBe(2);
+  });
+
+  it('does not take the keyboard from another field when it comes back', async () => {
+    await live();
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    await drop(500);
+    terminal.focus.mockReset();
+    await act(async () => Socket.last.onopen?.());
+    expect(terminal.focus).not.toHaveBeenCalled();
+    field.remove();
   });
 
   it('says the process stopped only when the backend confirmed it, and stops trying', async () => {

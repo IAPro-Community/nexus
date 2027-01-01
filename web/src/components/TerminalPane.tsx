@@ -25,7 +25,7 @@ import { ProtocolScrubber, decodeTerminalSocketEnvelope } from '../nexus/termina
 import { refreshTerminalAfterActivation, streamTerminalOutput } from '../nexus/terminalOutput';
 import { createTerminalFitController } from '../nexus/terminalFitController';
 import { mayTakeFocus } from '../nexus/terminalFocus';
-import { scheduleTerminalRetry, terminalRetryDelay } from '../nexus/terminalRetry';
+import { scheduleTerminalReattach } from '../nexus/terminalRetry';
 import { observeTerminalPaneResize } from './terminalPaneResize';
 import { applyTerminalPaneLease } from './terminalPaneLease';
 import {
@@ -360,7 +360,12 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
         ws.send(JSON.stringify({ type: 'lease_acquire', if_free: true }));
       }
       scheduleRedrawPulse();
-      if (!panel || panel.dataset.active === 'true') {
+      // Coming back by itself must not take the keyboard from another field.
+      const returning = reconnectRef.current.attempt > 0;
+      if (
+        (!panel || panel.dataset.active === 'true') &&
+        (!returning || mayTakeFocus(containerRef.current))
+      ) {
         try {
           term.focus();
         } catch {
@@ -616,11 +621,10 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       );
       setDisconnected(true);
       if (hostDefinitelyDead) return;
-      const { attempt, wasLive } = reconnectRef.current;
-      const delay = terminalRetryDelay(attempt, wasLive);
-      if (delay === null) return;
-      reconnectRef.current.attempt = attempt + 1;
-      cancelRetry = scheduleTerminalRetry(() => setConnectNonce((n) => n + 1), delay);
+      cancelRetry = scheduleTerminalReattach(
+        () => setConnectNonce((n) => n + 1),
+        reconnectRef.current,
+      );
     };
 
     ws.onerror = () => {
