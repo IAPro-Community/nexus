@@ -12,7 +12,12 @@ import (
 const (
 	// terminalObserveMode is the ?mode= value of a client that only watches.
 	terminalObserveMode = "observe"
-	terminalSizePoll    = time.Second
+	// terminalViewMode is the ?mode= value of a client that opened the terminal
+	// and takes the keyboard only when the person types.
+	terminalViewMode = "view"
+	// leaseFreeCode tells a viewer that nobody holds the keyboard.
+	leaseFreeCode    = "LEASE_FREE"
+	terminalSizePoll = time.Second
 )
 
 // terminalSizeKeeper tells a watching client the grid the terminal really has

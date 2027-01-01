@@ -542,12 +542,14 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 	broker := DefaultBroker()
 	hasRuntime := runtimeID != ""
 	observing := r.URL.Query().Get("mode") == terminalObserveMode
+	viewing := r.URL.Query().Get("mode") == terminalViewMode
 	sizes := newTerminalSizeKeeper(sess, observing)
 	// Registered before Detach so it runs after it: by then either another
 	// client took the terminal over or the previous size must come back.
 	defer func() { sizes.restore(broker.Writer(agentID) != nil) }()
 	role := "VIEW_ONLY"
-	if observing {
+	// Neither a watcher nor a viewer is ever promoted without asking.
+	if observing || viewing {
 		broker.AttachPassive(agentID, ws, &wsMu)
 	} else {
 		role = broker.Attach(agentID, ws, hasRuntime, &wsMu)
@@ -561,8 +563,16 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 	}
 	// Publish an initial observer role before the host stream is attached. A
 	// later promotion must be ordered after this frame, never overwritten by it.
+	announce := func(role string) TerminalMessage {
+		lease := TerminalMessage{Type: "lease", Role: role}
+		// A viewer learns that typing would not take the keyboard from anyone.
+		if role == "VIEW_ONLY" && viewing && broker.Writer(agentID) == nil {
+			lease.Code = leaseFreeCode
+		}
+		return lease
+	}
 	if role == "VIEW_ONLY" {
-		_ = safeWriteJSON(TerminalMessage{Type: "lease", Role: role})
+		_ = safeWriteJSON(announce(role))
 	}
 	broker.SetSession(agentID, ws, sessionID, h.auth.SameWebSocketSession)
 	broker.WriteCurrentMissionAdmissionStatus(agentID, ws)
@@ -710,7 +720,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 				rpcClient, err := protocol.NewClient(runtimeID)
 				if err == nil {
 					// A queued size can outlive the lease while the host connects.
-					if broker.IsWriter(agentID, ws) {
+					if broker.MayResize(agentID, ws, viewing) {
 						_ = rpcClient.Resize(size[0], size[1])
 					}
 					_ = rpcClient.Close()
@@ -1541,7 +1551,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 		)
 	} else {
 		written := broker.writeLeaseStatusIfCurrent(agentID, ws, effectiveRole == "CONTROL",
-			TerminalMessage{Type: "lease", Role: effectiveRole})
+			announce(effectiveRole))
 		if written {
 			traceDocsCaptureTerminalStage("lease-sent")
 		} else {
@@ -1658,7 +1668,7 @@ func (h *TerminalHub) HandleWebSocket(w http.ResponseWriter, r *http.Request, ag
 			}
 
 		case "resize":
-			queueTerminalResize(resizeRequests, broker.IsWriter(agentID, ws), msg.Rows, msg.Cols)
+			queueTerminalResize(resizeRequests, broker.MayResize(agentID, ws, viewing), msg.Rows, msg.Cols)
 
 		case "lease_acquire":
 			if msg.IfFree && broker.HeldElsewhere(agentID, ws, h.auth.SameWebSocketSession) {

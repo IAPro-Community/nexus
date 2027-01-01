@@ -320,6 +320,12 @@ func (b *AgentTerminalBroker) HeldElsewhere(agentID string, conn *websocket.Conn
 	return !sameDevice(writer, own)
 }
 
+// MayResize reports whether this client's window sets the terminal size: the one
+// that types, or a viewer while nobody does.
+func (b *AgentTerminalBroker) MayResize(agentID string, conn *websocket.Conn, viewing bool) bool {
+	return b.IsWriter(agentID, conn) || (viewing && b.Writer(agentID) == nil)
+}
+
 // SetPromotionHook binds a fully attached host IPC stream to this WebSocket.
 // A transferred broker CONTROL lease is only useful when the SessionHost also
 // grants input to the promoted stream. No separate client identity is created.
