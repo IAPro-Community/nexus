@@ -505,11 +505,7 @@ export const WorkspaceSurfaceHost: React.FC<{
                   await refreshGlobal();
                   return result?.runtime;
                 } catch (err) {
-                  throw err instanceof Error
-                    ? err
-                    : new Error(
-                        'Não foi possível iniciar ou recuperar o runtime do agente. Verifique o provedor e a conta configurados.',
-                      );
+                  throw err instanceof Error ? err : new Error(t('agents.cannotRecoverRuntime'));
                 }
               }}
               onRestartWithMode={async (newMode: 'Safe' | 'YOLO') => {

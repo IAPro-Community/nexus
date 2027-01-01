@@ -187,7 +187,6 @@ export const ExecutionRoleSelector: React.FC<{
           className={styles.badge}
           data-tone={tone}
           aria-label={t('terminal.executionRoleEnforcement', {
-            defaultValue: 'Role enforcement: {{enforcement}}',
             enforcement: view.binding.enforcement,
           })}
         >
@@ -212,17 +211,13 @@ export const ExecutionRoleSelector: React.FC<{
           (busy
             ? t('common.saving', { defaultValue: 'Saving' })
             : certifying
-              ? t('terminal.executionRoleCertifyingStatus', {
-                  defaultValue: 'Running OpenCode activation and permission enforcement probes',
-                })
+              ? t('terminal.executionRoleCertifyingStatus')
               : summary)}
       </span>
       <ConfirmDialog
         open={confirmCertification}
         tone="warning"
-        title={t('terminal.executionRoleCertifyTitle', {
-          defaultValue: 'Certify native read-only enforcement?',
-        })}
+        title={t('terminal.executionRoleCertifyTitle')}
         description={t('terminal.executionRoleCertifyDescription', {
           defaultValue:
             'Nexus will run OpenCode with the projected agent, then attempt a controlled file write that must be denied. These probes invoke the configured model and may consume quota/cost.',
