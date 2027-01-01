@@ -80,7 +80,7 @@ func RunSandboxedProvider(ctx context.Context, d ProviderBuilder, profile model.
 		if runErr == nil {
 			return result, runCleanup, nil
 		}
-		if attempt == maxSandboxOpenings || ctx.Err() != nil || spec == nil || !sandbox.LostMountPoint(output) {
+		if attempt == maxSandboxOpenings || ctx.Err() != nil || spec == nil || !spec.LostMountPoint(output) {
 			return result, runCleanup, fmt.Errorf("sandboxed provider run: %w", runErr)
 		}
 	}

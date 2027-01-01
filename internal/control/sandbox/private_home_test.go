@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"bytes"
+	"errors"
 	"net"
 	"os"
 	"os/exec"
@@ -389,6 +390,18 @@ func TestBwrapSandboxLeavesNothingWhereASocketDisappeared(t *testing.T) {
 	if _, err := os.Lstat(path); err != nil {
 		t.Fatalf("bwrap no longer creates the mount point, so the cleanup can go: %v", err)
 	}
+	// The agent may leave a link in place of the folder.
+	moved := filepath.Join(home.dir, "fora")
+	if err := errors.Join(os.Rename(workspace, moved), os.Symlink(moved, workspace)); err != nil {
+		t.Fatal(err)
+	}
+	spec.Cleanup()
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatalf("the cleanup went through a link: %v", err)
+	}
+	if err := errors.Join(os.Remove(workspace), os.Rename(moved, workspace)); err != nil {
+		t.Fatal(err)
+	}
 	spec.Cleanup()
 	again, err := net.Listen("unix", path)
 	if err != nil {
@@ -424,11 +437,13 @@ func TestBwrapSandboxHasItsOwnTemporaryFolder(t *testing.T) {
 func TestBwrapSandboxSaysWhenItLostWhatItWouldCover(t *testing.T) {
 	home := newSandboxHome(t)
 	_, listener := home.listen("p", "a.sock")
+	var spec *SandboxSpec
 	open := func(closeFirst bool) (string, error) {
-		spec, args, env, err := BuildSandbox(SandboxReadOnlyOnline, filepath.Join(home.dir, "p"), "/bin/echo", []string{"abriu"}, []string{"HOME=" + t.TempDir()})
+		opened, args, env, err := BuildSandbox(SandboxReadOnlyOnline, filepath.Join(home.dir, "p"), "/bin/echo", []string{"abriu"}, []string{"HOME=" + t.TempDir()})
 		if err != nil {
 			t.Fatal(err)
 		}
+		spec = opened
 		if closeFirst {
 			_ = listener.Close()
 		}
@@ -437,16 +452,18 @@ func TestBwrapSandboxSaysWhenItLostWhatItWouldCover(t *testing.T) {
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
-	if out, err := open(true); err == nil || !LostMountPoint(out) {
+	path := filepath.Join(home.dir, "p", "a.sock")
+	if out, err := open(true); err == nil || !spec.LostMountPoint(out) {
 		t.Fatalf("lost mount point not recognised: %v %q", err, out)
+	}
+	lost := "bwrap: Can't create file at " + path + ": Read-only file system"
+	for _, out := range []string{"", "bwrap: execvp x: No such file or directory", "bwrap: Can't create file at /x: y", lost + "\nanswer", "I saw " + lost} {
+		if spec.LostMountPoint(out) {
+			t.Errorf("%q would run the command twice", out)
+		}
 	}
 	if out, err := open(false); err != nil || out != "abriu\n" {
 		t.Fatalf("the second opening: %v %q", err, out)
-	}
-	for _, out := range []string{"", "bwrap: execvp x: No such file or directory", "bwrap: Can't create file at /x: y\nanswer", "I saw bwrap: Can't create file at /x"} {
-		if LostMountPoint(out) {
-			t.Errorf("%q would run the command twice", out)
-		}
 	}
 }
 
@@ -469,6 +486,33 @@ func TestBwrapSandboxOpensAWorkspaceBehindALink(t *testing.T) {
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "conteudoconteudoperfil") || !strings.Contains(string(out), "gravou") || strings.Contains(string(out), "SEGREDO") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+// The link may be in a folder that the sandbox shows empty.
+func TestBwrapSandboxKeepsALinkThatWouldBeHidden(t *testing.T) {
+	home := newSandboxHome(t)
+	home.write("projeto", "p", "a")
+	home.write("perfil", "perfil", "b")
+	hidden := filepath.Dir(home.write("x", ".ssh", "id"))
+	temporary, err := os.MkdirTemp("/tmp", "nx-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(temporary) })
+	workspace, profile := filepath.Join(temporary, "projeto"), filepath.Join(hidden, "perfil")
+	if err := errors.Join(os.Symlink(filepath.Join(home.dir, "p"), workspace), os.Symlink(filepath.Join(home.dir, "perfil"), profile)); err != nil {
+		t.Fatal(err)
+	}
+	spec, args, env, err := BuildSandbox(SandboxWorkspaceWrite, workspace, "/bin/sh",
+		[]string{"-c", "cat " + workspace + "/a $HOME/b && echo x > " + workspace + "/novo && ls " + hidden}, []string{"HOME=" + profile, "PATH=/usr/bin:/bin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(spec.Binary, args...)
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "projetoperfilperfil\n" {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }

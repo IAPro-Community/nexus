@@ -250,6 +250,10 @@ func coverSocket(path, keep, emptyDir string) []string {
 // the socket could not open it again.
 func removeMountPoints(paths []string) {
 	for _, path := range paths {
+		// The agent may have put a link where the folder was.
+		if realPath(filepath.Dir(path)) != filepath.Dir(path) {
+			continue
+		}
 		info, err := os.Lstat(path)
 		if err == nil && info.Mode().IsRegular() && info.Size() == 0 && info.Mode().Perm()&0o222 == 0 {
 			_ = os.Remove(path)
@@ -258,11 +262,12 @@ func removeMountPoints(paths []string) {
 }
 
 // LostMountPoint reports that bwrap gave up before starting the command because
-// something to be covered disappeared meanwhile. Opening again is safe.
-func LostMountPoint(output string) bool {
+// a socket to be covered disappeared meanwhile. Opening again is safe.
+func (s *SandboxSpec) LostMountPoint(output string) bool {
 	output = strings.TrimSpace(output)
-	return strings.HasPrefix(output, "bwrap: Can't ") && !strings.Contains(output, "\n") &&
-		(strings.Contains(output, "create file at ") || strings.Contains(output, "mkdir "))
+	return !strings.Contains(output, "\n") && slices.ContainsFunc(s.mountPoints, func(path string) bool {
+		return strings.HasPrefix(output, "bwrap: Can't create file at "+path+": ")
+	})
 }
 
 // throughFolder names target by a route that only exists while folder does, so

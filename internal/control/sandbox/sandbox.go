@@ -23,6 +23,7 @@ package sandbox
 
 import (
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -68,6 +69,8 @@ type SandboxSpec struct {
 	// Cleanup removes launch-scoped host files (empty mount points). It
 	// must be called only after the wrapped process exits.
 	Cleanup func()
+	// mountPoints are the sockets to be covered in folders of the launch.
+	mountPoints []string
 }
 
 // LoopbackForward names host loopback TCP ports that are mounted into the
@@ -310,8 +313,8 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 	switch runtime.GOOS {
 	case "linux":
 		online := mode == SandboxReadOnlyOnline
-		// bwrap cannot mount on a path that goes through a link. The link itself
-		// stays visible, so the provider can use either path.
+		// bwrap cannot mount on a path that goes through a link.
+		links := map[string]string{absWorkspace: realPath(absWorkspace)}
 		absWorkspace = realPath(absWorkspace)
 		helperExe, err := sandboxHelperExecutable()
 		if err != nil {
@@ -360,13 +363,15 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 			if mount.Path == "" || !filepath.IsAbs(mount.Path) {
 				continue
 			}
-			mount.Path = realPath(filepath.Clean(mount.Path))
+			link := filepath.Clean(mount.Path)
+			mount.Path = realPath(link)
 			if mount.Path == absWorkspace || mount.Path == "/" {
 				continue
 			}
 			if info, statErr := os.Stat(mount.Path); statErr != nil || !info.IsDir() {
 				continue
 			}
+			links[link] = mount.Path
 			mounts = append(mounts, mount)
 			opened = append(opened, mount.Path)
 		}
@@ -414,11 +419,19 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 				args = append(args, "--remount-ro", dir)
 			}
 		}
+		// The provider may use either path, and the link may be in a folder that is
+		// shown empty.
+		for _, link := range slices.Sorted(maps.Keys(links)) {
+			if link != links[link] && insideAny(link, append([]string{"/tmp"}, private.hidden...)) && !insideAny(link, opened) {
+				args = append(args, "--symlink", links[link], link)
+			}
+		}
 		// The provider binary lives outside the workspace; --ro-bind / / above
 		// already exposes it read-only. Helpers run in the same namespace.
 		args = append(args, "--", "/bin/sh", "-c", shellCmd)
 		spec.Args = args
 		if len(private.mountPoints) > 0 {
+			spec.mountPoints = private.mountPoints
 			spec.Cleanup = func() { removeMountPoints(private.mountPoints) }
 		}
 		env = append(withoutEnv(env, temporaryDirEnv...), "TMPDIR=/tmp", "TMP=/tmp", "TEMP=/tmp")
