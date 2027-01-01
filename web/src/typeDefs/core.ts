@@ -158,6 +158,25 @@ export interface Agent {
   last_started_at?: string;
 }
 
+export interface ChallengeParticipant {
+  agent_id: string;
+  name: string;
+  state: string;
+  folder?: string;
+  isolated: boolean;
+  files?: number;
+  additions?: number;
+  deletions?: number;
+  cost_known: boolean;
+  cost_microusd?: number;
+  unpriced_records?: number;
+}
+
+export interface ChallengeView {
+  specification: string;
+  participants: ChallengeParticipant[] | null;
+}
+
 export interface AgentGroup {
   id: string;
   project_id: string;

@@ -13,7 +13,10 @@ import { AgentGroupSummary } from './AgentGroupSummary';
 import { AgentRosterTable } from './AgentRosterTable';
 import { AgentsToolbar } from './AgentsToolbar';
 import { ChangeCollisionsCard } from './ChangeCollisionsCard';
+import { ChallengeComparison } from './challenge/ChallengeComparison';
+import { ParallelChallengeDialog } from './challenge/ParallelChallengeDialog';
 import { CreateGroupDialog } from './CreateGroupDialog';
+import { useOptionalFeatures } from '../../app/composerFlowFlag';
 import { DirectorAgentPanel } from './DirectorAgentPanel';
 import { DirectorFleetPanel } from './DirectorFleetPanel';
 import { ProjectDiffDialog } from './ProjectDiffDialog';
@@ -64,7 +67,9 @@ export const AgentsSurface: React.FC<{
   const [inspected, setInspected] = useState<Agent | null>(null);
   const [agentToDelete, setAgentToDelete] = useState<Agent | null>(null);
   const [groupToDelete, setGroupToDelete] = useState<AgentGroup | null>(null);
-  const [open, setOpen] = useState<'' | 'group' | 'fleet' | 'diff'>('');
+  const [open, setOpen] = useState<'' | 'group' | 'fleet' | 'diff' | 'challenge'>('');
+  const [comparing, setComparing] = useState('');
+  const challengeEnabled = useOptionalFeatures().FLAGS.PARALLEL_CHALLENGE;
   const groups = useAgentGroups(project.id, setError);
   const lifecycle = useAgentLifecycle(refresh, setError, onRemoved);
 
@@ -101,6 +106,7 @@ export const AgentsSurface: React.FC<{
           onGroupFilter={setGroupFilter}
           onCreateGroup={() => setOpen('group')}
           onReviewDiff={() => setOpen('diff')}
+          onChallenge={challengeEnabled ? () => setOpen('challenge') : undefined}
           onRefresh={() => {
             setScanRevision((value) => value + 1);
             void refresh();
@@ -118,6 +124,7 @@ export const AgentsSurface: React.FC<{
           <AgentGroupSummary
             group={selectedGroup}
             onDelete={() => setGroupToDelete(selectedGroup)}
+            onCompare={() => setComparing(selectedGroup.id)}
           />
         ) : null}
 
@@ -185,6 +192,27 @@ export const AgentsSurface: React.FC<{
         <FeatureTour projectId={project.id} surface="agents" compact />
       </div>
 
+      <ParallelChallengeDialog
+        open={open === 'challenge'}
+        projectId={project.id}
+        onClose={close}
+        onStarted={(groupId, failed) => {
+          close();
+          if (failed.length) setError(failed.join(' · '));
+          void groups.reload();
+          void refresh();
+          setGroupFilter(groupId);
+          setComparing(groupId);
+        }}
+      />
+      <Dialog
+        open={comparing !== ''}
+        onClose={() => setComparing('')}
+        title={t('challenge.compareTitle')}
+        wide
+      >
+        {comparing ? <ChallengeComparison projectId={project.id} groupId={comparing} /> : null}
+      </Dialog>
       <CreateGroupDialog
         open={open === 'group'}
         onClose={close}

@@ -831,6 +831,10 @@ export const nexus = {
     request<import('../types').AgentGroup[]>(
       `/api/v1/projects/${encodeURIComponent(projectId)}/agent-groups`,
     ),
+  getChallengeComparison: (projectId: string, groupId: string) =>
+    request<import('../types').ChallengeView>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/agent-groups/${encodeURIComponent(groupId)}/comparison`,
+    ),
   createAgentGroup: (
     projectId: string,
     group: Pick<import('../types').AgentGroup, 'name' | 'task' | 'worktree' | 'feature'>,

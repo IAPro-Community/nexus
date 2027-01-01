@@ -48,6 +48,8 @@ func (s *Server) routeProject(h *NexusHandler) http.HandlerFunc {
 			h.handleProjectEvents(w, r)
 		case strings.HasSuffix(r.URL.Path, "/layout"):
 			h.handleProjectLayout(w, r)
+		case strings.Contains(r.URL.Path, "/agent-groups/") && strings.HasSuffix(r.URL.Path, "/comparison"):
+			h.handleChallengeComparison(w, r)
 		case strings.Contains(r.URL.Path, "/agent-groups"):
 			h.handleProjectAgentGroups(w, r)
 		case strings.HasSuffix(r.URL.Path, "/director"):

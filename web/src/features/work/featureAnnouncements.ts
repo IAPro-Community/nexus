@@ -609,6 +609,16 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
     tourStep: 'review-second-opinion',
   },
   {
+    id: 'parallel-challenge',
+    revision: 1,
+    surfaces: ['agents'],
+    openSurface: 'agents',
+    target: '[data-tour="parallel-challenge"]',
+    title: 'discovery.parallelChallengeTitle',
+    summary: 'discovery.parallelChallengeBody',
+    tourStep: 'parallel-challenge',
+  },
+  {
     id: 'focus-queue',
     revision: 1,
     surfaces: ['notifications'],

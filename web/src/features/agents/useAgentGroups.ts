@@ -11,9 +11,15 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 export function useAgentGroups(projectId: string, onError: (message: string) => void) {
   const [groups, setGroups] = useState<AgentGroup[]>([]);
 
+  /** Counts the times the list was asked for again, after changes made elsewhere. */
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    setGroups([]);
+  }, [projectId]);
+
   useEffect(() => {
     let current = true;
-    setGroups([]);
     void nexus
       .listAgentGroups(projectId)
       .then((list) => {
@@ -25,7 +31,7 @@ export function useAgentGroups(projectId: string, onError: (message: string) => 
     return () => {
       current = false;
     };
-  }, [projectId, onError]);
+  }, [projectId, onError, revision]);
 
   const save = async (next: AgentGroup[], changedId: string | undefined) => {
     const changed = next.find((group) => group.id === changedId);
@@ -43,6 +49,7 @@ export function useAgentGroups(projectId: string, onError: (message: string) => 
 
   return {
     groups,
+    reload: () => setRevision((value) => value + 1),
     create: async (draft: AgentGroupDraft): Promise<AgentGroup> => {
       const created = await nexus.createAgentGroup(projectId, draft);
       setGroups((list) => [...list, created]);

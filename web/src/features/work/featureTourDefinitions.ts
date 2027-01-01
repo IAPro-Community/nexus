@@ -288,6 +288,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       body: 'tour.agentTimelineBody',
     },
     {
+      id: 'parallel-challenge',
+      target: '[data-tour="parallel-challenge"]',
+      title: 'tour.parallelChallengeTitle',
+      body: 'tour.parallelChallengeBody',
+    },
+    {
       id: 'groups',
       target: '[data-tour="agent-groups"]',
       title: 'tour.agentGroupsTitle',

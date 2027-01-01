@@ -2117,7 +2117,50 @@ export const ptBR = {
       unknown: 'Sem informação',
     },
   },
+  challenge: {
+    title: 'Desafio paralelo',
+    intro:
+      'A mesma especificação vai para um agente por conta, cada um na sua própria cópia do projeto. Cada participante consome a cota da própria conta e pede aprovação antes de agir.',
+    name: 'Nome do desafio',
+    defaultName: 'Desafio',
+    specification: 'Especificação',
+    accounts: 'Quem participa (de 2 a {{max}} contas)',
+    needTwo: 'São necessárias pelo menos duas contas prontas.',
+    start: 'Começar desafio',
+    start_one: 'Começar com {{count}} participante',
+    start_other: 'Começar com {{count}} participantes',
+    starting: 'Criando os agentes...',
+    compare: 'Comparar resultados',
+    compareTitle: 'Resultados do desafio',
+    refresh: 'Atualizar',
+    noMerge: 'Nada é juntado automaticamente. Abra o Review na pasta de quem você escolher.',
+    unknownCost: 'desconhecido',
+    partialCost: '{{value}} (parcial)',
+    notCompared: 'sem dados',
+    notIsolated: 'sem pasta isolada',
+    files: '{{count}} arquivos',
+    files_one: '{{count}} arquivo',
+    files_other: '{{count}} arquivos',
+    columns: {
+      participant: 'Participante',
+      state: 'Estado',
+      changes: 'Mudanças',
+      cost: 'Custo',
+      folder: 'Pasta',
+    },
+    states: {
+      working: 'Trabalhando',
+      blocked: 'Espera você',
+      idle: 'Parado, pronto',
+      done: 'Terminou a vez',
+      error: 'Com erro',
+      unknown: 'Sem informação',
+    },
+  },
   discovery: {
+    parallelChallengeTitle: 'Desafio paralelo',
+    parallelChallengeBody:
+      'Dê a mesma especificação a agentes de contas diferentes, cada um em sua cópia do projeto, e compare mudanças e custo. Nada é juntado sozinho.',
     secondOpinionTitle: 'Segunda opinião sobre as mudanças',
     secondOpinionBody:
       'No Review, peça que outro agente leia as mudanças e responda. Ele não altera nada e a resposta fica no Chat.',
@@ -2343,6 +2386,9 @@ export const ptBR = {
       'Inspecione alterações do repositório ou worktree no painel e envie comentários direcionados diretamente ao agente escolhido.',
   },
   tour: {
+    parallelChallengeTitle: 'Desafio paralelo',
+    parallelChallengeBody:
+      'Dê a mesma especificação a agentes de contas diferentes, cada um em sua cópia do projeto, e compare mudanças e custo. Nada é juntado sozinho.',
     secondOpinionTitle: 'Segunda opinião sobre as mudanças',
     secondOpinionBody:
       'No Review, peça que outro agente leia as mudanças e responda. Ele não altera nada e a resposta fica no Chat.',

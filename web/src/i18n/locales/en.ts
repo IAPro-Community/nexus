@@ -2105,7 +2105,50 @@ export const en = {
       unknown: 'Unknown',
     },
   },
+  challenge: {
+    title: 'Parallel challenge',
+    intro:
+      'The same specification goes to one agent per account, each in its own copy of the project. Each participant spends the quota of its own account and asks before it acts.',
+    name: 'Challenge name',
+    defaultName: 'Challenge',
+    specification: 'Specification',
+    accounts: 'Who takes part (2 to {{max}} accounts)',
+    needTwo: 'At least two ready accounts are needed.',
+    start: 'Start the challenge',
+    start_one: 'Start with {{count}} participant',
+    start_other: 'Start with {{count}} participants',
+    starting: 'Creating the agents...',
+    compare: 'Compare results',
+    compareTitle: 'Challenge results',
+    refresh: 'Refresh',
+    noMerge: 'Nothing is merged automatically. Open Review on the folder you choose.',
+    unknownCost: 'unknown',
+    partialCost: '{{value}} (partial)',
+    notCompared: 'no data',
+    notIsolated: 'no isolated folder',
+    files: '{{count}} files',
+    files_one: '{{count}} file',
+    files_other: '{{count}} files',
+    columns: {
+      participant: 'Participant',
+      state: 'State',
+      changes: 'Changes',
+      cost: 'Cost',
+      folder: 'Folder',
+    },
+    states: {
+      working: 'Working',
+      blocked: 'Waiting for you',
+      idle: 'Idle, ready',
+      done: 'Turn finished',
+      error: 'Error',
+      unknown: 'Unknown',
+    },
+  },
   discovery: {
+    parallelChallengeTitle: 'Parallel challenge',
+    parallelChallengeBody:
+      'Give the same specification to agents of different accounts, each in its own copy of the project, and compare changes and cost. Nothing is merged by itself.',
     secondOpinionTitle: 'A second opinion on the changes',
     secondOpinionBody:
       'In Review, ask another agent to read the changes and answer. It alters nothing and the answer stays in Chat.',
@@ -2328,6 +2371,9 @@ export const en = {
       'Inspect repository or worktree changes inline and send focused review feedback directly to the selected agent.',
   },
   tour: {
+    parallelChallengeTitle: 'Parallel challenge',
+    parallelChallengeBody:
+      'Give the same specification to agents of different accounts, each in its own copy of the project, and compare changes and cost. Nothing is merged by itself.',
     secondOpinionTitle: 'A second opinion on the changes',
     secondOpinionBody:
       'In Review, ask another agent to read the changes and answer. It alters nothing and the answer stays in Chat.',

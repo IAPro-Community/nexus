@@ -1,5 +1,5 @@
 import React from 'react';
-import { FileDiff, Plus, RefreshCw } from 'lucide-react';
+import { FileDiff, Plus, RefreshCw, Split } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, IconButton, SearchInput, Segmented } from '../../design-system';
 import type { AgentGroup } from '../../types';
@@ -21,6 +21,8 @@ export const AgentsToolbar: React.FC<{
   onReviewDiff: () => void;
   onRefresh: () => void;
   onNewAgent?: () => void;
+  /** Absent while parallel challenges are turned off. */
+  onChallenge?: () => void;
 }> = ({
   empty = false,
   counts,
@@ -35,6 +37,7 @@ export const AgentsToolbar: React.FC<{
   onReviewDiff,
   onRefresh,
   onNewAgent,
+  onChallenge,
 }) => {
   const { t } = useTranslation();
   // An empty state is noise, unless it is the one being filtered.
@@ -92,6 +95,11 @@ export const AgentsToolbar: React.FC<{
         <IconButton label={t('common.refresh')} onClick={onRefresh}>
           <RefreshCw size={15} aria-hidden="true" />
         </IconButton>
+        {onChallenge ? (
+          <Button data-tour="parallel-challenge" onClick={onChallenge}>
+            <Split size={14} aria-hidden="true" /> {t('challenge.title')}
+          </Button>
+        ) : null}
         <Button data-tour="project-diff-review" onClick={onReviewDiff}>
           <FileDiff size={14} aria-hidden="true" /> {t('agents.reviewDiff')}
         </Button>
