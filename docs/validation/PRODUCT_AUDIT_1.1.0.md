@@ -352,3 +352,26 @@ lateral. Leitor de tela e aparelho físico: NOT TESTED.
 
 OpenCode e agy só funcionam pelo terminal; no chat, apenas com um modelo
 servido neste computador.
+
+## Triagem das issues abertas (01/01/2027)
+
+Leitura da descrição e do último comentário. Nada foi comentado nem fechado no
+GitHub: isso é decisão do dono.
+
+| Issue | Assunto | Situação para a 1.1.0 |
+|---|---|---|
+| #196 | Terminal corrompido ao editar | Causa corrigida (T9) e provada com shell e Codex. Candidata a fechar |
+| #216 | Gate ConPTY no Windows | Fora: a 1.1.0 é só Linux |
+| #115 | Homologação em aparelho real | Bloqueia: depende do celular, do HUD e dos pacotes instalados |
+| #96 | Regras de proteção no GitHub | Precisa de administrador do repositório |
+| #74 | Autorização dos autores externos | Autorização confirmada; falta conferir dependências e atualizar a matriz legal |
+| #100 | Central de atenção para todos os provedores | Parcial: uma regra de "Precisa de você"; só o `agy` relata estado |
+| #78 | Terminais e reconexão | Corrigido no Linux (T1 a T14); Windows e macOS não testados |
+| #77 | Primeiro uso em um fluxo | Coberto pelas jornadas de primeiro uso; conferir e fechar |
+| #102 | Composer, Flow e tours | Sem mudança nesta versão; certificação visual pendente |
+| #83 | Navegador com MCP e assumir o controle | Parcial: falta prova com os CLIs reais |
+| #27 | Contrato completo do Agent Workspace | Sem frase ausente; ver `CONTRACT_1.1.0.md` |
+| #232, #176 | Fronteira Nexus × Maestro | Depois de migrada, a memória local não decide; demais itens adiados |
+| #235, #237 a #242 | Extração para o IAPro SDK | Fora da 1.1.0 |
+| #244, #245 | SDK e Git Manager | Fora da 1.1.0 |
+| #246 | Nexus Connect persistente | Depende do repositório do SDK; fora da 1.1.0 |
