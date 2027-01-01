@@ -71,7 +71,8 @@
 }
 
 .folder {
-  min-width: 10rem;
+  display: block;
+  font-weight: 400;
   overflow-wrap: anywhere;
   color: var(--nx-muted);
 }

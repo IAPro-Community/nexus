@@ -14,6 +14,11 @@ vi.mock('../../nexus/api', () => ({
   nexus: { getProjectBranches: vi.fn(), listAgents: vi.fn(), getProjectGitDiff: vi.fn() },
 }));
 vi.mock('../../shared/useSessionRole', () => ({ useSessionRole: () => 'controller' }));
+vi.mock('./review/ReviewSecondOpinion', () => ({
+  ReviewSecondOpinion: ({ worktree }: { worktree: string }) => (
+    <span data-second-opinion={worktree} />
+  ),
+}));
 vi.mock('./PhoneDiffCommit', () => ({
   PhoneDiffCommit: ({ onChanged }: { onChanged: () => Promise<void> }) => {
     committed = onChanged;
@@ -184,4 +189,15 @@ it('reloads the folder on screen, locked, after a commit started in another one'
   expect(document.querySelector('[data-commit]')).toBeNull();
   await act(async () => lateCommit());
   expect(vi.mocked(nexus.getProjectGitDiff).mock.lastCall?.[1]).toBe('/repo-b');
+});
+
+it('offers a second opinion on the phone too, and keeps it while a file is read', async () => {
+  const opinion = () => document.body.querySelector('[data-second-opinion]');
+  expect(opinion()).not.toBeNull();
+  expect(opinion()!.closest('[hidden]')).toBeNull();
+  const first = opinion();
+  await act(async () => document.body.querySelector<HTMLButtonElement>('li button')!.click());
+  // Still mounted, so a consultation under way is not lost.
+  expect(opinion()).toBe(first);
+  expect(opinion()!.closest('[hidden]')).not.toBeNull();
 });

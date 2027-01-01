@@ -52,7 +52,7 @@ export function ChallengeComparison({
         <table className={styles.table}>
           <thead>
             <tr>
-              {['participant', 'state', 'changes', 'cost', 'folder'].map((column) => (
+              {['participant', 'state', 'changes', 'cost'].map((column) => (
                 <th key={column} scope="col">
                   {t(`challenge.columns.${column}`)}
                 </th>
@@ -65,6 +65,9 @@ export function ChallengeComparison({
                 <th scope="row">
                   {item.name}
                   {item.account ? <span className={styles.account}>{item.account}</span> : null}
+                  <span className={styles.folder}>
+                    {item.isolated ? item.folder : t('challenge.notIsolated')}
+                  </span>
                 </th>
                 <td>
                   {t(`challenge.states.${STATES.includes(item.state) ? item.state : 'unknown'}`)}
@@ -75,9 +78,6 @@ export function ChallengeComparison({
                     : t('challenge.notCompared')}
                 </td>
                 <td>{cost(item)}</td>
-                <td className={styles.folder}>
-                  {item.isolated ? item.folder : t('challenge.notIsolated')}
-                </td>
               </tr>
             ))}
           </tbody>

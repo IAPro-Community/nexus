@@ -17,10 +17,12 @@ export const ReviewSecondOpinion: React.FC<{
   projectId: string;
   worktree: string;
   authorId?: string;
+  /** Who the request is going to; suggested last, as the point is another view. */
+  receiverId?: string;
   agents: Agent[];
   /** What is written in the request box, if anything. */
   question: string;
-}> = ({ projectId, worktree, authorId, agents, question }) => {
+}> = ({ projectId, worktree, authorId, receiverId, agents, question }) => {
   const { t } = useTranslation();
   const others = agents.filter((agent) => agent.id !== authorId);
   const [chosen, setChosen] = useState('');
@@ -28,7 +30,10 @@ export const ReviewSecondOpinion: React.FC<{
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState('');
   const [asking, setAsking] = useState(false);
-  const target = others.find((agent) => agent.id === chosen) ?? others[0];
+  const target =
+    others.find((agent) => agent.id === chosen) ??
+    others.find((agent) => agent.id !== receiverId) ??
+    others[0];
   const busy = asking || (!!run && running(run.status));
 
   const text = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));

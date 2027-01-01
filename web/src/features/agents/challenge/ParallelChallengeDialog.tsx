@@ -119,7 +119,9 @@ export function ParallelChallengeDialog({
           {accounts.length < 2 ? <p className={styles.note}>{t('challenge.needTwo')}</p> : null}
         </fieldset>
         <Button type="submit" tone="brand" disabled={!ready}>
-          {busy ? t('challenge.starting') : t('challenge.start', { count: picked.length })}
+          {busy
+            ? t('challenge.starting')
+            : t('challenge.start', picked.length ? { count: picked.length } : undefined)}
         </Button>
       </form>
     </Dialog>

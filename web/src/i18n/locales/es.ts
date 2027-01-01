@@ -1032,6 +1032,33 @@ export const es = {
         provider_capability: 'Identidad del CLI',
       },
       status: { OK: 'OK', UNKNOWN: 'Desconocido', ERROR: 'Error' },
+      explain: {
+        lease: {
+          OK: 'Nada pendiente en el control de continuidad.',
+          ERROR: 'El control de continuidad dejó de responder.',
+          UNKNOWN: 'No hay nada registrado para comprobar.',
+        },
+        pty: {
+          OK: 'La terminal está lista.',
+          ERROR: 'La terminal no llegó a abrirse.',
+          UNKNOWN: 'No se puede comprobar la terminal.',
+        },
+        heartbeat: {
+          OK: 'Registro actualizado hace poco.',
+          ERROR: 'El registro dejó de actualizarse.',
+          UNKNOWN: 'No hay hora con la que comprobar.',
+        },
+        pid: {
+          OK: 'El proceso del CLI está activo.',
+          ERROR: 'No se encontró el proceso del CLI.',
+          UNKNOWN: 'La sesión no está en ejecución.',
+        },
+        provider_capability: {
+          OK: 'El programa del CLI fue identificado.',
+          ERROR: 'El programa del CLI falló o no se encontró.',
+          UNKNOWN: 'El programa del CLI no quedó registrado.',
+        },
+      },
     },
     cancelCta: 'Cancelar ejecución',
     cancelDone: 'Ejecución cancelada',
@@ -1054,7 +1081,7 @@ export const es = {
       'Inactivo/finalizado describen la sesión observada, no una tarea o misión verificada.',
     open: 'Dirigir agente',
     short: 'Director',
-    title: 'Director Mode',
+    title: 'Dirección del agente',
     subtitle:
       'Estado observado del agente y controles verificados. Esta vista no inicia trabajadores automáticamente.',
     refresh: 'Actualizar',
@@ -1075,9 +1102,9 @@ export const es = {
     quotaSource: 'Origen de la cuota',
     quotaRemaining: 'Restante',
     quotaUnknown: 'Desconocida',
-    lineageTitle: 'Linaje',
+    lineageTitle: 'Historial de traspasos',
     lineageRelation: 'Relación',
-    lineageEmpty: 'Sin lineage de handoff observado para este Agent.',
+    lineageEmpty: 'Este agente todavía no cambió de cuenta ni traspasó su trabajo.',
     process: 'Proceso observado',
     persisted: 'Estado guardado del agente',
     evidence: 'Evidencia',
@@ -2174,7 +2201,6 @@ export const es = {
       state: 'Estado',
       changes: 'Cambios',
       cost: 'Coste',
-      folder: 'Carpeta',
     },
     states: {
       working: 'Trabajando',

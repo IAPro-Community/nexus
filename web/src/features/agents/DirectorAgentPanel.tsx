@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Square } from 'lucide-react';
 import { toast } from 'sonner';
 import { timelinePhase } from '../../app/activityModel';
+import { translateStatus } from '../../i18n';
 import { Button } from '../../design-system';
 import { nexus, type AgentObservation } from '../../nexus/api';
 import type {
@@ -100,6 +101,8 @@ export function DirectorAgentPanel({
     };
   }, [agent.id, agent.project_id, revision, t]);
 
+  const quotaValue = (value?: string) =>
+    !value || value === 'UNKNOWN' ? t('director.quotaUnknown') : value;
   const directiveAvailable = view?.actions.some(
     (action) => action.kind === 'DIRECTIVE' && action.availability === 'PREPARE_ONLY',
   );
@@ -108,7 +111,7 @@ export function DirectorAgentPanel({
   const metadata = view
     ? [
         { label: t('director.agent'), value: agent.name },
-        { label: t('director.persisted'), value: view.agent_status },
+        { label: t('director.persisted'), value: translateStatus(view.agent_status) },
         {
           label: t('director.process'),
           value: t('director.processStates.' + view.process_state),
@@ -119,7 +122,9 @@ export function DirectorAgentPanel({
         },
         {
           label: t('director.provider'),
-          value: view.provider + ' / ' + (view.profile || t('director.notAvailable')),
+          value: view.provider
+            ? `${view.provider} / ${view.profile || t('director.notAvailable')}`
+            : t('director.notAvailable'),
         },
         {
           label: t('director.generation'),
@@ -184,11 +189,11 @@ export function DirectorAgentPanel({
           <dl className={styles.metadata}>
             <div>
               <dt>{t('director.quotaStatus')}</dt>
-              <dd>{view.quota?.status || t('director.quotaUnknown')}</dd>
+              <dd>{quotaValue(view.quota?.status)}</dd>
             </div>
             <div>
               <dt>{t('director.quotaSource')}</dt>
-              <dd>{view.quota?.source || t('director.quotaUnknown')}</dd>
+              <dd>{quotaValue(view.quota?.source)}</dd>
             </div>
             {view.quota?.remaining_percent !== undefined && (
               <div>

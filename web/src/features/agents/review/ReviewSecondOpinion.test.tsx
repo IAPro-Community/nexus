@@ -86,6 +86,21 @@ describe('ReviewSecondOpinion', () => {
     expect(host.textContent).toContain('Falta o zero.');
   });
 
+  it('does not suggest the agent the request is going to, when the author is unknown', async () => {
+    await act(async () =>
+      root.render(
+        <ReviewSecondOpinion
+          projectId="p"
+          worktree=""
+          receiverId="a1"
+          agents={agents}
+          question=""
+        />,
+      ),
+    );
+    expect(host.querySelector('select')?.value).toBe('a2');
+  });
+
   it('says why there is no one to ask', async () => {
     await render(agents.slice(0, 1));
     expect(host.textContent).toContain(i18n.t('review.secondOpinion.noOther'));

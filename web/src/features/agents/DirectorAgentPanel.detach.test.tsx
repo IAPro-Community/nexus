@@ -7,8 +7,8 @@ import type { Agent } from '../../types';
 import { DirectorAgentPanel } from './DirectorAgentPanel';
 
 const nexus = vi.hoisted(() => ({
-  getDirectorAgent: vi.fn(() => new Promise(() => undefined)),
-  getAgentObservation: vi.fn(() => new Promise(() => undefined)),
+  getDirectorAgent: vi.fn((): Promise<unknown> => new Promise(() => undefined)),
+  getAgentObservation: vi.fn((): Promise<unknown> => new Promise(() => undefined)),
   cancelDirectorAgent: vi.fn(),
 }));
 vi.mock('../../nexus/api', () => ({ nexus }));
@@ -42,5 +42,23 @@ describe('DirectorAgentPanel window', () => {
     expect(onDetach).toHaveBeenCalledTimes(1);
     // Without a place to write a task, the window does not offer to prepare one.
     expect(button('Preparar tarefa')).toBeUndefined();
+  });
+
+  it('shows what is not known in words, never as a missing value or a code', async () => {
+    // An agent that never ran has no generation: the server omits provider and profile.
+    nexus.getDirectorAgent.mockResolvedValueOnce({
+      agent_status: 'STOPPED',
+      process_state: 'UNKNOWN',
+      process_evidence: 'NO_LIVE_RUNTIME_OBSERVED',
+      quota: { status: 'UNKNOWN', source: 'UNKNOWN' },
+      actions: [],
+    });
+    nexus.getAgentObservation.mockResolvedValueOnce(null);
+    await act(async () => {
+      root.render(<DirectorAgentPanel agent={agent} onTerminal={vi.fn()} />);
+    });
+    const values = [...host.querySelectorAll('dd')].map((item) => item.textContent);
+    expect(values.join('|')).not.toMatch(/undefined|STOPPED|UNKNOWN/);
+    expect(values).toContain('Parado');
   });
 });

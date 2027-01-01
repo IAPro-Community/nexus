@@ -1016,6 +1016,33 @@ export const en = {
         provider_capability: 'CLI identity',
       },
       status: { OK: 'OK', UNKNOWN: 'Unknown', ERROR: 'Error' },
+      explain: {
+        lease: {
+          OK: 'Nothing pending in continuity control.',
+          ERROR: 'Continuity control stopped reporting.',
+          UNKNOWN: 'Nothing recorded to check.',
+        },
+        pty: {
+          OK: 'The terminal is ready.',
+          ERROR: 'The terminal did not open.',
+          UNKNOWN: 'The terminal cannot be checked.',
+        },
+        heartbeat: {
+          OK: 'The record was updated recently.',
+          ERROR: 'The record stopped being updated.',
+          UNKNOWN: 'No time to check against.',
+        },
+        pid: {
+          OK: 'The CLI process is running.',
+          ERROR: 'The CLI process was not found.',
+          UNKNOWN: 'The session is not running.',
+        },
+        provider_capability: {
+          OK: 'The CLI program was identified.',
+          ERROR: 'The CLI program failed or was not found.',
+          UNKNOWN: 'The CLI program was not recorded.',
+        },
+      },
     },
     cancelCta: 'Cancel execution',
     cancelDone: 'Execution cancelled',
@@ -1059,9 +1086,9 @@ export const en = {
     quotaSource: 'Quota source',
     quotaRemaining: 'Remaining',
     quotaUnknown: 'Unknown',
-    lineageTitle: 'Lineage',
+    lineageTitle: 'Handover history',
     lineageRelation: 'Relation',
-    lineageEmpty: 'No handoff lineage observed for this Agent.',
+    lineageEmpty: 'This agent has not switched accounts or handed its work over yet.',
     process: 'Observed process',
     persisted: 'Saved agent state',
     evidence: 'Evidence',
@@ -2152,7 +2179,6 @@ export const en = {
       state: 'State',
       changes: 'Changes',
       cost: 'Cost',
-      folder: 'Folder',
     },
     states: {
       working: 'Working',

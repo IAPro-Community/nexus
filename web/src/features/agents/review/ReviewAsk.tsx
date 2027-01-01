@@ -158,6 +158,7 @@ export const ReviewAsk: React.FC<{
         <ReviewSecondOpinion
           {...consult}
           authorId={author}
+          receiverId={target.id}
           agents={agents}
           question={comment.trim()}
         />

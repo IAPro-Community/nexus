@@ -29,6 +29,7 @@ import { PhoneDiffFile } from './PhoneDiffFile';
 import { checksCount } from './review/reviewModel';
 import { ReviewLock } from './review/ReviewLock';
 import { ReviewProof } from './review/ReviewProof';
+import { ReviewSecondOpinion } from './review/ReviewSecondOpinion';
 import { ReviewTests } from './review/ReviewTests';
 import { ReviewVerification } from './review/ReviewVerification';
 import styles from './PhoneDiffReview.module.scss';
@@ -287,6 +288,21 @@ export const PhoneDiffReview: React.FC<{
               else onClose();
             }}
           />
+        )}
+        {changes && files.length > 0 && canChange && (
+          // Hidden, not removed, so a consultation under way is not lost.
+          <details className={styles.ask} hidden={Boolean(file)}>
+            <summary>{t('review.secondOpinion.title')}</summary>
+            <ReviewSecondOpinion
+              key={worktree ?? ''}
+              projectId={project.id}
+              worktree={worktree ?? ''}
+              authorId={author}
+              receiverId={(worktree === origin ? agentId : undefined) ?? author}
+              agents={agents}
+              question=""
+            />
+          </details>
         )}
         {changes && files.length > 0 && !file ? (
           <div className={styles.lock}>

@@ -56,7 +56,9 @@ export function RuntimeHealthSection({
               <li key={name} className={styles.action}>
                 <strong>{t(`director.health.signals.${name}`)}</strong>
                 <span>{t(`director.health.status.${status}`)}</span>
-                <small className={styles.detail}>{signal?.detail}</small>
+                <small className={styles.detail}>
+                  {t(`director.health.explain.${name}.${status}`)}
+                </small>
               </li>
             );
           })}

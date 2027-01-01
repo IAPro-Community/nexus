@@ -1023,6 +1023,33 @@ export const ptBR = {
         provider_capability: 'Identidade do CLI',
       },
       status: { OK: 'OK', UNKNOWN: 'Desconhecido', ERROR: 'Erro' },
+      explain: {
+        lease: {
+          OK: 'Sem pendência no controle de continuidade.',
+          ERROR: 'O controle de continuidade parou de dar sinal.',
+          UNKNOWN: 'Nada registrado para verificar.',
+        },
+        pty: {
+          OK: 'O terminal está pronto.',
+          ERROR: 'O terminal não chegou a abrir.',
+          UNKNOWN: 'Não dá para verificar o terminal.',
+        },
+        heartbeat: {
+          OK: 'Registro atualizado há pouco.',
+          ERROR: 'O registro parou de ser atualizado.',
+          UNKNOWN: 'Sem horário para verificar.',
+        },
+        pid: {
+          OK: 'O processo do CLI está ativo.',
+          ERROR: 'O processo do CLI não foi encontrado.',
+          UNKNOWN: 'A sessão não está em execução.',
+        },
+        provider_capability: {
+          OK: 'O programa do CLI foi identificado.',
+          ERROR: 'O programa do CLI falhou ou não foi encontrado.',
+          UNKNOWN: 'O programa do CLI não foi registrado.',
+        },
+      },
     },
     cancelCta: 'Cancelar execução',
     cancelDone: 'Execução cancelada',
@@ -1045,7 +1072,7 @@ export const ptBR = {
       'Ocioso/concluído descrevem a sessão observada, não uma tarefa ou Mission verificada.',
     open: 'Direcionar agente',
     short: 'Diretor',
-    title: 'Director Mode',
+    title: 'Direção do agente',
     subtitle:
       'Estado observado do agente e controles verificados. A tela não inicia trabalhadores automaticamente.',
     refresh: 'Atualizar',
@@ -1066,9 +1093,9 @@ export const ptBR = {
     quotaSource: 'Origem da quota',
     quotaRemaining: 'Restante',
     quotaUnknown: 'Desconhecida',
-    lineageTitle: 'Linhagem',
+    lineageTitle: 'Histórico de trocas',
     lineageRelation: 'Relação',
-    lineageEmpty: 'Nenhum lineage de handoff observado para este Agente.',
+    lineageEmpty: 'Este agente ainda não trocou de conta nem passou o trabalho adiante.',
     process: 'Processo observado',
     persisted: 'Estado salvo do agente',
     evidence: 'Evidência',
@@ -2164,7 +2191,6 @@ export const ptBR = {
       state: 'Estado',
       changes: 'Mudanças',
       cost: 'Custo',
-      folder: 'Pasta',
     },
     states: {
       working: 'Trabalhando',

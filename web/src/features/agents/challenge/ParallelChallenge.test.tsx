@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../../i18n';
 import { nexus } from '../../../nexus/api';
 import { ChallengeComparison } from './ChallengeComparison';
+import { ParallelChallengeDialog } from './ParallelChallengeDialog';
 import { startChallenge } from './startChallenge';
 
 vi.mock('../../../nexus/api', () => ({
@@ -16,6 +17,7 @@ vi.mock('../../../nexus/api', () => ({
     updateAgentGroup: vi.fn(),
     askAgent: vi.fn(),
     getChallengeComparison: vi.fn(),
+    listResources: vi.fn(),
   },
 }));
 
@@ -100,6 +102,7 @@ describe('ChallengeComparison', () => {
           account: 'codex · pessoal',
           state: 'done',
           isolated: true,
+          folder: '/work/um',
           files: 2,
           additions: 10,
           deletions: 1,
@@ -114,7 +117,30 @@ describe('ChallengeComparison', () => {
     expect(rows[0]).toContain('codex · pessoal');
     expect(rows[0]).toContain('desconhecido');
     expect(rows[1]).toContain('sem pasta isolada');
+    // The folder goes under the name: on a phone a last column is off the screen.
+    const first = host.querySelector('tbody tr th')!;
+    expect(first.textContent).toContain('/work/um');
+    expect(host.querySelectorAll('thead th')).toHaveLength(4);
     expect(host.textContent).not.toContain('US$');
     expect(host.textContent).toContain('Nada é juntado automaticamente');
+  });
+});
+
+describe('ParallelChallengeDialog', () => {
+  it('does not count participants before anyone is chosen', async () => {
+    await i18n.changeLanguage('pt-BR');
+    vi.mocked(nexus.listResources).mockResolvedValue({ accounts: [] } as never);
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    await act(async () =>
+      root.render(
+        <ParallelChallengeDialog open projectId="p" onClose={vi.fn()} onStarted={vi.fn()} />,
+      ),
+    );
+    const submit = document.body.querySelector('button[type="submit"]')!;
+    expect(submit.textContent).toBe(i18n.t('challenge.start'));
+    expect(submit.textContent).not.toContain('0');
+    act(() => root.unmount());
+    host.remove();
   });
 });

@@ -27,7 +27,7 @@ describe('RuntimeHealthSection', () => {
     vi.clearAllMocks();
   });
 
-  it('shows each signal with its evidence and keeps unknown as unknown', async () => {
+  it('explains each signal in the language of the person and keeps unknown as unknown', async () => {
     vi.mocked(nexus.getRuntimeHealth).mockResolvedValue({
       runtime_id: 'r1',
       lease: signal('UNKNOWN', 'no continuity lease recorded'),
@@ -42,7 +42,9 @@ describe('RuntimeHealthSection', () => {
     expect(rows).toHaveLength(5);
     expect(rows[0]).toContain('Desconhecido');
     expect(rows[3]).toContain('Erro');
-    expect(rows[3]).toContain('provider pid 9 is gone');
+    expect(rows[3]).toContain(i18n.t('director.health.explain.pid.ERROR'));
+    // What the server writes for its logs is not text for the screen.
+    expect(host.textContent).not.toContain('provider pid 9 is gone');
   });
 
   it('says the diagnosis is unavailable instead of claiming health', async () => {
