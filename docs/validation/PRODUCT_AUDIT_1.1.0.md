@@ -234,3 +234,17 @@ O `small` passa no critério de qualidade. Ainda não está no produto: o projet
 whisper.cpp não publica binário para Linux, então o Nexus precisa compilar e
 distribuir o seu junto do pacote.
 
+
+### Revisão independente da etapa 6
+
+Somente leitura. Não achou envio automático nem ditado em campo de senha ou
+chave. Achados, todos corrigidos com teste:
+
+| Achado | Resultado |
+|---|---|
+| A pausa deixava o microfone aberto sem prazo, e a gravação seguia numa tela escondida | PASS |
+| Escape no preparo de tarefa fechava o diálogo inteiro | PASS |
+| O motivo da falha ficava cortado na barra superior e no topo do terminal | PASS (Chromium, três larguras) |
+| Quem só lê conseguia gravar no chat | PASS |
+| Um comando de voz recusado podia ser repetido | PASS |
+| O foco do teclado se perdia durante a transcrição | PASS |
