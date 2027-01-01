@@ -1,6 +1,7 @@
 package events
 
 import (
+	"slices"
 	"sort"
 	"sync"
 )
@@ -39,11 +40,23 @@ func NewBus(maxHistory int) *Bus {
 	}
 }
 
-// SetRecorder configures a durable recorder hook called whenever an event is published.
+// SetRecorder configures a durable recorder hook called whenever an event is
+// published. The first one also receives what was published before it: the
+// database is opened after a supervised process has already announced its start.
 func (b *Bus) SetRecorder(recorder func(Event)) {
 	b.mu.Lock()
-	defer b.mu.Unlock()
+	var missed []Event
+	if b.recorder == nil && recorder != nil {
+		for _, events := range b.history {
+			missed = append(missed, events...)
+		}
+	}
 	b.recorder = recorder
+	b.mu.Unlock()
+	slices.SortStableFunc(missed, func(x, y Event) int { return x.Timestamp.Compare(y.Timestamp) })
+	for _, event := range missed {
+		recorder(event)
+	}
 }
 
 // Publish distributes an event to all interested subscribers and appends to history.
