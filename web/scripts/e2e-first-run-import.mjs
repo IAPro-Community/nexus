@@ -327,7 +327,7 @@ async function main() {
     await cancellingDialog.getByRole('button', { name: /^Iniciar$/i }).click();
     await startReached;
     await cancellingDialog.getByRole('button', { name: 'Cancelar' }).click();
-    await cancellingDialog.getByText(/Aguardando a conclusão da configuração/).waitFor({
+    await cancellingDialog.getByText(/Aguardando a configuração terminar/).waitFor({
       state: 'visible',
       timeout: 5000,
     });
