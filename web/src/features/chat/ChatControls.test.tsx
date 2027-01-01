@@ -252,4 +252,23 @@ describe('Chat per-conversation controls', () => {
       prefer_model: '',
     });
   });
+
+  it('says why a CLI cannot answer a question before it is sent', async () => {
+    const save = await twins({ provider: 'agy', profile: 'a' });
+    vi.mocked(nexus.resolveWorkspaceChatResource).mockResolvedValue({
+      provider: 'agy',
+      profile: 'a',
+      source: 'explicit_profile',
+      eligible: false,
+      execution_mode: 'SAFE',
+      reason: 'agy does not answer in safe mode yet: its protected run has no network.',
+    } as never);
+    await change('Modo de execução', 'YOLO');
+    await change('Modo de execução', 'SAFE');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+    expect(host.querySelector('[data-chat-reason]')?.textContent).toContain('modo seguro');
+    expect(save).toHaveBeenCalled();
+  });
 });

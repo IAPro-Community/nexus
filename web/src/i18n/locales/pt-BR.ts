@@ -5609,6 +5609,8 @@ export const ptBR = {
     showControls: 'Agente, conta e modo',
     hideControls: 'Ocultar opções',
     quota: 'Limite: {{quota}}',
+    reasonSafeMode:
+      'Esta CLI ainda não responde no modo seguro, que roda sem rede. Escolha outra conta ou o modo autônomo.',
     reasonReadOnly:
       'Esta escolha não garante o modo Seguro. Escolha outro agente ou o modo Autônomo.',
     removeFile: 'Remover {{name}}',

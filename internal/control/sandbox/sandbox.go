@@ -46,6 +46,10 @@ const (
 	// SandboxReadOnly mounts the workspace read-only, locks non-forwarded
 	// network and keeps the profile home writable.
 	SandboxReadOnly SandboxMode = "readonly"
+	// SandboxReadOnlyOnline locks the files like SandboxReadOnly but keeps the
+	// host network, for a CLI that calls its model itself and is started
+	// with read-only tools. Linux only; never selectable from saved options.
+	SandboxReadOnlyOnline SandboxMode = "readonly-online"
 	// SandboxWorkspaceWrite mounts the workspace read-write, locks
 	// non-forwarded network and keeps the profile home writable.
 	SandboxWorkspaceWrite SandboxMode = "write"
@@ -262,6 +266,7 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 	spec := &SandboxSpec{Mode: mode, Binary: bin}
 	switch runtime.GOOS {
 	case "linux":
+		online := mode == SandboxReadOnlyOnline
 		helperExe, err := sandboxHelperExecutable()
 		if err != nil {
 			return nil, nil, nil, fmt.Errorf("sandbox helper executable: %w", err)
@@ -297,9 +302,13 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 			"--dev", "/dev",
 			"--proc", "/proc",
 			"--tmpfs", "/tmp",
-			"--unshare-net",
 			"--die-with-parent",
 			"--chdir", absWorkspace,
+		}
+		if online {
+			shellCmd = "exec " + shellQuote(providerBinary) + joinShellArgs(providerArgs)
+		} else {
+			args = append(args, "--unshare-net")
 		}
 		if bridgeSocket != "" {
 			if _, statErr := os.Stat(bridgeSocket); statErr == nil {
@@ -333,11 +342,17 @@ func BuildSandboxWithOptions(mode SandboxMode, workspace, providerBinary string,
 		// already exposes it read-only. Helpers run in the same namespace.
 		args = append(args, "--", "/bin/sh", "-c", shellCmd)
 		spec.Args = args
+		if online {
+			return spec, args, env, nil
+		}
 		noProxy := strings.Join(append([]string{loopbackNoProxy}, loopbackNoProxyEntries(opts.NoProxyPorts)...), ",")
 		wrappedEnv := append(append([]string(nil), env...), proxyArgs(proxyPort)...)
 		wrappedEnv = append(wrappedEnv, "NO_PROXY="+noProxy, "no_proxy="+noProxy)
 		return spec, args, wrappedEnv, nil
 	case "darwin":
+		if mode == SandboxReadOnlyOnline {
+			return nil, nil, nil, fmt.Errorf("sandbox mode %s is not verified on this system", mode)
+		}
 		spec.Mechanism = "sandbox-exec"
 		profile, err := seatbeltProfile(mode, absWorkspace, profileHome)
 		if err != nil {
@@ -505,7 +520,9 @@ func EnsureSandboxAvailable(mode SandboxMode) error {
 
 // WorkspaceReadOnly reports whether a mode guarantees read-only workspace
 // access at the OS boundary.
-func (m SandboxMode) WorkspaceReadOnly() bool { return m == SandboxReadOnly }
+func (m SandboxMode) WorkspaceReadOnly() bool {
+	return m == SandboxReadOnly || m == SandboxReadOnlyOnline
+}
 
 // NetworkDenied reports whether a mode guarantees no external network at the
 // OS boundary.

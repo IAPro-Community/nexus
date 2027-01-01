@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/IAPro-Community/nexus/internal/core/security"
 	"net"
 	"os"
 	"path/filepath"
@@ -175,7 +176,11 @@ func (n *Nexus) runSandboxedConsult(ctx context.Context, req SingleTurnDelegateR
 		defer cleanup()
 	}
 	if runErr != nil {
-		return "", runErr
+		said := ""
+		if result != nil {
+			said = result.Output
+		}
+		return "", consultFailure(providerID, runErr, said)
 	}
 	output := consultAnswer(result.Output, answerFile)
 	if output == "" {
@@ -305,7 +310,32 @@ func consultSandboxMode(providerID string) sandbox.SandboxMode {
 	if providerID == "codex" {
 		return sandbox.SandboxNone
 	}
+	// Claude calls its model itself. With read tools only (consultArgs) and the
+	// files locked by the operating system, it needs nothing else closed.
+	if providerID == "claude" && providerSandboxCapable(providerID) {
+		return sandbox.SandboxReadOnlyOnline
+	}
 	return sandbox.SandboxReadOnly
+}
+
+// consultFailure adds the last lines the CLI printed, without secrets: an exit
+// status alone does not tell whether to wait, sign in or choose another account.
+func consultFailure(providerID string, runErr error, output string) error {
+	lines := make([]string, 0, 3)
+	all := strings.Split(strings.TrimSpace(output), "\n")
+	for i := len(all) - 1; i >= 0 && len(lines) < 3; i-- {
+		if line := strings.TrimSpace(all[i]); line != "" {
+			lines = append([]string{line}, lines...)
+		}
+	}
+	said := []rune(security.Redact(strings.Join(lines, " | ")))
+	if len(said) == 0 {
+		return runErr
+	}
+	if len(said) > 300 {
+		said = said[len(said)-300:]
+	}
+	return fmt.Errorf("%w; %s said: %s", runErr, providerID, string(said))
 }
 
 // consultArgs adds the provider's read-only flags where its CLI accepts them.
@@ -313,6 +343,13 @@ func consultSandboxMode(providerID string) sandbox.SandboxMode {
 // plugins, browser) is switched off, the user config that declares them is
 // ignored, and the turn is ephemeral.
 func consultArgs(providerID string, args, review []string, answerFile, gatewayURL string) []string {
+	// Plan mode alone would still run the project's hooks and MCP servers, so a
+	// Claude question gets read tools and none of the project's configuration.
+	if providerID == "claude" {
+		return append(args, "--safe-mode", "--strict-mcp-config", "--tools", "Read,Grep,Glob",
+			"--permission-mode", "dontAsk", "--setting-sources", "user",
+			"--no-session-persistence", "--output-format", "text")
+	}
 	if providerID != "codex" || len(args) == 0 || args[0] != "exec" {
 		return append(args, review...)
 	}

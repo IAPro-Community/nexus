@@ -5630,6 +5630,8 @@ export const es = {
     showControls: 'Agente, cuenta y modo',
     hideControls: 'Ocultar opciones',
     quota: 'Límite: {{quota}}',
+    reasonSafeMode:
+      'Esta CLI todavía no responde en el modo seguro, que se ejecuta sin red. Elija otra cuenta o el modo autónomo.',
     reasonReadOnly:
       'Esta opción no garantiza el modo Seguro. Elige otro agente o el modo Autónomo.',
     removeFile: 'Quitar {{name}}',

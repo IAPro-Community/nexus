@@ -5563,6 +5563,8 @@ export const en = {
     showControls: 'Agent, account and mode',
     hideControls: 'Hide options',
     quota: 'Limit: {{quota}}',
+    reasonSafeMode:
+      'This CLI does not answer in safe mode yet, which runs without a network. Pick another account or autonomous mode.',
     reasonReadOnly:
       'This choice cannot guarantee Safe mode. Pick another agent or Autonomous mode.',
     removeFile: 'Remove {{name}}',

@@ -3,8 +3,15 @@ package nexus
 import (
 	"context"
 	"fmt"
+	"github.com/IAPro-Community/nexus/internal/control/driver"
+	"maps"
+	"net/url"
+	"os"
+	"slices"
 	"strings"
 
+	"github.com/IAPro-Community/nexus/internal/control/launcher"
+	"github.com/IAPro-Community/nexus/internal/control/sandbox"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
@@ -125,6 +132,9 @@ func (n *Nexus) singleTurnAlternatives(ctx context.Context, req SingleTurnDelega
 	if err != nil {
 		return nil
 	}
+	if req.Consult {
+		accounts = accountsThatAnswerQuestions(accounts)
+	}
 	req.ExplicitSelection = true
 	var first, others []SingleTurnAlternative
 	seen := map[string]bool{}
@@ -177,6 +187,62 @@ func singleTurnRequirements(req SingleTurnDelegateRequest, preferProvider string
 	return need, nil
 }
 
+// accountsThatAnswerQuestions keeps those whose protected, read-only run can
+// reach a model. A box without network reaches only a model server on this
+// computer that the CLI is pointed at.
+func accountsThatAnswerQuestions(accounts []ProviderAccount) []ProviderAccount {
+	out := make([]ProviderAccount, 0, len(accounts))
+	for _, account := range accounts {
+		provider := strings.ToLower(account.Provider)
+		home, _ := launcher.ProviderProfileHome(provider, account.Profile)
+		mode := consultSandboxMode(provider)
+		if mode == sandbox.SandboxReadOnlyOnline {
+			// Only for this question: the listed account is left as it is.
+			account.Capabilities = maps.Clone(account.Capabilities)
+			if account.Capabilities == nil {
+				account.Capabilities = map[string]string{}
+			}
+			account.Capabilities["read_only_review"] = string(driver.CapabilitySupported)
+		}
+		if mode != sandbox.SandboxReadOnly || reachesLocalModel(home) {
+			out = append(out, account)
+		}
+	}
+	return out
+}
+
+func reachesLocalModel(profileHome string) bool {
+	fromProfile, _ := readProfileGatewayBaseURL(profileHome)
+	forwarded := gatewayForwardPorts(profileHome)
+	for _, raw := range []string{os.Getenv("OPENAI_BASE_URL"), os.Getenv("OPENCODE_BASE_URL"), fromProfile} {
+		address, err := url.Parse(strings.TrimSpace(raw))
+		if err != nil || !slices.Contains([]string{"127.0.0.1", "localhost", "::1"}, address.Hostname()) {
+			continue
+		}
+		for _, port := range launcher.GatewayLoopbackPortsFromEnv(raw) {
+			if slices.Contains(forwarded, port) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func errNoAnswerInSafeMode(provider string) error {
+	return fmt.Errorf("%s does not answer in safe mode yet: its protected run has no network. Choose another account or the autonomous mode", provider)
+}
+
+func accountsNamed(accounts []ProviderAccount, provider, profile string) []ProviderAccount {
+	out := make([]ProviderAccount, 0, len(accounts))
+	for _, account := range accounts {
+		if (provider == "" || strings.EqualFold(account.Provider, provider)) &&
+			(profile == "" || strings.EqualFold(account.Profile, profile)) {
+			out = append(out, account)
+		}
+	}
+	return out
+}
+
 func (n *Nexus) selectSingleTurnAccount(ctx context.Context, req SingleTurnDelegateRequest, readOnly bool) (ProviderAccount, string, string, error) {
 	preferProvider := strings.ToLower(strings.TrimSpace(req.PreferProvider))
 	preferProfile := strings.TrimSpace(req.PreferProfile)
@@ -203,6 +269,18 @@ func (n *Nexus) selectSingleTurnAccount(ctx context.Context, req SingleTurnDeleg
 	accounts, err := n.ListResourcesContext(ctx)
 	if err != nil {
 		return ProviderAccount{}, "", "", err
+	}
+	if req.Consult {
+		wanted := accounts
+		accounts = accountsThatAnswerQuestions(accounts)
+		if selectorExplicit || explicitProvider != "" {
+			if named := accountsNamed(wanted, preferProvider, preferProfile); len(named) > 0 && len(accountsThatAnswerQuestions(named)) == 0 {
+				return ProviderAccount{}, "explicit_profile", "", errNoAnswerInSafeMode(named[0].Provider)
+			}
+		}
+		if len(accounts) == 0 && len(wanted) > 0 {
+			return ProviderAccount{}, "none", "", errNoAnswerInSafeMode(wanted[0].Provider)
+		}
 	}
 	policy := PolicyBalanced
 	if preferProfile != "" {

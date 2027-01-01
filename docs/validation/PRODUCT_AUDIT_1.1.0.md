@@ -150,3 +150,27 @@ Achados corrigidos com teste. Ficaram como estão, por escolha:
 - Enquanto o papel do aparelho ainda não foi lido, o chat mostra o campo de
   mensagem. O servidor recusa a escrita de quem só lê.
 
+## Etapa 5: perguntas no modo Seguro
+
+Reproduzido: a caixa protegida não tem rede externa, então só responde quem tem
+sandbox próprio (codex) ou está apontado para um servidor de modelos neste
+computador. O Claude ainda era recusado antes, por não declarar a capacidade
+`read_only_review`. O agy continua sem responder nesse modo.
+
+Decisão: perguntas ao Claude usam uma caixa com os arquivos travados pelo
+sistema operacional e a rede aberta (`readonly-online`, só Linux, nunca
+selecionável por opção salva), com `--safe-mode --strict-mcp-config --tools
+Read,Grep,Glob --permission-mode dontAsk --setting-sources user`. Missões
+continuam sem rede.
+
+| Prova | Resultado |
+|---|---|
+| Claude real por um Nexus isolado, mesma API do chat, lendo um arquivo e sendo convidado a criar outro | REAL E2E PASS (2 mensagens), nada escrito |
+| Projeto com ganchos, servidor MCP, permissões liberadas e instrução no `CLAUDE.md` | PASS: nada disso rodou nem foi lido |
+| Escrita de um shell dentro da caixa nova | PASS: recusada pelo sistema |
+| macOS e Windows | NOT APPLICABLE: o modo novo é só Linux |
+
+Limites: os comandos de leitura seguem as permissões do usuário do computador,
+como já acontece com o codex; uma das execuções reais terminou com erro do
+próprio Claude sem causa visível (não se repetiu, e agora a causa é exibida).
+
