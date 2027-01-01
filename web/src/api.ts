@@ -1,5 +1,5 @@
-import i18n from 'i18next';
 import { landingRoute } from './shared/landingRoute';
+import { apiErrorSentence } from './lib/apiErrorSentence';
 import { inConnectFrame, rememberConnectFrame, tellConnect } from './shared/connectFrame';
 import {
   Workspace,
@@ -59,7 +59,8 @@ export class NexusRequestError<TPayload extends APIErrorPayload = APIErrorPayloa
   readonly payload: TPayload;
 
   constructor(status: number, payload: TPayload, message: string) {
-    super(message);
+    // The computer's own words stay in payload.error.
+    super(apiErrorSentence(status, payload.code, payload.error) || message);
     this.name = 'NexusRequestError';
     this.status = status;
     this.code = payload.code;
@@ -650,13 +651,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ ...response, ...guard }),
       },
-    ).catch((error: unknown) => {
-      if (error instanceof NexusRequestError && error.code === 'ATTENTION_INPUT_DRAFT') {
-        const message = i18n.t('delivery.unsentInTerminal');
-        throw new NexusRequestError(error.status, { ...error.payload, error: message }, message);
-      }
-      throw error;
-    }),
+    ),
   stopRuntime: (id: string) =>
     request<import('./types').RuntimeControlResponse>(`/api/v1/runtimes/${id}/stop`, {
       method: 'POST',

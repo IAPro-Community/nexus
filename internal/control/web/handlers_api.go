@@ -91,6 +91,7 @@ func stableErrorCode(status int, message string) string {
 		{"quota", "QUOTA_UNKNOWN"},
 		{"rate limit", "RATE_LIMITED"},
 		{"not registered for this project", "WORKTREE_NOT_REGISTERED"},
+		{"nexus intelligence unavailable", "INTELLIGENCE_UNAVAILABLE"},
 	}
 	for _, candidate := range known {
 		if strings.Contains(lower, candidate.fragment) {

@@ -65,9 +65,31 @@ export const ptBR = {
     en: 'English',
     es: 'Español',
   },
-  delivery: {
-    unsentInTerminal:
+  apiErrors: {
+    NOT_FOUND: 'O item pedido não foi encontrado. Atualize a tela e tente de novo.',
+    PROJECT_NOT_FOUND: 'O item pedido não foi encontrado. Atualize a tela e tente de novo.',
+    SESSION_NOT_FOUND: 'O item pedido não foi encontrado. Atualize a tela e tente de novo.',
+    MISSION_NOT_FOUND: 'O item pedido não foi encontrado. Atualize a tela e tente de novo.',
+    RUNTIME_NOT_RUNNING: 'O item pedido não foi encontrado. Atualize a tela e tente de novo.',
+    ATTENTION_INPUT_DRAFT:
       'Há texto não enviado no terminal. Envie ou apague antes de responder por aqui.',
+    AUTH_REQUIRED: 'A sessão acabou. Entre de novo.',
+    FORBIDDEN: 'Este acesso é só de leitura e não permite essa ação.',
+    RATE_LIMITED: 'Limite atingido por enquanto. Espere um pouco e tente de novo.',
+    WORKTREE_NOT_REGISTERED: 'Esta pasta não é uma worktree registrada neste projeto.',
+    INTERVENTION_ALREADY_RESOLVED: 'Essa pergunta já foi respondida.',
+    STALE_INTERVENTION: 'A pergunta mudou. Atualize a tela antes de responder.',
+    INVALID_INTERVENTION_OPTION: 'Essa opção não vale para esta pergunta.',
+    INTERVENTION_POLICY_DENIED: 'A regra deste trabalho não permite essa resposta.',
+    UNKNOWN_EXTERNAL_OUTCOME:
+      'Não há confirmação de que a ação aconteceu. Confira antes de repetir.',
+    ADMISSION_UNCONFIRMED:
+      'Não há confirmação de que o Maestro aceitou. Confira a fila antes de enviar de novo.',
+    REVISION_CONFLICT: 'Isto mudou em outro lugar. Atualize e tente de novo.',
+    INTELLIGENCE_UNAVAILABLE:
+      'A Inteligência do Nexus está indisponível. Confira se há um modelo ligado e respondendo.',
+  },
+  delivery: {
     stillSending: 'O computador ainda está tratando este envio. Aguarde um instante.',
     alreadyDelivered:
       'Este pedido já tinha sido entregue na primeira tentativa. Envie de novo se quiser repetir.',

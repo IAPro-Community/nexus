@@ -58,6 +58,7 @@ func TestStableErrorCodeDoesNotTreatUnknownAsZero(t *testing.T) {
 		{message: "provider dispatch outcome is unknown", want: "UNKNOWN_EXTERNAL_OUTCOME"},
 		{message: "INTERVENTION_POLICY_DENIED: unsafe retry", want: "INTERVENTION_POLICY_DENIED"},
 		{message: `worktree "/tmp/old" is not registered for this project`, want: "WORKTREE_NOT_REGISTERED"},
+		{message: "nexus intelligence unavailable", want: "INTELLIGENCE_UNAVAILABLE"},
 	} {
 		if got := stableErrorCode(http.StatusConflict, tc.message); got != tc.want {
 			t.Errorf("message %q: code = %q, want %q", tc.message, got, tc.want)

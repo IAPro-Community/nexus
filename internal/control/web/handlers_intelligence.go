@@ -73,6 +73,7 @@ func (h *NexusHandler) handleIntelligenceProbe(w http.ResponseWriter, r *http.Re
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
 				"ok":       false,
 				"error":    "intelligence_unavailable",
+				"code":     "INTELLIGENCE_UNAVAILABLE",
 				"detail":   nexus.IntelligenceProbeFailureMessage(err),
 				"reason":   nexus.IntelligenceProbeFailureReason(err),
 				"provider": result.Provider,
@@ -263,6 +264,7 @@ func (h *NexusHandler) handleClarification(w http.ResponseWriter, r *http.Reques
 			if errors.Is(err, intelligence.ErrIntelligenceUnavailable) {
 				writeJSON(w, http.StatusServiceUnavailable, map[string]any{
 					"error":         "intelligence_unavailable",
+					"code":          "INTELLIGENCE_UNAVAILABLE",
 					"detail":        err.Error(),
 					"clarification": checkpoint,
 				})

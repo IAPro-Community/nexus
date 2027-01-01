@@ -65,9 +65,32 @@ export const es = {
     en: 'English',
     es: 'Español',
   },
-  delivery: {
-    unsentInTerminal:
+  apiErrors: {
+    NOT_FOUND: 'No se encontró lo solicitado. Actualiza la pantalla e inténtalo de nuevo.',
+    PROJECT_NOT_FOUND: 'No se encontró lo solicitado. Actualiza la pantalla e inténtalo de nuevo.',
+    SESSION_NOT_FOUND: 'No se encontró lo solicitado. Actualiza la pantalla e inténtalo de nuevo.',
+    MISSION_NOT_FOUND: 'No se encontró lo solicitado. Actualiza la pantalla e inténtalo de nuevo.',
+    RUNTIME_NOT_RUNNING:
+      'No se encontró lo solicitado. Actualiza la pantalla e inténtalo de nuevo.',
+    ATTENTION_INPUT_DRAFT:
       'Hay texto sin enviar en el terminal. Envíalo o bórralo antes de responder desde aquí.',
+    AUTH_REQUIRED: 'La sesión terminó. Vuelve a entrar.',
+    FORBIDDEN: 'Este acceso es de solo lectura y no permite esa acción.',
+    RATE_LIMITED: 'Límite alcanzado por ahora. Espera un momento e inténtalo de nuevo.',
+    WORKTREE_NOT_REGISTERED: 'Esta carpeta no es un worktree registrado en este proyecto.',
+    INTERVENTION_ALREADY_RESOLVED: 'Esa pregunta ya fue respondida.',
+    STALE_INTERVENTION: 'La pregunta cambió. Actualiza la pantalla antes de responder.',
+    INVALID_INTERVENTION_OPTION: 'Esa opción no vale para esta pregunta.',
+    INTERVENTION_POLICY_DENIED: 'La regla de este trabajo no permite esa respuesta.',
+    UNKNOWN_EXTERNAL_OUTCOME:
+      'No hay confirmación de que la acción ocurrió. Revisa antes de repetirla.',
+    ADMISSION_UNCONFIRMED:
+      'El Maestro no confirmó que lo aceptó. Revisa la cola antes de enviarlo de nuevo.',
+    REVISION_CONFLICT: 'Esto cambió en otro lugar. Actualiza e inténtalo de nuevo.',
+    INTELLIGENCE_UNAVAILABLE:
+      'La Inteligencia de Nexus no está disponible. Comprueba que haya un modelo activo y respondiendo.',
+  },
+  delivery: {
     stillSending: 'El equipo todavía está procesando este envío. Espera un momento.',
     alreadyDelivered:
       'Esta solicitud ya se había entregado en el primer intento. Envíala de nuevo si quieres repetirla.',

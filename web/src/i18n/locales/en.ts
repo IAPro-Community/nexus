@@ -64,9 +64,31 @@ export const en = {
     en: 'English',
     es: 'Español',
   },
-  delivery: {
-    unsentInTerminal:
+  apiErrors: {
+    NOT_FOUND: 'What was asked for was not found. Refresh and try again.',
+    PROJECT_NOT_FOUND: 'What was asked for was not found. Refresh and try again.',
+    SESSION_NOT_FOUND: 'What was asked for was not found. Refresh and try again.',
+    MISSION_NOT_FOUND: 'What was asked for was not found. Refresh and try again.',
+    RUNTIME_NOT_RUNNING: 'What was asked for was not found. Refresh and try again.',
+    ATTENTION_INPUT_DRAFT:
       'There is unsent text in the terminal. Send or erase it before answering from here.',
+    AUTH_REQUIRED: 'Your session ended. Sign in again.',
+    FORBIDDEN: 'This access is read only and does not allow that action.',
+    RATE_LIMITED: 'Limit reached for now. Wait a moment and try again.',
+    WORKTREE_NOT_REGISTERED: 'This folder is not a worktree registered in this project.',
+    INTERVENTION_ALREADY_RESOLVED: 'That question has already been answered.',
+    STALE_INTERVENTION: 'The question changed. Refresh before answering.',
+    INVALID_INTERVENTION_OPTION: 'That option does not apply to this question.',
+    INTERVENTION_POLICY_DENIED: 'The rules of this work do not allow that answer.',
+    UNKNOWN_EXTERNAL_OUTCOME:
+      'There is no confirmation that the action happened. Check before repeating it.',
+    ADMISSION_UNCONFIRMED:
+      'The Maestro has not confirmed it accepted this. Check the queue before sending again.',
+    REVISION_CONFLICT: 'This changed somewhere else. Refresh and try again.',
+    INTELLIGENCE_UNAVAILABLE:
+      'Nexus Intelligence is unavailable. Check that a model is turned on and answering.',
+  },
+  delivery: {
     stillSending: 'The computer is still handling this request. Wait a moment.',
     alreadyDelivered:
       'This request had already been delivered on the first attempt. Send it again to repeat it.',
