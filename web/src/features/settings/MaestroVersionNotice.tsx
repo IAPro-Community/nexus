@@ -38,7 +38,11 @@ export const MaestroVersionNotice: React.FC = () => {
       ) : null}
       {result ? <MaestroUpdateNotice result={result} /> : null}
       {error ? (
-        <InlineAlert tone="danger" title={t('maestroControl.updateMaestroFailed')}>
+        <InlineAlert
+          tone="danger"
+          // Without a reading, nothing was even tried.
+          title={t(info ? 'maestroControl.updateMaestroFailed' : 'settings.versions.unknown')}
+        >
           {error}
         </InlineAlert>
       ) : null}

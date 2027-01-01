@@ -68,4 +68,11 @@ describe('MaestroVersionNotice', () => {
     expect(api.performSystemUpdate).toHaveBeenCalled();
     expect(container.textContent).toContain('Maestro v1.2.0 instalado.');
   });
+
+  it('does not call a failed reading a failed installation', async () => {
+    api.getSystemUpdates.mockRejectedValue(new Error('sem rede'));
+    await mount();
+    expect(container.textContent).toContain('Não foi possível verificar se há versão nova');
+    expect(container.textContent).not.toContain('não foi instalado');
+  });
 });

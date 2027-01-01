@@ -231,3 +231,40 @@ describe('ReviewPanel', () => {
     expect(host.textContent).toContain('depois');
   });
 });
+
+describe('notes in the review', () => {
+  const pick = () => button('Comentar a linha 1');
+  const write = (value: string) =>
+    act(async () => {
+      const field = host.querySelector('textarea')!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        field,
+        value,
+      );
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+  it('offers no line to comment when nothing can be written', async () => {
+    session.role = 'viewer';
+    await render();
+    expect(pick()).toBeUndefined();
+  });
+
+  it('keeps the notes while the scope of the diff changes', async () => {
+    await render();
+    await write('confira o total');
+    await press('Juntar nota');
+    await act(async () => {
+      const scope = [...host.querySelectorAll('select')].find((item) =>
+        [...item.options].some((option) => option.value === 'staged'),
+      )!;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(
+        scope,
+        'staged',
+      );
+      scope.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(vi.mocked(nexus.getProjectGitDiff).mock.calls.length).toBeGreaterThan(1);
+    expect(host.textContent).toContain('confira o total');
+  });
+});

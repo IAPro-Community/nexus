@@ -263,3 +263,21 @@ chave. Achados, todos corrigidos com teste:
 
 No celular, a revisão continua com um pedido por arquivo, com rascunho guardado;
 juntar notas de vários arquivos fica para depois.
+
+Erros da API passam a aparecer no idioma da pessoa só quando o código tem um
+único sentido. Os demais mantêm o texto do computador, em inglês.
+
+### Revisão independente da etapa 7
+
+Somente leitura. Achados, todos corrigidos com teste:
+
+| Achado | Resultado |
+|---|---|
+| "Não encontrado" genérico escondia a causa (programa ou pasta ausente) | PASS |
+| Frases de sessão, permissão, limite e Inteligência falsas em parte dos casos | PASS |
+| Números de linha clicáveis sem campo onde escrever | PASS |
+| Linha removida virava referência à linha atual de mesmo número | PASS: só linhas do arquivo atual são clicáveis |
+| Trocar de arquivo ou escolher linha misturava ou apagava referências | PASS |
+| Mudar o escopo descartava as notas juntadas | PASS |
+| Comentários iniciados por `-- ` ou `++ ` deslocavam a numeração | PASS |
+| Falha ao ler versões aparecia como falha de instalação do Maestro | PASS |

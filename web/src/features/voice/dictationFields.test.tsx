@@ -81,7 +81,15 @@ describe('dictation into text fields', () => {
     const ask = vi.spyOn(nexus, 'askAgent').mockResolvedValue(null as never);
     await act(async () =>
       root.render(
-        <ReviewAsk diff={diff} agents={agents} selectedFile="" folder="/p" onSent={vi.fn()} />,
+        <ReviewAsk
+          diff={diff}
+          agents={agents}
+          selectedFile=""
+          folder="/p"
+          notes={[]}
+          onNotes={vi.fn()}
+          onSent={vi.fn()}
+        />,
       ),
     );
     await dictate();

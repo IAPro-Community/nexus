@@ -4,17 +4,15 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Button, InlineAlert, Select } from '../../../design-system';
 import { nexus } from '../../../nexus/api';
-import type { Agent, GitDiffResult } from '../../../types';
+import type { Agent, GitDiffFile, GitDiffResult } from '../../../types';
+import { asArray } from '../../../lib/safeArray';
 import { buildDiffCommentPrompt } from '../diffCommentPrompt';
 import { appendDictation } from '../../voice/appendDictation';
 import { VoiceCaptureButton } from '../../voice/VoiceCaptureButton';
 import styles from './ReviewPanel.module.scss';
+import { splitMarks } from './reviewMarks';
 import { ReviewNotes } from './ReviewNotes';
 import { useLastAgentInFolder } from './useLastAgentInFolder';
-
-/** Leading file references, such as `@src/app.ts:12 `. */
-const MARKS = /^(@\S+\s*)+/;
-const hasText = (comment: string) => comment.replace(MARKS, '').trim() !== '';
 
 /** A line chosen in the diff; `at` tells one choice from the next. */
 export interface PickedLine {
@@ -22,10 +20,6 @@ export interface PickedLine {
   line: number;
   at: number;
 }
-
-/** Every reference to this file, with or without a line. */
-const marksOf = (path: string) =>
-  new RegExp(`@${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(:\\d+)?(\\s+|$)`, 'g');
 
 /** Sends a request about the changes to an agent. It alters nothing by itself. */
 export const ReviewAsk: React.FC<{
@@ -35,12 +29,14 @@ export const ReviewAsk: React.FC<{
   /** Folder under review, used to suggest who made the change. */
   folder: string;
   pickedLine?: PickedLine;
+  /** Notes waiting to be sent; kept by the caller, who knows the folder. */
+  notes: string[];
+  onNotes: (update: (current: string[]) => string[]) => void;
   onSent?: (agent: Agent) => void;
-}> = ({ diff, agents, selectedFile, folder, pickedLine, onSent }) => {
+}> = ({ diff, agents, selectedFile, folder, pickedLine, notes, onNotes, onSent }) => {
   const { t } = useTranslation();
   const [agentId, setAgentId] = useState('');
   const [comment, setComment] = useState('');
-  const [notes, setNotes] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const author = useLastAgentInFolder(folder);
@@ -49,30 +45,42 @@ export const ReviewAsk: React.FC<{
     agents.find((agent) => agent.id === author) ??
     agents[0];
 
+  const files = asArray<GitDiffFile>(diff?.files);
+  const known = files.map((file) => file.path).join('\n');
+
+  // Clicking a file refers the text to it, unless it already says which file it is about.
   useEffect(() => {
     if (!selectedFile) return;
-    const mark = `@${selectedFile} `;
     setComment((current) => {
-      if (!hasText(current)) return mark;
-      return current.includes(mark.trim()) ? current : `${mark}${current}`;
+      const { marks, text } = splitMarks(current, known.split('\n'));
+      if (!text.trim()) return `@${selectedFile} `;
+      return marks.length ? current : `@${selectedFile} ${current}`;
     });
-  }, [selectedFile]);
+  }, [selectedFile, known]);
 
   useEffect(() => {
     if (!pickedLine) return;
     const { path, line } = pickedLine;
-    setComment((current) => `@${path}:${line} ${current.replace(marksOf(path), '')}`);
+    setComment((current) => {
+      const { marks, text } = splitMarks(current, known.split('\n'));
+      const others = marks.filter((item) => item.path !== path).map((item) => `${item.mark} `);
+      return `@${path}:${line} ${others.join('')}${text}`;
+    });
+    // A refreshed list of files must not pick the same line again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickedLine]);
 
   if (!target) return <p className={styles.hint}>{t('review.noAgents')}</p>;
 
+  const { marks, text } = splitMarks(comment, known.split('\n'));
+  const written = text.trim() !== '';
   // A note keeps the file it was written about.
   const named = () =>
-    MARKS.test(comment) || !selectedFile ? comment.trim() : `@${selectedFile} ${comment.trim()}`;
-  const total = notes.length + (hasText(comment) ? 1 : 0);
+    marks.length || !selectedFile ? comment.trim() : `@${selectedFile} ${comment.trim()}`;
+  const total = notes.length + (written ? 1 : 0);
 
   const addNote = () => {
-    setNotes((current) => [...current, named()]);
+    onNotes((current) => [...current, named()]);
     setComment('');
   };
 
@@ -81,7 +89,7 @@ export const ReviewAsk: React.FC<{
     setSending(true);
     setError('');
     try {
-      const all = hasText(comment) ? [...notes, named()] : notes;
+      const all = written ? [...notes, named()] : notes;
       const prompt = notes.length
         ? buildDiffCommentPrompt(
             diff,
@@ -91,7 +99,7 @@ export const ReviewAsk: React.FC<{
       await nexus.askAgent(target.id, prompt, true);
       toast.success(t('agents.diffDialog.sentToast', { name: target.name }));
       setComment('');
-      setNotes([]);
+      onNotes(() => []);
       onSent?.(target);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -105,7 +113,7 @@ export const ReviewAsk: React.FC<{
       <ReviewNotes
         notes={notes}
         disabled={sending}
-        onRemove={(index) => setNotes((current) => current.filter((_, i) => i !== index))}
+        onRemove={(index) => onNotes((current) => current.filter((_, i) => i !== index))}
       />
       <textarea
         className={styles.comment}
@@ -128,7 +136,7 @@ export const ReviewAsk: React.FC<{
           disabled={sending}
           onTranscript={(said) => setComment((current) => appendDictation(current, said))}
         />
-        <Button size="sm" disabled={sending || !hasText(comment)} onClick={addNote}>
+        <Button size="sm" disabled={sending || !written} onClick={addNote}>
           {t('agents.diffDialog.addNote')}
         </Button>
         <Button

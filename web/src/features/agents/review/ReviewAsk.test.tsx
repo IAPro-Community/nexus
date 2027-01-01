@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../i18n';
@@ -11,24 +11,31 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn() } }));
 vi.mock('./useLastAgentInFolder', () => ({ useLastAgentInFolder: () => '' }));
 vi.mock('../../voice/VoiceCaptureButton', () => ({ VoiceCaptureButton: () => null }));
 
-import { ReviewAsk } from './ReviewAsk';
+import { ReviewAsk, type PickedLine } from './ReviewAsk';
 
-const diff = { branch: 'main', dir: '/work/shop' } as GitDiffResult;
+const diff = {
+  branch: 'main',
+  dir: '/work/shop',
+  files: ['a.go', 'b.go', 'docs/Meu Plano.md'].map((path) => ({ path })),
+} as GitDiffResult;
 const agents = [{ id: 'a1', name: 'Backend' }] as Agent[];
 let node: HTMLDivElement;
 let root: Root;
-const show = (selectedFile: string, pickedLine?: { path: string; line: number; at: number }) =>
-  act(async () =>
-    root.render(
-      <ReviewAsk
-        diff={diff}
-        agents={agents}
-        folder="/work/shop"
-        selectedFile={selectedFile}
-        pickedLine={pickedLine}
-      />,
-    ),
+const Ask = (props: { selectedFile: string; pickedLine?: PickedLine }) => {
+  const [notes, setNotes] = useState<string[]>([]);
+  return (
+    <ReviewAsk
+      diff={diff}
+      agents={agents}
+      folder="/work/shop"
+      notes={notes}
+      onNotes={setNotes}
+      {...props}
+    />
   );
+};
+const show = (selectedFile: string, pickedLine?: PickedLine) =>
+  act(async () => root.render(<Ask selectedFile={selectedFile} pickedLine={pickedLine} />));
 const field = () => node.querySelector('textarea')!;
 const type = (value: string) =>
   act(async () => {
@@ -104,5 +111,31 @@ describe('notes on a review', () => {
     await click('Enviar 1 nota ao agente');
     expect(node.textContent).toContain('primeira');
     expect(node.textContent).toContain('sem resposta');
+  });
+
+  it('keeps the file of a note while another file is looked at', async () => {
+    await show('a.go');
+    await type('@a.go valide o limite');
+    await show('b.go');
+    expect(field().value).toBe('@a.go valide o limite');
+  });
+
+  it('refers a written text to the file clicked after it', async () => {
+    await show('');
+    await type('valide o limite');
+    await show('b.go');
+    expect(field().value).toBe('@b.go valide o limite');
+  });
+
+  it('changes only the leading reference when a line is picked', async () => {
+    await show('a.go');
+    await type('@a.go:10 compare com @a.go:50 e unifique');
+    await show('a.go', { path: 'a.go', line: 12, at: 1 });
+    expect(field().value).toBe('@a.go:12 compare com @a.go:50 e unifique');
+  });
+
+  it('does not take a file name with spaces for a note', async () => {
+    await show('docs/Meu Plano.md');
+    expect(button('Juntar nota').disabled).toBe(true);
   });
 });

@@ -21,13 +21,17 @@ export function parseUnifiedPatchSideBySide(patch: string): DiffSideRow[] {
   const rows: DiffSideRow[] = [];
   let leftNo = 0;
   let rightNo = 0;
-  const lines = (patch || '').split('\n');
+  // The newline that ends a patch is not one more line.
+  const lines = (patch || '').replace(/\n$/, '').split('\n');
+  // Past a hunk header, "--- x" is the removed line "-- x", not a file header.
+  let inHunk = false;
 
   let index = 0;
   while (index < lines.length) {
     const line = lines[index];
 
     if (line.startsWith('@@')) {
+      inHunk = true;
       const m = HUNK_HEADER.exec(line);
       if (m) {
         leftNo = Number(m[1]);
@@ -37,15 +41,17 @@ export function parseUnifiedPatchSideBySide(patch: string): DiffSideRow[] {
       index += 1;
       continue;
     }
+    if (line.startsWith('diff --git')) inHunk = false;
     if (
-      line.startsWith('diff --git') ||
-      line.startsWith('index ') ||
-      line.startsWith('--- ') ||
-      line.startsWith('+++ ') ||
-      line.startsWith('rename ') ||
-      line.startsWith('similarity ') ||
-      line.startsWith('new file mode') ||
-      line.startsWith('deleted file mode')
+      !inHunk &&
+      (line.startsWith('diff --git') ||
+        line.startsWith('index ') ||
+        line.startsWith('--- ') ||
+        line.startsWith('+++ ') ||
+        line.startsWith('rename ') ||
+        line.startsWith('similarity ') ||
+        line.startsWith('new file mode') ||
+        line.startsWith('deleted file mode'))
     ) {
       rows.push({ kind: 'meta', left: line });
       index += 1;
@@ -103,8 +109,9 @@ export const SideBySideDiff: React.FC<{
   const { t } = useTranslation();
   const rows = useMemo(() => parseUnifiedPatchSideBySide(patch), [patch]);
 
-  const number = (line: number | undefined, pickable: boolean) =>
-    onPickLine && pickable && line !== undefined ? (
+  // Only the file as it is now: a removed line's number names another line today.
+  const number = (line: number | undefined) =>
+    onPickLine && line !== undefined ? (
       <button
         type="button"
         className={styles.pick}
@@ -146,10 +153,10 @@ export const SideBySideDiff: React.FC<{
         return (
           <div key={index} className={styles.sideRow}>
             <span className={`${styles.lineNo} ${leftKind === 'del' ? styles.lineDel : ''}`}>
-              {number(row.leftNo, row.rightNo === undefined)}
+              {row.leftNo ?? ''}
             </span>
             <span className={`${styles.lineNo} ${rightKind === 'add' ? styles.lineAdd : ''}`}>
-              {number(row.rightNo, true)}
+              {number(row.rightNo)}
             </span>
             <span className={`${styles.cell} ${leftKind === 'del' ? styles.cellDel : ''}`}>
               {row.left ?? ''}

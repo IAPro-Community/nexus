@@ -66,6 +66,36 @@ describe('line numbers of changed lines', () => {
   });
 });
 
+describe('lines that look like something else', () => {
+  it('keeps counting past removed and added lines that start like file headers', () => {
+    const rows = parseUnifiedPatchSideBySide(
+      [
+        '--- a/q.sql',
+        '+++ b/q.sql',
+        '@@ -1,2 +1,2 @@',
+        '--- old comment',
+        '+++ mark',
+        ' select',
+      ].join('\n'),
+    );
+    const last = rows[rows.length - 1];
+    expect([last.leftNo, last.rightNo]).toEqual([2, 2]);
+    expect(rows.find((r) => r.kind === 'pair')?.left).toBe('-- old comment');
+  });
+
+  it('adds no row for the newline that ends a patch', () => {
+    const rows = parseUnifiedPatchSideBySide('@@ -1 +1 @@\n-a\n+b\n');
+    expect(rows.map((r) => r.kind)).toEqual(['hunk', 'pair']);
+  });
+
+  it('offers only lines of the file as it is now', () => {
+    const html = renderToStaticMarkup(
+      <SideBySideDiff patch={'@@ -1,2 +1 @@\n-gone\n kept'} onPickLine={vi.fn()} />,
+    );
+    expect(html.match(/<button/g)).toHaveLength(1);
+  });
+});
+
 describe('SideBySideDiff rendering', () => {
   it('renders a two-column table with del/add highlighting', () => {
     const html = renderToStaticMarkup(<SideBySideDiff patch={patch} />);

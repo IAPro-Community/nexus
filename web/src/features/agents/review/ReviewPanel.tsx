@@ -39,6 +39,8 @@ export const ReviewPanel: React.FC<{
   const [tab, setTab] = useState('changes');
   const [selectedFile, setSelectedFile] = useState('');
   const [pickedLine, setPickedLine] = useState<PickedLine>();
+  // Notes belong to a folder and stay while its scope or tab changes.
+  const [notes, setNotes] = useState<Record<string, string[]>>({});
   const [unlocked, setUnlocked] = useState(false);
   const source = useProjectDiff(project.id, worktree, scope);
   const { diff, worktrees, loading, error, reload } = source;
@@ -121,10 +123,14 @@ export const ReviewPanel: React.FC<{
               editable={editable}
               selectedFile={chosenFile}
               onSelectFile={setSelectedFile}
-              onPickLine={(path, line) => {
-                setSelectedFile(path);
-                setPickedLine({ path, line, at: Date.now() });
-              }}
+              onPickLine={
+                canChange && agents.length
+                  ? (path, line) => {
+                      setSelectedFile(path);
+                      setPickedLine({ path, line, at: Date.now() });
+                    }
+                  : undefined
+              }
             />
           </>
         ) : null}
@@ -142,6 +148,10 @@ export const ReviewPanel: React.FC<{
           agents={agents}
           selectedFile={chosenFile}
           pickedLine={pickedLine}
+          notes={notes[worktree] ?? []}
+          onNotes={(update) =>
+            setNotes((all) => ({ ...all, [worktree]: update(all[worktree] ?? []) }))
+          }
           folder={worktree || project.canonical_path}
           onSent={onSentToAgent}
         />
