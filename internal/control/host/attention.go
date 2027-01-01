@@ -161,6 +161,9 @@ type AttentionDetector struct {
 	lastUpdateAt          time.Time
 	registry              *registry.Registry
 	onAttention           func(reason, context, dynamicTitle string, state registry.RuntimeState)
+	// The person answering at the terminal closes the question for the phone.
+	typing             typedInput
+	typedSinceQuestion bool
 }
 
 // NewAttentionDetector creates an attention detector for a session.
@@ -214,12 +217,23 @@ func (d *AttentionDetector) SetRegistry(reg *registry.Registry) {
 	d.registry = reg
 }
 
+// AnswerState tells whether someone typed at the terminal since the current
+// question appeared, and which kind of question it is.
+func (d *AttentionDetector) AnswerState() (typed bool, prompt string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.typedSinceQuestion, d.lastPrompt
+}
+
 // ObserveTerminalInput records a complete yes/no answer without clearing the
 // pending prompt. A later unanswered prompt can then be distinguished from a
 // repaint of the already answered line, even after the output buffer rolls.
 func (d *AttentionDetector) ObserveTerminalInput(data []byte) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.typing.holdsText(data) && d.lastKind == AttentionNeedsUser {
+		d.typedSinceQuestion = true
+	}
 	if d.lastKind != AttentionNeedsUser || d.lastPrompt != PromptKindYN {
 		d.ynInputBuffer = ""
 		return
@@ -501,6 +515,9 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 	}
 
 	prevFingerprint := d.lastFingerprint
+	if kind == AttentionNeedsUser && fingerprint != prevFingerprint {
+		d.typedSinceQuestion = false
+	}
 	d.lastState = state
 	d.lastReason = reason
 	d.lastKind = kind
@@ -686,6 +703,9 @@ func (d *AttentionDetector) applyNativeStatusLocked(status oscStatus, source, in
 		return
 	}
 	previous := d.lastFingerprint
+	if kind == AttentionNeedsUser && fingerprint != previous {
+		d.typedSinceQuestion = false
+	}
 	d.nativeStatus = true
 	d.lastState, d.lastReason, d.lastKind = state, reason, kind
 	d.lastPrompt, d.lastTitle, d.lastFingerprint = promptKind, title, fingerprint

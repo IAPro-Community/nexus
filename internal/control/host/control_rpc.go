@@ -289,6 +289,13 @@ func (sh *SessionHost) streamAttachedInput(conn net.Conn, reader *bufio.Reader) 
 }
 
 func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
+	// The detector calls back into the host while it holds its own lock, so it
+	// is read before the host lock is taken.
+	var answeredAtTerminal bool
+	var questionKind string
+	if req.Command == protocol.CmdRespondToAttention && sh.detector != nil {
+		answeredAtTerminal, questionKind = sh.detector.AnswerState()
+	}
 	sh.mu.Lock()
 
 	if req.Version != 0 && req.Version != protocol.ProtocolVersion {
@@ -477,6 +484,16 @@ func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
 		}
 		if !valid {
 			resp = protocol.NewErrorResponse("ATTENTION_RESPONSE_INVALID")
+			break
+		}
+		// A second answer would be typed into whatever the program shows next.
+		if answeredAtTerminal {
+			resp = protocol.NewErrorResponse("ATTENTION_ANSWERED_AT_TERMINAL")
+			break
+		}
+		// A free answer goes where the person is writing and would be glued to it.
+		if questionKind == PromptKindFreeText && sh.inputDraft {
+			resp = protocol.NewErrorResponse("ATTENTION_INPUT_DRAFT")
 			break
 		}
 		submitText = []byte(strings.TrimRight(p.Text, "\r\n"))

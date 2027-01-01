@@ -21,6 +21,8 @@ type attentionTransportFixture struct {
 	release   chan struct{}
 	once      sync.Once
 	close     func() error
+	// refusal makes the host decline; set it before the first request.
+	refusal string
 }
 
 func newAttentionTransportFixture(t *testing.T, acknowledge bool) *attentionTransportFixture {
@@ -54,6 +56,10 @@ func newAttentionTransportFixture(t *testing.T, acknowledge bool) *attentionTran
 				f.count.Add(1)
 				f.requests <- request
 				<-f.release
+				if f.refusal != "" {
+					_ = json.NewEncoder(conn).Encode(protocol.Response{Version: protocol.ProtocolVersion, ID: request.ID, Error: f.refusal})
+					return
+				}
 				if acknowledge {
 					_ = json.NewEncoder(conn).Encode(protocol.Response{Version: protocol.ProtocolVersion, ID: request.ID, OK: true})
 				}
@@ -486,5 +492,28 @@ func TestReleaseAttentionOperationGuards(t *testing.T) {
 					cleared, tc.wantCleared, stored.AttentionSubmittedRevision, stored.AttentionSubmission)
 			}
 		})
+	}
+}
+
+// The host typed nothing, so the phone is told the question moved on instead of
+// "the delivery is uncertain", and the revision is not used up.
+func TestAttentionRefusedByHostIsAConflictAndKeepsTheRevision(t *testing.T) {
+	transport := newAttentionTransportFixture(t, true)
+	transport.refusal = "ATTENTION_ANSWERED_AT_TERMINAL"
+	transport.once.Do(func() { close(transport.release) })
+	reg := registry.NewRegistry(t.TempDir() + "/runtimes.json")
+	session, expected := attentionRetrySession(transport.runtimeID, false)
+	if err := reg.Register(session); err != nil {
+		t.Fatal(err)
+	}
+	service := NewRuntimeApplicationService(reg, nil, nil)
+	for attempt := 1; attempt <= 2; attempt++ {
+		err := service.RespondToAttention(context.Background(), transport.runtimeID, expected, "y")
+		if !errors.Is(err, registry.ErrAttentionConflict) {
+			t.Fatalf("attempt %d: %v, want a conflict", attempt, err)
+		}
+	}
+	if got := transport.count.Load(); got != 2 {
+		t.Fatalf("dispatches=%d, want the released revision to be asked again", got)
 	}
 }
