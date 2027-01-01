@@ -149,6 +149,17 @@ Executada em `6d8e8aa0`; depois dele só há documentação e capturas.
 | Roteiros de navegador | 11 executados neste commit e cerca de 35 no anterior à última junção: passaram, exceto o limite de toque (P-15) |
 | Codex, Claude, Gemini e OpenCode na área isolada | Abrem; só `--version`, sem conversar com o modelo |
 
+### Depois do envio
+
+- `0a3b2295` foi reprovado no lint do Go, no Linux (6 apontamentos) e no Windows
+  (7), sem defeito de funcionamento. O lint não tinha sido rodado antes do envio.
+- `b5b15be1` corrigiu os apontamentos e um teste com caminho de Linux que falharia
+  no Windows. **CI completo e homologação automática no Windows passaram nesse
+  commit.** A certificação nativa em Windows e macOS não faz parte dessa execução.
+- Com detector de corrida, `internal/nexus`, `web`, `store` e os demais pacotes
+  alterados não mostraram corrida de dados. Nesta máquina sobrecarregada, um teste
+  com limite de tempo estourou igual na versão anterior, com o mesmo gasto de CPU.
+
 ## Veredito
 
 **GO CONDICIONAL.** Nenhum defeito P0 ou P1 conhecido. Não é GO porque faltam as
