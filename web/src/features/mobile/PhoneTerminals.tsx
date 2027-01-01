@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { EmptyState } from '../../design-system';
 import type { RuntimeSession } from '../../types';
 import { agentTitle, type AgentInboxSection, type NamedAgent } from './agentInboxModel';
+import { recoverOrStartAgent } from '../../nexus/agentRecover';
 import { PhoneTerminalScreen } from './PhoneTerminalScreen';
 import type { PhoneTerminalSession } from './PhoneTerminalSwitcher';
 import {
@@ -100,6 +101,7 @@ export const PhoneTerminals: React.FC<{
     return [...agents, ...fallback, ...others];
   }, [fallbackSession, known, projectId, runtimeId, runtimes, sections, t]);
   const runtime = runtimes.find((entry) => entry.runtime_id === runtimeId);
+  const resuming = useRef(false);
   const agentId = runtime?.agent_id;
   const stableAgentId =
     agentId || (lastAgent.current?.runtimeId === runtimeId ? lastAgent.current.agentId : undefined);
@@ -126,6 +128,23 @@ export const PhoneTerminals: React.FC<{
   }
   // The server refuses terminals to read-only sessions; wait for the role.
   if (role === null) return null;
+
+  // Resuming starts the agent and shows its terminal. What needs a choice, such
+  // as the account, is done on the agent's own screen.
+  const resume = async (agent: string) => {
+    if (resuming.current) return;
+    resuming.current = true;
+    const project = runtime?.project_id || projectId;
+    try {
+      const { runtime: started } = await recoverOrStartAgent(agent);
+      if (started?.runtime_id) onOpen(started.runtime_id, project, true);
+      else onOpenAgent(agent, project);
+    } catch {
+      onOpenAgent(agent, project);
+    } finally {
+      resuming.current = false;
+    }
+  };
 
   return (
     <PhoneTerminalScreen
@@ -158,11 +177,7 @@ export const PhoneTerminals: React.FC<{
         )
       }
       onRuntimeChanged={(next) => onOpen(next, projectId, true)}
-      onRestart={
-        stableAgentId
-          ? () => onOpenAgent(stableAgentId, runtime?.project_id || projectId)
-          : undefined
-      }
+      onRestart={stableAgentId ? () => resume(stableAgentId) : undefined}
     />
   );
 };

@@ -11,6 +11,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 vi.mock('../../shared/useSessionRole', () => ({ useSessionRole: () => 'controller' }));
+const recover = vi.hoisted(() => vi.fn());
+vi.mock('../../nexus/agentRecover', () => ({ recoverOrStartAgent: recover }));
 vi.mock('./PhoneTerminalScreen', async () => {
   const ReactModule = await import('react');
   return {
@@ -20,8 +22,10 @@ vi.mock('./PhoneTerminalScreen', async () => {
       provider?: string;
       projectId: string;
       sessions: PhoneTerminalSession[];
+      onRestart?: () => void;
     }) =>
       ReactModule.createElement('output', {
+        onClick: props.onRestart,
         'data-testid': 'screen',
         'data-runtime': props.runtimeId,
         'data-draft-key': props.draftKey,
@@ -128,5 +132,58 @@ describe('phone terminal draft ownership', () => {
         needsYou: false,
       },
     ]);
+  });
+
+  it('resumes the agent and opens its new terminal, or shows the agent when it cannot', async () => {
+    const onOpen = vi.fn();
+    const onOpenAgent = vi.fn();
+    act(() =>
+      root.render(
+        <PhoneTerminals
+          target={{ kind: 'runtime', runtimeId: 'run-1' }}
+          projectId="project"
+          sections={[]}
+          runtimes={[runtime('run-1', 'agent-1')]}
+          onBack={() => undefined}
+          onOpen={onOpen}
+          onOpenAgent={onOpenAgent}
+          onStopped={() => undefined}
+        />,
+      ),
+    );
+    const resume = () =>
+      act(async () => host.querySelector<HTMLOutputElement>('[data-testid="screen"]')?.click());
+
+    recover.mockResolvedValueOnce({ runtime: { runtime_id: 'run-9' } });
+    await resume();
+    expect(recover).toHaveBeenCalledWith('agent-1');
+    expect(onOpen).toHaveBeenCalledWith('run-9', 'project', true);
+    expect(onOpenAgent).not.toHaveBeenCalled();
+
+    recover.mockRejectedValueOnce(new Error('choose an account'));
+    await resume();
+    expect(onOpenAgent).toHaveBeenCalledWith('agent-1', 'project');
+  });
+
+  it('starts only one run when resume is tapped twice', async () => {
+    recover.mockReset().mockImplementation(() => new Promise(() => undefined));
+    act(() =>
+      root.render(
+        <PhoneTerminals
+          target={{ kind: 'runtime', runtimeId: 'run-1' }}
+          projectId="project"
+          sections={[]}
+          runtimes={[runtime('run-1', 'agent-1')]}
+          onBack={() => undefined}
+          onOpen={() => undefined}
+          onOpenAgent={() => undefined}
+          onStopped={() => undefined}
+        />,
+      ),
+    );
+    const screen = () => host.querySelector<HTMLOutputElement>('[data-testid="screen"]');
+    await act(async () => screen()?.click());
+    await act(async () => screen()?.click());
+    expect(recover).toHaveBeenCalledTimes(1);
   });
 });

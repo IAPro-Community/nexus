@@ -65,7 +65,7 @@ export const PhoneTerminalScreen: React.FC<{
   onSelect: (session: PhoneTerminalSession) => void;
   onRuntimeChanged: (runtimeId: string) => void;
   /** Leads to the screen that can start the agent again. */
-  onRestart?: () => void;
+  onRestart?: () => void | Promise<void>;
   agentId?: string;
   onStopped: () => void;
 }> = ({
@@ -283,6 +283,7 @@ export const PhoneTerminalScreen: React.FC<{
   }, [bundleRef, directLabel, editing, typing]);
 
   const enterTimer = useRef(0);
+  const [restarting, setRestarting] = useState(false);
   const enterRetryRef = useRef(false);
   useEffect(() => {
     toggleCtrl(false);
@@ -627,7 +628,15 @@ export const PhoneTerminalScreen: React.FC<{
           {!typing &&
             (finished ? (
               onRestart && status === 'ended' ? (
-                <Button tone="brand" onClick={onRestart}>
+                <Button
+                  tone="brand"
+                  disabled={restarting}
+                  aria-busy={restarting}
+                  onClick={() => {
+                    setRestarting(true);
+                    void Promise.resolve(onRestart()).finally(() => setRestarting(false));
+                  }}
+                >
                   {t('mobile.restart')}
                 </Button>
               ) : (
