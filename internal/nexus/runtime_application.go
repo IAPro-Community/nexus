@@ -296,6 +296,17 @@ func attentionOperationDigest(expected registry.AttentionResponseExpectation, op
 	return hex.EncodeToString(digest[:])
 }
 
+// ErrAttentionDraft is the refusal the person can act on: send or erase what is
+// typed in the terminal.
+var ErrAttentionDraft = fmt.Errorf("%w: unsent text in the terminal", registry.ErrAttentionConflict)
+
+func attentionRefusal(resp protocol.Response) error {
+	if resp.Error == "ATTENTION_INPUT_DRAFT" {
+		return ErrAttentionDraft
+	}
+	return fmt.Errorf("%w: %s", registry.ErrAttentionConflict, resp.Error)
+}
+
 // attentionRefusedByHost reports an answer the host declined to type because
 // the terminal has moved since the question appeared.
 func attentionRefusedByHost(resp protocol.Response) bool {
@@ -387,7 +398,7 @@ func (s *RuntimeApplicationService) RespondToAttention(
 		if attentionRefusedByHost(resp) {
 			// Nothing was typed: the revision was not consumed.
 			_ = s.registry.ReleaseAttentionOperation(runtimeID, expected, digest)
-			return fmt.Errorf("%w: %s", registry.ErrAttentionConflict, resp.Error)
+			return attentionRefusal(resp)
 		}
 		_ = s.registry.CompleteAttentionOperation(runtimeID, expected, digest, registry.AttentionSubmissionUncertain)
 		return fmt.Errorf("%w: %v", ErrAttentionDeliveryUncertain, err)

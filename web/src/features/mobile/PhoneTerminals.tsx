@@ -102,6 +102,14 @@ export const PhoneTerminals: React.FC<{
   }, [fallbackSession, known, projectId, runtimeId, runtimes, sections, t]);
   const runtime = runtimes.find((entry) => entry.runtime_id === runtimeId);
   const resuming = useRef(false);
+  // What the person is looking at, read after the computer answers.
+  const onScreen = useRef<string | null>(runtimeId);
+  useEffect(() => {
+    onScreen.current = runtimeId;
+    return () => {
+      onScreen.current = null;
+    };
+  }, [runtimeId]);
   const agentId = runtime?.agent_id;
   const stableAgentId =
     agentId || (lastAgent.current?.runtimeId === runtimeId ? lastAgent.current.agentId : undefined);
@@ -135,12 +143,14 @@ export const PhoneTerminals: React.FC<{
     if (resuming.current) return;
     resuming.current = true;
     const project = runtime?.project_id || projectId;
+    const from = runtimeId;
     try {
       const { runtime: started } = await recoverOrStartAgent(agent);
+      if (onScreen.current !== from) return;
       if (started?.runtime_id) onOpen(started.runtime_id, project, true);
       else onOpenAgent(agent, project);
     } catch {
-      onOpenAgent(agent, project);
+      if (onScreen.current === from) onOpenAgent(agent, project);
     } finally {
       resuming.current = false;
     }

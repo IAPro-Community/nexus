@@ -390,14 +390,14 @@ func formatNexQuotaReplyForLanguage(state nexus.HUDState, language string) strin
 	}
 	switch language {
 	case "en":
-		return fmt.Sprintf("Quota for %d account(s): [%s]; %d limited or unavailable, %d with low remaining quota (<=20%%).",
-			len(state.Providers), strings.Join(highlights, ", "), rateLimited, lowQuota)
+		return fmt.Sprintf("Quota for %d account(s): [%s]; %d limited or unavailable, %d with low remaining quota (<%d%%).",
+			len(state.Providers), strings.Join(highlights, ", "), rateLimited, lowQuota, quota.NearLimitPercent)
 	case "es":
-		return fmt.Sprintf("Cuota de %d cuenta(s): [%s]; %d limitadas o no disponibles, %d con poca cuota restante (<=20%%).",
-			len(state.Providers), strings.Join(highlights, ", "), rateLimited, lowQuota)
+		return fmt.Sprintf("Cuota de %d cuenta(s): [%s]; %d limitadas o no disponibles, %d con poca cuota restante (<%d%%).",
+			len(state.Providers), strings.Join(highlights, ", "), rateLimited, lowQuota, quota.NearLimitPercent)
 	default:
-		return fmt.Sprintf("Cotas de %d conta(s): [%s]; %d limitada(s) ou indisponível(is), %d com cota baixa (<=20%%).",
-			len(state.Providers), strings.Join(highlights, ", "), rateLimited, lowQuota)
+		return fmt.Sprintf("Cotas de %d conta(s): [%s]; %d limitada(s) ou indisponível(is), %d com cota baixa (<%d%%).",
+			len(state.Providers), strings.Join(highlights, ", "), rateLimited, lowQuota, quota.NearLimitPercent)
 	}
 }
 

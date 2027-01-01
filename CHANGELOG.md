@@ -80,6 +80,9 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 - **Rede:** repetir um pedido a um agente, a criação de agente ou de conversa
   depois de perder a resposta não duplica a ação.
 - **Chat:** reabre na conversa que estava na tela, em cada projeto.
+- **Repetição e avisos:** um envio já entregue é avisado em vez de sumir; a
+  mensagem não entregue continua na conversa; pergunta respondida deixa de
+  contar no título, no radar e no Nex; "Retomar" não puxa de volta quem saiu.
 - **Respostas a perguntas:** o eco do que foi digitado no terminal não volta
   como pergunta nova; uma tecla que abre outro diálogo não confirma o segundo;
   dois envios simultâneos não se misturam.

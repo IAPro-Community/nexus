@@ -1,6 +1,6 @@
 import type { RuntimeSession } from '../types';
 import { sanitizeAttentionText } from '../components/attentionText';
-import { hasQuestion } from '../shared/needsYou';
+import { hasQuestion, needsYou } from '../shared/needsYou';
 
 export type AttentionPromptKind = 'yn' | 'choice' | 'free_text' | 'native_status' | 'none' | '';
 
@@ -38,7 +38,7 @@ export function attentionMessageKey(runtime: RuntimeSession): string {
 export function distinctAttentionFingerprints(runtimes: RuntimeSession[]): string[] {
   const seen = new Set<string>();
   for (const runtime of runtimes) {
-    if (!isHonestNeedsUser(runtime)) continue;
+    if (!needsYou(runtime)) continue;
     seen.add(`${runtime.runtime_id}\0${attentionFingerprintOf(runtime)}`);
   }
   return [...seen];
@@ -53,7 +53,7 @@ export function buildDocumentTitle(projectName: string, runtimes: RuntimeSession
   if (fingerprints.length === 1) {
     const sample = runtimes.find(
       (runtime) =>
-        isHonestNeedsUser(runtime) &&
+        needsYou(runtime) &&
         `${runtime.runtime_id}\0${attentionFingerprintOf(runtime)}` === fingerprints[0],
     );
     const question = honestContext(sample || ({} as RuntimeSession)).split(/\n/)[0] || '';

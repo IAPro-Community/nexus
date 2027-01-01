@@ -513,6 +513,11 @@ func (h *APIHandler) handleRuntimeDetail(w http.ResponseWriter, r *http.Request)
 			switch {
 			case errors.Is(err, nexus.ErrAttentionHostIncompatible):
 				writeError(w, http.StatusConflict, "runtime host does not support quick responses; open the terminal to answer")
+			case errors.Is(err, nexus.ErrAttentionDraft):
+				writeJSON(w, http.StatusConflict, map[string]string{
+					"error": "there is unsent text in the terminal; send or erase it first",
+					"code":  "ATTENTION_INPUT_DRAFT",
+				})
 			case errors.Is(err, registry.ErrAttentionConflict):
 				writeError(w, http.StatusConflict, "attention changed or already submitted; open the terminal")
 			case errors.Is(err, nexus.ErrAttentionInput):

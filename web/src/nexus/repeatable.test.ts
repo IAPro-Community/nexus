@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { NexusRequestError } from '../api';
 import { repeatable } from './repeatable';
+import '../i18n';
 
 const lost = () => Promise.reject(new TypeError('Failed to fetch'));
 

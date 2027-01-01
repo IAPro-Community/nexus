@@ -87,8 +87,8 @@ func TestFormatNexSessionsQueryReportsObservedStateAndProjectScope(t *testing.T)
 	state := nexus.HUDState{ProjectID: "proj-current"}
 	sessions := []registry.RuntimeSession{
 		{RuntimeID: "rt-running", ProjectID: "proj-current", AgentID: "agent-a", Title: "Worker Alpha", State: registry.StateRunning, UpdatedAt: now},
-		{RuntimeID: "rt-input", ProjectID: "proj-current", Title: "Input session", State: registry.StateWaiting, AttentionReason: "user_input", UpdatedAt: now.Add(-time.Minute)},
-		{RuntimeID: "rt-approval", ProjectID: "proj-current", Title: "Approval session", State: registry.StateApproval, UpdatedAt: now.Add(-2 * time.Minute)},
+		{RuntimeID: "rt-input", ProjectID: "proj-current", Title: "Input session", State: registry.StateWaiting, AttentionReason: "user_input", AttentionKind: "needs_user", PromptKind: "free_text", AttentionContext: "Which branch?", UpdatedAt: now.Add(-time.Minute)},
+		{RuntimeID: "rt-approval", ProjectID: "proj-current", Title: "Approval session", State: registry.StateApproval, AttentionKind: "needs_user", PromptKind: "yn", AttentionContext: "Apply the change? [y/N]", UpdatedAt: now.Add(-2 * time.Minute)},
 		{RuntimeID: "rt-failed", ProjectID: "proj-current", Title: "Failed session", State: registry.StateFailed, LastFault: registry.StartupFaultProviderNotFound, UpdatedAt: now.Add(-3 * time.Minute)},
 		{RuntimeID: "rt-stale", ProjectID: "proj-current", Title: "Stale session", State: registry.StateStale, UpdatedAt: now.Add(-4 * time.Minute)},
 		{RuntimeID: "rt-other-project", ProjectID: "proj-other", State: registry.StateRunning, UpdatedAt: now.Add(time.Minute)},
@@ -320,5 +320,17 @@ func TestNexReferenceUsesStructuredIDsAfterReordering(t *testing.T) {
 	got, _ = h.resolveNexAssistantReference(context.Background(), "", "E o segundo agente?", "pt-BR", "UTC", history, state)
 	if got.Reason != "REFERENCE_CHANGED" {
 		t.Fatal(got)
+	}
+}
+
+func TestNexDoesNotCountAnAnsweredQuestionAsWaiting(t *testing.T) {
+	answered := registry.RuntimeSession{
+		RuntimeID: "rt-answered", ProjectID: "p", State: registry.StateWaiting,
+		AttentionKind: "needs_user", PromptKind: "yn", AttentionContext: "Continue? [y/N]",
+		AttentionRevision: 3, AttentionSubmittedRevision: 3,
+	}
+	result := formatNexSessionsQuery(nexus.HUDState{ProjectID: "p"}, []registry.RuntimeSession{answered}, "pt-BR", nil)
+	if !strings.Contains(result.Answer, "0 aguardando entrada") {
+		t.Errorf("answer: %s", result.Answer)
 	}
 }

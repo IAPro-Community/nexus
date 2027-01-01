@@ -137,3 +137,16 @@ depende de aparelho físico.
 Limites desta avaliação: uma pessoa só julgou as notas, sem teste com
 usuários; "Inicial" não foi medida em uso. O critério de conclusão de cada
 lacuna é o teste ou a jornada correspondente passar nas tabelas acima.
+
+## Revisão independente da etapa 4
+
+Achados corrigidos com teste. Ficaram como estão, por escolha:
+
+- Depois de um menu respondido com uma só tecla, ou de apagar o que se digitou,
+  a resposta em texto livre é recusada até Enter ou Ctrl+U no terminal. A recusa
+  é o lado seguro (não mistura texto) e agora diz o motivo.
+- "Reabrir pelo Connect" aparece em qualquer endereço que não seja o próprio
+  computador, como nas outras duas telas do aplicativo.
+- Enquanto o papel do aparelho ainda não foi lido, o chat mostra o campo de
+  mensagem. O servidor recusa a escrita de quem só lê.
+

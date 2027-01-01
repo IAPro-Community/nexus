@@ -1,3 +1,4 @@
+import i18n from 'i18next';
 import { landingRoute } from './shared/landingRoute';
 import { inConnectFrame, rememberConnectFrame, tellConnect } from './shared/connectFrame';
 import {
@@ -660,7 +661,13 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ ...response, ...guard }),
       },
-    ),
+    ).catch((error: unknown) => {
+      if (error instanceof NexusRequestError && error.code === 'ATTENTION_INPUT_DRAFT') {
+        const message = i18n.t('delivery.unsentInTerminal');
+        throw new NexusRequestError(error.status, { ...error.payload, error: message }, message);
+      }
+      throw error;
+    }),
   stopRuntime: (id: string) =>
     request<import('./types').RuntimeControlResponse>(`/api/v1/runtimes/${id}/stop`, {
       method: 'POST',

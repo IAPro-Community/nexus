@@ -186,4 +186,30 @@ describe('phone terminal draft ownership', () => {
     await act(async () => screen()?.click());
     expect(recover).toHaveBeenCalledTimes(1);
   });
+
+  it('stays where the person went while the agent was resuming', async () => {
+    let done!: (value: unknown) => void;
+    recover.mockReset().mockImplementation(() => new Promise((resolve) => (done = resolve)));
+    const onOpen = vi.fn();
+    const onOpenAgent = vi.fn();
+    const screenFor = (runtimeId: string) => (
+      <PhoneTerminals
+        target={runtimeId ? { kind: 'runtime', runtimeId } : { kind: 'empty' }}
+        projectId="project"
+        sections={[]}
+        runtimes={[runtime('run-1', 'agent-1')]}
+        onBack={() => undefined}
+        onOpen={onOpen}
+        onOpenAgent={onOpenAgent}
+        onStopped={() => undefined}
+      />
+    );
+    act(() => root.render(screenFor('run-1')));
+    await act(async () => host.querySelector<HTMLOutputElement>('[data-testid="screen"]')?.click());
+    // Back to the list before the computer answers.
+    act(() => root.render(screenFor('')));
+    await act(async () => done({ runtime: { runtime_id: 'run-9' } }));
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onOpenAgent).not.toHaveBeenCalled();
+  });
 });

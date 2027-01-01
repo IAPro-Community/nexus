@@ -66,6 +66,8 @@ export const ptBR = {
     es: 'Español',
   },
   delivery: {
+    unsentInTerminal:
+      'Há texto não enviado no terminal. Envie ou apague antes de responder por aqui.',
     stillSending: 'O computador ainda está tratando este envio. Aguarde um instante.',
     alreadyDelivered:
       'Este pedido já tinha sido entregue na primeira tentativa. Envie de novo se quiser repetir.',

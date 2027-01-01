@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RuntimeSession } from '../types';
 import { buildAttentionRadar, planFocusAttention } from './attentionRadarModel';
+import { buildDocumentTitle } from './documentTitle';
 
 function rt(partial: Partial<RuntimeSession>): RuntimeSession {
   return {
@@ -246,5 +247,22 @@ describe('planFocusAttention', () => {
       },
       { type: 'refresh-agents', projectId: 'p1' },
     ]);
+  });
+});
+
+describe('a question already answered', () => {
+  it('is not counted as waiting, in the radar or in the window title', () => {
+    const answered = rt({
+      runtime_id: 'a',
+      project_id: 'p1',
+      state: 'WAITING',
+      attention_kind: 'needs_user',
+      prompt_kind: 'yn',
+      attention_context: 'Continue?',
+      attention_revision: 2,
+      attention_submitted_revision: 2,
+    });
+    expect(buildAttentionRadar([answered])[0]?.needsUserCount).toBe(0);
+    expect(buildDocumentTitle('Alpha', [answered])).toBe('Nexus · Alpha');
   });
 });

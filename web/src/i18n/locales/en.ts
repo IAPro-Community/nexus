@@ -65,6 +65,8 @@ export const en = {
     es: 'Español',
   },
   delivery: {
+    unsentInTerminal:
+      'There is unsent text in the terminal. Send or erase it before answering from here.',
     stillSending: 'The computer is still handling this request. Wait a moment.',
     alreadyDelivered:
       'This request had already been delivered on the first attempt. Send it again to repeat it.',

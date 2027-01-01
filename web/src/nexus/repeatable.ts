@@ -1,5 +1,5 @@
 import { NexusRequestError } from '../api';
-import i18n from '../i18n';
+import i18n from 'i18next';
 import { newRequestId } from '../lib/requestId';
 
 const KEPT_MS = 10 * 60 * 1000;

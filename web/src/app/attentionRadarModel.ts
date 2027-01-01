@@ -9,6 +9,7 @@ import {
   isActiveAttentionRuntime,
   isHonestNeedsUser,
 } from './documentTitle';
+import { needsYou } from '../shared/needsYou';
 
 export type RadarBadge = 'needs_user' | 'working' | 'completed' | 'error' | 'idle';
 
@@ -20,6 +21,7 @@ export type RadarRuntimeItem = {
   projectName: string;
   title: string;
   badge: RadarBadge;
+  waiting?: boolean;
   context?: string;
   fingerprint?: string;
   promptKind?: string;
@@ -75,6 +77,8 @@ export function buildAttentionRadar(runtimes: RuntimeSession[]): RadarProjectGro
       badge: honest ? 'needs_user' : badge === 'needs_user' ? 'idle' : badge,
       context: sanitizedContext || undefined,
       fingerprint: messageKey,
+      // Answered and not yet taken in: still listed, no longer counted.
+      waiting: needsYou(runtime),
       promptKind: runtime.prompt_kind,
       responseGuard: honest ? (attentionResponseGuardForRuntime(runtime) ?? undefined) : undefined,
     };
@@ -85,7 +89,7 @@ export function buildAttentionRadar(runtimes: RuntimeSession[]): RadarProjectGro
         projectId,
         projectName,
         items: [item],
-        needsUserCount: item.badge === 'needs_user' ? 1 : 0,
+        needsUserCount: item.waiting ? 1 : 0,
       });
       continue;
     }
@@ -93,7 +97,7 @@ export function buildAttentionRadar(runtimes: RuntimeSession[]): RadarProjectGro
     if (item.badge === 'needs_user' && item.fingerprint) {
       const already = existing.items.some((other) => other.runtimeId === item.runtimeId);
       if (already) continue;
-      existing.needsUserCount += 1;
+      if (item.waiting) existing.needsUserCount += 1;
     }
     existing.items.push(item);
   }

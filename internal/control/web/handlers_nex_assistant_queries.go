@@ -412,11 +412,11 @@ func formatNexQuotaQuery(state nexus.HUDState, language string) nexAssistantCore
 		var suffix string
 		switch language {
 		case "en":
-			suffix = fmt.Sprintf("\n%d account(s) are limited or unavailable; %d have 20%% or less remaining in the highlighted window.", limited, low)
+			suffix = fmt.Sprintf("\n%d account(s) are limited or unavailable; %d have less than %d%% remaining in the highlighted window.", limited, low, quota.NearLimitPercent)
 		case "es":
-			suffix = fmt.Sprintf("\n%d cuenta(s) están limitadas o no disponibles; %d tienen 20%% o menos en la ventana destacada.", limited, low)
+			suffix = fmt.Sprintf("\n%d cuenta(s) están limitadas o no disponibles; %d tienen menos del %d%% en la ventana destacada.", limited, low, quota.NearLimitPercent)
 		default:
-			suffix = fmt.Sprintf("\n%d conta(s) estão limitadas ou indisponíveis; %d têm 20%% ou menos na janela destacada.", limited, low)
+			suffix = fmt.Sprintf("\n%d conta(s) estão limitadas ou indisponíveis; %d têm menos de %d%% na janela destacada.", limited, low, quota.NearLimitPercent)
 		}
 		answer += suffix
 	}
@@ -586,11 +586,16 @@ func formatNexSessionsQuery(state nexus.HUDState, sessions []registry.RuntimeSes
 		if session.IsActive() {
 			active++
 		}
+		needsYou := session.NeedsYou()
 		switch session.State {
 		case registry.StateWaiting:
-			waiting++
+			if needsYou {
+				waiting++
+			}
 		case registry.StateApproval:
-			approval++
+			if needsYou {
+				approval++
+			}
 		case registry.StateFailed:
 			failed++
 		case registry.StateStale:
