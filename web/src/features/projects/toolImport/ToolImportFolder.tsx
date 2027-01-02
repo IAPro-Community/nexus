@@ -1,6 +1,6 @@
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge, Button, Spinner } from '../../../design-system';
+import { Badge, Button } from '../../../design-system';
 import type { ToolFolder } from '../../../types';
 import { ToolImportConversation } from './ToolImportConversation';
 import { FIRST_CONVERSATIONS, toggleFolder, type ToolSelection } from './toolImportModel';
@@ -55,9 +55,7 @@ export const ToolImportFolder: React.FC<{
           {t(`apiErrors.${folder.blocked}`)}
         </p>
       ) : !withConversations ? null : conversations === undefined ? (
-        <div className={styles.reading}>
-          <Spinner label={t('toolImport.reading')} />
-        </div>
+        <p className={styles.reason}>{t('toolImport.reading')}</p>
       ) : conversations === 'failed' ? (
         <p className={styles.reason}>{t('toolImport.conversationsFailed')}</p>
       ) : list.length === 0 ? (

@@ -26,6 +26,7 @@
     "test:e2e:mobile-flow": "node scripts/e2e-mobile-flow.mjs",
     "test:e2e:terminal-editing": "node scripts/e2e-terminal-editing.mjs",
     "test:e2e:typed-agent": "node scripts/e2e-typed-agent.mjs",
+    "test:e2e:tool-import": "node scripts/e2e-tool-import.mjs",
     "test:e2e:pwa-lifecycle": "node scripts/e2e-pwa-lifecycle.mjs",
     "test:e2e:notice-answer": "node scripts/e2e-notice-answer.mjs",
     "test:e2e:remote-access": "node scripts/e2e-remote-access.mjs",

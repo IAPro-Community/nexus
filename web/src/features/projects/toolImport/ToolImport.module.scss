@@ -1,9 +1,17 @@
 @use '../../../styles/mixins';
 
 .body {
+  // Reasons and conversations start where the names do.
+  --tool-import-box: 16px;
+  --tool-import-indent: calc(var(--tool-import-box) + var(--nx-space-2));
+
   display: grid;
   gap: var(--nx-space-3);
   min-width: 0;
+
+  @include mixins.nx-coarse-pointer {
+    --tool-import-box: 20px;
+  }
 }
 
 .hint,
@@ -43,7 +51,9 @@
 
   input {
     flex: none;
-    margin-block-start: 0.2em;
+    width: var(--tool-import-box);
+    height: var(--tool-import-box);
+    margin: 0.15em 0 0;
     accent-color: var(--nx-accent);
 
     &:focus-visible {
@@ -54,13 +64,7 @@
 
   @include mixins.nx-coarse-pointer {
     min-height: 44px;
-    align-items: center;
-
-    input {
-      width: 20px;
-      height: 20px;
-      margin-block-start: 0;
-    }
+    padding-block: var(--nx-space-2);
   }
 }
 
@@ -95,10 +99,13 @@ label.row {
 }
 
 .conversations,
-.reading,
 .more,
 .folder > .reason {
-  margin-inline-start: var(--nx-space-5);
+  margin-inline-start: var(--tool-import-indent);
+}
+
+.folder > .reason {
+  padding-block-end: var(--nx-space-1);
 }
 
 .conversation {
@@ -112,11 +119,16 @@ label.row {
 
   .reason {
     grid-column: 1 / -1;
-    padding-inline-start: var(--nx-space-5);
+    padding-inline-start: var(--tool-import-indent);
   }
 
   @include mixins.nx-phone {
     grid-template-columns: minmax(0, 1fr);
+
+    .account {
+      width: calc(100% - var(--tool-import-indent));
+      margin-inline-start: var(--tool-import-indent);
+    }
   }
 }
 
@@ -165,6 +177,28 @@ label.row {
 
   &[data-refused] svg {
     color: var(--nx-warning);
+  }
+}
+
+.footer {
+  // The list can be long: the way out stays in sight.
+  position: sticky;
+  bottom: calc(-1 * var(--nx-space-4));
+  flex-wrap: wrap;
+  margin: 0 calc(-1 * var(--nx-space-4)) calc(-1 * var(--nx-space-4));
+  padding: var(--nx-space-3) var(--nx-space-4);
+  border-block-start: 1px solid var(--nx-border);
+  background: var(--nx-surface);
+}
+
+.chosen {
+  flex: 1 1 auto;
+  align-self: center;
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-sm);
+
+  @include mixins.nx-phone {
+    flex-basis: 100%;
   }
 }
 

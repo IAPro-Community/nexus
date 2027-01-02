@@ -28,6 +28,7 @@ type toolImportFixture struct {
 	open     map[string]bool
 	known    bool
 	started  []string
+	titles   []string
 	onStart  func()
 	startErr error
 }
@@ -72,7 +73,7 @@ func newToolImportFixture(t *testing.T) *toolImportFixture {
 			return f.talks[folder], nil
 		},
 		open: func() (map[string]bool, bool) { return f.open, f.known },
-		start: func(_ context.Context, projectID, command string) (string, error) {
+		start: func(_ context.Context, projectID, title, command string) (string, error) {
 			if f.onStart != nil {
 				f.onStart()
 			}
@@ -80,6 +81,7 @@ func newToolImportFixture(t *testing.T) *toolImportFixture {
 				return "", f.startErr
 			}
 			f.started = append(f.started, projectID+" "+command)
+			f.titles = append(f.titles, title)
 			return fmt.Sprintf("shell-%d", len(f.started)), nil
 		},
 		now: time.Now,
@@ -238,6 +240,9 @@ func TestToolImportTypesTheCommandOnce(t *testing.T) {
 	want := []string{"p1 nexus claude:ia1 --resume " + importConversation, "p1 nexus codex:ia1 resume " + other}
 	if fmt.Sprint(f.started) != fmt.Sprint(want) {
 		t.Fatalf("started %v", f.started)
+	}
+	if want := f.talks[path][0].Title; want == "" || f.titles[0] != want {
+		t.Fatalf("the terminal is called %q, want the name of the conversation %q", f.titles[0], want)
 	}
 	if got[0].Result != "opened" || got[0].ProjectID != "p1" || got[0].RuntimeID != "shell-1" || got[1].Result != "opened" {
 		t.Fatalf("got %+v", got)

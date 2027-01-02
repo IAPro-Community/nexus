@@ -124,7 +124,7 @@ type ToolImportService struct {
 	read      func(ctx context.Context, home string) []toolimport.Source
 	inFolder  func(ctx context.Context, folder string) ([]conversation.FolderConversation, error)
 	open      func() (map[string]bool, bool)
-	start     func(ctx context.Context, projectID, command string) (runtimeID string, err error)
+	start     func(ctx context.Context, projectID, title, command string) (runtimeID string, err error)
 	forbidden func(path string) error
 	now       func() time.Time
 
@@ -140,10 +140,10 @@ func NewToolImportService(n *Nexus, projects *ProjectApplicationService, forbidd
 	return &ToolImportService{
 		projects: projects, home: security.FindHostHome, read: toolimport.Read,
 		inFolder: conversation.InFolder, open: conversation.Open, forbidden: forbidden, now: time.Now,
-		start: func(ctx context.Context, projectID, command string) (string, error) {
+		start: func(ctx context.Context, projectID, title, command string) (string, error) {
 			// Without a slot the command belongs to this terminal only: nothing
 			// repeats it when the workspace is restored.
-			sess, _, err := n.StartProjectShellWithOptions(ctx, projectID, ProjectShellOptions{StartupCommand: command})
+			sess, _, err := n.StartProjectShellWithOptions(ctx, projectID, ProjectShellOptions{Title: title, StartupCommand: command})
 			if err != nil {
 				return "", err
 			}
@@ -405,9 +405,9 @@ func (s *ToolImportService) bringOne(ctx context.Context, preview ToolPreview, c
 	if result.Code = code; code != "" {
 		return
 	}
-	var command string
+	var title, command string
 	if item.ConversationID != "" {
-		if command, result.Code = s.resumeCommand(ctx, folder, item); result.Code != "" {
+		if title, command, result.Code = s.resumeCommand(ctx, folder, item); result.Code != "" {
 			return
 		}
 	}
@@ -430,7 +430,7 @@ func (s *ToolImportService) bringOne(ctx context.Context, preview ToolPreview, c
 		return
 	}
 	s.setOpening(item.Provider, item.ConversationID, true)
-	runtimeID, err := s.start(ctx, projectID, command)
+	runtimeID, err := s.start(ctx, projectID, title, command)
 	if err != nil {
 		s.setOpening(item.Provider, item.ConversationID, false)
 		result.Code = ImportTerminalFailed
@@ -441,37 +441,37 @@ func (s *ToolImportService) bringOne(ctx context.Context, preview ToolPreview, c
 
 // resumeCommand checks everything again, because the preview may be old. What
 // is open is asked last, as the other checks take time.
-func (s *ToolImportService) resumeCommand(ctx context.Context, folder ToolFolder, item ToolImportItem) (command, code string) {
+func (s *ToolImportService) resumeCommand(ctx context.Context, folder ToolFolder, item ToolImportItem) (title, command, code string) {
 	found, err := s.inFolder(ctx, folder.Path)
 	at := slices.IndexFunc(found, func(c conversation.FolderConversation) bool {
 		return c.Provider == item.Provider && c.ID == item.ConversationID
 	})
 	if err != nil || at < 0 {
-		return "", ImportConversationMissing
+		return "", "", ImportConversationMissing
 	}
 	accounts, err := s.connected(ctx, item.Provider)
 	if err != nil || !slices.ContainsFunc(accounts, func(a TypedAgentAccount) bool { return a.ProfileID == item.ProfileID }) {
-		return "", ImportAccountUnavailable
+		return "", "", ImportAccountUnavailable
 	}
 	switch carriesConversation(ctx, item.Provider, item.ProfileID, item.ConversationID) {
 	case "":
 	case protocol.TypedAgentBound:
-		return "", ImportConversationBound
+		return "", "", ImportConversationBound
 	case protocol.TypedAgentAccount:
-		return "", ImportAccountUnavailable
+		return "", "", ImportAccountUnavailable
 	default:
-		return "", ImportConversationMissing
+		return "", "", ImportConversationMissing
 	}
 	command, err = driver.ResumeCommand(item.Provider, item.ProfileID, item.ConversationID, nil)
 	if err != nil {
-		return "", ImportConversationMissing
+		return "", "", ImportConversationMissing
 	}
 	open, known := s.open()
 	switch {
 	case !known:
-		return "", ImportOpenUnknown
+		return "", "", ImportOpenUnknown
 	case open[conversation.Key(item.Provider, item.ConversationID)] || s.isOpening(item.Provider, item.ConversationID):
-		return "", ImportOpenElsewhere
+		return "", "", ImportOpenElsewhere
 	}
-	return command, ""
+	return toolimport.PlainName(found[at].Title), command, ""
 }

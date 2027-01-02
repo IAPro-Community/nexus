@@ -154,11 +154,26 @@ export const ToolImportDialog: React.FC<{
             {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
           </>
         )}
-        <div className="nx-dialog-actions">
+        <div className={`nx-dialog-actions ${styles.footer}`}>
+          {results || count === 0 ? null : (
+            // The other tool has choices that are not on screen.
+            <span className={styles.chosen} role="status">
+              {[
+                selection.folders.length > 0
+                  ? t('toolImport.folderCount', { count: selection.folders.length })
+                  : '',
+                selection.conversations.length > 0
+                  ? t('toolImport.conversationCount', { count: selection.conversations.length })
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          )}
           <Button onClick={close}>{results ? t('common.close') : t('common.cancel')}</Button>
           {results ? null : (
             <Button tone="brand" disabled={busy || count === 0} onClick={() => void bring()}>
-              {busy ? t('toolImport.bringing') : t('toolImport.bring', { count })}
+              {busy ? t('toolImport.bringing') : t('toolImport.bring')}
             </Button>
           )}
         </div>

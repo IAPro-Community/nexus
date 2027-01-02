@@ -93,7 +93,7 @@ describe('bringing from another tool', () => {
     expect(text()).toContain(i18n.t('toolImport.reading'));
     expect(box('loja')?.checked).toBe(true);
     expect(text()).toContain(i18n.t('apiErrors.FOLDER_MISSING'));
-    await click(button(i18n.t('toolImport.bring', { count: 1 })));
+    await click(button(i18n.t('toolImport.bring')));
     expect(nexus.bringFromTool.mock.calls[0][0]).toEqual([{ path: '/p/loja' }]);
     expect(text()).toContain(i18n.t('toolImport.added'));
     expect(document.activeElement?.textContent).toContain(i18n.t('toolImport.resultTitle'));
@@ -141,7 +141,8 @@ describe('bringing from another tool', () => {
     await show();
     await click(box('Conversa a'));
     await click(box('Conversa b'));
-    await click(button(i18n.t('toolImport.bring', { count: 3 })));
+    expect(text()).toContain('1 pasta · 2 conversas');
+    await click(button(i18n.t('toolImport.bring')));
     const busy = button(i18n.t('toolImport.bringing')) as HTMLButtonElement;
     expect(busy.disabled).toBe(true);
     await click(busy);
@@ -162,7 +163,7 @@ describe('bringing from another tool', () => {
   it('stops what has not started when it is closed', async () => {
     nexus.bringFromTool.mockReturnValue(new Promise(() => undefined));
     await show();
-    await click(button(i18n.t('toolImport.bring', { count: 1 })));
+    await click(button(i18n.t('toolImport.bring')));
     const signal = nexus.bringFromTool.mock.calls[0][1] as AbortSignal;
     await click(button(i18n.t('common.cancel')));
     expect(signal.aborted).toBe(true);
