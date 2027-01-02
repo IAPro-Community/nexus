@@ -53,7 +53,7 @@ func BuildHUDRuntimeAttention(sessions []registry.RuntimeSession, projectID stri
 		items = append(items, HUDRuntimeAttention{
 			RuntimeID: session.RuntimeID, AgentID: session.AgentID,
 			ProjectID: session.ProjectID, ProjectName: runtimeProjectName(session),
-			Provider: session.ProviderID, Reason: reason, PromptKind: kind,
+			Provider: session.AgentProvider(), Reason: reason, PromptKind: kind,
 			Fingerprint: fp, UpdatedAt: session.UpdatedAt,
 		})
 	}

@@ -69,6 +69,10 @@ func (sh *SessionHost) refreshForeground() {
 	if !same {
 		w.agent, w.present, w.provenAt = agent, present, time.Time{}
 		w.known = registry.ForegroundAgent{ProviderID: agent.ProviderID, StartedAt: agent.StartedAt, Login: agent.Login}
+		if sh.detector != nil {
+			// Before the record changes: a question never outlives its agent.
+			sh.detector.SetForeground(agent.ProviderID)
+		}
 		if !present {
 			sh.recordForeground(nil)
 			return
@@ -85,6 +89,12 @@ func (sh *SessionHost) refreshForeground() {
 		known := w.known
 		sh.recordForeground(&known)
 	}
+}
+
+func (sh *SessionHost) hasForegroundAgent() bool {
+	sh.foreground.mu.Lock()
+	defer sh.foreground.mu.Unlock()
+	return sh.foreground.present
 }
 
 func (sh *SessionHost) recordForeground(agent *registry.ForegroundAgent) {

@@ -24,3 +24,14 @@ func TestSanitizedSessionShowsTheTypedAgent(t *testing.T) {
 		t.Fatalf("missing agent: %s", raw)
 	}
 }
+
+func TestTypedAgentNoticeUsesItsName(t *testing.T) {
+	reg := registry.NewRegistry("")
+	_ = reg.Register(registry.RuntimeSession{RuntimeID: "s", ProviderID: "shell", ProjectID: "p", ProjectName: "Loja", State: registry.StateWaiting,
+		AttentionKind: "needs_user", AttentionReason: "APPROVAL", PromptKind: "native_status", AttentionContext: "Posso apagar?"})
+	_ = reg.SetForegroundAgent("s", &registry.ForegroundAgent{ProviderID: "claude", StartedAt: time.Unix(5, 0), Login: registry.LoginComputer})
+	pending := namedPendingAgents(reg.List())
+	if len(pending) != 1 || pending[0].Title != "Claude" {
+		t.Fatalf("pending=%+v", pending)
+	}
+}

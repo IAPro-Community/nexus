@@ -102,7 +102,7 @@ func (s *Server) handleAgentSummary(w http.ResponseWriter, r *http.Request) {
 			}
 			view.Finished = append(view.Finished, finishedAgentView{
 				Key: item.Key, RuntimeID: item.Session.RuntimeID, RuntimeOpen: item.RuntimeOpen,
-				ProviderID: item.Session.ProviderID, ProjectID: item.Session.ProjectID,
+				ProviderID: item.Session.AgentProvider(), ProjectID: item.Session.ProjectID,
 				ProjectName: item.Session.ProjectName, Title: item.Session.Title,
 				Failed: item.Reason == nexus.FinishReasonError, FinishedAt: item.FinishedAt,
 			})

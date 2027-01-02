@@ -150,7 +150,7 @@ func namedPendingAgents(all []registry.RuntimeSession) []registry.RuntimeSession
 // withAgentName titles a session with the agent's own name. A session without
 // one gets its provider: the terminal title may quote what was asked.
 func withAgentName(sess registry.RuntimeSession) registry.RuntimeSession {
-	sess.Title = providerLabel(sess.ProviderID)
+	sess.Title = providerLabel(sess.AgentProvider())
 	if sess.ProjectName == "" && sess.Workspace != "" {
 		sess.ProjectName = filepath.Base(sess.Workspace)
 	}

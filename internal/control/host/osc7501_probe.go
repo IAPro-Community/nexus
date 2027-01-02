@@ -38,7 +38,11 @@ func (p *statusProbe) asked(chunk []byte) bool {
 }
 
 func (sh *SessionHost) answerStatusProbe(chunk []byte) {
-	if isShellProvider(sh.session.ProviderID) || !sh.statusProbe.asked(chunk) {
+	if !sh.statusProbe.asked(chunk) {
+		return
+	}
+	// A plain shell reads no status: only an agent typed into it gets an answer.
+	if isShellProvider(sh.session.ProviderID) && !sh.hasForegroundAgent() {
 		return
 	}
 	// Not in the reading loop: a full input buffer would stop the output that

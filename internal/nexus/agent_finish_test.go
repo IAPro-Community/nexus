@@ -135,3 +135,47 @@ func TestAgentFinishWatcherSeparatesClosedRuntimeFromPhoneHistory(t *testing.T) 
 		t.Fatalf("the phone keeps the result but marks its runtime closed: %+v", ended)
 	}
 }
+
+func typedAgentIn(kind, reason string, startedAt int64) registry.RuntimeSession {
+	reg := registry.NewRegistry("")
+	sess := agentIn(kind, reason)
+	sess.ProviderID = "shell"
+	_ = reg.Register(sess)
+	if startedAt > 0 {
+		_ = reg.SetForegroundAgent("r", &registry.ForegroundAgent{ProviderID: "claude", StartedAt: time.Unix(startedAt, 0), Login: registry.LoginComputer})
+	}
+	sess, _ = reg.Get("r")
+	sess.UpdatedAt = time.Time{}
+	return sess
+}
+
+func TestTypedAgentsInOneTerminalDoNotShareTheirWork(t *testing.T) {
+	watcher, start := NewAgentFinishWatcher(), time.Unix(1000, 0)
+	at := func(seconds int, sess registry.RuntimeSession) []FinishedRuntime {
+		return watcher.Observe([]registry.RuntimeSession{sess}, start.Add(time.Duration(seconds)*time.Second))
+	}
+	at(0, typedAgentIn("working", "WORKING", 1000))
+	at(40, typedAgentIn("idle", "", 0)) // closed while it worked
+	at(41, typedAgentIn("idle", "IDLE", 1041))
+	if got := at(50, typedAgentIn("idle", "IDLE", 1041)); len(got) != 0 {
+		t.Fatal("a fresh agent was announced as finished")
+	}
+	at(60, typedAgentIn("working", "WORKING", 1041))
+	at(100, typedAgentIn("completed", "TASK_COMPLETED", 1041))
+	got := at(105, typedAgentIn("completed", "TASK_COMPLETED", 1041))
+	if len(got) != 1 || got[0].Session.AgentProvider() != "claude" {
+		t.Fatalf("finished=%+v", got)
+	}
+	if pending := watcher.Pending("", start.Add(105*time.Second)); len(pending) != 1 || pending[0].Provider != "claude" {
+		t.Fatalf("pending=%+v", pending)
+	}
+}
+
+func TestTypedAgentWaitIsAnnouncedByItsName(t *testing.T) {
+	sess := typedAgentIn("needs_user", "APPROVAL", 1000)
+	sess.PromptKind, sess.AttentionContext, sess.State = "native_status", "Posso apagar?", registry.StateWaiting
+	items := BuildHUDRuntimeAttention([]registry.RuntimeSession{sess}, "")
+	if len(items) != 1 || items[0].Provider != "claude" {
+		t.Fatalf("items=%+v", items)
+	}
+}

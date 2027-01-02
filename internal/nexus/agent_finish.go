@@ -77,6 +77,10 @@ func (w *AgentFinishWatcher) Observe(sessions []registry.RuntimeSession, now tim
 		}
 		present[sess.RuntimeID] = true
 		generation := strconv.FormatInt(sess.HostGeneration, 10) + ":" + strconv.FormatInt(sess.ProviderGeneration, 10)
+		if agent, ok := sess.Foreground(); ok {
+			// Each agent typed into the same terminal is its own story.
+			generation += ":" + strconv.FormatInt(agent.StartedAt.UnixNano(), 10)
+		}
 		track := w.tracks[sess.RuntimeID]
 		// Fence out-of-order snapshots before considering a generation change;
 		// an older host snapshot must not replace a newer generation's episode.
@@ -200,7 +204,7 @@ func (w *AgentFinishWatcher) Pending(projectID string, now time.Time) []HUDRunti
 		items = append(items, HUDRuntimeAttention{
 			RuntimeID: end.Session.RuntimeID, AgentID: end.Session.AgentID,
 			ProjectID: end.Session.ProjectID, ProjectName: runtimeProjectName(end.Session),
-			Provider: end.Session.ProviderID, Reason: end.Reason, PromptKind: "none",
+			Provider: end.Session.AgentProvider(), Reason: end.Reason, PromptKind: "none",
 			Fingerprint: end.Key, UpdatedAt: end.FinishedAt,
 		})
 	}

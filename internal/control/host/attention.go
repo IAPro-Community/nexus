@@ -134,6 +134,7 @@ type AttentionDetector struct {
 	mu                    sync.Mutex
 	runtimeID             string
 	providerID            string
+	foreground            string // agent typed into this shell, if any
 	profileID             string
 	workspace             string
 	projectID             string
@@ -323,6 +324,36 @@ func (d *AttentionDetector) SetRuntimeGeneration(hostGeneration, providerGenerat
 	d.runtimeGeneration = fmt.Sprintf("%d:%d", hostGeneration, providerGeneration)
 }
 
+// SetForeground names the agent now in front of a shell, or "" when it left.
+// Whatever the previous one reported ends with it.
+func (d *AttentionDetector) SetForeground(providerID string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	reported := d.lastKind != AttentionIdle || d.lastReason != ""
+	d.resetLocked()
+	d.foreground = providerID
+	d.lastState = registry.StateRunning
+	if !reported {
+		return
+	}
+	_ = d.ownerRegistry().UpdateAttentionMeta(d.runtimeID, registry.AttentionUpdate{
+		State: registry.StateRunning, PromptKind: PromptKindNone, Kind: AttentionIdle,
+		Generation: d.runtimeGeneration,
+	})
+	if d.onAttention != nil {
+		d.onAttention("", "", "", registry.StateRunning)
+	}
+}
+
+// agentLocked is whose reports count: the agent of this session or the one
+// typed into this shell. Empty for a plain shell.
+func (d *AttentionDetector) agentLocked() string {
+	if isShellProvider(d.providerID) {
+		return d.foreground
+	}
+	return d.providerID
+}
+
 func (d *AttentionDetector) ownerRegistry() *registry.Registry {
 	if d.registry != nil {
 		return d.registry
@@ -363,7 +394,8 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 	raw := string(chunk)
 	// Parse native program-status messages before any PTY heuristics.
 	// A native status is a self-report, not a remote-approval contract.
-	if !isShellProvider(d.providerID) {
+	agent := d.agentLocked()
+	if agent != "" {
 		d.oscTail += raw
 		if len(d.oscTail) > 4096 {
 			d.oscTail = d.oscTail[len(d.oscTail)-4096:]
@@ -375,7 +407,7 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 			// A child process can also write program-status frames. Never
 			// use a child's completion to mark the coding agent as done.
 			app := strings.ToLower(status.App)
-			provider := strings.ToLower(d.providerID)
+			provider := strings.ToLower(agent)
 			ownsStatus := app == provider ||
 				(provider == "agy" && (app == "antigravity" || app == "antigravity-cli")) ||
 				(provider == "claude" && app == "claude-code")
@@ -392,16 +424,16 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 			}
 			d.applyNativeStatusLocked(status, "osc7501", "", nil)
 		}
-		if applied {
-			return
-		}
-		if d.nativeStatus {
+		if d.foreground == "" && (applied || d.nativeStatus) {
 			return
 		}
 	}
 	oscTitle := ExtractOSCTitle(raw)
 	if oscTitle != "" && !isChromeLine(oscTitle) {
 		d.applyOSCTitleLocked(oscTitle)
+	}
+	if d.foreground != "" {
+		return // only what the typed agent reports counts, never its screen
 	}
 
 	heuristic := ptyHeuristicAllowed(d.providerID, d.controlLevel, d.structuredEvents)
@@ -744,9 +776,13 @@ func (d *AttentionDetector) applyNativeStatusLocked(status oscStatus, source, in
 	case "idle":
 		reason, kind = "IDLE", AttentionIdle
 	}
-	title := d.projectName + " · " + strings.ToUpper(d.providerID)
+	agent := d.agentLocked()
+	title := d.projectName + " · " + strings.ToUpper(agent)
 	if context != "" {
 		title = d.projectName + " · " + truncateRunes(context, 72)
+	}
+	if d.foreground != "" {
+		title = "" // the terminal keeps the name it has
 	}
 	fingerprint := ""
 	if kind == AttentionNeedsUser || kind == AttentionError {
@@ -795,7 +831,7 @@ func (d *AttentionDetector) applyNativeStatusLocked(status oscStatus, source, in
 			data["agent_id"] = d.agentID
 		}
 		events.DefaultBus().Publish(events.NewEvent(
-			d.runtimeID, d.providerID, d.profileID, events.EventApprovalRequired,
+			d.runtimeID, agent, d.profileID, events.EventApprovalRequired,
 			"["+d.projectName+"] "+context, data,
 		))
 	}
@@ -821,6 +857,11 @@ func (d *AttentionDetector) applyOSCTitleLocked(title string) {
 func (d *AttentionDetector) Clear() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.resetLocked()
+	d.lastState = registry.StateStopped
+}
+
+func (d *AttentionDetector) resetLocked() {
 	d.buffer.Reset()
 	d.oscTail = ""
 	d.lastReason = ""
@@ -836,7 +877,6 @@ func (d *AttentionDetector) Clear() {
 	d.nativeRoot = false
 	d.typing = typedInput{}
 	d.typedSinceQuestion, d.answered, d.askedLine = false, false, ""
-	d.lastState = registry.StateStopped
 }
 
 func classifyQuestionnaire(lines []string) (context string, promptKind string) {

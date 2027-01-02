@@ -3,6 +3,7 @@
 package host
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -94,5 +95,53 @@ func TestShellOutsideAProjectStaysAShell(t *testing.T) {
 	time.Sleep(400 * time.Millisecond)
 	if _, ok := row().Foreground(); ok || sh.watchesForeground() {
 		t.Fatal("a terminal outside a project was watched")
+	}
+}
+
+const say = `say() { printf '\033]7501;%s\033\\' "$1"; }; `
+
+func TestTypedAgentReportsReachThePerson(t *testing.T) {
+	sh, row := startShellHost(t, "p1", map[string]string{
+		// Asks like a real agent: nothing is said until the terminal answers.
+		"claude": say + `stty -echo raw; printf '\033]7501;?\033\\'; IFS= read -r -d '\\' answer; stty sane
+case "$answer" in *states=*) ;; *) exit 3 ;; esac
+say state=working:app=other; say state=blocked:kind=permission:app=claude-code:msg=UG9zc28gYXBhZ2FyPw==; read -r _`,
+		"codex": say + `say state=working:app=codex; read -r _`,
+	})
+	typeLine(t, sh, "claude claude.sh\r")
+	eventually(t, "question shown", func() bool { return row().NeedsYou() })
+	if got := row(); got.AttentionContext != "Posso apagar?" || got.AgentProvider() != "claude" || got.Title != "Terminal 2" {
+		t.Fatalf("context=%q provider=%s title=%q", got.AttentionContext, got.AgentProvider(), got.Title)
+	}
+	typeLine(t, sh, "\r")
+	eventually(t, "question closed with the agent", func() bool { return !row().NeedsYou() && row().AgentProvider() == "shell" })
+
+	// Another agent right after the first: its first report is its own.
+	typeLine(t, sh, "claude claude.sh\r")
+	eventually(t, "question shown again", func() bool { return row().NeedsYou() })
+	typeLine(t, sh, "\rcodex codex.sh\r")
+	eventually(t, "the next agent is working", func() bool {
+		return row().AgentProvider() == "codex" && row().AttentionKind == AttentionWorking && row().AttentionContext == ""
+	})
+}
+
+func TestPlainShellNeitherAnswersNorReports(t *testing.T) {
+	sh, row := startShellHost(t, "p1", nil)
+	typeLine(t, sh, `printf '\033]7501;?\033\\\033]7501;state=blocked:kind=question:app=claude\033\\'; IFS= read -r -t 1 -d '\' a; echo "got[${#a}]"`+"\r")
+	eventually(t, "answer length printed", func() bool {
+		out := string(sh.ringBuffer.ReplaySnapshot())
+		return bytes.Contains([]byte(out), []byte("got[0]"))
+	})
+	if row().NeedsYou() || row().AttentionKind == AttentionNeedsUser {
+		t.Fatal("a program in a plain shell raised a notice")
+	}
+}
+
+func TestTypedAgentScreenIsNotRead(t *testing.T) {
+	d := NewAttentionDetector("r", "shell", "local", "/w", nil)
+	d.SetForeground("claude")
+	d.ProcessChunk([]byte("Question 1 of 2\r\nDo you want to proceed? [y/N]\r\n"))
+	if d.lastKind != AttentionIdle {
+		t.Fatalf("the screen was read: %s", d.lastKind)
 	}
 }

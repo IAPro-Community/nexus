@@ -161,8 +161,10 @@ func NewSessionHost(cfg Config) (*SessionHost, error) {
 			sh.session.State = state
 			sh.session.AttentionReason = reason
 			sh.session.AttentionContext = context
-			sh.session.DynamicTitle = dynamicTitle
-			sh.session.Title = dynamicTitle
+			if dynamicTitle != "" {
+				sh.session.DynamicTitle = dynamicTitle
+				sh.session.Title = dynamicTitle
+			}
 			if sh.detector != nil {
 				sh.session.PromptKind = sh.detector.lastPrompt
 				sh.session.AttentionKind = sh.detector.lastKind
