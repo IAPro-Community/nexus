@@ -54,6 +54,7 @@ const sourcePaths = [
   '../../notifications/FocusQueueSection.tsx',
   '../projects/ProjectManagerSurface.tsx',
   '../projects/ProjectsTable.tsx',
+  '../projects/toolImport/ToolImportButton.tsx',
   '../settings/remote/RemoteConnectionCard.tsx',
   '../settings/remote/RemoteDevicesCard.tsx',
   '../settings/remote/RemotePushCard.tsx',

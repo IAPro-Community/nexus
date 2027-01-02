@@ -286,7 +286,7 @@ func TestReadLimitsNames(t *testing.T) {
 	home := t.TempDir()
 	spaces := []map[string]any{
 		{"name": strings.Repeat("é", 5000), "folder": "/p/longa"},
-		{"name": "a\x1b[31mb\nc", "folder": "/p/controles"},
+		{"name": "a\x1b[31mb\nc", "folder": "/p/escapes"},
 		{"name": "relativa", "folder": "p/relativa"},
 		{"name": "nula", "folder": "/p/\x00nula"},
 	}

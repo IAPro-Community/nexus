@@ -392,6 +392,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       body: 'tour.projectsListBody',
     },
     {
+      id: 'tool-import',
+      target: '[data-tour="tool-import"]',
+      title: 'tour.toolImportTitle',
+      body: 'tour.toolImportBody',
+    },
+    {
       id: 'workspace-sharing',
       target: '[data-tour="workspace-sharing-card"]',
       title: 'tour.workspaceSharingTitle',

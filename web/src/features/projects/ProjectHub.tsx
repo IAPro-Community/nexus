@@ -14,6 +14,7 @@ import type { Project, ProviderAccount } from '../../types';
 import { HubReadiness, useProviderReadiness } from '../../shared/useProviderReadiness';
 import { useTranslation } from 'react-i18next';
 import { DirectoryBrowserModal } from './DirectoryBrowserModal';
+import { ToolImportButton } from './toolImport/ToolImportButton';
 import { ProjectScanModal } from './ProjectScanModal';
 import { selectProjectDirectory } from './projectDirectoryPicker';
 import { getRepositoryPathPlaceholderKey } from './repositoryPathPlaceholder';
@@ -219,6 +220,12 @@ export const ProjectHub: React.FC<{
                     <RefreshCw size={13} />
                     <span>{t('projectManager.scanOS')}</span>
                   </Button>
+                  <ToolImportButton
+                    onDone={(projects, chosen) => {
+                      const project = chosen ?? projects[0];
+                      if (project) onCreated(project);
+                    }}
+                  />
                 </div>
               </div>
 

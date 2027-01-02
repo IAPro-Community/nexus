@@ -7,6 +7,7 @@ import { nexus } from '../../nexus/api';
 import type { Agent, Project, RuntimeSession } from '../../types';
 import { ProjectDiffDialog } from '../agents/ProjectDiffDialog';
 import { FeatureTour } from '../work';
+import { ToolImportButton } from './toolImport/ToolImportButton';
 import { AddProjectModal } from './AddProjectModal';
 import { DeleteProjectDialog } from './DeleteProjectDialog';
 import { ProjectBranchDialog } from './ProjectBranchDialog';
@@ -79,6 +80,14 @@ export const ProjectManagerSurface: React.FC<{
           <Button tone="brand" onClick={() => setDialog({ kind: 'add' })}>
             <FolderPlus size={15} aria-hidden="true" /> {t('projectManager.addBtn')}
           </Button>
+          <ToolImportButton
+            onDone={(_, chosen) => {
+              if (chosen) {
+                onProjectCreated(chosen);
+                onSelectProject(chosen);
+              } else reload();
+            }}
+          />
           {projects.length >= SEARCH_FROM ? (
             <div className={styles.search}>
               <SearchInput

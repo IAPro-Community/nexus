@@ -5,6 +5,7 @@ import { Button, Dialog, IconButton, Input, Badge } from '../../design-system';
 import { nexus } from '../../nexus/api';
 import type { FSInspectResult, Project } from '../../types';
 import { DirectoryBrowserModal } from './DirectoryBrowserModal';
+import { ToolImportButton } from './toolImport/ToolImportButton';
 import { ProjectScanModal } from './ProjectScanModal';
 import { selectProjectDirectory } from './projectDirectoryPicker';
 import { getRepositoryPathPlaceholderKey } from './repositoryPathPlaceholder';
@@ -112,6 +113,14 @@ export const AddProjectModal: React.FC<{
               <RefreshCw size={13} />
               <span>{t('projectManager.scanOS')}</span>
             </Button>
+            <ToolImportButton
+              explainRemote
+              onDone={(projects, chosen) => {
+                const project = chosen ?? projects[0];
+                if (project) onCreated(project);
+                onClose();
+              }}
+            />
           </div>
 
           {/* Repository Path Input */}

@@ -1,0 +1,175 @@
+@use '../../../styles/mixins';
+
+.body {
+  display: grid;
+  gap: var(--nx-space-3);
+  min-width: 0;
+}
+
+.hint,
+.reason {
+  margin: 0;
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-sm);
+}
+
+.folders,
+.conversations,
+.results {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folders {
+  gap: var(--nx-space-2);
+}
+
+.folder {
+  min-width: 0;
+  padding: var(--nx-space-2) var(--nx-space-3);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-md);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nx-space-2);
+  min-width: 0;
+  padding-block: var(--nx-space-1);
+
+  input {
+    flex: none;
+    margin-block-start: 0.2em;
+    accent-color: var(--nx-accent);
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+      outline-offset: 2px;
+    }
+  }
+
+  @include mixins.nx-coarse-pointer {
+    min-height: 44px;
+    align-items: center;
+
+    input {
+      width: 20px;
+      height: 20px;
+      margin-block-start: 0;
+    }
+  }
+}
+
+label.row {
+  cursor: pointer;
+
+  &:has(input:disabled) {
+    cursor: default;
+    color: var(--nx-text-soft);
+  }
+}
+
+.name {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-1) var(--nx-space-2);
+  min-width: 0;
+
+  strong {
+    overflow-wrap: anywhere;
+  }
+
+  code {
+    flex: 1 1 100%;
+    color: var(--nx-text-soft);
+    font-family: var(--nx-font-mono);
+    font-size: var(--nx-font-size-sm);
+    overflow-wrap: anywhere;
+  }
+}
+
+.conversations,
+.reading,
+.more,
+.folder > .reason {
+  margin-inline-start: var(--nx-space-5);
+}
+
+.conversation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--nx-space-3);
+  min-width: 0;
+  padding-block: var(--nx-space-1);
+  border-block-start: 1px solid var(--nx-border);
+
+  .reason {
+    grid-column: 1 / -1;
+    padding-inline-start: var(--nx-space-5);
+  }
+
+  @include mixins.nx-phone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.talk {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  small {
+    color: var(--nx-text-soft);
+    font-size: var(--nx-font-size-sm);
+  }
+}
+
+.account {
+  max-width: 240px;
+}
+
+.resultTitle {
+  margin: 0;
+  font-size: var(--nx-font-size-md);
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-focus);
+    outline-offset: 2px;
+  }
+}
+
+.result {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nx-space-2);
+  padding-block: var(--nx-space-2);
+  border-block-start: 1px solid var(--nx-border);
+
+  svg {
+    flex: none;
+    margin-block-start: 0.2em;
+    color: var(--nx-success);
+  }
+
+  &[data-refused] svg {
+    color: var(--nx-warning);
+  }
+}
+
+.openProjects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-space-2);
+}

@@ -7,7 +7,12 @@ import { ProjectHub } from './ProjectHub';
 
 const mocks = vi.hoisted(() => ({ role: 'controller' }));
 vi.mock('../../shared/useSessionRole', () => ({ useSessionRole: () => mocks.role }));
-vi.mock('../../nexus/api', () => ({ nexus: { getSystemDoctor: vi.fn(async () => null) } }));
+vi.mock('../../nexus/api', () => ({
+  nexus: {
+    getSystemDoctor: vi.fn(async () => null),
+    toolImport: vi.fn(async () => ({ tools: null, conversations: false })),
+  },
+}));
 vi.mock('../../shared/useProviderReadiness', async () => {
   const { createContext } = await import('react');
   return {

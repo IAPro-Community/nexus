@@ -1172,6 +1172,19 @@ export const nexus = {
     request<import('../types').FSScanResult[]>(
       `/api/v1/fs/scan${root ? `?root=${encodeURIComponent(root)}` : ''}`,
     ),
+  toolImport: (signal?: AbortSignal) =>
+    request<import('../types').ToolPreview>('/api/v1/tool-import', { signal }),
+  toolImportConversations: (path: string, signal?: AbortSignal) =>
+    request<{ conversations: import('../types').ToolConversation[] | null }>(
+      `/api/v1/tool-import/conversations?path=${encodeURIComponent(path)}`,
+      { signal },
+    ),
+  bringFromTool: (items: import('../types').ToolImportItem[], signal?: AbortSignal) =>
+    request<{ items: import('../types').ToolImportResult[] | null }>('/api/v1/tool-import', {
+      method: 'POST',
+      body: JSON.stringify({ items }),
+      signal,
+    }),
   inspectFS: (path: string) =>
     request<import('../types').FSInspectResult>(
       `/api/v1/fs/inspect?path=${encodeURIComponent(path)}`,

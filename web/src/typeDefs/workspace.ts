@@ -1,3 +1,4 @@
+import type { TypedAgentAccount } from './core';
 export interface FSEntry {
   name: string;
   path: string;
@@ -27,6 +28,53 @@ export interface FSBrowseResult {
   is_git: boolean;
   git_branch?: string;
   tech?: string[];
+}
+
+/** A folder of Herdr or Orca, as Nexus sees it. */
+export interface ToolFolder {
+  name: string;
+  path: string;
+  kind: 'repo' | 'worktree' | 'folder' | 'home';
+  worktree_of?: string;
+  project_id?: string;
+  suggested: boolean;
+  blocked?: string;
+}
+
+export interface ToolSource {
+  id: 'herdr' | 'orca';
+  status: 'ready' | 'unsupported' | 'open_once';
+  folders: ToolFolder[] | null;
+}
+
+export interface ToolPreview {
+  tools: ToolSource[] | null;
+  conversations: boolean;
+}
+
+export interface ToolConversation {
+  provider: 'claude' | 'codex';
+  id: string;
+  title: string;
+  updated_at: string;
+  accounts: TypedAgentAccount[] | null;
+  blocked?: string;
+}
+
+export interface ToolImportItem {
+  path: string;
+  provider?: string;
+  conversation_id?: string;
+  profile_id?: string;
+}
+
+export interface ToolImportResult {
+  path: string;
+  conversation_id?: string;
+  result: 'added' | 'existing' | 'opened' | 'refused';
+  code?: string;
+  project_id?: string;
+  runtime_id?: string;
 }
 
 export interface FSScanResult {
