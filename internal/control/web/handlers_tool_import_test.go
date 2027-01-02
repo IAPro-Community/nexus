@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -57,8 +58,12 @@ func TestToolImportRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	status, body := toolImportCall(t, owner, http.MethodGet, base, csrf, "")
-	if status != 200 || !strings.Contains(body, `"suggested":true`) || !strings.Contains(body, `"blocked":"FOLDER_BLOCKED"`) {
+	if status != 200 || !strings.Contains(body, `"suggested":true`) {
 		t.Fatalf("preview: %d %s", status, body)
+	}
+	// Windows has no /etc, so the folder is not there to be refused.
+	if runtime.GOOS != "windows" && !strings.Contains(body, `"blocked":"FOLDER_BLOCKED"`) {
+		t.Fatalf("system folder not refused: %s", body)
 	}
 	status, body = toolImportCall(t, owner, http.MethodGet, base+"/conversations?path="+url.QueryEscape(shop), csrf, "")
 	if status != 200 || body != `{"conversations":[]}` {
