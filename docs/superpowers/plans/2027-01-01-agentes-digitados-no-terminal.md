@@ -57,5 +57,5 @@ Criar `internal/control/driver/typed_agent_command.go`, `internal/control/host/f
 - [x] Commit `feat(terminal): continua a conversa digitada com uma conta do Nexus`.
 
 ### T5. Verificação final
-- [ ] Uso real com Claude e Codex em terminal e dados temporários.
+- [x] Uso real com Claude e Codex em terminal e dados temporários.
 - [ ] `make quality` e `make web-verify`; revisão da diferença inteira; avisar a outra sessão do SHA antes e depois do envio.

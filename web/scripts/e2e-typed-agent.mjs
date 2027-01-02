@@ -219,10 +219,13 @@ try {
   await until('terminal is plain again', async () => (await badge.count()) === 0);
   await shot('after');
   // Side by side, the name of each terminal still fits; the menu has the offer.
+  const ready = page.locator('[data-terminal-role="CONTROL"]');
   for (let extra = 0; extra < 3; extra += 1) {
     await page.getByRole('button', { name: 'Novo terminal', exact: true }).first().click();
-    await page.waitForTimeout(900);
+    await until('another terminal ready', async () => (await ready.count()) === extra + 2);
   }
+  const last = page.locator('.xterm-rows:visible').last();
+  await until('prompt shown', async () => /\$/.test((await last.textContent()) ?? ''));
   await page.locator('.xterm-screen:visible').last().click();
   await page.keyboard.type('claude');
   await page.keyboard.press('Enter');
