@@ -33,6 +33,7 @@ type NexusHandler struct {
 	drivers               *driver.Registry
 	resources             *nexus.ResourceApplicationService
 	projects              *nexus.ProjectApplicationService
+	toolImport            *nexus.ToolImportService
 	agents                *nexus.AgentApplicationService
 	plans                 *nexus.PlanApplicationService
 	composer              *nexus.ComposerApplicationService
@@ -132,12 +133,14 @@ func NewNexusHandler(auth *AuthManager) *NexusHandler {
 		broker.NotifyContinuity,
 	)
 	runs := nexus.NewRunApplicationService(n)
+	projects := nexus.NewProjectApplicationService(n)
 	return &NexusHandler{
 		auth:                  auth,
 		nexus:                 n,
 		drivers:               driver.DefaultRegistry(),
 		resources:             nexus.NewResourceApplicationService(n),
-		projects:              nexus.NewProjectApplicationService(n),
+		projects:              projects,
+		toolImport:            nexus.NewToolImportService(n, projects, rejectSensitiveProjectPath),
 		agents:                nexus.NewAgentApplicationService(n),
 		plans:                 nexus.NewPlanApplicationService(n),
 		composer:              nexus.NewComposerApplicationService(n),

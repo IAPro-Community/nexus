@@ -139,6 +139,8 @@ func registerControlRoutes(mux *http.ServeMux, deps routeDependencies) {
 func registerNexusRoutes(mux *http.ServeMux, deps routeDependencies) {
 	s, h := deps.server, deps.nexusHandler
 	mux.HandleFunc("/api/v1/projects", s.authMiddleware(h.handleProjectsList))
+	mux.HandleFunc("/api/v1/tool-import", s.authMiddleware(h.handleToolImport))
+	mux.HandleFunc("/api/v1/tool-import/conversations", s.authMiddleware(h.handleToolImportConversations))
 	mux.HandleFunc("/api/v1/projects/summaries", s.authMiddleware(h.handleProjectSummaries))
 	mux.HandleFunc("/api/v1/projects/prune-candidates", s.authMiddleware(h.handleProjectPruneCandidates))
 	mux.HandleFunc("/api/v1/projects/", s.routeProject(h))

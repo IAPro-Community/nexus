@@ -66,6 +66,14 @@ var connectedAccounts = func(ctx context.Context, provider string) ([]TypedAgent
 	return accounts, nil
 }
 
+var codexNeedsCreator = codex.ResumeNeedsCreator
+
+// codexCarries tells whether an account may continue a conversation of Codex.
+// Asking Codex whether it needs the creator takes a moment, so it comes last.
+func codexCarries(s codex.UnifiedResumeSession, profileName string, needsCreator func() bool) bool {
+	return s.Profile == profileName || !s.Diverged && (s.AccountID == "" || !needsCreator())
+}
+
 // carriesConversation prepares the account the way `nexus claude` and
 // `nexus codex` do and returns a code when it cannot open the conversation.
 var carriesConversation = func(ctx context.Context, provider, profileName, sessionID string) string {
@@ -90,7 +98,7 @@ var carriesConversation = func(ctx context.Context, provider, profileName, sessi
 		if at < 0 || sessions[at].UnavailableReason != "" {
 			return protocol.TypedAgentUnproven
 		}
-		if s := sessions[at]; s.Profile != profileName && (s.Diverged || s.AccountID != "" && codex.ResumeNeedsCreator(ctx)) {
+		if !codexCarries(sessions[at], profileName, func() bool { return codexNeedsCreator(ctx) }) {
 			return protocol.TypedAgentBound
 		}
 		return ""

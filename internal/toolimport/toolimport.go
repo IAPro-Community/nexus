@@ -128,7 +128,7 @@ func usable(folders []Folder) []Folder {
 			continue
 		}
 		seen[f.Path] = true
-		if f.Name = plainName(f.Name); f.Name == "" {
+		if f.Name = PlainName(f.Name); f.Name == "" {
 			f.Name = filepath.Base(f.Path)
 		}
 		out = append(out, f)
@@ -139,7 +139,8 @@ func usable(folders []Folder) []Folder {
 	return out
 }
 
-func plainName(name string) string {
+// PlainName makes a name from outside safe to show in one line.
+func PlainName(name string) string {
 	name = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			return -1
