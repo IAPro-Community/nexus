@@ -24,7 +24,14 @@ const gateIds = [
 ];
 const fixtures = [];
 
-function fixture({ status, waivedGate = '' }) {
+function fixture({
+  status,
+  waivedGate = '',
+  blockedGate = '',
+  releaseTarget = 'v1.0.2',
+  waiverRecord = false,
+  publicSite,
+}) {
   const repo = mkdtempSync(path.join(tmpdir(), 'nexus-nex-readiness-'));
   fixtures.push(repo);
   mkdirSync(path.join(repo, 'scripts'), { recursive: true });
@@ -35,6 +42,14 @@ function fixture({ status, waivedGate = '' }) {
     path.join(repo, 'docs/design/nex/approval-records/NEX-TEST.md'),
     '# Owner approval fixture\n',
   );
+
+  if (waiverRecord) {
+    mkdirSync(path.join(repo, 'docs/release-approvals'), { recursive: true });
+    writeFileSync(
+      path.join(repo, 'docs/release-approvals/WAIVERS-V1.1.0-20270102.md'),
+      '# Owner decision fixture\n',
+    );
+  }
 
   execFileSync('git', ['init', '-q'], { cwd: repo });
   execFileSync('git', ['config', 'user.name', 'Nexus test'], { cwd: repo });
@@ -50,12 +65,11 @@ function fixture({ status, waivedGate = '' }) {
     schema_version: '1.1',
     scope_contract: 'docs/design/nex/COMPANION_2D_CLIPPY_LITE.md',
     scope_version: 'companion-2d-mvp-2026-11-01',
-    deferred_features: [
-      { id: 'turnaround_360', status: 'DEFERRED_FUTURE_NOT_A_RELEASE_GATE' },
-    ],
+    deferred_features: [{ id: 'turnaround_360', status: 'DEFERRED_FUTURE_NOT_A_RELEASE_GATE' }],
     publication_policy: 'ATOMIC_HUD_AND_SITE',
     status,
-    public_site_allowed: status === 'READY',
+    release_target: releaseTarget,
+    public_site_allowed: publicSite ?? status === 'READY',
     replace_hud_allowed: status === 'READY',
     reference_commit: sha,
     release_artifact_sha256: sourceArchiveSha,
@@ -64,7 +78,7 @@ function fixture({ status, waivedGate = '' }) {
       id,
       title: id,
       contract: 'docs/design/nex/COMPANION_2D_CLIPPY_LITE.md',
-      status: id === waivedGate ? 'WAIVED_BY_OWNER' : 'PASSED',
+      status: id === blockedGate ? 'BLOCKED' : id === waivedGate ? 'WAIVED_BY_OWNER' : 'PASSED',
       evidence: [
         id === waivedGate
           ? 'Owner waiver docs/design/nex/approval-records/NEX-TEST.md'
@@ -80,10 +94,14 @@ function fixture({ status, waivedGate = '' }) {
 }
 
 function run(repo, ...args) {
-  return spawnSync(process.execPath, [path.join(repo, 'scripts/verify-nex-release-readiness.mjs'), ...args], {
-    cwd: repo,
-    encoding: 'utf8',
-  });
+  return spawnSync(
+    process.execPath,
+    [path.join(repo, 'scripts/verify-nex-release-readiness.mjs'), ...args],
+    {
+      cwd: repo,
+      encoding: 'utf8',
+    },
+  );
 }
 
 after(() => {
@@ -128,4 +146,32 @@ test('BLOCKED can retain historical waivers but cannot pass the release gate', (
   assert.match(consistent.stdout, /BLOCKED \(10 PASSED \+ 1 WAIVED_BY_OWNER \/ 11 gates\)/);
   assert.equal(required.status, 1);
   assert.match(required.stderr, /NEX full HUD \+ Site release is BLOCKED/);
+});
+
+const v110 = {
+  status: 'READY',
+  waivedGate: 'site_qa',
+  releaseTarget: 'v1.1.0',
+  waiverRecord: true,
+  publicSite: false,
+};
+
+test('v1.1.0 takes owner waivers with its decision record and keeps the site closed', () => {
+  const result = run(fixture(v110), '--require-ready');
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /10 PASSED \+ 1 WAIVED_BY_OWNER \/ 11 gates/);
+});
+
+test('the v1.1.0 exception does not reach anything else', () => {
+  const cases = {
+    'without the decision record': { waiverRecord: false },
+    'another version': { releaseTarget: 'v1.1.1' },
+    'public site opened': { publicSite: true },
+    'a gate that nobody waived': { blockedGate: 'runtime_qa' },
+  };
+  for (const [name, change] of Object.entries(cases)) {
+    const result = run(fixture({ ...v110, ...change }), '--require-ready');
+    assert.equal(result.status, 1, name);
+  }
 });

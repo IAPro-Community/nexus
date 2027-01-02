@@ -55,6 +55,11 @@ check(expectedGateIds.every(id=>ids.has(id)) && ids.size===expectedGateIds.lengt
 // A waiver remains useful history, but it is not evidence that a deliverable
 // passed. READY is reserved for a candidate with evidence on all 11 gates.
 const allPassed=(m.requirements||[]).every(x=>x.status==='PASSED');
+// The owner let exactly v1.1.0 ship with waived gates (2027-01-02); see the
+// record. The public site stays closed, and an open gate still blocks.
+const ownerException=!allPassed && m.release_target==='v1.1.0' &&
+ existsSync(resolve(root,'docs/release-approvals/WAIVERS-V1.1.0-20270102.md')) &&
+ (m.requirements||[]).every(x=>x.status==='PASSED'||x.status==='WAIVED_BY_OWNER');
 for(const x of m.requirements||[]){
  if(x.status==='WAIVED_BY_OWNER'){
   const record=approvalRecordFor(x.evidence);
@@ -63,8 +68,9 @@ for(const x of m.requirements||[]){
  }
 }
 if(m.status==='READY'){
- check(allPassed,'Release marked READY without PASSED evidence for all 11 gates; owner waivers do not substitute for evidence');
- check(m.public_site_allowed===true&&m.replace_hud_allowed===true,'READY state must activate both surfaces');
+ check(allPassed||ownerException,'Release marked READY without PASSED evidence for all 11 gates; owner waivers do not substitute for evidence');
+ if(ownerException)check(m.public_site_allowed===false&&m.replace_hud_allowed===true,'The v1.1.0 exception ships the HUD and keeps the public site closed');
+ else check(m.public_site_allowed===true&&m.replace_hud_allowed===true,'READY state must activate both surfaces');
  const validReferenceCommit=typeof m.reference_commit==='string'&&/^[a-f0-9]{40}$/.test(m.reference_commit);
  check(validReferenceCommit,'Missing 40-char source SHA');
  const validArtifactSha=typeof m.release_artifact_sha256==='string'&&/^[a-f0-9]{64}$/.test(m.release_artifact_sha256);

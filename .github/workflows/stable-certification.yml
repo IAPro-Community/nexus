@@ -111,6 +111,18 @@ jobs:
           make build
           ./nexus version
 
+      # The owner waived the real-provider soak for exactly 1.1.0
+      # (docs/release-approvals/WAIVERS-V1.1.0-20270102.md). Build, signed
+      # install, upgrade, self-update and uninstall are still certified.
+      - name: Decide whether the live provider soak applies
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$(tr -d '[:space:]' < VERSION)" = "1.1.0" ]; then
+            echo "LIVE_PROVIDERS=waived" >> "$GITHUB_ENV"
+            echo "::warning::Real-provider soak WAIVED by owner for 1.1.0; this run does not certify any provider."
+          fi
+
       - name: Run release trust and lifecycle tests
         shell: bash
         run: |
@@ -133,6 +145,7 @@ jobs:
       # runners. Two 4h segments preserve 8h cumulative process-level soak while
       # keeping each segment inside the platform limit.
       - name: Run live provider and Mission soak — segment 1/2 (4h)
+        if: env.LIVE_PROVIDERS != 'waived'
         shell: bash
         timeout-minutes: 300
         env:
@@ -148,6 +161,7 @@ jobs:
           bash ./scripts/certify-live-soak.sh
 
       - name: Run live provider and Mission soak — segment 2/2 (4h)
+        if: env.LIVE_PROVIDERS != 'waived'
         shell: bash
         timeout-minutes: 300
         env:

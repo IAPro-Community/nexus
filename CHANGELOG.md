@@ -1,9 +1,11 @@
 # Changelog
 
-## 1.1.0 — em preparação (ainda não publicada)
+## 1.1.0 — 2027-01-02
 
-Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
-é a `1.1.0-beta.2`, sem assinatura digital.
+Reúne o que mudou desde a `1.0.1`. Publicada só para Linux amd64. Por decisão
+do owner, sai sem certificação com provedores reais de IA e com itens do NEX e
+do contrato Agent Workspace sem prova
+([o que ficou sem prova](docs/release-approvals/WAIVERS-V1.1.0-20270102.md)).
 
 ### Novidades
 

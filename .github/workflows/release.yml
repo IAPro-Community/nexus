@@ -243,10 +243,14 @@ jobs:
               --linux-amd64 "$RUNNER_TEMP/nexus-v1-workspace-acceptance/workspace-acceptance-linux-amd64.json" \
               --native-waiver "$NATIVE_POLICY" \
               --out "$RUNNER_TEMP/nexus-v1-workspace-acceptance/evidence.json" > /dev/null
+            # NATIVE_POLICY is only set this way for exactly v1.1.0, whose owner
+            # also waived the contract's "verified" marks
+            # (docs/release-approvals/WAIVERS-V1.1.0-20270102.md).
             node scripts/verify-agent-workspace-v1.mjs --release \
               --sha "$EXPECTED_SHA" --ci-run-id "$CI_RUN_ID" \
               --evidence "$RUNNER_TEMP/nexus-v1-workspace-acceptance/evidence.json" \
-              --native-waiver "$NATIVE_POLICY"
+              --native-waiver "$NATIVE_POLICY" \
+              --workspace-waiver waived-v1.1.0-2027-01-02
             exit 0
           fi
           gh run download "$NATIVE_CI_RUN_ID" --name "native-certification-$EXPECTED_SHA" \

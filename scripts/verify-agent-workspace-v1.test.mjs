@@ -361,3 +361,52 @@ test('the v1.1.0 Linux-only policy waives the cross-platform check and nothing e
     assert.notEqual(check(failed).status, 0);
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
+
+test('the v1.1.0 workspace waiver drops the verified mark and keeps the CI proof', () => {
+  const sha = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+  const native = 'linux-only-v1.1.0';
+  const waiver = 'waived-v1.1.0-2027-01-02';
+  const jobUrl = 'https://github.com/IAPro-Community/nexus/actions/runs/123';
+  const doc = JSON.parse(readFileSync(manifest, 'utf8'));
+  const proof = {
+    schemaVersion: 1, sourceSha: sha, ciRunId: 123, producer: 'nexus-v1-agent-workspace-e2e',
+    nativeWaiver: native,
+    platforms: {
+      'linux-amd64': { status: 'passed', sourceSha: sha, jobUrl },
+      'windows-amd64': { status: 'waived', sourceSha: sha, waiver: native },
+      'macos-arm64': { status: 'waived', sourceSha: sha, waiver: native },
+    },
+    features: doc.features.map(({ id }) => ({
+      id, sourceSha: sha, jobUrl, tests: ['proof'], clients: 2,
+      status: id === 'cross-platform-exact-sha' ? 'waived' : 'passed',
+    })),
+  };
+  const temp = mkdtempSync(join(tmpdir(), 'nexus-v1-v110-'));
+  try {
+    const evidence = join(temp, 'evidence.json');
+    const release = (value, ...extra) => {
+      writeFileSync(evidence, JSON.stringify(value));
+      return run([
+        '--release', '--sha', sha, '--ci-run-id', '123', '--evidence', evidence,
+        '--native-waiver', native, ...extra,
+      ]);
+    };
+    assert.match(release(proof).stderr, /source\/integration not completed/);
+
+    const accepted = release(proof, '--workspace-waiver', waiver);
+    assert.equal(accepted.status, 0, accepted.stderr);
+    assert.match(accepted.stdout, /verified mark WAIVED by owner/);
+    assert.match(accepted.stdout, /exact-SHA CI proof accepted/);
+
+    const failed = structuredClone(proof);
+    failed.features[0].status = 'failed';
+    assert.match(release(failed, '--workspace-waiver', waiver).stderr, /exact-SHA proof missing/);
+
+    const noLinux = structuredClone(proof);
+    noLinux.platforms['linux-amd64'].status = 'blocked';
+    assert.match(
+      release(noLinux, '--workspace-waiver', waiver).stderr,
+      /Platform certification missing\/invalid: linux-amd64/,
+    );
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});

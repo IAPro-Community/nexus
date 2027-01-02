@@ -16,6 +16,10 @@ const expectedGroups = Object.freeze({
 // Exactly v1.1.0 ships for Linux only by owner decision; see
 // docs/release-approvals/LINUX-ONLY-V1.1.0-20261231.md.
 const linuxOnlyPolicy = 'linux-only-v1.1.0';
+// Exactly v1.1.0 may ship without the contract's "verified" marks; see
+// docs/release-approvals/WAIVERS-V1.1.0-20270102.md. The CI proof stays.
+const v110Waiver = 'waived-v1.1.0-2027-01-02';
+const v110Record = 'docs/release-approvals/WAIVERS-V1.1.0-20270102.md';
 const requiredPlatforms = ['linux-amd64', 'windows-amd64', 'macos-arm64'];
 const allowedOwners = new Set(['NEXUS', 'MAESTRO', 'INTEGRATION']);
 const allowedSourceStatuses = new Set(['present', 'partial', 'missing']);
@@ -97,6 +101,13 @@ function checkExternalProof(doc, features, expectedSha, expectedRunId, filename,
   check(String(proof.ciRunId) === expectedRunId, 'Evidence is not from selected exact-SHA CI run');
   check(proof.producer === 'nexus-v1-agent-workspace-e2e', 'Evidence producer missing');
   const platformMap = proof.platforms || {};
+  const onlyMarks = workspaceWaiver === v110Waiver;
+  if (onlyMarks) {
+    check(waiverPolicy === linuxOnlyPolicy && existsSync(resolve(root, v110Record)) &&
+      readFileSync(resolve(root, 'VERSION'), 'utf8').trim() === '1.1.0',
+      'The v1.1.0 workspace waiver needs version 1.1.0, the Linux-only policy and the owner record');
+    workspaceWaiver = '';
+  }
   const waived = new Set();
   for (const platform of requiredPlatforms) {
     const item = platformMap[platform] || {};
@@ -161,7 +172,9 @@ function checkExternalProof(doc, features, expectedSha, expectedRunId, filename,
       check(item.status === 'waived' && item.sourceSha === expectedSha, f.id + ': waiver not declared in evidence');
       continue;
     }
-    check(f.sourceStatus === 'present' && f.verification === 'verified', f.id + ': source/integration not completed');
+    if (!onlyMarks) {
+      check(f.sourceStatus === 'present' && f.verification === 'verified', f.id + ': source/integration not completed');
+    }
     check(item.status === 'passed' && item.sourceSha === expectedSha, f.id + ': exact-SHA proof missing');
     check(actionUrl(item.jobUrl) && Array.isArray(item.tests) && item.tests.length > 0, f.id + ': test provenance missing');
     if (f.requiredClients >= 2)
@@ -225,7 +238,10 @@ if (failures.length) {
   for (const issue of failures) console.error('v1 workspace: ' + issue);
   process.exitCode = 1;
 } else {
-  if (process.argv.includes('--release') && !process.argv.includes('--offline') && option('--workspace-waiver')) {
+  if (process.argv.includes('--release') && !process.argv.includes('--offline') && option('--workspace-waiver') === v110Waiver) {
+    console.log('Nexus V1 Agent Workspace contract: exact-SHA CI proof accepted; the contract\'s verified mark WAIVED by owner under ' +
+      v110Waiver + ' (' + v110Record + ')');
+  } else if (process.argv.includes('--release') && !process.argv.includes('--offline') && option('--workspace-waiver')) {
     console.log('Nexus V1 Agent Workspace contract verified (scope ' +
       Object.values(expectedGroups).reduce((a, b) => a + b, 0) +
       ', exact-SHA evidence accepted, 48 obligations WAIVED by owner under ' + option('--workspace-waiver') +
