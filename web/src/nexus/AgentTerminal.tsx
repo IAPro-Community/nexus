@@ -1653,6 +1653,25 @@ export const AgentTerminal: React.FC<{
     </div>
   );
 
+  const transportMessage =
+    message && !showRecoverOverlay && !waitingSlowly ? (
+      <span className="nx-terminal-message" title={message}>
+        {connection === 'CONNECTING' ? (
+          <RefreshCw size={12} className="nx-spin-slow" />
+        ) : modeAction === 'Error' ? (
+          <ShieldAlert size={12} />
+        ) : (
+          <Unplug size={12} />
+        )}
+        {message}
+      </span>
+    ) : showConnectingStatus && !message ? (
+      <span className="nx-terminal-message" role="status">
+        <RefreshCw size={12} className="nx-spin-slow" />
+        {t('terminal.connectingTransport')}
+      </span>
+    ) : null;
+
   const terminalActions = (
     <div className="nx-agent-terminal__controls">
       <button
@@ -1700,23 +1719,12 @@ export const AgentTerminal: React.FC<{
           {ptyTitle}
         </span>
       )}
-      {message && !showRecoverOverlay && !waitingSlowly && (
-        <span className="nx-terminal-message" title={message}>
-          {connection === 'CONNECTING' ? (
-            <RefreshCw size={12} className="nx-spin-slow" />
-          ) : modeAction === 'Error' ? (
-            <ShieldAlert size={12} />
-          ) : (
-            <Unplug size={12} />
-          )}
-          {message}
-        </span>
-      )}
-      {showConnectingStatus && !message && (
-        <span className="nx-terminal-message" role="status">
-          <RefreshCw size={12} className="nx-spin-slow" />
-          {t('terminal.connectingTransport')}
-        </span>
+      {/* In a small window the slot stays when there is nothing to say: losing a toolbar row
+          would resize the terminal. */}
+      {windowChrome ? (
+        <span className={styles.messageSlot}>{transportMessage}</span>
+      ) : (
+        transportMessage
       )}
       <VoiceCaptureButton
         sessionKey={agentId + ':' + boundRuntimeId}

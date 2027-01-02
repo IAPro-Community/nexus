@@ -550,9 +550,14 @@
   }
 
   // The long notice gives way to the actions; its full text is in the tooltip.
-  :global(.nx-terminal-message) {
+  .messageSlot {
+    display: flex;
     flex: 1 1 8ch;
     min-width: 0;
+
+    :global(.nx-terminal-message) {
+      min-width: 0;
+    }
   }
 
   :global(.nx-agent-terminal__controls > button),

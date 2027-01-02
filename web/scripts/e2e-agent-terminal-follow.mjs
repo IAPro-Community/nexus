@@ -454,6 +454,15 @@ async function main() {
       .locator('.nx-agent-terminal__xterm .xterm')
       .boundingBox();
     const terminalRowsBeforeRecovery = await page.locator('.xterm-rows > div').count();
+    // Every frame counts: a resize that reverts still redraws the CLI twice.
+    await page.evaluate(() => {
+      const seen = (window.__terminalRows = new Set());
+      const watch = () => {
+        seen.add(document.querySelectorAll('.xterm-rows > div').length);
+        window.__terminalRowsWatch = requestAnimationFrame(watch);
+      };
+      watch();
+    });
     sockets[2].send(
       JSON.stringify({
         type: 'promotion',
@@ -478,6 +487,16 @@ async function main() {
       await page.locator('.xterm-rows > div').count(),
       terminalRowsBeforeRecovery,
       'Mission recovery overlay must not change terminal row count',
+    );
+    // Long enough for the transport message to come and go after the reconnect.
+    await page.waitForTimeout(3000);
+    assert.deepEqual(
+      await page.evaluate(() => {
+        cancelAnimationFrame(window.__terminalRowsWatch);
+        return [...window.__terminalRows];
+      }),
+      [terminalRowsBeforeRecovery],
+      'reconnecting must not resize the terminal, not even for a moment',
     );
     await page.screenshot({ path: path.join(artifacts, 'agent-terminal-recovery-overlay.png') });
 
