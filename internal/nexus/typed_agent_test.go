@@ -34,7 +34,9 @@ func newTypedAgentFixture(t *testing.T) *typedAgentFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = listener.Close() })
+	// On Windows the pipe library may never return from Close when it meets an
+	// Accept that is just starting, as happens right after an answer.
+	t.Cleanup(func() { go func() { _ = listener.Close() }() })
 	go func() {
 		for {
 			conn, err := listener.Accept()

@@ -87,6 +87,20 @@ function openTerminalsAndDesktop(page) {
   };
 }
 
+// The list is only filtered on the next render: counting right after typing may
+// still see every command.
+async function surfaceCommandCount(page) {
+  const buttons = page.locator('.nx-command-list button');
+  await buttons.first().waitFor();
+  const all = await buttons.count();
+  await page.locator('.nx-command-palette input').fill('~');
+  await page.waitForFunction(
+    (total) => document.querySelectorAll('.nx-command-list button').length < total,
+    all,
+  );
+  return buttons.count();
+}
+
 async function main() {
   console.log('=== Smart Layouts browser E2E ===');
   const { server, bootstrapUrl, isolatedProjectPath, getOutput } = await startFixtureServer({
@@ -160,8 +174,7 @@ async function main() {
 
     await page.keyboard.press('Control+Shift+P');
     await page.waitForSelector('.nx-command-palette', { timeout: 10000 });
-    await page.locator('.nx-command-palette input').fill('~');
-    const initialSurfaceCommandCount = await page.locator('.nx-command-list button').count();
+    const initialSurfaceCommandCount = await surfaceCommandCount(page);
     assert.ok(initialSurfaceCommandCount >= 3, 'surface scope must list open workspace surfaces');
     await page.keyboard.press('Escape');
     await page.waitForSelector('.nx-command-palette', { state: 'detached', timeout: 10000 });
@@ -313,8 +326,7 @@ async function main() {
 
     await page.keyboard.press('Control+Shift+P');
     await page.waitForSelector('.nx-command-palette', { timeout: 10000 });
-    await page.locator('.nx-command-palette input').fill('~');
-    const updatedSurfaceCommandCount = await page.locator('.nx-command-list button').count();
+    const updatedSurfaceCommandCount = await surfaceCommandCount(page);
     assert.equal(
       updatedSurfaceCommandCount,
       initialSurfaceCommandCount + 1,
