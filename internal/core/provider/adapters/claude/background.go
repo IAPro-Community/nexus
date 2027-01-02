@@ -174,9 +174,10 @@ func WithBackgroundLoad(load map[string]int) map[string]int {
 // nothing to resume in it. Missing or unrecognized files are not called empty.
 func ConversationEmpty(profile, sessionID string) bool {
 	path := transcriptPath(profile, sessionID)
-	if path == "" {
-		return false
-	}
+	return path != "" && transcriptEmpty(path)
+}
+
+func transcriptEmpty(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
 		return false
