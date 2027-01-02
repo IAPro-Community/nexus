@@ -158,7 +158,7 @@ func (s *RuntimeApplicationService) SwitchTypedAgent(ctx context.Context, runtim
 
 var typedAgentCodes = []string{
 	protocol.TypedAgentChanged, protocol.TypedAgentBusy, protocol.TypedAgentDraft, protocol.TypedAgentUnproven,
-	protocol.TypedAgentFolder, protocol.TypedAgentOption, protocol.TypedAgentDidNotExit,
+	protocol.TypedAgentFolder, protocol.TypedAgentOption, protocol.TypedAgentService, protocol.TypedAgentDidNotExit,
 	protocol.TypedAgentTerminalBusy, protocol.TypedAgentSwitching,
 }
 

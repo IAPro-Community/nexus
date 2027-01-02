@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -109,8 +110,8 @@ func proveCodexSession(home string, pid int) string {
 	if pid <= 0 {
 		return ""
 	}
-	locks, err := filepath.Glob(filepath.Join(home, "thread-writer-locks", "*.lock"))
-	if err != nil || len(locks) == 0 {
+	open := threadLocks(home)
+	if len(open) == 0 {
 		return ""
 	}
 	held := codex.LockedInodes(procRoot)
@@ -118,14 +119,12 @@ func proveCodexSession(home string, pid int) string {
 		var best string
 		var bestAt time.Time
 		for _, candidate := range level {
-			for _, lock := range locks {
-				id := strings.TrimSuffix(filepath.Base(lock), ".lock")
-				info, err := os.Stat(lock)
-				if id == "" || strings.HasPrefix(id, ".") || err != nil {
-					continue
-				}
-				stat, ok := info.Sys().(*syscall.Stat_t)
-				if !ok || !held[candidate][stat.Ino] {
+			if len(held[candidate]) == 0 || sharedCodexService(candidate) {
+				continue
+			}
+			for inode := range held[candidate] {
+				id := open[inode]
+				if id == "" {
 					continue
 				}
 				if at, ok := userThreadWrittenAt(home, id); ok && at.After(bestAt) {
@@ -138,6 +137,37 @@ func proveCodexSession(home string, pid int) string {
 		}
 	}
 	return ""
+}
+
+// threadLocks maps the inode of each conversation lock in home to its thread.
+func threadLocks(home string) map[uint64]string {
+	threads := map[uint64]string{}
+	locks, _ := filepath.Glob(filepath.Join(home, "thread-writer-locks", "*.lock"))
+	for _, lock := range locks {
+		id := strings.TrimSuffix(filepath.Base(lock), ".lock")
+		info, err := os.Stat(lock)
+		if id == "" || strings.HasPrefix(id, ".") || err != nil {
+			continue
+		}
+		if stat, ok := info.Sys().(*syscall.Stat_t); ok {
+			threads[stat.Ino] = id
+		}
+	}
+	return threads
+}
+
+// sharedCodexService recognizes the background app server of Codex. It serves
+// every window of a login, so what it holds says nothing about one of them.
+func sharedCodexService(pid int) bool {
+	raw, err := os.ReadFile(filepath.Join(procRoot, strconv.Itoa(pid), "cmdline"))
+	if err != nil {
+		return false
+	}
+	args := strings.Split(string(raw), "\x00")
+	at := slices.Index(args, "app-server")
+	return at > 0 && slices.ContainsFunc(args[at:], func(arg string) bool {
+		return strings.HasPrefix(strings.TrimPrefix(arg, "--listen="), "unix:")
+	})
 }
 
 // userThreadWrittenAt reports when a thread a person drives was last written.

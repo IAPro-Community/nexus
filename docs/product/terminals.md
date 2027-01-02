@@ -28,6 +28,8 @@ Digitar `claude` ou `codex` em um terminal de projeto basta para o Nexus mostrar
 
 **Usar conta do Nexus** continua a mesma conversa com uma conta cadastrada, no mesmo terminal. O botão fica no cabeçalho, no menu do terminal e em Sessões. Antes de confirmar você vê o comando exato e as opções que não vão junto. O Nexus pede que o agente encerre, espera até 10 segundos e só então digita o comando; se o agente não encerrar, nada é digitado. A troca é recusada enquanto o agente trabalha ou espera uma resposta, se há texto por enviar ou se ele usa uma pasta de configuração própria. No fim aparece o comando para voltar ao login do computador.
 
+O Codex recente guarda as conversas em um serviço de fundo, que atende várias janelas e as mantém abertas depois de fechar. Nesse caso o Nexus mostra o agente e avisa normalmente, mas recusa a troca, para não continuar a conversa errada nem deixar dois processos na mesma. Para poder trocar de conta, abra com `codex --no-daemon`.
+
 ## Modos de execução
 
 - **Direct** (`--direct`): inicia o provider fora do transporte supervisionado.

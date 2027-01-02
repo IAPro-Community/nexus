@@ -61,3 +61,11 @@ func TestResumeRefusesWhatCouldRunSomethingElse(t *testing.T) {
 		t.Error("unknown agent accepted")
 	}
 }
+
+// Without its background service the conversation can change account again.
+func TestCodexKeepsRunningWithoutItsService(t *testing.T) {
+	kept, dropped, err := TypedAgent{ProviderID: "codex", args: []string{"--no-daemon", "--search"}}.ResumeOptions()
+	if err != nil || strings.Join(kept, " ") != "--no-daemon" || strings.Join(dropped, " ") != "--search" {
+		t.Fatalf("kept=%v dropped=%v err=%v", kept, dropped, err)
+	}
+}

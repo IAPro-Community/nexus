@@ -84,6 +84,7 @@ type SessionHost struct {
 	terminalObservers map[net.Conn]bool
 	statusProbe       statusProbe
 	foreground        foregroundWatch
+	screen            alternateScreen
 	switchingAgent    atomic.Bool
 	clientIDs         map[net.Conn]string
 	clientActors      map[net.Conn]string

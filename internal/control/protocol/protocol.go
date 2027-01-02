@@ -132,6 +132,7 @@ const (
 	TypedAgentDraft        = "AGENT_DRAFT"
 	TypedAgentUnproven     = "CONVERSATION_UNPROVEN"
 	TypedAgentBound        = "CONVERSATION_BOUND"
+	TypedAgentService      = "CONVERSATION_IN_SERVICE"
 	TypedAgentFolder       = "FOLDER_UNSUPPORTED"
 	TypedAgentOption       = "OPTION_UNSUPPORTED"
 	TypedAgentAccount      = "ACCOUNT_UNAVAILABLE"

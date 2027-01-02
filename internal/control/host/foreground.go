@@ -117,6 +117,9 @@ var osc7501Prefix = []byte("\x1b]7501;")
 // observeForeground looks at the terminal before a status message is read, so
 // that the message is credited to who wrote it.
 func (sh *SessionHost) observeForeground(chunk []byte) {
+	if sh.watchesForeground() {
+		sh.screen.follow(chunk)
+	}
 	if bytes.Contains(chunk, osc7501Prefix) {
 		sh.refreshForeground()
 	}

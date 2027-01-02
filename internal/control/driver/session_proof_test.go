@@ -99,6 +99,37 @@ func TestProveCodexSessionUsesLockHeldByTheProcess(t *testing.T) {
 	}
 }
 
+// The background service of Codex holds the conversations of every window.
+func TestSharedCodexServiceProvesNoWindow(t *testing.T) {
+	home := t.TempDir()
+	proc := fakeProc(t, map[int]string{20: "1", 21: "2"}, map[int]string{20: "21"})
+	writeFile(t, filepath.Join(proc, "21", "cmdline"), "/opt/codex\x00app-server\x00--listen\x00unix://\x00")
+	window := TypedAgent{ProviderID: "codex", PID: 20, Start: "1", folder: folder(home)}
+	writeFile(t, filepath.Join(proc, "locks"), "")
+	if window.HeldByService() {
+		t.Fatal("no conversation is open yet")
+	}
+	const id = "01a00000-0000-7000-8000-000000000001"
+	lock := filepath.Join(home, "thread-writer-locks", id+".lock")
+	writeFile(t, lock, "")
+	info, err := os.Stat(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(home, "sessions", "2026", "12", "21", "rollout-2026-12-21T10-00-00-"+id+".jsonl"), `{"type":"session_meta","payload":{"thread_source":"user"}}`+"\n")
+	writeFile(t, filepath.Join(proc, "locks"), fmt.Sprintf("1: FLOCK  ADVISORY  WRITE 21 08:02:%d 0 EOF\n", info.Sys().(*syscall.Stat_t).Ino))
+	if got := proveCodexSession(home, 20); got != "" {
+		t.Fatalf("session=%q from a service other windows share", got)
+	}
+	if !window.HeldByService() {
+		t.Fatal("the service was not recognized")
+	}
+	window.args = []string{"--no-daemon"}
+	if window.HeldByService() {
+		t.Fatal("this window does not use the service")
+	}
+}
+
 func TestTurnIdleRequiresProof(t *testing.T) {
 	home := t.TempDir()
 	fakeProc(t, map[int]string{30: "7"}, nil)

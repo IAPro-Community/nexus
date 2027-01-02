@@ -6,10 +6,13 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 )
 
 // statFields returns the fields of /proc/<pid>/stat after the command name,
@@ -161,4 +164,22 @@ func (a TypedAgent) Idle() bool {
 		return codexTurnIdle(string(a.folder), a.PID)
 	}
 	return liveClaudeSessionIn(string(a.folder), a.PID).Status == "idle"
+}
+
+// HeldByService reports that the conversations of this Codex are kept open by
+// the background service its windows share. Which one belongs to this window
+// cannot be told, and the service keeps it open after the window closes.
+func (a TypedAgent) HeldByService() bool {
+	if a.ProviderID != "codex" || a.folder == "" || slices.Contains(a.args, "--no-daemon") {
+		return false
+	}
+	open := threadLocks(string(a.folder))
+	for pid, inodes := range codex.LockedInodes(procRoot) {
+		for inode := range inodes {
+			if open[inode] != "" && sharedCodexService(pid) {
+				return true
+			}
+		}
+	}
+	return false
 }

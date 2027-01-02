@@ -72,6 +72,8 @@ export const ptBR = {
     AGENT_DRAFT: 'Há um texto não enviado no terminal. Envie ou apague antes de trocar.',
     CONVERSATION_UNPROVEN:
       'Ainda não dá para confirmar qual é a conversa. Envie uma mensagem ao agente e tente de novo.',
+    CONVERSATION_IN_SERVICE:
+      'O Codex mantém esta conversa aberta em um serviço próprio, mesmo depois de fechar. Por segurança, o Nexus não troca a conta dela. Para poder trocar nas próximas, abra com codex --no-daemon.',
     CONVERSATION_BOUND:
       'Esta conversa só pode continuar com a conta que a criou ou que tem a versão mais recente.',
     FOLDER_UNSUPPORTED:

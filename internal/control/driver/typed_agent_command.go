@@ -25,7 +25,7 @@ var (
 	}
 	keptFlags = map[string]map[string]bool{
 		"claude": wordSet("--dangerously-skip-permissions --allow-dangerously-skip-permissions"),
-		"codex":  wordSet("--full-auto --dangerously-bypass-approvals-and-sandbox --yolo"),
+		"codex":  wordSet("--full-auto --dangerously-bypass-approvals-and-sandbox --yolo --no-daemon"),
 	}
 	// These only say which conversation to open.
 	replacedOptions = map[string]map[string]bool{

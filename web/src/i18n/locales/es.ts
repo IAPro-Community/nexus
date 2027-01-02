@@ -72,6 +72,8 @@ export const es = {
     AGENT_DRAFT: 'Hay texto sin enviar en el terminal. Envíalo o bórralo antes de cambiar.',
     CONVERSATION_UNPROVEN:
       'Aún no se puede confirmar cuál es la conversación. Envía un mensaje al agente e inténtalo de nuevo.',
+    CONVERSATION_IN_SERVICE:
+      'Codex mantiene esta conversación abierta en un servicio propio, incluso después de cerrarse. Por seguridad, Nexus no cambia su cuenta. Para poder cambiar en las próximas, ábrelo con codex --no-daemon.',
     CONVERSATION_BOUND:
       'Esta conversación solo puede continuar con la cuenta que la creó o que tiene la versión más reciente.',
     FOLDER_UNSUPPORTED:

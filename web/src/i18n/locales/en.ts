@@ -71,6 +71,8 @@ export const en = {
     AGENT_DRAFT: 'There is unsent text in the terminal. Send or erase it before switching.',
     CONVERSATION_UNPROVEN:
       'The conversation cannot be confirmed yet. Send a message to the agent and try again.',
+    CONVERSATION_IN_SERVICE:
+      'Codex keeps this conversation open in its own background service, even after closing. To be safe, Nexus does not change its account. To be able to switch next time, open it with codex --no-daemon.',
     CONVERSATION_BOUND:
       'This conversation can only continue with the account that created it or holds its latest version.',
     FOLDER_UNSUPPORTED:

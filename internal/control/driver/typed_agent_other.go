@@ -17,3 +17,5 @@ func (a TypedAgent) AskToExit() error { return errors.ErrUnsupported }
 func (a TypedAgent) SessionID() string { return "" }
 
 func (a TypedAgent) Idle() bool { return false }
+
+func (a TypedAgent) HeldByService() bool { return false }

@@ -132,6 +132,45 @@ func TestSwitchTypesNothingIntoAScriptThatCalledTheAgent(t *testing.T) {
 	}
 }
 
+// Codex closes on request without giving the screen, mouse and keyboard back.
+func TestSwitchGivesTheScreenBack(t *testing.T) {
+	sh, row, wanted := startTypedClaude(t, `printf '\033[?1049h\033[?1003h'; record idle; read -r _`, "claude claude.sh")
+	if _, refusal := sh.switchTypedAgent(wanted); refusal != "" {
+		t.Fatal(refusal)
+	}
+	eventually(t, "account command ran", func() bool { return switchedTo(row()) != "" })
+	_, after, _ := strings.Cut(string(sh.ringBuffer.Bytes()), "\x1b[?1049h")
+	before, _, typed := strings.Cut(after, "nexus claude:work")
+	if !typed || strings.Count(before, "\x1b[?1049l") != 1 || !strings.Contains(before, "\x1b[?1003l") {
+		t.Fatalf("output before the command=%q", before)
+	}
+}
+
+func TestSwitchLeavesACleanScreenAlone(t *testing.T) {
+	sh, row, wanted := startTypedClaude(t, `printf '\033[?1049h'; trap "printf '\033[?1049l'; exit" TERM; record idle; read -r _`, "claude claude.sh")
+	if _, refusal := sh.switchTypedAgent(wanted); refusal != "" {
+		t.Fatal(refusal)
+	}
+	eventually(t, "account command ran", func() bool { return switchedTo(row()) != "" })
+	// Leaving twice would move the cursor over what the agent printed last.
+	if out := string(sh.ringBuffer.Bytes()); strings.Count(out, "\x1b[?1049l") != 1 {
+		t.Fatalf("output=%q", out)
+	}
+}
+
+func TestAlternateScreenIsFollowedAcrossChunks(t *testing.T) {
+	var screen alternateScreen
+	for _, step := range []struct {
+		chunk string
+		on    bool
+	}{{"a\x1b[?10", false}, {"49hb", true}, {"plain", true}, {"\x1b[?1049l\x1b[?1049h", true}, {"\x1b[?1049", true}, {"l", false}} {
+		screen.follow([]byte(step.chunk))
+		if screen.on.Load() != step.on {
+			t.Fatalf("after %q on=%v", step.chunk, screen.on.Load())
+		}
+	}
+}
+
 func TestPlainShellHasNoAgentToSwitch(t *testing.T) {
 	sh, _ := startShellHost(t, "p1", nil)
 	for _, command := range []protocol.CommandType{protocol.CmdTypedAgent, protocol.CmdSwitchTypedAgent} {

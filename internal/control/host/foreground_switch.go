@@ -6,6 +6,7 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/control/driver"
 	"github.com/IAPro-Community/nexus/internal/control/protocol"
+	"github.com/IAPro-Community/nexus/internal/control/terminal"
 )
 
 // agentExitTimeout is how long a typed agent has to close by itself.
@@ -59,6 +60,8 @@ func (sh *SessionHost) typedAgent() (driver.TypedAgent, protocol.TypedAgentData,
 	switch {
 	case !agent.UsesComputerFolder():
 		data.Blocked = protocol.TypedAgentFolder
+	case data.ProviderSessionID == "" && agent.HeldByService():
+		data.Blocked = protocol.TypedAgentService
 	case data.ProviderSessionID == "":
 		data.Blocked = protocol.TypedAgentUnproven
 	case err != nil:
@@ -72,6 +75,17 @@ func (sh *SessionHost) typedAgent() (driver.TypedAgent, protocol.TypedAgentData,
 		data.ReturnCommand, _ = driver.ResumeCommand(agent.ProviderID, "", data.ProviderSessionID, kept)
 	}
 	return agent, data, ""
+}
+
+// giveScreenBack undoes, on the screens that watch, what an agent may leave on
+// when it is asked to end. Nothing is sent to the shell.
+func (sh *SessionHost) giveScreenBack() {
+	reset := terminal.KeyboardModeReset + "\x1b[?2026l\x1b[?25h"
+	if sh.screen.on.Load() {
+		reset = string(leaveAlternateScreen) + reset
+		sh.screen.on.Store(false)
+	}
+	sh.emit([]byte(reset))
 }
 
 func (sh *SessionHost) hasInputDraft() bool {
@@ -124,6 +138,7 @@ func (sh *SessionHost) switchTypedAgent(wanted protocol.TypedAgentPayload) (prot
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
+	sh.giveScreenBack()
 	sh.refreshForeground()
 	// Something typed meanwhile would be glued to the command.
 	if sh.hasInputDraft() {
