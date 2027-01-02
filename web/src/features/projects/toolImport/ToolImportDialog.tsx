@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Dialog, InlineAlert, Segmented, Spinner } from '../../../design-system';
 import { asArray } from '../../../lib/safeArray';
 import { nexus } from '../../../nexus/api';
+import { announceProjectsChanged } from '../../../shared/projectsChanged';
 import type {
   Project,
   ToolFolder,
@@ -90,6 +91,7 @@ export const ToolImportDialog: React.FC<{
       if (!leaving.signal.aborted) setError(words(cause));
     } finally {
       sending.current = null;
+      announceProjectsChanged();
       if (!leaving.signal.aborted) setBusy(false);
     }
   };

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, NexusRequestError } from '../api';
+import { onProjectsChanged } from '../shared/projectsChanged';
 import type { ProjectsProblem } from '../features/projects/ProjectsUnavailable';
 import { nexus, type SearchDirectory } from '../nexus/api';
 import { asArray } from '../lib/safeArray';
@@ -341,7 +342,9 @@ export function useNexusData() {
     const providersTimer = window.setInterval(refreshProvidersWhenVisible, PROVIDERS_POLL_MS);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshMetadataWhenVisible);
+    const stopListening = onProjectsChanged(() => void refreshMetadata());
     return () => {
+      stopListening();
       window.clearInterval(fastTimer);
       window.clearInterval(metadataTimer);
       window.clearInterval(providersTimer);

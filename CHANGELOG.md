@@ -7,6 +7,11 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 
 ### Novidades
 
+- **Trazer do Herdr e do Orca:** em Projetos, uma janela mostra as pastas e as
+  conversas de Claude e Codex dessas ferramentas e continua as que você marcar
+  em terminais do Nexus. Nada muda na outra ferramenta, e uma conversa aberta
+  em outro lugar não é trazida. Só no próprio computador; conversas, só no Linux.
+
 - **Arquivo citado no terminal:** no computador, clicar no nome de um arquivo
   alterado na saída abre a Revisão dele, na pasta daquele terminal.
 

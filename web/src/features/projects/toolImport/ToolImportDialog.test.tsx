@@ -101,6 +101,18 @@ describe('bringing from another tool', () => {
     expect(onDone).toHaveBeenCalledWith([project], project);
   });
 
+  it('asks for the list of projects again, whatever the person opens next', async () => {
+    const changed = vi.fn();
+    window.addEventListener('nexus:projects-changed', changed);
+    nexus.bringFromTool.mockResolvedValue({
+      items: [{ path: '/p/loja', result: 'added', project_id: 'p2' }],
+    });
+    await show();
+    await click(button(i18n.t('toolImport.bring')));
+    expect(changed).toHaveBeenCalledTimes(1);
+    window.removeEventListener('nexus:projects-changed', changed);
+  });
+
   it('marks no conversation and explains the ones that are open', async () => {
     nexus.toolImportConversations.mockResolvedValue({
       conversations: [talk('a'), talk('b', { blocked: 'OPEN_ELSEWHERE' })],

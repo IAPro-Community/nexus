@@ -213,12 +213,12 @@ try {
       await page.waitForTimeout(shots ? 350 : 100);
       const fits = await dialog.evaluate((item) => {
         const box = item.getBoundingClientRect();
-        // Everything of a folder stays inside its card.
-        const out = [...item.querySelectorAll('li *')].find(
+        // Everything of a folder stays inside its card, and the rest in the window.
+        const out = [...item.querySelectorAll('*')].find(
           (child) =>
             child.getBoundingClientRect().width > 1 &&
             child.getBoundingClientRect().right >
-              child.closest('ul[aria-label] > li, li').getBoundingClientRect().right + 1,
+              (child.parentElement.closest('li') ?? item).getBoundingClientRect().right + 1,
         );
         return { left: box.left, right: box.right, out: out?.outerHTML.slice(0, 120) ?? '' };
       });
@@ -247,6 +247,12 @@ try {
     mkdirSync(shots, { recursive: true });
     await page.screenshot({ path: path.join(shots, 'button.png') });
   }
+
+  await page.getByRole('button', { name: 'Adicionar projeto' }).click();
+  await dialog.getByRole('button', { name: 'Trazer do Herdr ou Orca…' }).waitFor();
+  await look('add');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
 
   // While conversations are being read, folders are already there.
   let release;
@@ -286,6 +292,11 @@ try {
   await page.keyboard.press('Enter');
   await dialog.getByRole('heading', { name: 'Resultado' }).waitFor({ timeout: 60000 });
   assert.equal(await dialog.getByText('Conversa aberta em um terminal').count(), 2);
+  // Every project is listed now, not only the one that is opened next.
+  const listedProjects = page.locator('[data-tour="projects-list"]');
+  for (const name of [loja, api]) {
+    await listedProjects.getByText(name, { exact: true }).waitFor({ timeout: 5000 });
+  }
   await look('result');
 
   const ran = () => readFileSync(calls, 'utf8').trim().split('\n').map(JSON.parse);
