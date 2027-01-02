@@ -1,6 +1,6 @@
 # Trazer pastas e conversas do Herdr e do Orca
 
-Situação: aguardando aprovação do dono.
+Situação: aprovado pelo dono em 01/01/2027.
 
 Pedido do dono em 01/01/2027: importar de outras ferramentas, com Herdr e Orca
 primeiro. Decisões dele: cópia única com prévia, sem senhas nem logins, e
