@@ -69,6 +69,15 @@ describe('continuing a typed agent with a Nexus account', () => {
     expect(onDone).toHaveBeenCalled();
   });
 
+  it('announces no command when there is none to type', async () => {
+    const accounts = [{ profile_id: 'ia1', suggested: true, same_as_computer: false, command: '' }];
+    api.typedAgent.mockResolvedValue(offer({ blocked: 'CONVERSATION_IN_SERVICE', accounts }));
+    await show();
+    expect(text()).toContain(i18n.t('apiErrors.CONVERSATION_IN_SERVICE'));
+    expect(text()).not.toContain(i18n.t('typedAgent.hint', { agent: 'Claude' }));
+    expect(document.querySelector('code')).toBeNull();
+  });
+
   it('explains why it cannot happen now and offers to check again', async () => {
     api.typedAgent.mockResolvedValueOnce(offer({ blocked: 'AGENT_BUSY' }));
     await show();

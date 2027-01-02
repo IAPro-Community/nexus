@@ -98,6 +98,8 @@ export const UseNexusAccountDialog: React.FC<{
           <InlineAlert tone="danger">{failed}</InlineAlert>
         ) : accounts.length === 0 ? (
           <InlineAlert tone="warning">{t('typedAgent.noAccount', { agent })}</InlineAlert>
+        ) : blocked && !account?.command ? (
+          <InlineAlert tone="warning">{blocked}</InlineAlert>
         ) : (
           <>
             <p className={styles.hint}>{t('typedAgent.hint', { agent })}</p>
