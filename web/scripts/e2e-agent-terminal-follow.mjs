@@ -211,6 +211,24 @@ async function main() {
       'follow button must be unobstructed without scrolling the toolbar',
     );
     await page.screenshot({ path: path.join(artifacts, 'agent-terminal-live.png') });
+
+    // A small terminal window keeps every action in sight, on more rows if needed.
+    const toolbar = page.locator('.nx-agent-terminal__toolbar--actions');
+    const narrow = (width) =>
+      toolbar.evaluate((bar, value) => (bar.parentElement.style.width = value), width);
+    await narrow('360px');
+    const hidden = await toolbar.evaluate((bar) => {
+      const box = bar.getBoundingClientRect();
+      return [...bar.querySelectorAll('button, select')]
+        .filter((control) => {
+          const own = control.getBoundingClientRect();
+          return own.width > 0 && (own.left < box.left - 1 || own.right > box.right + 1);
+        })
+        .map((control) => control.getAttribute('aria-label') || control.textContent.trim());
+    });
+    await toolbar.screenshot({ path: path.join(artifacts, 'agent-terminal-narrow-toolbar.png') });
+    assert.deepEqual(hidden, [], 'a narrow window must not push actions out of sight');
+    await narrow('');
     await follow.focus();
     await page.keyboard.press('Space');
     assert.equal(await follow.getAttribute('aria-pressed'), 'false');

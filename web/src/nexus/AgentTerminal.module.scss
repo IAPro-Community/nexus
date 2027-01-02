@@ -526,14 +526,13 @@
 }
 
 .compactToolbar {
-  flex-wrap: nowrap;
+  // A small window uses more rows: no action is left out of sight.
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   padding: 4px 8px;
   min-height: 32px;
-  overflow-x: auto;
-  scrollbar-width: thin;
 
   :global(.nx-agent-terminal__modes) {
     gap: 2px;
@@ -543,12 +542,17 @@
 
   :global(.nx-agent-terminal__controls) {
     display: inline-flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
     gap: 5px;
     margin-left: auto;
-    flex-shrink: 0;
-    min-width: max-content;
+  }
+
+  // The long notice gives way to the actions; its full text is in the tooltip.
+  :global(.nx-terminal-message) {
+    flex: 1 1 8ch;
+    min-width: 0;
   }
 
   :global(.nx-agent-terminal__controls > button),

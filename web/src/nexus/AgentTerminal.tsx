@@ -1700,7 +1700,7 @@ export const AgentTerminal: React.FC<{
         </span>
       )}
       {message && !showRecoverOverlay && !waitingSlowly && (
-        <span className="nx-terminal-message">
+        <span className="nx-terminal-message" title={message}>
           {connection === 'CONNECTING' ? (
             <RefreshCw size={12} className="nx-spin-slow" />
           ) : modeAction === 'Error' ? (

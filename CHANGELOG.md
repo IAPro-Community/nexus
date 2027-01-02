@@ -49,6 +49,9 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 
 ### Correções
 
+- **Terminal do agente em janela pequena:** a barra usa mais linhas em vez de
+  esconder ações, como **Assumir controle**, à direita.
+
 - **OpenCode 2 no terminal:** cada terminal usa um servidor próprio. Antes, com
   outro OpenCode já aberto no computador, o agente quebrava ao iniciar ou podia
   responder com o ambiente de outra conta.
