@@ -2484,7 +2484,7 @@ export const es = {
     settingsSectionsTitle: 'Configuración en secciones',
     reviewWindowTitle: 'Revisa junto al terminal',
     reviewWindowBody:
-      'La ventana Revisión muestra cambios, pruebas y evidencias junto a los terminales, solo para lectura hasta que lo permitas. Haz clic en el número de una línea y envía varias notas a la vez.',
+      'La ventana Revisión muestra cambios, pruebas y evidencias junto a los terminales, solo para lectura hasta que lo permitas. Haz clic en el número de una línea y envía varias notas a la vez. En la salida del terminal, el nombre de un archivo modificado abre su revisión.',
     runningHereTitle: 'Terminales iniciados en otro lugar',
     runningHereBody:
       'Si Terminales se abre vacía, lo que ya se ejecuta en el proyecto, como un terminal iniciado en el móvil, aparece en una lista para abrirlo.',

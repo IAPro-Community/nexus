@@ -9,6 +9,7 @@ import {
   type BrowserSession,
 } from '../api';
 import { setNexusCSRF, nexus } from '../nexus/api';
+import { OPEN_CITED_FILE, type CitedFile } from '../nexus/sessionFileLinks';
 import { ThemeProvider } from '../design-system';
 import { loadInitialNativeTheme, saveNativeTheme } from '../platform/nativeTheme';
 import { NexusSplashScreen } from './NexusSplashScreen';
@@ -891,6 +892,22 @@ const WorkspaceCoordinator: React.FC<{
     open(reviewSurface(project.id, t('review.title')), false);
     openTerminals();
   }, [open, openTerminals, project.id, t]);
+  // A changed file cited in a terminal opens in the review, beside it.
+  const updateSurface = workspace.updateSurface;
+  useEffect(() => {
+    const openFile = (event: Event) => {
+      const { projectId, ...data } = (event as CustomEvent<CitedFile>).detail;
+      if (compact || projectId !== project.id) return;
+      const surface = reviewSurface(project.id, t('review.title'));
+      open(surface, false);
+      openTerminals();
+      updateSurface(surface.id, {
+        data: { projectId, workspace: data.workspace, file: data.file, fileAt: String(Date.now()) },
+      });
+    };
+    window.addEventListener(OPEN_CITED_FILE, openFile);
+    return () => window.removeEventListener(OPEN_CITED_FILE, openFile);
+  }, [compact, open, openTerminals, project.id, t, updateSurface]);
   // The chat's team tracker asks to open the Mission that the approved
   // proposal dispatched. The Flow Run surface is the same projection of the
   // persisted Mission (no second source of truth).

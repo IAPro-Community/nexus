@@ -220,6 +220,26 @@ describe('ReviewPanel', () => {
     });
   });
 
+  it('shows the file cited in a terminal, in its folder, without releasing changes', async () => {
+    const element = (at: string, file: string, workspace: string) => (
+      <ReviewPanel
+        project={{ id: 'p', name: 'P', canonical_path: '/repo' } as Project}
+        agents={[]}
+        focus={{ at, file, workspace }}
+      />
+    );
+    await act(async () => root.render(element('1', 'novo.png', '/repo')));
+    const current = () => host.querySelector('[aria-current="true"]')?.textContent;
+    expect(current()).toContain('novo.png');
+    expect(nexus.getProjectGitDiff).toHaveBeenLastCalledWith('p', undefined, 'all');
+    await press('a.ts');
+    // The same mention clicked again brings the file back.
+    await act(async () => root.render(element('2', 'novo.png', '/repo-wt')));
+    expect(current()).toContain('novo.png');
+    expect(nexus.getProjectGitDiff).toHaveBeenLastCalledWith('p', '/repo-wt', 'all');
+    expect(host.textContent).toContain('Só leitura');
+  });
+
   it('falls back to the first file when the selected one is gone', async () => {
     await render();
     await press('novo.png');

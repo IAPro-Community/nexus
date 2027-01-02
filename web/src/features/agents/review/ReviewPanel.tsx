@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge, IconButton, InlineAlert, Segmented, Select } from '../../../design-system';
@@ -31,7 +31,9 @@ export const ReviewPanel: React.FC<{
   workspace?: string;
   onWorkspaceChange?: (workspace: string) => void;
   onSentToAgent?: (agent: Agent) => void;
-}> = ({ project, agents, workspace = '', onWorkspaceChange, onSentToAgent }) => {
+  /** A file asked for from outside; `at` tells one request from the next. */
+  focus?: { workspace: string; file: string; at: string };
+}> = ({ project, agents, workspace = '', onWorkspaceChange, onSentToAgent, focus }) => {
   const { t } = useTranslation();
   const canChange = useSessionRole() === 'controller';
   const [worktree, setWorktree] = useState(workspace);
@@ -44,6 +46,17 @@ export const ReviewPanel: React.FC<{
   const [unlocked, setUnlocked] = useState(false);
   const source = useProjectDiff(project.id, worktree, scope);
   const { diff, worktrees, loading, error, reload } = source;
+  useEffect(() => {
+    if (!focus?.file) return;
+    setWorktree(focus.workspace === project.canonical_path ? '' : focus.workspace);
+    setScope('all');
+    setTab('changes');
+    setSelectedFile(focus.file);
+    setPickedLine(undefined);
+    // Asking to see a file never releases a folder for changes.
+    setUnlocked(false);
+    // Only a new request moves the panel; later renders keep what the person chose.
+  }, [focus?.at]);
   const files = asArray<GitDiffFile>(diff?.files);
   const verification = diff?.verification;
   const editable = canChange && unlocked;

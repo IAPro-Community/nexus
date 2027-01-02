@@ -86,6 +86,27 @@ function appendLineCells(
   }
 }
 
+/** The text of a row and of the rows it wrapped onto, with where each character sits. */
+export function logicalLineAt(buffer: Terminal['buffer']['active'], bufferLineNumber: number) {
+  let startY0 = bufferLineNumber - 1;
+  while (startY0 > 0 && buffer.getLine(startY0)?.isWrapped) {
+    startY0 -= 1;
+  }
+  let endY0 = bufferLineNumber - 1;
+  while (endY0 + 1 < buffer.length && buffer.getLine(endY0 + 1)?.isWrapped) {
+    endY0 += 1;
+  }
+
+  const chars: string[] = [];
+  const positions: CellPosition[] = [];
+  for (let y0 = startY0; y0 <= endY0; y0 += 1) {
+    const line = buffer.getLine(y0);
+    if (!line) continue;
+    appendLineCells(line, y0 + 1, y0 === endY0, positions, chars);
+  }
+  return { text: chars.join(''), positions };
+}
+
 /**
  * Provide clickable http(s) links across soft-wrapped xterm buffer lines.
  * xterm's built-in buffer indices are 0-based for getLine() and 1-based for
@@ -103,24 +124,7 @@ export function createWrappedUrlLinkProvider(
         return;
       }
 
-      let startY0 = bufferLineNumber - 1;
-      while (startY0 > 0 && buffer.getLine(startY0)?.isWrapped) {
-        startY0 -= 1;
-      }
-      let endY0 = bufferLineNumber - 1;
-      while (endY0 + 1 < buffer.length && buffer.getLine(endY0 + 1)?.isWrapped) {
-        endY0 += 1;
-      }
-
-      const chars: string[] = [];
-      const positions: CellPosition[] = [];
-      for (let y0 = startY0; y0 <= endY0; y0 += 1) {
-        const line = buffer.getLine(y0);
-        if (!line) continue;
-        appendLineCells(line, y0 + 1, y0 === endY0, positions, chars);
-      }
-
-      const logicalText = chars.join('');
+      const { text: logicalText, positions } = logicalLineAt(buffer, bufferLineNumber);
       if (!logicalText.includes('http://') && !logicalText.includes('https://')) {
         callback(undefined);
         return;

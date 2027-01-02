@@ -425,6 +425,7 @@ export const AgentTerminal: React.FC<{
       fontSize: fontSizeRef.current,
       disableStdin: false,
       onOpenSearch: () => setSearchOpen(true),
+      session: () => ({ runtimeId: boundRuntimeId, projectId }),
     });
     searchAddonRef.current = bundle.search;
     const term = bundle.term;

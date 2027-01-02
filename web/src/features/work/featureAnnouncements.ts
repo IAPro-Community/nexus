@@ -39,7 +39,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   },
   {
     id: 'review-window',
-    revision: 2,
+    revision: 3,
     surfaces: ['terminals'],
     openSurface: 'terminals',
     target: '[data-tour="terminals-review"]',

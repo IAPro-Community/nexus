@@ -395,6 +395,15 @@ export const WorkspaceSurfaceHost: React.FC<{
           project={project}
           agents={agents}
           workspace={surface.data?.workspace}
+          focus={
+            surface.data?.file
+              ? {
+                  workspace: surface.data.workspace ?? '',
+                  file: surface.data.file,
+                  at: surface.data.fileAt ?? '',
+                }
+              : undefined
+          }
           onWorkspaceChange={(workspace) => updateSurfaceData((data) => ({ ...data, workspace }))}
           onSentToAgent={(sent) => terminal(sent)}
         />

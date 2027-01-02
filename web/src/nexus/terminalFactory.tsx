@@ -1,5 +1,6 @@
 import { Terminal } from 'xterm';
 import { FitAddon } from 'xterm-addon-fit';
+import { registerSessionFileLinks, type SessionRef } from './sessionFileLinks';
 import { SearchAddon } from 'xterm-addon-search';
 import { DEFAULT_TERMINAL_SCROLLBACK, getTerminalTheme } from './terminalSettings';
 import { resolveTerminalFontFamily } from './terminalFont';
@@ -10,6 +11,8 @@ import {
 } from '../components/terminalLinks';
 
 export interface TerminalFactoryOptions {
+  /** With it, changed files cited in the output open in the review. */
+  session?: () => SessionRef;
   container: HTMLElement;
   /** Initial font size from the shared settings store. */
   fontSize: number;
@@ -41,7 +44,7 @@ export interface TerminalBundle {
  * diverge again.
  */
 export function createTerminalBundle(options: TerminalFactoryOptions): TerminalBundle {
-  const { container, fontSize, disableStdin, onOpenSearch, onNewline } = options;
+  const { container, fontSize, disableStdin, onOpenSearch, onNewline, session } = options;
 
   const term = new Terminal({
     // Search marks its matches with decorations, which xterm gates behind this.
@@ -62,6 +65,8 @@ export function createTerminalBundle(options: TerminalFactoryOptions): TerminalB
     createTerminalKeyEventHandler(term, defaultWriteClipboard, onOpenSearch, undefined, onNewline),
   );
   const linkProviderDisposable = term.registerLinkProvider(createWrappedUrlLinkProvider(term));
+  // Disposed with the terminal.
+  if (session) registerSessionFileLinks(term, session);
 
   const fit = new FitAddon();
   term.loadAddon(fit);

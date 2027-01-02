@@ -7,6 +7,9 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 
 ### Novidades
 
+- **Arquivo citado no terminal:** no computador, clicar no nome de um arquivo
+  alterado na saída abre a Revisão dele, na pasta daquele terminal.
+
 - **Primeiro uso:** guia em três passos, instalação do Claude ou do Codex pelo
   instalador oficial e menu mais curto. "Abrir IA no terminal" virou a ação
   principal do projeto.

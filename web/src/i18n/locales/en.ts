@@ -2460,7 +2460,7 @@ export const en = {
     settingsSectionsTitle: 'Settings in sections',
     reviewWindowTitle: 'Review beside the terminal',
     reviewWindowBody:
-      'The Review window shows changes, tests and proof beside the terminals, read only until you allow changes. Click a line number and send several notes at once.',
+      'The Review window shows changes, tests and proof beside the terminals, read only until you allow changes. Click a line number and send several notes at once. In the terminal output, the name of a changed file opens its review.',
     runningHereTitle: 'Terminals started elsewhere',
     runningHereBody:
       'If Terminals opens empty, what is already running in the project, such as a terminal started on the phone, is listed, ready to open.',

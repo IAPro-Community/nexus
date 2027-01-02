@@ -223,6 +223,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       fontSize: fontSizeRef.current,
       disableStdin: true,
       onOpenSearch: () => setSearchOpen(true),
+      session: () => ({ runtimeId }),
     });
     const term = bundle.term;
     const fitAddon = bundle.fit;

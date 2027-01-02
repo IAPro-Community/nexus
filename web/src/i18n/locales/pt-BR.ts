@@ -2475,7 +2475,7 @@ export const ptBR = {
     settingsSectionsTitle: 'Configurações em seções',
     reviewWindowTitle: 'Revise ao lado do terminal',
     reviewWindowBody:
-      'A janela Revisão mostra mudanças, testes e provas ao lado dos terminais, só para leitura até você liberar. Clique no número de uma linha e envie várias notas de uma vez.',
+      'A janela Revisão mostra mudanças, testes e provas ao lado dos terminais, só para leitura até você liberar. Clique no número de uma linha e envie várias notas de uma vez. Na saída do terminal, o nome de um arquivo alterado abre a revisão dele.',
     runningHereTitle: 'Terminais iniciados em outro lugar',
     runningHereBody:
       'Se a tela Terminais abrir vazia, o que já está rodando no projeto, como um terminal iniciado no celular, aparece numa lista para abrir.',
