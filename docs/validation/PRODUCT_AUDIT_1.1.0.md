@@ -131,7 +131,7 @@ depende de aparelho físico.
 | Áudio | 4 | 7 | Sem microfone físico nem provedor de voz real | Alta |
 | Tomada de decisões | 5 | 7 | Falta prova com CLI real respondendo pelo aviso | Alta |
 | Continuidade | 7 | 8 | Rascunhos de terminal e revisão são apagados na expiração, por privacidade | Média |
-| Confiabilidade | 6 | 7 | Certificação de 8 horas pendente | Alta |
+| Confiabilidade | 6 | 7 | 8 horas estáveis sem IA; sem certificação com provedores | Alta |
 | Performance | 7 | 7 | Medida inicial feita; sem comparação ainda | Baixa |
 | Acessibilidade | 6 | 7 | Sem leitor de tela nem aparelho físico | Média |
 | Consistência visual | 7 | 8 | Sem lacuna grave conhecida | Média |
@@ -384,6 +384,30 @@ O roteiro de certificação faz chamadas reais no início e no fim. Sem mensagen
 disponíveis, ele roda aqui **sem essas chamadas**: estabilidade do servidor,
 uma reinicialização no meio e amostras de memória. Não vale como certificação
 com provedores.
+
+Resultado em 02/01/2027, no binário do commit `c3128ffd`:
+
+| Medida | Resultado |
+|---|---|
+| Duração e reinicialização no meio | 8 horas, PASS |
+| Amostras (uma por minuto) | 483 |
+| Memória do servidor (RSS) | 26 a 57 MB; 28 MB na última amostra |
+| Arquivos abertos | 10 a 12 |
+| `panic` ou `fatal error` no registro | nenhum |
+
+O código mudou depois desse commit. Pelo plano, o teste precisa ser repetido
+no commit que receber a tag.
+
+## Versão instalada e verificação no commit `7602d91b`
+
+| Verificação | Resultado |
+|---|---|
+| CI, homologação Windows, fumaça Linux e proveniência do NEX | PASS |
+| CodeQL | PASS; quatro alertas de caminho dispensados como falso positivo, com a justificativa no próprio alerta |
+| Instalação local, serviço e HUD | REAL E2E PASS |
+| Desktop e Nex em um GNOME isolado | REAL E2E PASS |
+| Importação do Herdr e do Orca: prévia com os estados reais deste computador, montados só para leitura | REAL E2E PASS: pastas listadas nas duas ferramentas e arquivos sem alteração |
+| Importação com os estados reais: listar conversas e trazer | NOT TESTED; coberto com dados inventados em `e2e-tool-import.mjs` |
 
 ### Túnel real com dois aparelhos (01/01/2027)
 
