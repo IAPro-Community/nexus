@@ -2,6 +2,10 @@
 @use './typography';
 @use './mixins';
 
+// Token blocks ship once from the global stylesheet, never per CSS module.
+@include tokens.root;
+@include typography.root;
+
 // Global foundation additions
 *,
 *::before,
@@ -15,4 +19,9 @@ body {
   background-color: var(--nx-surface-0);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+html[data-native-hud='true'],
+body[data-native-hud='true'] {
+  background: transparent !important;
 }

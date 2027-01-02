@@ -12,6 +12,12 @@ import (
 // handled by the shared Update Service; Maestro is optional and may only be
 // inspected or changed through this explicit namespace.
 func maestroCmd(args []string) error {
+	if len(args) > 0 && args[0] == "memory-recovery-status" {
+		return maestroMemoryRecoveryStatusCmd(args[1:])
+	}
+	if len(args) > 0 && args[0] == "memory-migrate" {
+		return maestroMemoryMigrateCmd(args[1:])
+	}
 	subcmd := "status"
 	asJSON := false
 	for _, arg := range args {
@@ -35,6 +41,15 @@ func maestroCmd(args []string) error {
 				return err
 			}
 			fmt.Println(string(encoded))
+			return nil
+		}
+		switch {
+		case result.MaestroError != "":
+			return fmt.Errorf("maestro update failed (%s): %s", result.MaestroError, result.MaestroErrorDetail)
+		case result.MaestroUpdated:
+			fmt.Printf("Maestro %s installed. Personal CLAUDE.md, AGENTS.md and skills were not changed.\n", result.MaestroVersion)
+		default:
+			fmt.Printf("Maestro %s is already the newest release this Nexus supports.\n", result.MaestroVersion)
 		}
 		return nil
 	}

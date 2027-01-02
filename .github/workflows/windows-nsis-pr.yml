@@ -1,0 +1,55 @@
+name: Windows NSIS ownership (unsigned PR fixture)
+
+on:
+  pull_request:
+    branches: [release/v1.0.0]
+    paths:
+      - packaging/windows/nexus.nsi
+      - scripts/test-nsis-ownership-windows.ps1
+      - .github/workflows/windows-nsis-pr.yml
+
+permissions:
+  contents: read
+
+jobs:
+  windows-nsis-ownership:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      EXPECTED_SRC_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Download pinned portable NSIS 3.11
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne $env:EXPECTED_SRC_SHA) { throw 'Wrong source SHA.' }
+          $compilerDir = Join-Path $env:RUNNER_TEMP "portable-nsis-3.11-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          New-Item -ItemType Directory -Path $compilerDir | Out-Null
+          # Extract the exact upstream ZIP from the pinned mirror package;
+          # do not run the package's installation script.
+          $package = Join-Path $compilerDir "nsis-portable-package.zip"
+          curl.exe --fail --location --retry 2 --max-time 90 "https://community.chocolatey.org/api/v2/package/nsis.portable/3.11.0" --output $package
+          if ($LASTEXITCODE -ne 0) { throw "Could not download pinned portable NSIS package." }
+          $packageHash = "af321371b90cea3f42fd35038ce3a59c665c722a123d561a27219d788fe0b33a"
+          if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ine $packageHash) {
+            throw "Portable NSIS mirror package SHA-256 mismatch."
+          }
+          $packageDir = Join-Path $compilerDir "package"
+          Expand-Archive -LiteralPath $package -DestinationPath $packageDir
+          $archive = Join-Path $packageDir "tools\nsis-3.11.zip"
+          $expected = "c7d27f780ddb6cffb4730138cd1591e841f4b7edb155856901cdf5f214394fa1"
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine $expected) {
+            throw "Portable NSIS archive SHA-256 mismatch."
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $compilerDir
+          $compiler = Join-Path $compilerDir "nsis-3.11\Bin\makensis.exe"
+          if ((& $compiler /VERSION | Out-String).Trim() -cne "v3.11") { throw "Unexpected NSIS compiler version." }
+          "NSIS_FIXTURE_COMPILER=$compiler" >> $env:GITHUB_ENV
+      - name: Verify native unsigned installer and uninstaller
+        shell: pwsh
+        run: ./scripts/test-nsis-ownership-windows.ps1 -Compiler $env:NSIS_FIXTURE_COMPILER

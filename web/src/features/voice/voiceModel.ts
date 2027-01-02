@@ -28,7 +28,18 @@ export type VoiceProviderView = {
   usage: VoiceProviderUsage;
 };
 
+/** Transcription on this computer. */
+export type LocalTranscription = {
+  /** This installation carries the transcription program. */
+  available: boolean;
+  state: 'absent' | 'downloading' | 'ready' | 'failed' | 'damaged';
+  model_bytes: number;
+  downloaded_bytes: number;
+  error?: string;
+};
+
 export type VoiceSettingsView = {
+  local?: LocalTranscription;
   version: number;
   enabled: boolean;
   language: string;
@@ -47,7 +58,7 @@ export type VoiceProviderUpdate = Omit<
   clear_api_key?: boolean;
 };
 
-export type VoiceSettingsUpdate = Omit<VoiceSettingsView, 'version' | 'providers'> & {
+export type VoiceSettingsUpdate = Omit<VoiceSettingsView, 'version' | 'providers' | 'local'> & {
   providers: VoiceProviderUpdate[];
 };
 
@@ -71,10 +82,11 @@ export type VoiceTranscribeResult = {
 export const observedVoiceMinutes = (usage?: VoiceProviderUsage) =>
   Math.round(((usage?.observed_audio_ms || 0) / 60_000) * 10) / 10;
 
+/** Translation key of the first thing that keeps a provider from working. */
 export const voiceProviderStatus = (provider: VoiceProviderView) => {
-  if (!provider.enabled) return 'Desativado';
-  if (!provider.has_api_key) return 'Chave não configurada';
-  if (provider.kind === 'cloudflare' && !provider.configured) return 'Account ID ausente';
-  if (provider.usage?.last_status) return provider.usage.last_status;
-  return 'Pronto';
+  if (!provider.enabled) return 'voice.settings.status.off';
+  if (!provider.has_api_key) return 'voice.settings.status.noKey';
+  if (provider.kind === 'cloudflare' && !provider.configured)
+    return 'voice.settings.status.noAccountId';
+  return provider.usage?.last_status ? 'voice.settings.status.last' : 'voice.settings.status.ready';
 };

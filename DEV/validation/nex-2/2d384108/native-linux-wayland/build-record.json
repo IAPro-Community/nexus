@@ -1,0 +1,33 @@
+{
+  "record_type": "local_native_build_record_not_release_attestation",
+  "candidate_sha": "2d384108d6e06afb7ffefdf6a8a3f843fdf3fcd6",
+  "platform": "linux/amd64",
+  "binary_sha256": "fd6f3c59c3d6518ddaf96402ddb37358757e505df9fa4017fbcab0c43f856b7d",
+  "build": {
+    "go": "go1.26.12",
+    "tags": [
+      "production",
+      "gtk3"
+    ],
+    "trimpath": true,
+    "buildvcs": false,
+    "frontend": {
+      "node": "v22.17.0",
+      "bun": "1.3.9",
+      "outcome": "PASS",
+      "dist_kib": 7926.8,
+      "dist_budget_kib": 8000.0,
+      "bundle_css_kib": 459.9,
+      "bundle_css_budget_kib": 500.0
+    },
+    "native_builder_image": {
+      "reference": "nexus-native-check:latest",
+      "image_id": "sha256:74959b233a2961ea8f9310f19be0c8e13ae021d3308746cd1d64227b078027c1",
+      "gtk3": "3.24.41",
+      "webkit2gtk_4_1": "2.52.6",
+      "libsoup_3": "3.4.4",
+      "gio_unix": "2.80.0"
+    },
+    "host_gtk3_development_package": "not installed; no host package installation performed"
+  }
+}

@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -24,12 +25,26 @@ func (h *NexusHandler) handleProjectsList(w http.ResponseWriter, r *http.Request
 		}
 		writeJSON(w, http.StatusOK, list)
 	case http.MethodPost:
+		// Registering a project exposes that directory tree through the
+		// project files endpoint. Behind a tunnel or configured remote origin,
+		// allowing arbitrary path registration would be a remote file-read
+		// primitive (register /etc, then GET files). Apply the same
+		// remote-exposure gate the host-filesystem handlers use; only the
+		// owner's direct local browser passes while a tunnel is active.
+		if !h.projectRegistrationAllowed(r) {
+			writeError(w, http.StatusForbidden, "project registration on arbitrary host paths is available only on loopback without remote exposure")
+			return
+		}
 		var body struct {
 			Name string `json:"name"`
 			Path string `json:"path"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil || strings.TrimSpace(body.Path) == "" {
 			writeError(w, http.StatusBadRequest, "path is required")
+			return
+		}
+		if err := rejectSensitiveProjectPath(body.Path); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		proj, err := h.projects.Create(r.Context(), body.Name, body.Path)
@@ -60,12 +75,17 @@ func (h *NexusHandler) handleProjectSummaries(w http.ResponseWriter, r *http.Req
 
 // handleProjectDetail GET/PATCH/DELETE /api/v1/projects/{id}
 func (h *NexusHandler) handleProjectDetail(w http.ResponseWriter, r *http.Request) {
-	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/projects/"), "/")
-	if len(parts) == 0 || parts[0] == "" {
+	// This is the router's fallback, so it also receives unknown routes under a
+	// project. They must not act on the project itself.
+	id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/projects/"), "/")
+	if id == "" {
 		writeError(w, http.StatusNotFound, "missing project id")
 		return
 	}
-	id := parts[0]
+	if strings.Contains(id, "/") {
+		writeError(w, http.StatusNotFound, "unknown project route")
+		return
+	}
 
 	switch r.Method {
 	case http.MethodGet:
@@ -99,11 +119,46 @@ func (h *NexusHandler) handleProjectDetail(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusOK, proj)
 
 	case http.MethodDelete:
-		if err := h.projects.Delete(r.Context(), id); err != nil {
+		deleteMode := nexus.ProjectDeleteRefuseLive
+		rawMode := strings.TrimSpace(r.URL.Query().Get("mode"))
+		switch rawMode {
+		case "":
+			switch {
+			case r.URL.Query().Get("stop_agents") == "true":
+				deleteMode = nexus.ProjectDeleteStopAgents
+			case r.URL.Query().Get("detach_agents") == "true":
+				deleteMode = nexus.ProjectDeleteDetachOnly
+			}
+		case string(nexus.ProjectDeleteDetachOnly):
+			deleteMode = nexus.ProjectDeleteDetachOnly
+		case string(nexus.ProjectDeleteStopAgents):
+			deleteMode = nexus.ProjectDeleteStopAgents
+		default:
+			writeError(w, http.StatusBadRequest, "invalid project delete mode")
+			return
+		}
+
+		res, err := h.projects.DeleteWithOptions(r.Context(), id, nexus.ProjectDeleteOptions{
+			Mode: deleteMode,
+		})
+		if err != nil {
+			var blocked *nexus.ProjectDeleteBlockedError
+			if errors.As(err, &blocked) {
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"error":       blocked.Error(),
+					"code":        "project_has_live_agents",
+					"project_id":  id,
+					"live_agents": blocked.LiveAgents,
+				})
+				return
+			}
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+		if st, storeErr := h.nexus.OpenProject(); storeErr == nil {
+			sweepChatAttachments(st)
+		}
+		writeJSON(w, http.StatusOK, res)
 
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -193,7 +248,32 @@ func (h *NexusHandler) handleProjectShell(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusNotFound, "missing project id")
 		return
 	}
-	sess, err := h.nexus.StartProjectShell(r.Context(), projectID)
+	var body struct {
+		SlotID          string `json:"slot_id"`
+		Title           string `json:"title"`
+		Cwd             string `json:"cwd"`
+		StartupCommand  string `json:"startup_command"`
+		RestoreSnapshot bool   `json:"restore_snapshot"`
+	}
+	if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, 8192)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, "invalid shell launch body")
+			return
+		}
+	}
+	startupCmd := strings.TrimSpace(body.StartupCommand)
+	if len(startupCmd) > 1024 || strings.ContainsAny(startupCmd, "\r\n\x00") {
+		writeError(w, http.StatusBadRequest, "invalid startup_command")
+		return
+	}
+	sess, restoredCwd, err := h.nexus.StartProjectShellWithOptions(r.Context(), projectID, nexus.ProjectShellOptions{
+		SlotID:          strings.TrimSpace(body.SlotID),
+		Title:           strings.TrimSpace(body.Title),
+		Cwd:             strings.TrimSpace(body.Cwd),
+		StartupCommand:  startupCmd,
+		RestoreSnapshot: body.RestoreSnapshot,
+	})
 	if err != nil {
 		// A shell launch failure is an unavailable local runtime, not a
 		// resource conflict. Preserve the concrete error for the UI while
@@ -201,7 +281,7 @@ func (h *NexusHandler) handleProjectShell(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"runtime": sess})
+	writeJSON(w, http.StatusCreated, map[string]any{"runtime": sess, "restored_cwd": restoredCwd})
 }
 
 // handleProjectLayout GET/PUT /api/v1/projects/{id}/layout
@@ -259,4 +339,20 @@ func (h *NexusHandler) handleProjectLayout(w http.ResponseWriter, r *http.Reques
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
+}
+
+// rejectSensitiveProjectPath refuses host-wide system trees, which must never be
+// registered as projects even on loopback: serving them through the project
+// files endpoint turns a mis-click (or a compromised local CLI) into a reader
+// for credentials, SSH keys and kernel state. Project work belongs in the
+// user's own trees.
+func rejectSensitiveProjectPath(raw string) error {
+	candidate, err := store.CanonicalPath(strings.TrimSpace(raw))
+	if err != nil {
+		return fmt.Errorf("invalid project path: %w", err)
+	}
+	if folder := systemFolderOf(candidate); folder != "" {
+		return fmt.Errorf("path %s is a system directory and cannot be registered as a project", folder)
+	}
+	return nil
 }

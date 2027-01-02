@@ -1,0 +1,27 @@
+.root {
+  display: grid;
+  gap: var(--nx-spacing-2);
+  min-width: 0;
+  padding: var(--nx-spacing-3);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-bg-elevated);
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: var(--nx-spacing-2);
+  margin: 0;
+}
+
+.metrics dt,
+.root small {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-2xs);
+}
+
+.metrics dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

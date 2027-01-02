@@ -1,0 +1,12 @@
+{
+  "name": "domutils",
+  "version": "4.1.2-nexus.1",
+  "description": "domutils 4 plus the node checks it stopped exporting, for packages written for domutils 2 and 3",
+  "private": true,
+  "license": "BSD-2-Clause",
+  "main": "index.js",
+  "dependencies": {
+    "domhandler": "5.0.3",
+    "domutils-patched": "npm:domutils@4.1.2"
+  }
+}

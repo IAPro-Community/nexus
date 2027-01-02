@@ -45,3 +45,34 @@ func TestApplyAutonomyContractPatchNilReturnsDefaults(t *testing.T) {
 		t.Fatalf("nil patch should return defaults: got %#v want %#v", got, want)
 	}
 }
+
+func TestLegacyDefaultMissionContractAllowsRetryReview(t *testing.T) {
+	contract := DefaultAutonomyContract()
+	contract.AllowedHumanOperations = []InterventionOperation{
+		InterventionRetrySafePackage,
+		InterventionReplanPackage,
+		InterventionConfirmExternalOutcome,
+		InterventionVerifyCompletedWithoutReplay,
+	}
+	if !contract.AllowsHumanOperation(InterventionRetryReview) {
+		t.Fatal("legacy default Mission contract must allow safe retry of an uncertain review")
+	}
+}
+
+func TestSeptemberLegacyMissionContractAllowsRetryReview(t *testing.T) {
+	contract := AutonomyContract{AllowedHumanOperations: []InterventionOperation{
+		InterventionRetrySafePackage,
+		InterventionReplanPackage,
+		InterventionConfirmExternalOutcome,
+	}}
+	if !contract.AllowsHumanOperation(InterventionRetryReview) {
+		t.Fatal("the three-operation legacy default must allow safe retry of an uncertain review")
+	}
+}
+
+func TestRestrictedMissionContractDoesNotInheritRetryReview(t *testing.T) {
+	contract := AutonomyContract{AllowedHumanOperations: []InterventionOperation{InterventionRetrySafePackage}}
+	if contract.AllowsHumanOperation(InterventionRetryReview) {
+		t.Fatal("restricted Mission contract must not gain review retry permission")
+	}
+}

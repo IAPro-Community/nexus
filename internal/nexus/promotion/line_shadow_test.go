@@ -1,6 +1,9 @@
 package promotion
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestLineShadowHoldsEnterAndTracksEditing(t *testing.T) {
 	shadow := NewLineShadow()
@@ -10,6 +13,28 @@ func TestLineShadowHoldsEnterAndTracksEditing(t *testing.T) {
 	}
 	if !event.Submit || event.Line != "implemente backen e frontend" {
 		t.Fatalf("unexpected submit event: %+v", event)
+	}
+}
+
+func TestLineShadowActionsKeepInputOrderedAroundSubmissions(t *testing.T) {
+	shadow := NewLineShadow()
+	event := shadow.Consume([]byte("first\rsecond\rthird"))
+	if got, want := string(event.Forward), "firstsecondthird"; got != want {
+		t.Fatalf("combined forwarding mismatch: got %q want %q", got, want)
+	}
+	if len(event.Actions) != 3 {
+		t.Fatalf("got %d ordered actions, want 3: %+v", len(event.Actions), event.Actions)
+	}
+	want := []LineAction{
+		{Forward: []byte("first"), Line: "first", Submit: true},
+		{Forward: []byte("second"), Line: "second", Submit: true},
+		{Forward: []byte("third")},
+	}
+	for index, expected := range want {
+		actual := event.Actions[index]
+		if string(actual.Forward) != string(expected.Forward) || actual.Line != expected.Line || actual.Submit != expected.Submit {
+			t.Errorf("action %d = %+v, want %+v", index, actual, expected)
+		}
 	}
 }
 
@@ -67,7 +92,6 @@ func TestLineShadowBackspaceRemovesUTF8Rune(t *testing.T) {
 	}
 }
 
-
 func TestLineShadowKeepsSS3NavigationOutOfPrompt(t *testing.T) {
 	shadow := NewLineShadow()
 
@@ -84,5 +108,30 @@ func TestLineShadowKeepsSS3NavigationOutOfPrompt(t *testing.T) {
 
 	if got, want := string(forwarded), "\x1bOAanswer"; got != want {
 		t.Fatalf("SS3 bytes changed: got %q want %q", got, want)
+	}
+}
+
+func TestLineShadowMarksOversizedBracketedPaste(t *testing.T) {
+	for name, content := range map[string]string{
+		"bytes": strings.Repeat("x", maxPasteBytes+1),
+		"lines": strings.Repeat("line\n", maxPasteLines+1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			shadow := NewLineShadow()
+			shadow.Consume([]byte("\x1b[200~" + content + "\x1b[201~"))
+			event := shadow.Consume([]byte("\r"))
+			if !event.Truncated || len(event.SubmissionTruncated) != 1 || !event.SubmissionTruncated[0] {
+				t.Fatalf("oversized paste must be marked before admission: %+v", event)
+			}
+		})
+	}
+}
+
+func TestLineShadowMarksOversizedTypedLine(t *testing.T) {
+	shadow := NewLineShadow()
+	shadow.Consume([]byte(strings.Repeat("x", maxPasteBytes+1)))
+	event := shadow.Consume([]byte("\r"))
+	if !event.Truncated || len(event.Line) != maxPasteBytes {
+		t.Fatalf("oversized typed line was not bounded and marked: line=%d event=%+v", len(event.Line), event)
 	}
 }

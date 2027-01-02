@@ -1,33 +1,39 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Network } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button, EmptyState } from '../design-system';
+import { providerLoginCommand } from '../lib/providerLoginCommand';
 import { recoverOrStartAgent } from '../nexus/agentRecover';
+import { withAgentExecutionMode } from '../nexus/agentExecutionMode';
 import { isLiveRuntimeState, runtimeIdFromRecoverResult } from '../nexus/agentTerminalModel';
 import { nexus } from '../nexus/api';
 import { api } from '../api';
 import type {
   Agent,
-  EventRecord,
   ProfileInfo,
   Project,
   ProviderInfo,
   RuntimeSession,
   MissionRun,
-  Workspace,
 } from '../types';
 import type { WorkspaceSurface } from '../workspace/model';
 import { useTranslation } from 'react-i18next';
+import { requestSettingsSection } from '../features/settings/settingsSections';
+import { providerProfileLabel } from '../features/usage/loginCommand';
 import {
   agentConfigSurface,
+  inspectorSurface,
+  reviewSurface,
   agentTerminalSurface,
   flowRunSurface,
   projectSurface,
   projectShellSurface,
+  withoutInitialPrompt,
 } from './surfaces';
 import { surfaceViewId } from '../workspace/model';
 import { useWorkspacePresentation } from '../workspace/WorkspacePresentationProvider';
 import { SurfaceLoadingFallback } from './SurfaceLoadingFallback';
-import { mapDurableActivity } from './activityModel';
+import { COMPOSER_FLOW_ENABLED, isExperimentalWorkspaceSurfaceBlocked } from './composerFlowFlag';
 
 // Lazy-loaded Surfaces to isolate heavy dependencies (xterm.js, DAG canvas, settings)
 const ProjectManagerSurface = React.lazy(() =>
@@ -65,8 +71,25 @@ const SessionsSurface = React.lazy(() =>
 const SettingsSurface = React.lazy(() =>
   import('../features/settings/SettingsSurface').then((m) => ({ default: m.SettingsSurface })),
 );
+const MaestroVersionNotice = React.lazy(() =>
+  import('../features/settings/MaestroVersionNotice').then((m) => ({
+    default: m.MaestroVersionNotice,
+  })),
+);
 const MaestroSurface = React.lazy(() =>
   import('../features/maestro/MaestroSurface').then((m) => ({ default: m.MaestroSurface })),
+);
+const ChatSurface = React.lazy(() =>
+  import('../features/chat/ChatSurface').then((m) => ({ default: m.ChatSurface })),
+);
+const OutputsSurface = React.lazy(() =>
+  import('../features/outputs/OutputsSurface').then((m) => ({ default: m.OutputsSurface })),
+);
+const BrowserSurface = React.lazy(() =>
+  import('../features/browser/BrowserSurface').then((m) => ({ default: m.BrowserSurface })),
+);
+const ReviewPanel = React.lazy(() =>
+  import('../features/agents/review/ReviewPanel').then((m) => ({ default: m.ReviewPanel })),
 );
 const ProjectShellSurface = React.lazy(() =>
   import('../features/shell/ProjectShellSurface').then((m) => ({ default: m.ProjectShellSurface })),
@@ -74,29 +97,14 @@ const ProjectShellSurface = React.lazy(() =>
 const AgentTerminal = React.lazy(() =>
   import('../nexus/AgentTerminal').then((m) => ({ default: m.AgentTerminal })),
 );
+const DirectorAgentPanel = React.lazy(() =>
+  import('../features/agents/DirectorAgentPanel').then((m) => ({ default: m.DirectorAgentPanel })),
+);
 const UsageSurface = React.lazy(() =>
   import('../features/usage/UsageSurface').then((m) => ({ default: m.UsageSurface })),
 );
 const TerminalPane = React.lazy(() =>
   import('../components/TerminalPane').then((m) => ({ default: m.TerminalPane })),
-);
-const Dashboard = React.lazy(() =>
-  import('../components/Dashboard').then((m) => ({ default: m.Dashboard })),
-);
-const ProvidersView = React.lazy(() =>
-  import('../components/ProvidersView').then((m) => ({ default: m.ProvidersView })),
-);
-const EventsView = React.lazy(() =>
-  import('../components/EventsView').then((m) => ({ default: m.EventsView })),
-);
-const StartModal = React.lazy(() =>
-  import('../components/StartModal').then((m) => ({ default: m.StartModal })),
-);
-const HandoffModal = React.lazy(() =>
-  import('../components/HandoffModal').then((m) => ({ default: m.HandoffModal })),
-);
-const ContinueModal = React.lazy(() =>
-  import('../components/ContinueModal').then((m) => ({ default: m.ContinueModal })),
 );
 
 export const WorkspaceSurfaceHost: React.FC<{
@@ -104,12 +112,13 @@ export const WorkspaceSurfaceHost: React.FC<{
   project: Project;
   projects: Project[];
   agents: Agent[];
-  workspaces: Workspace[];
   runtimes: RuntimeSession[];
+  /** True once the backend runtimes list has been hydrated at least once. */
+  runtimesLoaded?: boolean;
+  restoringWorkspace?: boolean;
   flowRuns?: MissionRun[];
   providers: ProviderInfo[];
   profiles: ProfileInfo[];
-  events: EventRecord[];
   refreshAgents: () => Promise<void>;
   refreshGlobal: () => Promise<{ runtimes: RuntimeSession[] }>;
   onSelectProject: (project: Project) => void;
@@ -119,18 +128,20 @@ export const WorkspaceSurfaceHost: React.FC<{
   updateSurface?: (surfaceId: string, patch: Partial<WorkspaceSurface>) => void;
   closeSurface: (surfaceId: string) => void;
   onTour: () => void;
-  settingsInitialTab?: 'appearance' | 'accessibility' | 'updates' | 'remote' | 'hud';
+  /** Phone only: a terminal is a screen of its own there. */
+  onPhoneTerminal?: (runtimeId: string, projectId: string) => void;
+  chatLink?: Omit<React.ComponentProps<typeof ChatSurface>, 'projectId'>;
 }> = ({
   surface,
   project,
   projects,
   agents,
-  workspaces,
   runtimes,
+  runtimesLoaded = true,
+  restoringWorkspace = false,
   flowRuns = [],
   providers,
   profiles,
-  events,
   refreshAgents,
   refreshGlobal,
   onSelectProject,
@@ -140,7 +151,8 @@ export const WorkspaceSurfaceHost: React.FC<{
   updateSurface,
   closeSurface,
   onTour,
-  settingsInitialTab,
+  onPhoneTerminal,
+  chatLink,
 }) => {
   const { t } = useTranslation();
   const presentation = useWorkspacePresentation();
@@ -154,42 +166,88 @@ export const WorkspaceSurfaceHost: React.FC<{
     () => agents.find((item) => item.id === surface.data?.agentId),
     [agents, surface.data?.agentId],
   );
-  const [showStart, setShowStart] = useState(false);
-  const [handoff, setHandoff] = useState<RuntimeSession | null>(null);
-  const [cont, setCont] = useState<RuntimeSession | null>(null);
-  const [activityEvents, setActivityEvents] = useState<EventRecord[]>([]);
+  const surfaceDataRef = useRef(surface.data || {});
+  surfaceDataRef.current = surface.data || {};
+
+  const updateSurfaceData = useCallback(
+    (nextData: (current: Record<string, string>) => Record<string, string>) => {
+      const data = nextData(surfaceDataRef.current);
+      surfaceDataRef.current = data;
+      updateSurface?.(surface.id, { data });
+    },
+    [surface.id, updateSurface],
+  );
 
   useEffect(() => {
-    if (surface.type !== 'legacy-events') return;
-    let active = true;
-    void nexus
-      .listProjectEvents(project.id)
-      .then((items) => {
-        if (active) setActivityEvents((items || []).map(mapDurableActivity));
-      })
-      .catch(() => {
-        if (active) setActivityEvents([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [project.id, surface.type]);
+    if (
+      surface.type !== 'terminal' ||
+      !surface.data?.initialPrompt ||
+      surface.data.initialPromptId
+    ) {
+      return;
+    }
+    updateSurfaceData(withoutInitialPrompt);
+    toast.warning(t('terminal.initialPromptLegacyNotResent'));
+  }, [
+    surface.id,
+    surface.type,
+    surface.data?.initialPrompt,
+    surface.data?.initialPromptId,
+    t,
+    updateSurfaceData,
+  ]);
 
   const open = (kind: string) =>
     openSurface(projectSurface(project.id, kind as Parameters<typeof projectSurface>[1]));
+  /** Opens the Composer, on one of its plans when the caller knows which. */
+  const openComposer = (sessionId?: string) => {
+    if (sessionId) {
+      try {
+        window.sessionStorage.setItem(`nexus:composer:focus:${project.id}`, sessionId);
+      } catch {
+        /* Navigation still opens the Composer if storage is unavailable. */
+      }
+      window.dispatchEvent(
+        new CustomEvent('nexus:composer:focus', {
+          detail: { projectId: project.id, sessionId },
+        }),
+      );
+    }
+    open('work');
+  };
   const terminal = (target: Agent, initialPrompt = '', runtimeId = '') => {
     openSurface(agentTerminalSurface(target.id, target.name, initialPrompt, runtimeId));
     openSurface(projectSurface(project.id, 'terminals'));
   };
   const config = (target: Agent) => openSurface(agentConfigSurface(target.id, target.name));
+  /** The inspector lives with the terminals, as one more window. */
+  const keepInspector = (target: Agent) => {
+    openSurface(inspectorSurface(project.id, target.id, `${t('director.title')} · ${target.name}`));
+    openSurface(projectSurface(project.id, 'terminals'));
+  };
+
+  const keepReview = () => {
+    openSurface(reviewSurface(project.id, t('review.title')));
+    openSurface(projectSurface(project.id, 'terminals'));
+  };
 
   const renderSurfaceContent = () => {
+    if (!COMPOSER_FLOW_ENABLED && isExperimentalWorkspaceSurfaceBlocked(surface)) {
+      return (
+        <EmptyState
+          title={t('surfaces.unavailable', 'Feature unavailable')}
+          hint={t('surfaces.experimentalDisabled', 'Composer and Flow are under validation.')}
+          action={<Button onClick={() => open('overview')}>{t('surfaces.openOverview')}</Button>}
+        />
+      );
+    }
     if (surface.type === 'projects') {
       return (
         <ProjectManagerSurface
           projects={projects}
           selectedProject={project}
           agents={agents}
+          runtimes={runtimes}
           onSelectProject={onSelectProject}
           onProjectCreated={onProjectCreated}
           onProjectUpdated={onProjectUpdated}
@@ -204,16 +262,35 @@ export const WorkspaceSurfaceHost: React.FC<{
           project={project}
           agents={agents}
           runtimes={runtimes}
-          flowRuns={flowRuns}
+          flowRuns={COMPOSER_FLOW_ENABLED ? flowRuns : []}
           onOpenAgent={(agent, runtimeId) => terminal(agent, '', runtimeId || '')}
+          onAttachRuntime={(runtime) => {
+            if (onPhoneTerminal) {
+              onPhoneTerminal(runtime.runtime_id, project.id);
+              return;
+            }
+            openSurface(
+              projectShellSurface(
+                project.id,
+                runtime.runtime_id,
+                runtime.dynamic_title || runtime.title || 'Terminal',
+              ),
+            );
+            openSurface(projectSurface(project.id, 'terminals'));
+          }}
           refreshAgents={refreshAgents}
           onNewAgent={() => window.dispatchEvent(new CustomEvent('nexus:new-agent'))}
           onConfigureAgent={config}
           onNewAISession={() => window.dispatchEvent(new CustomEvent('nexus:new-ai-session'))}
           onProjectShell={() => window.dispatchEvent(new CustomEvent('nexus:project-shell'))}
-          onOpenComposer={() => open('work')}
-          onOpenFlow={() => open('missions')}
-          onOpenSettings={() => open('settings')}
+          onOpenAgents={() => open('agents')}
+          onOpenRun={
+            COMPOSER_FLOW_ENABLED
+              ? (run) =>
+                  openSurface(flowRunSurface(run.id, `Flow Run · ${(run.id || '').slice(-6)}`))
+              : undefined
+          }
+          onOpenResources={() => open('resources')}
         />
       );
     }
@@ -228,6 +305,10 @@ export const WorkspaceSurfaceHost: React.FC<{
             openSurface(flowRunSurface(run.id, `Flow Run · ${(run.id || '').slice(-6)}`))
           }
           onOpenFlowDrafts={() => open('missions')}
+          onOpenIntelligenceSettings={() => {
+            requestSettingsSection('intelligence');
+            openSurface(projectSurface(project.id, 'settings'));
+          }}
         />
       );
     }
@@ -240,9 +321,10 @@ export const WorkspaceSurfaceHost: React.FC<{
           agents={agents}
           onOpenAgent={terminal}
           onOpenResources={() => open('resources')}
+          onOpenComposer={openComposer}
         />
       ) : (
-        <EmptyState title="Flow Run unavailable" />
+        <EmptyState title={t('workspace.flowRunUnavailable')} />
       );
     }
 
@@ -251,10 +333,16 @@ export const WorkspaceSurfaceHost: React.FC<{
         <AgentsSurface
           project={project}
           agents={agents}
+          runtimes={runtimes}
           refresh={refreshAgents}
           onTerminal={terminal}
           onConfigure={config}
-          onRemoved={(agentId) => closeSurface(`agent:${agentId}:terminal`)}
+          onNewAgent={() => window.dispatchEvent(new CustomEvent('nexus:new-agent'))}
+          onRemoved={(agentId) => {
+            closeSurface(`agent:${agentId}:terminal`);
+            closeSurface(`inspector:${agentId}`);
+          }}
+          onKeepInspector={onPhoneTerminal ? undefined : keepInspector}
         />
       );
     }
@@ -263,30 +351,113 @@ export const WorkspaceSurfaceHost: React.FC<{
       return <AgentConfigurationSurface agent={agent} onApplied={refreshAgents} />;
     }
 
+    if (surface.type === 'outputs') {
+      return <OutputsSurface projectId={project.id} agents={agents} />;
+    }
+    if (surface.type === 'browser') {
+      return (
+        <BrowserSurface
+          projectId={project.id}
+          profileId={surface.id}
+          onInspectAgent={onPhoneTerminal ? undefined : keepInspector}
+          onReview={onPhoneTerminal ? undefined : keepReview}
+          initialUrl={surface.data?.initialUrl}
+          initialSessionId={surface.data?.browserSessionId}
+          onSessionReady={(id) => {
+            if (surface.data?.browserSessionId !== id) {
+              updateSurfaceData((data) => ({ ...data, browserSessionId: id }));
+            }
+          }}
+          onUrlChange={(url) => {
+            if (surface.data?.initialUrl !== url) {
+              updateSurfaceData((data) => ({ ...data, initialUrl: url }));
+            }
+          }}
+        />
+      );
+    }
+    if (surface.type === 'inspector') {
+      const inspected = agents.find((item) => item.id === surface.data?.agentId);
+      return inspected ? (
+        <DirectorAgentPanel
+          key={inspected.id}
+          agent={inspected}
+          onTerminal={() => terminal(inspected)}
+        />
+      ) : (
+        <p role="status">{t('director.gone')}</p>
+      );
+    }
+    if (surface.type === 'review') {
+      return (
+        <ReviewPanel
+          key={project.id}
+          project={project}
+          agents={agents}
+          workspace={surface.data?.workspace}
+          focus={
+            surface.data?.file
+              ? {
+                  workspace: surface.data.workspace ?? '',
+                  file: surface.data.file,
+                  at: surface.data.fileAt ?? '',
+                }
+              : undefined
+          }
+          onWorkspaceChange={(workspace) => updateSurfaceData((data) => ({ ...data, workspace }))}
+          onSentToAgent={(sent) => terminal(sent)}
+        />
+      );
+    }
     if (surface.type === 'project-shell') {
-      return surface.data?.runtimeId ? (
+      const shellRuntimeId = surface.data?.runtimeId;
+      const shellLive = shellRuntimeId
+        ? runtimes.some(
+            (item) => item.runtime_id === shellRuntimeId && isLiveRuntimeState(item.state),
+          )
+        : false;
+      const slotId = surface.data?.slotId || surface.id;
+      return shellRuntimeId ? (
         <ProjectShellSurface
-          runtimeId={surface.data.runtimeId}
+          surfaceId={surface.id}
+          runtimeId={shellRuntimeId}
           title={surface.title}
           liveTitleKey={surfaceViewId(surface)}
-          onRuntimeChanged={async () => {
+          hostDefinitelyDead={runtimesLoaded && !shellLive}
+          restoring={restoringWorkspace}
+          startupCommand={surface.data?.startupCommand}
+          onSetStartupCommand={(command) => {
+            updateSurfaceData((data) => {
+              const next: Record<string, string> = { ...data, slotId };
+              if (command) next.startupCommand = command;
+              else delete next.startupCommand;
+              return next;
+            });
+          }}
+          onRuntimeChanged={async (nextTitle) => {
+            updateSurface?.(surface.id, { title: nextTitle });
             await refreshGlobal();
           }}
           onRestart={async () => {
-            const result = await nexus.startProjectShell(project.id);
-            closeSurface(surface.id);
-            openSurface(
-              projectShellSurface(
-                project.id,
-                result.runtime.runtime_id,
-                result.runtime.title || surface.title || 'Terminal',
-              ),
-            );
+            const result = await nexus.startProjectShell(project.id, {
+              slot_id: slotId,
+              title: surface.title,
+              cwd: surface.data?.cwd,
+              startup_command: surface.data?.startupCommand,
+              restore_snapshot: true,
+            });
             await refreshGlobal();
+            updateSurfaceData((data) => ({
+              ...data,
+              projectId: project.id,
+              slotId,
+              runtimeId: result.runtime.runtime_id,
+              ...(result.restored_cwd ? { cwd: result.restored_cwd } : {}),
+            }));
           }}
         />
       ) : (
-        <EmptyState title="Project shell unavailable" />
+        <EmptyState title={t('terminal.shellUnavailable')} />
       );
     }
 
@@ -299,114 +470,94 @@ export const WorkspaceSurfaceHost: React.FC<{
             (r) => r.runtime_id === preferredRuntimeId && isLiveRuntimeState(r.state),
           )
         : undefined;
-      const liveRuntime =
-        preferredLive || agentRuntimes.find((r) => isLiveRuntimeState(r.state)) || agentRuntimes[0];
+      const liveRuntime = preferredLive || agentRuntimes.find((r) => isLiveRuntimeState(r.state));
+      const observedRuntime = liveRuntime || agentRuntimes[0];
       return agentId ? (
         <div className="nx-agent-terminal-surface">
-          <AgentTerminal
-            agentId={agentId}
-            projectId={project.id}
-            runtimeId={liveRuntime?.runtime_id}
-            preferredRuntimeId={preferredLive?.runtime_id}
-            initialPrompt={surface.data?.initialPrompt}
-            provider={liveRuntime?.provider_id || liveRuntime?.provider || 'claude'}
-            profile={liveRuntime?.profile_id || liveRuntime?.profile || 'default'}
-            agentName={agent?.name || surface.title}
-            chrome={terminalChrome}
-            liveTitleKey={surfaceViewId(surface)}
-            onBoundRuntimeChange={(nextId) => {
-              updateSurface?.(surface.id, {
-                data: {
-                  ...surface.data,
+          <Suspense fallback={<SurfaceLoadingFallback />}>
+            <AgentTerminal
+              agentId={agentId}
+              projectId={project.id}
+              runtimeAvailable={Boolean(liveRuntime)}
+              runtimeId={liveRuntime?.runtime_id}
+              preferredRuntimeId={preferredLive?.runtime_id}
+              initialPrompt={surface.data?.initialPrompt}
+              initialPromptId={surface.data?.initialPromptId}
+              onInitialPromptStored={() => updateSurfaceData(withoutInitialPrompt)}
+              provider={observedRuntime?.provider_id || observedRuntime?.provider || 'claude'}
+              profile={observedRuntime?.profile_id || observedRuntime?.profile || 'default'}
+              agentName={agent?.name || surface.title}
+              chrome={terminalChrome}
+              liveTitleKey={surfaceViewId(surface)}
+              onBoundRuntimeChange={(nextId) => {
+                updateSurfaceData((data) => ({
+                  ...data,
                   agentId,
                   runtimeId: nextId,
-                },
-              });
-            }}
-            onRecover={async () => {
-              try {
-                const result = await recoverOrStartAgent(agentId);
-                const nextRuntimeId = runtimeIdFromRecoverResult(result);
-                if (nextRuntimeId) {
-                  updateSurface?.(surface.id, {
-                    data: {
-                      ...surface.data,
-                      agentId,
-                      runtimeId: nextRuntimeId,
-                    },
-                  });
+                }));
+              }}
+              onRecover={async () => {
+                try {
+                  const result = await recoverOrStartAgent(agentId);
+                  const nextRuntimeId = runtimeIdFromRecoverResult(result);
+                  if (nextRuntimeId) {
+                    updateSurfaceData((data) => ({ ...data, agentId, runtimeId: nextRuntimeId }));
+                  }
+                  await refreshAgents();
+                  await refreshGlobal();
+                  return result?.runtime;
+                } catch (err) {
+                  throw err instanceof Error ? err : new Error(t('agents.cannotRecoverRuntime'));
                 }
+              }}
+              onRestartWithMode={async (newMode: 'Safe' | 'YOLO') => {
+                if (!agent) return;
+                const currentCfg = await nexus.getAgentConfig(agent.id);
+                await nexus.applyAgentConfig(agent.id, {
+                  ...currentCfg.config,
+                  continuity_policy: 'new_session',
+                  options: withAgentExecutionMode(currentCfg.config.options, newMode),
+                });
                 await refreshAgents();
-                await refreshGlobal();
-                return result?.runtime;
-              } catch (err) {
-                throw err instanceof Error
-                  ? err
-                  : new Error(
-                      'Não foi possível iniciar ou recuperar o runtime do agente. Verifique o provedor e a conta configurados.',
-                    );
-              }
-            }}
-            onRestartWithMode={async (newMode: 'Safe' | 'YOLO') => {
-              if (!agent) return;
-              const currentCfg = await nexus.getAgentConfig(agent.id);
-              const configuredArgs = Array.isArray(currentCfg.config.options?.extra_args)
-                ? currentCfg.config.options.extra_args
-                : [];
-              const extraArgs = configuredArgs.filter(
-                (arg) => arg !== '--plan' && arg !== '--yolo' && arg !== '-y',
-              );
-              if (newMode === 'YOLO') extraArgs.push('--yolo');
-              await nexus.applyAgentConfig(agent.id, {
-                ...currentCfg.config,
-                continuity_policy: 'new_session',
-                options: {
-                  ...currentCfg.config.options,
-                  mode: newMode,
-                  extra_args: extraArgs,
-                },
-              });
-              await refreshAgents();
-              const globalData = await refreshGlobal();
-              const latestRuntime = (globalData?.runtimes || []).find(
-                (item: RuntimeSession) => item.agent_id === agent.id && item.state === 'RUNNING',
-              );
-              if (latestRuntime?.runtime_id) {
-                updateSurface?.(surface.id, {
-                  data: {
-                    ...surface.data,
+                const globalData = await refreshGlobal();
+                const latestRuntime = (globalData?.runtimes || []).find(
+                  (item: RuntimeSession) => item.agent_id === agent.id && item.state === 'RUNNING',
+                );
+                if (latestRuntime?.runtime_id) {
+                  updateSurfaceData((data) => ({
+                    ...data,
                     agentId: agent.id,
                     runtimeId: latestRuntime.runtime_id,
-                  },
-                });
-              }
-              return latestRuntime;
-            }}
-            onClose={async (stopRuntime) => {
-              if (stopRuntime) {
-                const currentRuntimeId =
-                  liveRuntime?.runtime_id ||
-                  runtimes.find(
-                    (item) => item.agent_id === agentId && isLiveRuntimeState(item.state),
-                  )?.runtime_id;
-                if (currentRuntimeId) await api.stopRuntime(currentRuntimeId);
-                else await nexus.stopAgent(agentId);
+                  }));
+                }
+                return latestRuntime;
+              }}
+              onClose={async (stopRuntime) => {
+                if (stopRuntime) {
+                  const currentRuntimeId =
+                    liveRuntime?.runtime_id ||
+                    runtimes.find(
+                      (item) => item.agent_id === agentId && isLiveRuntimeState(item.state),
+                    )?.runtime_id;
+                  if (currentRuntimeId) await api.stopRuntime(currentRuntimeId);
+                  else await nexus.stopAgent(agentId);
+                  await refreshGlobal();
+                }
+                closeSurface(surface.id);
+              }}
+              onDelete={async () => {
+                try {
+                  await nexus.stopAgent(agentId);
+                } catch {
+                  /* may already be dead / unreachable */
+                }
+                await nexus.deleteAgent(agentId);
+                await refreshAgents();
                 await refreshGlobal();
-              }
-              closeSurface(surface.id);
-            }}
-            onDelete={async () => {
-              try {
-                await nexus.stopAgent(agentId);
-              } catch {
-                /* may already be dead / unreachable */
-              }
-              await nexus.deleteAgent(agentId);
-              await refreshAgents();
-              await refreshGlobal();
-              closeSurface(surface.id);
-            }}
-          />
+                closeSurface(surface.id);
+              }}
+            />
+          </Suspense>
         </div>
       ) : (
         <EmptyState title={t('surfaces.terminalUnavailable')} />
@@ -414,11 +565,67 @@ export const WorkspaceSurfaceHost: React.FC<{
     }
 
     if (surface.type === 'resources') {
-      return <UsageSurface />;
+      const openProviderShell = (provider: string, profile: string, login: boolean) => {
+        const command = login
+          ? providerLoginCommand(provider, profile)
+          : `nexus ${provider}:${profile}`;
+        if (!login) {
+          void navigator.clipboard?.writeText(command).catch(() => undefined);
+        }
+        void nexus
+          .startProjectShell(project.id)
+          .then((result) => {
+            openSurface(
+              projectShellSurface(
+                project.id,
+                result.runtime.runtime_id,
+                `${login ? 'Login' : 'Provider'} · ${providerProfileLabel(provider, profile)}`,
+              ),
+            );
+            // The login dialog already showed the command; repeating it here
+            // duplicated the same instruction twice in a row. The command is
+            // in the clipboard, so the toast only confirms the handoff.
+            toast.info(
+              login
+                ? t('surfaces.loginTerminalReady', {
+                    provider,
+                    defaultValue:
+                      'Terminal aberto para o login de {{provider}}. O comando está no seu clipboard.',
+                  })
+                : `Execute ${command} no terminal. Copie o comando manualmente se necessário.`,
+            );
+          })
+          .catch((err) => {
+            toast.error(err instanceof Error ? err.message : String(err));
+          });
+      };
+      return (
+        <UsageSurface
+          projectId={project.id}
+          onStartTerminalLogin={(provider, profile) => openProviderShell(provider, profile, true)}
+          onOpenProviderTerminal={(provider, profile) =>
+            openProviderShell(provider, profile, false)
+          }
+        />
+      );
     }
 
     if (surface.type === 'maestro') {
-      return <MaestroSurface />;
+      return (
+        <MaestroSurface
+          versionNotice={<MaestroVersionNotice />}
+          projectId={project.id}
+          onCreateMission={
+            COMPOSER_FLOW_ENABLED
+              ? () => openSurface(projectSurface(project.id, 'work'))
+              : undefined
+          }
+        />
+      );
+    }
+
+    if (surface.type === 'chat') {
+      return <ChatSurface projectId={project.id} {...chatLink} />;
     }
 
     if (surface.type === 'missions') {
@@ -426,32 +633,38 @@ export const WorkspaceSurfaceHost: React.FC<{
         <FlowRunsHistorySurface
           project={project}
           agents={agents}
-          onOpenRun={(run) => openSurface(flowRunSurface(run.id, `Flow Run · ${run.id.slice(-6)}`))}
-          onOpenComposer={() => open('work')}
+          onOpenRun={(run) =>
+            openSurface(flowRunSurface(run.id, t('flow.list.runOf', { id: run.id.slice(-6) })))
+          }
+          onOpenComposer={openComposer}
         />
       );
     }
 
-    if (surface.type === 'sessions') return <SessionsSurface agents={agents} />;
+    if (surface.type === 'sessions')
+      return (
+        <SessionsSurface
+          projectId={project.id}
+          agents={agents}
+          runtimes={runtimes}
+          runtimesLoaded={runtimesLoaded}
+          providers={providers}
+          profiles={profiles}
+          refresh={refreshAgents}
+          onTerminal={terminal}
+          onRuntimeTerminal={(runtime) =>
+            openSurface({
+              id: `runtime:${runtime.runtime_id}:terminal`,
+              type: 'legacy-terminal',
+              title: runtime.title || runtime.runtime_id,
+              data: { runtimeId: runtime.runtime_id },
+            })
+          }
+        />
+      );
 
     if (surface.type === 'settings')
-      return <SettingsSurface onTour={onTour} initialTab={settingsInitialTab} />;
-
-    if (surface.type === 'legacy-providers') {
-      return (
-        <div className="nx-legacy-surface">
-          <ProvidersView providers={providers} />
-        </div>
-      );
-    }
-
-    if (surface.type === 'legacy-events') {
-      return (
-        <div className="nx-legacy-surface">
-          <EventsView events={activityEvents.length > 0 ? activityEvents : events} />
-        </div>
-      );
-    }
+      return <SettingsSurface onTour={onTour} projectId={project.id} />;
 
     if (surface.type === 'legacy-terminal') {
       const runtime = runtimes.find((item) => item.runtime_id === surface.data?.runtimeId);
@@ -470,82 +683,10 @@ export const WorkspaceSurfaceHost: React.FC<{
           liveTitleKey={surfaceViewId(surface)}
           onUpdateTitle={async (id, title) => {
             await api.updateRuntimeTitle(id, title);
+            updateSurface?.(surface.id, { title });
             await refreshGlobal();
           }}
         />
-      );
-    }
-
-    if (surface.type === 'legacy-runtimes') {
-      return (
-        <div className="nx-legacy-surface">
-          <Dashboard
-            runtimes={runtimes}
-            providers={providers}
-            workspaces={workspaces}
-            activeWorkspace={project.canonical_path}
-            onOpenTerminal={(runtimeId) => {
-              const runtime = runtimes.find((item) => item.runtime_id === runtimeId);
-              openSurface({
-                id: `runtime:${runtimeId}:terminal`,
-                type: 'legacy-terminal',
-                title: runtime?.title || runtimeId,
-                data: { runtimeId },
-              });
-            }}
-            onOpenStartModal={() => setShowStart(true)}
-            onOpenHandoffModal={setHandoff}
-            onOpenContinueModal={setCont}
-            onStopRuntime={async (id) => {
-              await api.stopRuntime(id);
-              await refreshGlobal();
-            }}
-            onDeleteRuntime={async (id) => {
-              await api.deleteRuntime(id);
-              await refreshGlobal();
-            }}
-            onCleanInactive={async () => {
-              await api.cleanRuntimes();
-              await refreshGlobal();
-            }}
-          />
-          {showStart && (
-            <StartModal
-              providers={providers}
-              profiles={profiles}
-              workspace={project.canonical_path}
-              workspaces={workspaces}
-              onClose={() => setShowStart(false)}
-              onSuccess={async () => {
-                setShowStart(false);
-                await refreshGlobal();
-              }}
-            />
-          )}
-          {handoff && (
-            <HandoffModal
-              runtime={handoff}
-              profiles={profiles}
-              onClose={() => setHandoff(null)}
-              onSuccess={async () => {
-                setHandoff(null);
-                await refreshGlobal();
-              }}
-            />
-          )}
-          {cont && (
-            <ContinueModal
-              runtime={cont}
-              providers={providers}
-              profiles={profiles}
-              onClose={() => setCont(null)}
-              onSuccess={async () => {
-                setCont(null);
-                await refreshGlobal();
-              }}
-            />
-          )}
-        </div>
       );
     }
 

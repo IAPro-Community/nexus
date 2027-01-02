@@ -34,12 +34,21 @@ type Updater struct {
 	DataDir    string
 }
 
+// ErrNoBackup means no update of this binary left a previous version behind.
+var ErrNoBackup = errors.New("no backup binary found for rollback: no update has saved a previous version here")
+
 // ApplyManifest validates the signed-manifest policy and binds the bytes being
 // installed to the selected target artifact. Callers must verify the manifest
 // signature with KeyRing before invoking this method.
 func (u *Updater) ApplyManifest(manifest Manifest, policy ManifestPolicy, data []byte) (*Receipt, error) {
 	if err := manifest.Validate(policy); err != nil {
 		return nil, err
+	}
+	// This low-level API has no authenticated commit-ancestry verifier. It
+	// must only accept strictly higher versions; otherwise a caller could
+	// accidentally reinstall or downgrade a same-version beta.
+	if policy.CurrentVersion != "" && compareVersions(manifest.Version, policy.CurrentVersion) <= 0 {
+		return nil, ErrNoUpdateAvailable
 	}
 	artifact := manifest.Artifacts[policy.Target]
 	if artifact.Target == "" {
@@ -131,26 +140,32 @@ func (u *Updater) ApplyUpdate(prevVersion, newVersion string, newBinaryData []by
 	return receipt, nil
 }
 
+// Rollback swaps the current binary with the one it replaced. The swap keeps
+// both, so calling it again returns to the newer version.
+//
+// A receipt together with an error means that the previous version is back and
+// only the cleanup or the record failed.
 func (u *Updater) Rollback() (*Receipt, error) {
 	backupPath := u.BinaryPath + ".bak"
-	if _, err := os.Stat(backupPath); err != nil {
-		return nil, errors.New("no backup binary found for rollback")
+	if info, err := os.Lstat(backupPath); err != nil || !info.Mode().IsRegular() {
+		return nil, ErrNoBackup
 	}
-
-	restorePath := u.BinaryPath + ".restore"
-	_ = os.Remove(restorePath)
-	if err := os.Rename(backupPath, restorePath); err != nil {
-		return nil, fmt.Errorf("failed to stage backup binary: %w", err)
+	// Renaming also works on Windows while the program is running.
+	setAside := u.BinaryPath + ".restore"
+	if err := os.Rename(u.BinaryPath, setAside); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("failed to set the current binary aside: %w", err)
 	}
-	if err := os.Rename(restorePath, u.BinaryPath); err != nil {
-		_ = os.Rename(restorePath, backupPath)
+	if err := os.Rename(backupPath, u.BinaryPath); err != nil {
+		_ = os.Rename(setAside, u.BinaryPath)
 		return nil, fmt.Errorf("failed to restore backup binary: %w", err)
 	}
-
 	receipt := &Receipt{
 		Timestamp: time.Now().UTC(),
 		Status:    StatusRolledBack,
 		Message:   "Rolled back to previous binary version from backup",
+	}
+	if err := os.Rename(setAside, backupPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return receipt, fmt.Errorf("the previous version is back, but the newer one stayed in %s: %w", setAside, err)
 	}
 	if err := u.saveReceipt(receipt); err != nil {
 		return receipt, fmt.Errorf("rollback completed but receipt could not be persisted: %w", err)
@@ -163,10 +178,25 @@ func (u *Updater) saveReceipt(receipt *Receipt) error {
 	if err := os.MkdirAll(receiptDir, 0755); err != nil {
 		return err
 	}
-	receiptPath := filepath.Join(receiptDir, fmt.Sprintf("update-%d.json", time.Now().UnixNano()))
 	b, err := json.MarshalIndent(receipt, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(receiptPath, b, 0644)
+	return writeReceipt(receiptDir, time.Now().UnixNano(), b)
+}
+
+// writeReceipt never replaces a receipt: when the name of that instant is taken,
+// it takes the next one.
+func writeReceipt(dir string, stamp int64, b []byte) error {
+	for ; ; stamp++ {
+		file, err := os.OpenFile(filepath.Join(dir, fmt.Sprintf("update-%d.json", stamp)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		_, err = file.Write(b)
+		return errors.Join(err, file.Close())
+	}
 }

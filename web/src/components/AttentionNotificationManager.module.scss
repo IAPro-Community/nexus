@@ -1,0 +1,140 @@
+@use '../styles/mixins';
+
+.deck {
+  position: fixed;
+  top: calc(8px + var(--nx-topbar) + env(safe-area-inset-top, 0px));
+  right: 16px;
+  z-index: var(--nx-z-toast);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nx-space-2);
+  width: min(420px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 140px);
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+
+.collapsedChip {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, var(--nx-warning) 55%, var(--nx-border-strong));
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-bg-elevated);
+  color: var(--nx-text);
+  box-shadow: var(--nx-shadow-overlay);
+  font-family: var(--nx-font);
+  font-size: var(--nx-font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  @include mixins.focus-visible-ring;
+
+  &:hover {
+    background: var(--nx-surface-2);
+  }
+}
+
+.chipDot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-warning);
+  flex-shrink: 0;
+}
+
+.queueBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-2);
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 8px 4px 12px;
+  border: 1px solid var(--nx-border-strong);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-bg-elevated);
+  box-shadow: var(--nx-shadow-overlay);
+  color: var(--nx-text-soft);
+  font-family: var(--nx-font);
+  font-size: var(--nx-font-size-xs);
+}
+
+.queueMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+  min-width: 0;
+}
+
+.queueCount {
+  flex: 0 0 auto;
+  font-family: var(--nx-font-mono);
+  font-weight: 600;
+  color: var(--nx-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.queueText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--nx-muted);
+}
+
+.queueActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.queueBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--nx-radius-sm);
+  background: transparent;
+  color: var(--nx-text-soft);
+  font: inherit;
+  cursor: pointer;
+  @include mixins.focus-visible-ring;
+
+  &:hover {
+    background: var(--nx-surface-2);
+    border-color: var(--nx-border);
+    color: var(--nx-text);
+  }
+}
+
+.collapseTop {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-space-1);
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-bg-elevated);
+  color: var(--nx-muted);
+  font-family: var(--nx-font);
+  font-size: var(--nx-font-size-2xs);
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--nx-shadow-sm);
+  @include mixins.focus-visible-ring;
+
+  &:hover {
+    background: var(--nx-surface-2);
+    color: var(--nx-text);
+  }
+}

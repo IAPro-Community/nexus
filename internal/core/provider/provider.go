@@ -23,18 +23,26 @@ type AuthProvider interface {
 	InspectAuth(ctx context.Context, p model.Profile) model.AccountInfo
 }
 
-// UsageProvider retrieves live or local usage metrics.
-type UsageProvider interface {
-	GetUsage(ctx context.Context, p model.Profile) model.UsageSnapshot
+// HostAuthImporter copies a provider's supported host CLI authentication file
+// into an isolated Nexus profile. Implementations must leave the host session
+// untouched and must never replace existing profile credentials.
+type HostAuthImporter interface {
+	ImportHostAuth(ctx context.Context, p model.Profile) (bool, error)
+}
+
+// HostAuthDetector inspects the host environment for existing authentication
+// without modifying any profile or exposing raw credentials.
+type HostAuthDetector interface {
+	DetectHostAuth(ctx context.Context) (model.HostAuthDetection, bool)
+}
+
+// UsageRefresher performs a live quota refresh for an isolated profile.
+type UsageRefresher interface {
+	RefreshUsage(ctx context.Context, p model.Profile) model.UsageSnapshot
 }
 
 // ConversationProvider lists previous sessions and resumes them.
 type ConversationProvider interface {
 	ListConversations(ctx context.Context, p model.Profile, workspace string) ([]model.Session, error)
 	Resume(ctx context.Context, p model.Profile, sessionID string, args []string) (model.Failure, error)
-}
-
-// ErrorClassifier classifies provider-specific errors.
-type ErrorClassifier interface {
-	ClassifyError(err error, output string) model.Failure
 }

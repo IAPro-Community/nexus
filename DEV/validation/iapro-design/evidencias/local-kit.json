@@ -1,0 +1,134 @@
+[
+  {
+    "name": "kit",
+    "width": 390,
+    "height": 844,
+    "errors": [],
+    "screens": [
+      {
+        "image": "kit-390-entrada.png",
+        "scrollWidth": 390,
+        "title": "Calango UI kit",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "kit-390-acao.png",
+        "scrollWidth": 390,
+        "title": "Calango UI kit",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "kit",
+    "width": 768,
+    "height": 1024,
+    "errors": [],
+    "screens": [
+      {
+        "image": "kit-768-entrada.png",
+        "scrollWidth": 768,
+        "title": "Calango UI kit",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "kit-768-acao.png",
+        "scrollWidth": 768,
+        "title": "Calango UI kit",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "kit",
+    "width": 1440,
+    "height": 900,
+    "errors": [],
+    "screens": [
+      {
+        "image": "kit-1440-entrada.png",
+        "scrollWidth": 1440,
+        "title": "Calango UI kit",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "kit-1440-acao.png",
+        "scrollWidth": 1440,
+        "title": "Calango UI kit",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "kit",
+    "width": 320,
+    "height": 568,
+    "errors": [],
+    "screens": [
+      {
+        "image": "kit-320-entrada.png",
+        "scrollWidth": 320,
+        "title": "Calango UI kit",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "kit-320-acao.png",
+        "scrollWidth": 320,
+        "title": "Calango UI kit",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "kit",
+    "width": 1024,
+    "height": 768,
+    "errors": [],
+    "screens": [
+      {
+        "image": "kit-1024-entrada.png",
+        "scrollWidth": 1024,
+        "title": "Calango UI kit",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "kit-1024-acao.png",
+        "scrollWidth": 1024,
+        "title": "Calango UI kit",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "kit",
+    "width": 1280,
+    "height": 800,
+    "errors": [],
+    "screens": [
+      {
+        "image": "kit-1280-entrada.png",
+        "scrollWidth": 1280,
+        "title": "Calango UI kit",
+        "outside": [],
+        "problems": []
+      },
+      {
+        "image": "kit-1280-acao.png",
+        "scrollWidth": 1280,
+        "title": "Calango UI kit",
+        "outside": [],
+        "problems": []
+      }
+    ]
+  }
+]

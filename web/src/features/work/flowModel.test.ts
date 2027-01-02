@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkPlan } from '../../types';
 import {
+  addStepLocalized,
   executionWaves,
-  expandStepLocalized,
   flowFromWorkPlan,
   flowGraphSignature,
   removeStepLocalized,
@@ -232,7 +232,7 @@ describe('Flow editor compatibility model', () => {
     expect(flow.steps[0].title).not.toBe('...');
     expect(flow.steps[0].goal).not.toBe('...');
     expect(() => executionWaves(flow)).not.toThrow();
-    expect(validateFlow(flow).some((item) => item.includes('unknown dependency'))).toBe(false);
+    expect(validateFlow(flow)).toEqual([]);
   });
 
   it('resolves dependency titles to package ids', () => {
@@ -278,10 +278,10 @@ describe('Flow editor compatibility model', () => {
   it('rejects cycles and unknown dependencies', () => {
     let flow = flowFromWorkPlan(fixture());
     flow = updateStepLocalized(flow, 'A', { dependencies: ['D'] });
-    expect(validateFlow(flow).some((item) => item.includes('cycle'))).toBe(true);
+    expect(validateFlow(flow)).toEqual([{ code: 'cycle', step: '' }]);
     flow = flowFromWorkPlan(fixture());
     flow = updateStepLocalized(flow, 'B', { dependencies: ['missing'] });
-    expect(validateFlow(flow).some((item) => item.includes('unknown'))).toBe(true);
+    expect(validateFlow(flow)).toEqual([{ code: 'unknownDependency', step: 'B' }]);
   });
 
   it('edits only the selected Step', () => {
@@ -310,10 +310,10 @@ describe('Flow editor compatibility model', () => {
   it('validates explicit assignment contracts', () => {
     let flow = flowFromWorkPlan(fixture());
     flow = updateStepLocalized(flow, 'A', { agentId: undefined });
-    expect(validateFlow(flow).some((item) => item.includes('EXISTING'))).toBe(true);
+    expect(validateFlow(flow)).toEqual([{ code: 'agentMissing', step: 'A' }]);
     flow = flowFromWorkPlan(fixture());
     flow = updateStepLocalized(flow, 'B', { assignmentStrategy: 'AUTO', agentId: 'agent-x' });
-    expect(validateFlow(flow).some((item) => item.includes('AUTO'))).toBe(true);
+    expect(validateFlow(flow)).toEqual([{ code: 'agentNotAllowed', step: 'B' }]);
   });
 });
 
@@ -321,21 +321,34 @@ describe('Flow phase and localized expansion contracts', () => {
   it('rejects a Step that references a phase that does not exist', () => {
     const flow = flowFromWorkPlan(fixture());
     flow.steps[1] = { ...flow.steps[1], phaseId: 'missing-phase' };
-    expect(validateFlow(flow).some((error) => error.includes('unknown phase'))).toBe(true);
+    expect(validateFlow(flow)).toEqual([{ code: 'unknownPhase', step: 'B' }]);
   });
 
-  it('expands only the selected Step without rewriting unrelated Steps', () => {
-    const flow = flowFromWorkPlan(fixture());
-    const beforeA = JSON.stringify(flow.steps.find((step) => step.id === 'A')!);
-    const beforeC = JSON.stringify(flow.steps.find((step) => step.id === 'C')!);
-    const beforeD = JSON.stringify(flow.steps.find((step) => step.id === 'D')!);
-    const expanded = expandStepLocalized(flow, 'B');
-    expect(JSON.stringify(expanded.steps.find((step) => step.id === 'A')!)).toBe(beforeA);
-    expect(JSON.stringify(expanded.steps.find((step) => step.id === 'C')!)).toBe(beforeC);
-    expect(JSON.stringify(expanded.steps.find((step) => step.id === 'D')!)).toBe(beforeD);
-    expect(
-      expanded.steps.find((step) => step.id === 'B')!.acceptanceCriteria.length,
-    ).toBeGreaterThan(flow.steps.find((step) => step.id === 'B')!.acceptanceCriteria.length);
+  it('adds a step after the last one, even on an empty plan', () => {
+    const next = addStepLocalized(flowFromWorkPlan(fixture()), 'E', 'New step');
+    expect(next.steps.at(-1)).toMatchObject({ id: 'E', phaseId: 'p2', dependencies: ['D'] });
+    expect(validateFlow(next)).toEqual([]);
+    const empty = flowFromWorkPlan({ ...fixture(), phases: [] });
+    const first = addStepLocalized(empty, 'E', 'New step');
+    expect(first.steps[0].dependencies).toEqual([]);
+    expect(validateFlow(first)).toEqual([]);
+    expect(workPlanFromFlow(first, fixture()).phases[0].packages).toHaveLength(1);
+  });
+
+  it('keeps the review and evidence rules the editor does not show', () => {
+    const plan = fixture();
+    Object.assign(plan.phases[0].packages[1], {
+      review_required: true,
+      required_evidence: ['report'],
+      phase_type: 'IMPLEMENTATION',
+    });
+    const flow = updateStepLocalized(flowFromWorkPlan(plan), 'B', { goal: 'changed' });
+    expect(workPlanFromFlow(flow, plan).phases[0].packages[1]).toMatchObject({
+      goal: 'changed',
+      review_required: true,
+      required_evidence: ['report'],
+      phase_type: 'IMPLEMENTATION',
+    });
   });
 });
 

@@ -1,34 +1,83 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="48 76 380 260" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
   <defs>
-    <filter id="shadow" x="-8%" y="-8%" width="120%" height="120%" filterUnits="userSpaceOnUse">
-      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#050811" flood-opacity="0.5"/>
+    <linearGradient id="bg" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#142240"/>
+      <stop offset="55%" stop-color="#0c1426"/>
+      <stop offset="100%" stop-color="#080c17"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="38%" cy="24%" r="70%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#2563eb" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#080c17" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tabTop" x1="176" y1="128" x2="368" y2="176" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#93c5fd"/>
+      <stop offset="100%" stop-color="#60a5fa"/>
+    </linearGradient>
+    <linearGradient id="deck" x1="146" y1="164" x2="394" y2="306" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4f8ef7"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="term" x1="148" y1="214" x2="420" y2="378" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#142036"/>
+      <stop offset="100%" stop-color="#0a1120"/>
+    </linearGradient>
+    <linearGradient id="borderGlow" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#93c5fd" stop-opacity="0.32"/>
+      <stop offset="50%" stop-color="#3b82f6" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#1e293b" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="cursor" x1="258" y1="322" x2="322" y2="322" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <filter id="cardShadow" x="118" y="198" width="332" height="222" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#02050c" flood-opacity="0.65"/>
+    </filter>
+    <filter id="cursorGlow" x="238" y="302" width="104" height="44" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
     </filter>
   </defs>
 
-  <g transform="translate(48, 80)">
-    <!-- Circuit nodes & traces -->
-    <path d="M 28 50 L 28 84 C 28 98 42 98 56 98 L 78 98" stroke="#3b72e1" stroke-width="7" stroke-linecap="round" fill="none"/>
-    <path d="M 28 126 L 78 126" stroke="#3b72e1" stroke-width="7" stroke-linecap="round" fill="none"/>
-    <path d="M 28 126 L 28 190" stroke="#3b72e1" stroke-width="7" stroke-linecap="round" fill="none"/>
-    <path d="M 28 190 L 78 190" stroke="#182234" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <!-- Obsidian squircle -->
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#glow)"/>
+  <rect x="1.5" y="1.5" width="509" height="509" rx="110.5" stroke="url(#borderGlow)" stroke-width="3"/>
 
-    <circle cx="28" cy="50" r="18" fill="#8cbbf4"/>
-    <circle cx="28" cy="126" r="18" fill="#3b72e1"/>
-    <circle cx="28" cy="190" r="18" fill="#182234"/>
+  <!-- Nexus mark centered in 80% safe-zone (x: 84..428, y: 128..384) -->
+  <g>
+    <!-- Circuit traces -->
+    <path d="M104 196V228C104 240 114 248 126 248H154" stroke="#60a5fa" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M104 268H154" stroke="#3b82f6" stroke-width="9" stroke-linecap="round"/>
+    <path d="M104 268V316C104 328 114 336 126 336H154" stroke="#2563eb" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
 
-    <!-- Top window tab -->
-    <rect x="124" y="6" width="190" height="40" rx="12" fill="#70a4ea"/>
+    <!-- Circuit nodes -->
+    <circle cx="104" cy="182" r="20" fill="#93c5fd"/>
+    <circle cx="104" cy="182" r="7" fill="#eff6ff" fill-opacity="0.9"/>
+    <circle cx="104" cy="268" r="20" fill="#3b82f6"/>
+    <circle cx="104" cy="268" r="7" fill="#dbeafe" fill-opacity="0.75"/>
+    <circle cx="104" cy="336" r="18" fill="#1e3a8a" stroke="#3b82f6" stroke-width="4"/>
 
-    <!-- Middle window body -->
-    <rect x="78" y="38" width="250" height="142" rx="16" fill="#3b72e1"/>
+    <!-- Top stacked window tab -->
+    <rect x="188" y="130" width="180" height="44" rx="14" fill="url(#tabTop)"/>
+    <!-- Middle cobalt workspace deck -->
+    <rect x="148" y="166" width="246" height="148" rx="20" fill="url(#deck)"/>
 
-    <!-- Front terminal card -->
-    <g filter="url(#shadow)">
-      <rect x="80" y="90" width="288" height="152" rx="20" fill="#182234" stroke="#243048" stroke-width="2"/>
-      
-      <!-- Terminal prompt >_ -->
-      <path d="M 142 130 L 178 166 L 142 202" stroke="#ffffff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-      <line x1="202" y1="202" x2="252" y2="202" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
+    <!-- Foreground terminal card -->
+    <g filter="url(#cardShadow)">
+      <rect x="150" y="214" width="272" height="162" rx="24" fill="url(#term)" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="2.5"/>
+      <line x1="176" y1="216.5" x2="396" y2="216.5" stroke="#bae6fd" stroke-opacity="0.22" stroke-width="2" stroke-linecap="round"/>
+
+      <!-- Prompt chevron > -->
+      <path d="M198 260L238 296L198 332" stroke="#f8fafc" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Luminous cursor bar _ -->
+      <g filter="url(#cursorGlow)">
+        <line x1="262" y1="332" x2="320" y2="332" stroke="url(#cursor)" stroke-width="18" stroke-linecap="round"/>
+      </g>
     </g>
   </g>
 </svg>

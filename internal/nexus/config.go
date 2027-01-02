@@ -204,6 +204,12 @@ func AnalyzeImpact(current, proposed AgentConfig) ConfigImpact {
 // launches generation N+1 without creating duplicate revisions, commits
 // revision atomically, and provides automatic rollback on launch failure.
 func (n *Nexus) SafeApply(ctx context.Context, agentID string, proposed AgentConfig) (*ConfigImpact, error) {
+	unlock, err := n.lockAgentLifecycle(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
 	st, err := n.OpenProject()
 	if err != nil {
 		return nil, err
@@ -241,12 +247,22 @@ func (n *Nexus) SafeApply(ctx context.Context, agentID string, proposed AgentCon
 		return &impact, nil // no-op
 	}
 
-	// Validate required fields
-	if proposed.Provider == "" {
-		return nil, fmt.Errorf("provider is required (no implicit fallback)")
-	}
-	if proposed.Profile == "" {
+	// A stopped Agent may be specialized before a concrete provider account is
+	// selected. Resource selection persists the exact provider/profile before
+	// the first start; a live Agent still requires a concrete launch target.
+	if proposed.Profile == "" && proposed.Provider != "" {
 		proposed.Profile = "default"
+	}
+
+	// A profile reserved for quota monitoring can never become an execution
+	// target. Revalidate the persisted policy here, before any effect: the
+	// candidate revision must not be persisted and the origin runtime must
+	// not be stopped, otherwise a marked profile would be persisted first
+	// and only fail at launch time with the live runtime already gone.
+	if proposed.Provider != "" {
+		if err := launcher.EnsureProfileExecutable(proposed.Provider, proposed.Profile); err != nil {
+			return nil, err
+		}
 	}
 
 	// Resolve runtime state before deciding whether a restart impact should be
@@ -257,6 +273,9 @@ func (n *Nexus) SafeApply(ctx context.Context, agentID string, proposed AgentCon
 	// next explicit StartAgent call.
 	oldGen, gerr := st.CurrentGeneration(agentID)
 	wasAlive := gerr == nil && oldGen.RuntimeID != "" && n.runtimeAlive(oldGen.RuntimeID)
+	if proposed.Provider == "" && wasAlive {
+		return nil, fmt.Errorf("provider is required while the agent is running; select a resource first")
+	}
 	if !wasAlive && agent.Status == store.AgentStopped {
 		rev, err := st.AddRevision(agentID, proposed.ConfigJSON())
 		if err != nil {
@@ -314,7 +333,7 @@ func (n *Nexus) SafeApply(ctx context.Context, agentID string, proposed AgentCon
 
 	// Step 2: Stop old runtime if it was alive.
 	if wasAlive {
-		if err := n.StopAgent(ctx, agentID); err != nil {
+		if err := n.stopAgentLocked(ctx, agentID); err != nil {
 			// Rollback to previous state
 			agent.Status = store.AgentWorking
 			_ = st.UpdateAgent(agent)

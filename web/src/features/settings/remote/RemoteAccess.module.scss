@@ -1,0 +1,499 @@
+.card {
+  grid-column: 1 / -1;
+  container: remote-card / inline-size;
+}
+
+.wrap {
+  // The shared card title clips long subtitles to one line.
+  .card & {
+    overflow: visible;
+    line-height: var(--nx-line-height-normal);
+    white-space: normal;
+  }
+}
+
+.titleRow {
+  > div {
+    flex: 1;
+  }
+}
+
+.muted {
+  margin: 0;
+  color: var(--nx-text-muted);
+  font-size: var(--nx-font-size-sm);
+  line-height: var(--nx-line-height-normal);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// The route is the one drawn element of this screen: it shows whether a phone
+// can reach this computer right now.
+.route {
+  --route-color: var(--nx-text-muted);
+
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nx-space-4);
+  padding: var(--nx-space-5) var(--nx-space-4);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-bg-elevated);
+
+  &[data-state='starting'] {
+    --route-color: var(--nx-accent-text);
+  }
+
+  &[data-state='on'] {
+    --route-color: var(--nx-success);
+  }
+
+  &[data-state='failed'] {
+    --route-color: var(--nx-danger);
+  }
+}
+
+.routeEnd {
+  display: grid;
+  justify-items: center;
+  gap: var(--nx-space-2);
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-sm);
+  text-align: center;
+}
+
+.routeLink {
+  display: grid;
+  gap: var(--nx-space-2);
+  min-width: 0;
+  text-align: center;
+
+  strong {
+    color: var(--nx-text);
+    font-size: var(--nx-font-size-lg);
+    line-height: var(--nx-line-height-tight);
+  }
+}
+
+.routeLine {
+  height: 3px;
+  background: repeating-linear-gradient(90deg, var(--route-color) 0 6px, transparent 6px 14px);
+
+  [data-state='on'] & {
+    background: var(--route-color);
+  }
+
+  [data-state='starting'] & {
+    animation: route-flow 0.9s linear infinite;
+  }
+
+  [data-state='failed'] & {
+    mask: linear-gradient(90deg, #000 0 42%, transparent 42% 58%, #000 58%);
+  }
+}
+
+@keyframes route-flow {
+  to {
+    background-position-x: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .routeLine {
+    [data-state='starting'] & {
+      animation: none;
+    }
+  }
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-4);
+
+  p {
+    max-width: 62ch;
+    margin: 0;
+    color: var(--nx-text-soft);
+    font-size: var(--nx-font-size-sm);
+    line-height: var(--nx-line-height-normal);
+  }
+
+  button {
+    flex-shrink: 0;
+  }
+}
+
+.buttons {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--nx-space-2);
+}
+
+.details {
+  margin-top: var(--nx-space-2);
+
+  summary {
+    cursor: pointer;
+  }
+
+  code {
+    display: block;
+    margin-top: var(--nx-space-1);
+    overflow-wrap: anywhere;
+  }
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-4);
+  padding-block: var(--nx-space-3);
+  border-block: 1px solid var(--nx-border);
+
+  > div {
+    display: grid;
+    gap: var(--nx-space-1);
+    min-width: 0;
+  }
+
+  strong {
+    font-size: var(--nx-font-size-sm);
+  }
+
+  code {
+    color: var(--nx-text);
+    font-family: var(--nx-font-mono);
+    font-size: var(--nx-font-size-md);
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    color: var(--nx-text-muted);
+    font-size: var(--nx-font-size-xs);
+  }
+}
+
+.copy {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-2);
+}
+
+.copyFailed {
+  color: var(--nx-danger);
+  font-size: var(--nx-font-size-xs);
+}
+
+.request {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-3);
+  padding: var(--nx-space-3) var(--nx-space-4);
+  border: 1px solid var(--nx-accent);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-accent-soft);
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-4);
+
+  p {
+    margin: 0;
+    color: var(--nx-text-soft);
+    font-size: var(--nx-font-size-sm);
+    line-height: var(--nx-line-height-normal);
+  }
+
+  button {
+    flex-shrink: 0;
+  }
+}
+
+.devices {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--nx-space-3);
+    padding-block: var(--nx-space-3);
+
+    + li {
+      border-top: 1px solid var(--nx-border);
+    }
+
+    > div {
+      display: grid;
+      gap: var(--nx-space-1);
+      min-width: 0;
+    }
+  }
+
+  strong {
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    color: var(--nx-text-muted);
+    font-size: var(--nx-font-size-xs);
+  }
+}
+
+// Pairing window
+.pairing {
+  display: grid;
+  gap: var(--nx-space-4);
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--nx-space-2);
+}
+
+.scopes {
+  display: grid;
+  gap: var(--nx-space-2);
+}
+
+.scope {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--nx-space-3);
+  padding: var(--nx-space-4);
+  border: 1px solid var(--nx-border-strong);
+  border-radius: var(--nx-radius-md);
+  background: transparent;
+  color: var(--nx-text);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--nx-surface-hover);
+  }
+
+  &[data-selected='true'] {
+    border-color: var(--nx-accent);
+    background: var(--nx-accent-soft);
+  }
+
+  > span:last-child {
+    display: grid;
+    gap: var(--nx-space-1);
+  }
+
+  small {
+    color: var(--nx-text-soft);
+    font-size: var(--nx-font-size-sm);
+    line-height: var(--nx-line-height-normal);
+  }
+}
+
+.radio {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 2px solid var(--nx-text-muted);
+  border-radius: var(--nx-radius-full);
+
+  [data-selected='true'] > & {
+    border: 5px solid var(--nx-accent-text);
+  }
+}
+
+.invite {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--nx-space-6);
+}
+
+.qr {
+  overflow: hidden;
+  border-radius: var(--nx-radius-md);
+
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+}
+
+.inviteSteps {
+  display: grid;
+  gap: var(--nx-space-4);
+
+  ol {
+    display: grid;
+    gap: var(--nx-space-3);
+    margin: 0;
+    padding-inline-start: 1.4em;
+    line-height: var(--nx-line-height-normal);
+  }
+
+  code {
+    font-family: var(--nx-font-mono);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}
+
+.noCamera {
+  display: grid;
+  justify-items: start;
+  gap: var(--nx-space-2);
+  padding-top: var(--nx-space-4);
+  border-top: 1px solid var(--nx-border);
+
+  p {
+    margin: 0;
+    color: var(--nx-text-muted);
+    font-size: var(--nx-font-size-xs);
+    line-height: var(--nx-line-height-normal);
+  }
+}
+
+.approval {
+  display: grid;
+  gap: var(--nx-space-2);
+
+  label {
+    font-size: var(--nx-font-size-sm);
+    font-weight: 600;
+
+    &:not(:first-child) {
+      margin-top: var(--nx-space-3);
+    }
+  }
+
+  .dialogActions {
+    margin-top: var(--nx-space-3);
+  }
+}
+
+// A phone gives the pairing buttons the full width.
+@media (max-width: 480px) {
+  .dialogActions button {
+    flex: 1;
+  }
+}
+
+.approval .codeInput {
+  height: auto;
+  padding: var(--nx-space-3);
+  font-family: var(--nx-font-mono);
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+
+.done {
+  display: grid;
+  justify-items: center;
+  gap: var(--nx-space-3);
+  padding-block: var(--nx-space-4);
+  text-align: center;
+
+  > svg {
+    color: var(--nx-success);
+  }
+
+  p {
+    max-width: 44ch;
+    margin: 0;
+    line-height: var(--nx-line-height-normal);
+  }
+}
+
+@container remote-card (max-width: 560px) {
+  .route {
+    gap: var(--nx-space-2);
+    padding-inline: var(--nx-space-2);
+  }
+
+  .routeEnd {
+    max-width: 84px;
+    font-size: var(--nx-font-size-xs);
+  }
+
+  .routeLink strong {
+    font-size: var(--nx-font-size-md);
+  }
+
+  .action,
+  .empty,
+  .address {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--nx-space-3);
+
+    button {
+      width: 100%;
+      min-height: 44px;
+    }
+  }
+
+  .buttons {
+    flex-direction: column;
+  }
+
+  .titleRow {
+    flex-wrap: wrap;
+
+    > div {
+      flex-basis: 70%;
+    }
+
+    > button {
+      width: 100%;
+      min-height: 44px;
+    }
+  }
+
+  .devices li {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+
+    button {
+      grid-column: 2 / -1;
+      justify-self: end;
+      min-height: 40px;
+    }
+  }
+}
+
+// The pairing window leaves the card, so it follows the screen instead.
+@media (max-width: 720px) {
+  .invite {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nx-space-4);
+  }
+
+  .qr {
+    justify-self: center;
+    width: 100%;
+    max-width: 340px;
+  }
+}

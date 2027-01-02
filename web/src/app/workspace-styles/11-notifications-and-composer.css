@@ -1,0 +1,368 @@
+/* Notification & Attention Center Drawer */
+.nx-notification-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-3);
+  height: 100%;
+}
+.nx-notification-drawer__tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--nx-border);
+  padding-bottom: var(--nx-space-2);
+}
+.nx-notification-drawer__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--nx-radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.nx-notification-drawer__tab:hover {
+  color: var(--nx-text);
+  background: var(--nx-surface-2);
+}
+.nx-notification-drawer__tab--active {
+  color: var(--nx-accent-text);
+  background: var(--nx-accent-soft);
+  border-color: color-mix(in srgb, var(--nx-accent) 30%, transparent);
+}
+.nx-notification-drawer__badge {
+  padding: 1px 6px;
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-warning);
+  color: var(--nx-warning-contrast);
+  font-size: var(--nx-font-size-caption);
+  font-weight: 750;
+}
+.nx-notification-drawer__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-2);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.nx-notification-drawer__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nx-space-2);
+  padding: 48px 16px;
+  color: var(--nx-subtle);
+  font-size: 0.893rem;
+  text-align: center;
+}
+.nx-notification-drawer__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface-2);
+}
+.nx-notification-drawer__item[data-tone="warning"] {
+  border-left: 3px solid var(--nx-warning);
+}
+.nx-notification-drawer__item[data-tone="danger"] {
+  border-left: 3px solid var(--nx-danger);
+}
+.nx-notification-drawer__item[data-tone="success"] {
+  border-left: 3px solid var(--nx-success);
+}
+.nx-notification-drawer__item-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.nx-notification-drawer__item-header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--nx-space-2);
+}
+.nx-notification-drawer__item-header strong {
+  font-size: var(--nx-font-size-xs);
+  color: var(--nx-text);
+}
+.nx-notification-drawer__item-header small {
+  font-size: var(--nx-font-size-2xs);
+  color: var(--nx-subtle);
+}
+.nx-notification-drawer__item-main p {
+  margin: 0;
+  font-size: 0.821rem;
+  color: var(--nx-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nx-direct-resource-list {
+  display: grid;
+  gap: 7px;
+}
+.nx-direct-resource {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 11px;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-bg-elevated);
+  color: var(--nx-text-soft);
+  text-align: left;
+  cursor: pointer;
+}
+.nx-direct-resource:hover,
+.nx-direct-resource[data-selected="true"] {
+  border-color: color-mix(in srgb, var(--nx-accent) 55%, var(--nx-border));
+  background: var(--nx-accent-soft);
+}
+.nx-direct-resource__icon {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--nx-surface-2);
+  color: var(--nx-accent-text);
+}
+.nx-direct-resource__body {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.nx-direct-resource__title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.nx-direct-resource__body small {
+  color: var(--nx-muted);
+  font-size: 0.821rem;
+}
+.nx-direct-prompt-preview {
+  display: grid;
+  gap: 7px;
+}
+.nx-direct-prompt-preview strong {
+  font-size: var(--nx-font-size-xs);
+}
+.nx-direct-prompt-preview pre {
+  max-height: 160px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-bg-elevated);
+  color: var(--nx-text-soft);
+  font: 0.857rem/1.5 var(--nx-font-mono);
+  white-space: pre-wrap;
+}
+.nx-arrange-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+.nx-arrange-menu__panel {
+  z-index: var(--nx-z-contextmenu);
+  min-width: 196px;
+  max-width: 260px;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-bg-elevated);
+  box-shadow: var(--nx-shadow-overlay);
+}
+.nx-arrange-menu__item {
+  width: 100%;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-2);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--nx-radius-md);
+  background: transparent;
+  color: var(--nx-text-soft);
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.893rem;
+}
+.nx-arrange-menu__item:hover,
+.nx-arrange-menu__item:focus-visible,
+.nx-arrange-menu__item[data-highlighted] {
+  background: var(--nx-surface-2);
+  color: var(--nx-text);
+}
+.nx-arrange-menu__item[data-active="true"] {
+  background: var(--nx-accent-soft);
+  color: var(--nx-accent-text);
+}
+.nx-arrange-menu__item small {
+  color: var(--nx-subtle);
+  font-size: 0.75rem;
+}
+.nx-arrange-menu__separator {
+  height: 1px;
+  background: var(--nx-border);
+  margin: 4px 0;
+}
+.nx-arrange-menu__reset-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--nx-warning);
+}
+.nx-terminals-inner-tabs {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 34px minmax(0, 1fr);
+}
+.nx-pty-tabs {
+  align-items: stretch;
+  overflow-x: auto;
+}
+.nx-pty-tab {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 280px;
+  border-right: 1px solid var(--nx-border);
+}
+.nx-pty-tab > .nx-workspace-tab {
+  min-width: 0;
+  max-width: none;
+  flex: 1;
+  height: 100%;
+  border: 0;
+  box-shadow: none;
+  padding-right: var(--nx-space-1);
+}
+.nx-pty-tab[data-active="true"] {
+  background: var(--nx-bg-elevated);
+}
+.nx-pty-tab[data-active="true"]:not([data-accented="true"]) {
+  box-shadow: inset 0 -2px var(--nx-accent);
+}
+.nx-pty-tab[data-accented="true"] {
+  box-shadow: inset 0 -2px var(--nx-window-accent);
+}
+.nx-pty-tab[data-accented="true"] > .nx-workspace-tab[data-active="true"] {
+  box-shadow: none;
+}
+.nx-pty-tab[data-accented="true"] .nx-pty-tab__glyph {
+  color: var(--nx-window-accent);
+}
+.nx-pty-tab__glyph {
+  flex: 0 0 auto;
+  font-size: var(--nx-font-size-xs);
+  line-height: 1;
+}
+.nx-pty-tab .nx-workspace-tab__close {
+  flex: 0 0 auto;
+  margin-right: var(--nx-space-1);
+  cursor: pointer;
+}
+.nx-terminals-inner-panels {
+  position: relative;
+  min-height: 0;
+}
+.nx-agent-terminal-surface[data-chrome="window"],
+.nx-project-shell-surface[data-chrome="window"] {
+  padding: 0;
+}
+.nx-agent-terminal[data-chrome="window"] {
+  border: 0;
+  border-radius: 0;
+}
+.nx-agent-terminal__toolbar--actions {
+  justify-content: flex-end;
+}
+.nx-agent-terminal__toolbar--actions .nx-agent-terminal__controls {
+  margin-left: auto;
+}
+
+.nx-desktop-workspace {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--nx-bg);
+}
+.nx-desktop-window {
+  position: absolute;
+  display: grid;
+  grid-template-rows: 40px minmax(0, 1fr);
+  min-width: 280px;
+  min-height: 180px;
+  border: 2px solid var(--nx-terminal-border);
+  border-radius: 9px;
+  background: var(--nx-bg-elevated);
+  box-shadow: var(--nx-shadow-overlay);
+  overflow: hidden;
+}
+.nx-desktop-window[data-attention="true"] {
+  border-color: var(--nx-warning);
+}
+.nx-desktop-window__resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  z-index: 3;
+}
+.nx-desktop-window__resize::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid color-mix(in srgb, var(--nx-muted) 70%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--nx-muted) 70%, transparent);
+}
+.nx-desktop-window__body {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+/* Minimized desktop windows stay mounted (xterm/socket/scrollback alive)
+ * but must not participate in layout: author display:grid beats UA
+ * [hidden], so scope the override instead of using !important. */
+.nx-desktop-workspace .nx-desktop-window[hidden] {
+  display: none;
+}
+.nx-mosaic-all-minimized {
+  position: absolute;
+  inset: 8px;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--nx-space-2);
+  color: var(--nx-subtle);
+  text-align: center;
+  pointer-events: none;
+}

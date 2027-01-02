@@ -16,6 +16,41 @@ type WindowState struct {
 	Maximized bool `json:"maximized"`
 }
 
+// Observe returns the state to persist for the current window. Maximized
+// geometry belongs to the display, so only the flag changes and the last
+// normal size and position stay available for un-maximizing.
+func (s WindowState) Observe(current WindowState) WindowState {
+	if current.Maximized {
+		s.Maximized = true
+		return s
+	}
+	return current
+}
+
+// HasPosition reports whether a position was saved. The zero value means the
+// window was never placed, so it keeps the default centered start.
+func (s WindowState) HasPosition() bool {
+	return s.X != 0 || s.Y != 0
+}
+
+// ReachableOn reports whether enough of the title bar falls inside one of the
+// given work areas for the user to grab the window after a display change.
+func (s WindowState) ReachableOn(areas []WindowArea) bool {
+	const grip = 80
+	for _, area := range areas {
+		if s.X+s.Width >= area.X+grip && s.X <= area.X+area.Width-grip &&
+			s.Y >= area.Y-grip/4 && s.Y <= area.Y+area.Height-grip/2 {
+			return true
+		}
+	}
+	return false
+}
+
+// WindowArea is a display work area in the same coordinates as WindowState.
+type WindowArea struct {
+	X, Y, Width, Height int
+}
+
 // WindowStateManager safely loads and saves window geometry.
 type WindowStateManager struct {
 	mu       sync.RWMutex

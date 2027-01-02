@@ -1,0 +1,90 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"time"
+
+	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
+	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
+	"github.com/IAPro-Community/nexus/internal/profile"
+)
+
+type target struct {
+	name string
+	plan string
+}
+
+func pct(p *float64) string {
+	if p == nil {
+		return "unknown"
+	}
+	return fmt.Sprintf("%.1f%%", *p)
+}
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	adapter, ok := profile.Registry().Get("codex")
+	if !ok {
+		fmt.Println("provider_adapter=missing")
+		return
+	}
+	hostAccountID := codex.HostAuthAccountID()
+	profiles, err := profile.List()
+	if err != nil {
+		fmt.Println("profile_list=error")
+		return
+	}
+	seen := map[string]bool{}
+	var targets []target
+	for _, p := range profiles {
+		if p.Provider != "codex" {
+			continue
+		}
+		info, inspectErr := profile.GetAccountInfoContext(context.Background(), p.Provider, p.Name)
+		if inspectErr != nil || !info.Authenticated || info.ExternalAccountID == "" {
+			continue
+		}
+		if hostAccountID != "" && info.ExternalAccountID == hostAccountID {
+			continue
+		}
+		if seen[info.ExternalAccountID] {
+			continue
+		}
+		seen[info.ExternalAccountID] = true
+		targets = append(targets, target{name: p.Name, plan: info.Plan})
+	}
+	fmt.Printf("provider=codex cross_account_resume=%t distinct_non_host_authenticated_identities=%d\n", adapter.Capabilities().CrossAccountResume, len(targets))
+	if len(targets) == 0 {
+		return
+	}
+	if len(targets) > 3 {
+		targets = targets[:3]
+	}
+	models := make([]profile.Profile, 0, len(targets))
+	byName := make(map[string]target, len(targets))
+	for _, t := range targets {
+		models = append(models, profile.Profile{Provider: "codex", Name: t.name})
+		byName[t.name] = t
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	outcomes := profile.RefreshUsageBatch(ctx, models, sdkproviders.BatchOptions{MaxConcurrency: 2, PerProbeTimeout: 10 * time.Second, GlobalTimeout: 25 * time.Second})
+	for i, outcome := range outcomes {
+		name := outcome.Snapshot.ProfileID
+		if name == "" {
+			name = outcome.Account.Scope.ProfileID
+		}
+		t, exists := byName[name]
+		if !exists {
+			t = targets[i%len(targets)]
+		}
+		fmt.Printf("identity=%c plan=%q probe=%s status=%s source=%s windows=%d", 'A'+rune(i), t.plan, outcome.Code, outcome.Snapshot.Status, outcome.Snapshot.Source, len(outcome.Snapshot.Windows))
+		for _, w := range outcome.Snapshot.Windows {
+			fmt.Printf("; %s/%s remaining=%s", w.Group, w.Kind, pct(w.RemainingPercent))
+		}
+		fmt.Println()
+	}
+}

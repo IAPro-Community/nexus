@@ -1,0 +1,102 @@
+.root {
+  display: grid;
+  align-content: start;
+  gap: var(--nx-spacing-3);
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+}
+
+.header,
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-spacing-2);
+  flex-wrap: wrap;
+}
+
+.header h2,
+.note {
+  margin: 0;
+}
+
+.note,
+.header small {
+  color: var(--nx-muted);
+}
+
+.header small {
+  display: block;
+}
+
+.toolbar > input {
+  flex: 1 1 220px;
+  width: auto;
+  min-width: 0;
+}
+
+.toolbar > select {
+  width: auto;
+}
+
+.content,
+.account,
+.window {
+  display: grid;
+  gap: var(--nx-spacing-3);
+  min-width: 0;
+}
+
+.account {
+  padding: var(--nx-spacing-3);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-bg-elevated);
+}
+
+.ownershipCosts {
+  display: grid;
+  gap: var(--nx-spacing-2);
+  padding-top: var(--nx-spacing-2);
+  border-top: 1px solid var(--nx-border);
+}
+
+.ownershipCosts > div {
+  display: grid;
+  gap: var(--nx-spacing-2);
+  padding: var(--nx-spacing-2);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--nx-spacing-1);
+}
+
+.window {
+  padding-top: var(--nx-spacing-2);
+  border-top: 1px solid var(--nx-border);
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: var(--nx-spacing-2);
+  margin: 0;
+}
+
+.metrics dt {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-2xs);
+}
+
+.metrics dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	sdkclaude "github.com/IAPro-Community/IAPro-SDK/providers/parsers/claude"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
@@ -26,12 +28,10 @@ func TestClaudeUsageFixtureMapsWindows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var response claudeUsageResponse
-	if err := json.Unmarshal(data, &response); err != nil {
+	windows, err := sdkclaude.ParseUsage(data)
+	if err != nil {
 		t.Fatal(err)
 	}
-
-	windows := claudeUsageWindows(response)
 	if len(windows) != 3 {
 		t.Fatalf("windows=%d want 3", len(windows))
 	}
@@ -157,5 +157,24 @@ func writeClaudeOAuthFixture(t *testing.T, home, accessToken string) {
 	}
 	if err := os.WriteFile(filepath.Join(home, ".claude", ".credentials.json"), raw, 0600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func formatMillis(at time.Time) string { return strconv.FormatInt(at.UnixMilli(), 10) }
+
+func TestClaudeUsageAskedTooOftenIsNotAnExhaustedAccount(t *testing.T) {
+	home := setupClaudeProfile(t, "busy")
+	writeClaudeOAuthFixture(t, home, "access-token")
+	originalClient := claudeUsageHTTPClient
+	t.Cleanup(func() { claudeUsageHTTPClient = originalClient })
+	claudeUsageHTTPClient = &http.Client{Transport: claudeRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusTooManyRequests, Header: make(http.Header), Request: req,
+			Body: io.NopCloser(strings.NewReader(`{"error":{"type":"rate_limit_error"}}`)),
+		}, nil
+	})}
+	snap := New().RefreshUsage(context.Background(), model.Profile{Provider: "claude", Name: "busy"})
+	if snap.Status != model.UsageUnknown || snap.DiagnosticCode != "RATE_LIMITED" || snap.Error == "" {
+		t.Fatalf("status=%s code=%q error=%q", snap.Status, snap.DiagnosticCode, snap.Error)
 	}
 }

@@ -1,0 +1,35 @@
+.page {
+  display: grid;
+  gap: var(--nx-space-4);
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-3);
+  min-width: 0;
+}
+
+.filters {
+  max-width: 100%;
+  overflow-x: auto;
+
+  button {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+.search {
+  flex: 1 1 200px;
+  max-width: 460px;
+  min-width: 0;
+}
+
+.note {
+  margin: 0;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm);
+}

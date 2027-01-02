@@ -56,6 +56,7 @@ type PlanSpec struct {
 	Revision            int           `json:"revision"`
 	LeadAgentID         string        `json:"lead_agent_id,omitempty"`
 	ExecutionSnapshotID string        `json:"execution_snapshot_id,omitempty"`
+	ExecutionOwner      string        `json:"execution_owner,omitempty"`
 	Autonomous          bool          `json:"autonomous,omitempty"`
 	Packages            []PackageSpec `json:"packages"`
 }
@@ -130,13 +131,22 @@ type ReviewVerdict struct {
 	ReviewIndependence  string          `json:"review_independence,omitempty"`
 }
 
+const VerificationSourceCommandExecution = "command_execution"
+const VerificationSourceDependencySetupSkipped = "dependency_setup_skipped"
+
 type VerificationResult struct {
-	Command       string    `json:"command"`
-	Passed        bool      `json:"passed"`
-	ExitCode      int       `json:"exit_code"`
-	OutputSnippet string    `json:"output_snippet"`
-	DurationMs    int64     `json:"duration_ms"`
-	VerifiedAt    time.Time `json:"verified_at"`
+	Command              string    `json:"command"`
+	Passed               bool      `json:"passed"`
+	Skipped              bool      `json:"skipped,omitempty"`
+	ExitCode             int       `json:"exit_code"`
+	OutputSnippet        string    `json:"output_snippet"`
+	DurationMs           int64     `json:"duration_ms"`
+	VerifiedAt           time.Time `json:"verified_at"`
+	Source               string    `json:"source,omitempty"`
+	Workspace            string    `json:"workspace,omitempty"`
+	WorkspaceHead        string    `json:"workspace_head,omitempty"`
+	WorkspaceFingerprint string    `json:"workspace_fingerprint,omitempty"`
+	WorkspaceStable      bool      `json:"workspace_stable,omitempty"`
 }
 
 // ContextCapsule is the bounded typed context frozen for one Flow Step before
@@ -198,47 +208,55 @@ type WorkReceipt struct {
 }
 
 type PackageRun struct {
-	ID                       string               `json:"id"`
-	PackageID                string               `json:"package_id"`
-	PhaseID                  string               `json:"phase_id,omitempty"`
-	PhaseType                string               `json:"phase_type,omitempty"`
-	Title                    string               `json:"title"`
-	Goal                     string               `json:"goal,omitempty"`
-	Priority                 string               `json:"priority,omitempty"`
-	Role                     string               `json:"role,omitempty"`
-	ReviewRequired           bool                 `json:"review_required,omitempty"`
-	TaskRequirements         string               `json:"task_requirements,omitempty"`
-	Dependencies             []string             `json:"dependencies,omitempty"`
-	ParallelGroup            string               `json:"parallel_group,omitempty"`
-	AssignmentStrategy       string               `json:"assignment_strategy,omitempty"`
-	ResourcePolicy           string               `json:"resource_policy,omitempty"`
-	Provider                 string               `json:"provider,omitempty"`
-	Profile                  string               `json:"profile,omitempty"`
-	DesiredProvider          string               `json:"desired_provider,omitempty"`
-	DesiredProfile           string               `json:"desired_profile,omitempty"`
-	SkillIDs                 []string             `json:"skill_ids,omitempty"`
-	MaestroSkills            []string             `json:"maestro_skills,omitempty"`
-	RelevantPaths            []string             `json:"relevant_paths,omitempty"`
-	AcceptanceCriteria       []string             `json:"acceptance_criteria,omitempty"`
-	VerificationRequirements []string             `json:"verification_requirements,omitempty"`
-	EntryCriteria            []string             `json:"entry_criteria,omitempty"`
-	ExitCriteria             []string             `json:"exit_criteria,omitempty"`
-	RequiredEvidence         []string             `json:"required_evidence,omitempty"`
-	HandoffJSON              string               `json:"handoff,omitempty"`
-	DynamicWork              bool                 `json:"dynamic_work,omitempty"`
-	ParentPackageID          string               `json:"parent_package_id,omitempty"`
-	CoordinationRequestID    string               `json:"coordination_request_id,omitempty"`
-	ResumeAgentID            string               `json:"resume_agent_id,omitempty"`
-	ResultSummary            string               `json:"result_summary,omitempty"`
-	ContextCapsule           *ContextCapsule      `json:"context_capsule,omitempty"`
-	ContextRefreshRequired   bool                 `json:"context_refresh_required,omitempty"`
-	WorkReceipt              *WorkReceipt         `json:"work_receipt,omitempty"`
+	ID                       string          `json:"id"`
+	PackageID                string          `json:"package_id"`
+	PhaseID                  string          `json:"phase_id,omitempty"`
+	PhaseType                string          `json:"phase_type,omitempty"`
+	Title                    string          `json:"title"`
+	Goal                     string          `json:"goal,omitempty"`
+	Priority                 string          `json:"priority,omitempty"`
+	Role                     string          `json:"role,omitempty"`
+	ReviewRequired           bool            `json:"review_required,omitempty"`
+	TaskRequirements         string          `json:"task_requirements,omitempty"`
+	Dependencies             []string        `json:"dependencies,omitempty"`
+	ParallelGroup            string          `json:"parallel_group,omitempty"`
+	AssignmentStrategy       string          `json:"assignment_strategy,omitempty"`
+	ResourcePolicy           string          `json:"resource_policy,omitempty"`
+	Provider                 string          `json:"provider,omitempty"`
+	Profile                  string          `json:"profile,omitempty"`
+	DesiredProvider          string          `json:"desired_provider,omitempty"`
+	DesiredProfile           string          `json:"desired_profile,omitempty"`
+	SkillIDs                 []string        `json:"skill_ids,omitempty"`
+	MaestroSkills            []string        `json:"maestro_skills,omitempty"`
+	RelevantPaths            []string        `json:"relevant_paths,omitempty"`
+	AcceptanceCriteria       []string        `json:"acceptance_criteria,omitempty"`
+	VerificationRequirements []string        `json:"verification_requirements,omitempty"`
+	EntryCriteria            []string        `json:"entry_criteria,omitempty"`
+	ExitCriteria             []string        `json:"exit_criteria,omitempty"`
+	RequiredEvidence         []string        `json:"required_evidence,omitempty"`
+	HandoffJSON              string          `json:"handoff,omitempty"`
+	DynamicWork              bool            `json:"dynamic_work,omitempty"`
+	ParentPackageID          string          `json:"parent_package_id,omitempty"`
+	CoordinationRequestID    string          `json:"coordination_request_id,omitempty"`
+	ResumeAgentID            string          `json:"resume_agent_id,omitempty"`
+	ResultSummary            string          `json:"result_summary,omitempty"`
+	ContextCapsule           *ContextCapsule `json:"context_capsule,omitempty"`
+	ContextRefreshRequired   bool            `json:"context_refresh_required,omitempty"`
+	WorkReceipt              *WorkReceipt    `json:"work_receipt,omitempty"`
+	// ReceiptOutdated means the stored receipt belongs to an attempt that was reopened.
+	ReceiptOutdated          bool                 `json:"receipt_outdated,omitempty"`
 	State                    State                `json:"state"`
 	Attempt                  int                  `json:"attempt"`
 	AssignedAgent            string               `json:"assigned_agent"`
+	AssignedAgentKind        string               `json:"assigned_agent_kind,omitempty"`
 	AssignedRuntime          string               `json:"assigned_runtime,omitempty"`
+	ReviewRuntimeID          string               `json:"review_runtime_id,omitempty"`
+	ReviewDispatchState      DispatchState        `json:"review_dispatch_state,omitempty"`
+	ReviewReplayProhibited   bool                 `json:"review_replay_prohibited,omitempty"`
 	DispatchID               string               `json:"dispatch_id,omitempty"`
 	DispatchState            DispatchState        `json:"dispatch_state,omitempty"`
+	ReplayProhibited         bool                 `json:"replay_prohibited,omitempty"`
+	NoChangesAccepted        bool                 `json:"no_changes_accepted,omitempty"`
 	DispatchStartedAt        *time.Time           `json:"dispatch_started_at,omitempty"`
 	DispatchFinishedAt       *time.Time           `json:"dispatch_finished_at,omitempty"`
 	Workspace                string               `json:"workspace,omitempty"`
@@ -282,9 +300,17 @@ type PhaseRun struct {
 type InterventionOperation string
 
 const (
-	InterventionRetrySafePackage       InterventionOperation = "RETRY_SAFE_PACKAGE"
-	InterventionReplanPackage          InterventionOperation = "REPLAN_PACKAGE"
-	InterventionConfirmExternalOutcome InterventionOperation = "CONFIRM_EXTERNAL_COMPLETION"
+	InterventionRetrySafePackage             InterventionOperation = "RETRY_SAFE_PACKAGE"
+	InterventionReplanPackage                InterventionOperation = "REPLAN_PACKAGE"
+	InterventionConfirmExternalOutcome       InterventionOperation = "CONFIRM_EXTERNAL_COMPLETION"
+	InterventionVerifyCompletedWithoutReplay InterventionOperation = "VERIFY_COMPLETED_WITHOUT_REPLAY"
+	InterventionRetryReview                  InterventionOperation = "RETRY_REVIEW"
+	// InterventionRedoStep runs the step again after a person decided that the
+	// interrupted or empty attempt does not count.
+	InterventionRedoStep InterventionOperation = "REDO_STEP"
+	// InterventionAcceptNoChanges verifies an implementation step that changed
+	// nothing, because a person confirmed there was nothing to change.
+	InterventionAcceptNoChanges InterventionOperation = "ACCEPT_NO_CHANGES"
 )
 
 type InterventionOption struct {
@@ -343,6 +369,7 @@ type MissionRun struct {
 	PlanID               string                       `json:"plan_id"`
 	PlanRevision         int                          `json:"plan_revision"`
 	ExecutionSnapshotID  string                       `json:"execution_snapshot_id,omitempty"`
+	ExecutionOwner       string                       `json:"execution_owner,omitempty"`
 	ProjectID            string                       `json:"project_id"`
 	LeadAgentID          string                       `json:"lead_agent_id,omitempty"`
 	Autonomous           bool                         `json:"autonomous,omitempty"`

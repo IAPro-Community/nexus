@@ -1,9 +1,12 @@
 package app
 
 import (
+	"github.com/IAPro-Community/nexus/internal/control/launcher"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"testing"
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/nexus"
 )
 
 func TestProviderLaunchFlagsAreNexusOwned(t *testing.T) {
@@ -20,27 +23,69 @@ func TestProviderLaunchFlagsAreNexusOwned(t *testing.T) {
 	}
 }
 
-func TestWantInteractiveLeadDefaultFalse(t *testing.T) {
-	if wantInteractiveLead(nil) {
-		t.Fatal("default supervised shortcut must remain provider-native and byte-transparent")
+func TestWantInteractiveLeadIsOptInForTTY(t *testing.T) {
+	r := NewLaunchModeResolver(LaunchModeInput{StdinIsTTY: true, Provider: "codex"})
+	if r.WantInteractiveLead() {
+		t.Fatal("interactive TTY must not bind a project Lead without --lead")
 	}
-	if wantInteractiveLead([]string{"--yolo", "--model", "gpt-5"}) {
-		t.Fatal("provider flags must not implicitly enable an Interactive Lead")
+	if r.RequireInteractiveLead() {
+		t.Fatal("Lead must not be required without --lead")
 	}
 }
 
-func TestWantInteractiveLeadExplicitOptIn(t *testing.T) {
-	if !wantInteractiveLead([]string{"--lead"}) {
-		t.Fatal("explicit --lead must opt in to Interactive Lead")
+func TestWantInteractiveLeadControls(t *testing.T) {
+	explicit := NewLaunchModeResolver(LaunchModeInput{Args: []string{"--lead"}, StdinIsTTY: true})
+	if !explicit.WantInteractiveLead() || !explicit.RequireInteractiveLead() {
+		t.Fatal("explicit --lead must enable and require persistent Lead identity")
 	}
-	if !wantInteractiveLead([]string{"--yolo", "--LEAD", "--model", "x"}) {
-		t.Fatal("expected case-insensitive --lead")
+
+	disabled := NewLaunchModeResolver(LaunchModeInput{Args: []string{"--no-lead"}, StdinIsTTY: true})
+	if disabled.WantInteractiveLead() || disabled.RequireInteractiveLead() {
+		t.Fatal("--no-lead must disable STICKY_LEAD")
 	}
-	if wantInteractiveLead([]string{"--lead", "--no-lead"}) {
-		t.Fatal("--no-lead must win when both compatibility flags are present")
+
+	both := NewLaunchModeResolver(LaunchModeInput{Args: []string{"--lead", "--no-lead"}, StdinIsTTY: true})
+	if both.WantInteractiveLead() || both.RequireInteractiveLead() {
+		t.Fatal("--no-lead must win over --lead")
 	}
-	if wantInteractiveLead([]string{"--no-lead"}) {
-		t.Fatal("expected --no-lead to keep provider-native behavior")
+
+	headless := NewLaunchModeResolver(LaunchModeInput{StdinIsTTY: false})
+	if headless.WantInteractiveLead() {
+		t.Fatal("non-TTY supervised launches must not gain an implicit Lead")
+	}
+}
+
+func TestSupervisedRuntimeLabelsDoNotAuthorizeMissionPromotion(t *testing.T) {
+	withoutLead := supervisedRuntimeLabels()
+	if got := withoutLead["nexus.delegation_mode"]; got != string(nexus.DelegationOff) {
+		t.Fatalf("delegation mode without Lead = %q, want %q", got, nexus.DelegationOff)
+	}
+	if got := withoutLead["nexus.interactive_lead"]; got != "false" {
+		t.Fatalf("interactive Lead without opt-in = %q, want false", got)
+	}
+
+	// Lead=true is persisted only by UpdateInteractiveLeadBinding after the
+	// binding succeeds; launch labels intentionally start false.
+	if got := withoutLead["nexus.delegation_mode"]; got != string(nexus.DelegationOff) {
+		t.Fatalf("sticky Lead launch must keep delegation OFF: got %q", got)
+	}
+}
+
+func TestSupervisedRuntimeLabelsPreserveProviderExecutionMode(t *testing.T) {
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{args: []string{"--yolo"}, want: "YOLO"},
+		{args: []string{"--full-auto"}, want: "YOLO"},
+		{args: []string{"--plan"}, want: "PLAN"},
+		{args: []string{"--plan", "--yolo"}, want: "SAFE"},
+		{args: []string{"--sandbox", "workspace-write"}, want: "SAFE"},
+	}
+	for _, tc := range cases {
+		if got := supervisedRuntimeLabelsForArgs(tc.args)["nexus.execution_mode"]; got != tc.want {
+			t.Errorf("args=%v execution mode=%q, want %q", tc.args, got, tc.want)
+		}
 	}
 }
 
@@ -49,8 +94,8 @@ func TestStripControlFlagsRemovesLeadControls(t *testing.T) {
 		Args:       []string{"--lead", "--yolo", "--model", "test"},
 		StdinIsTTY: true,
 	})
-	if !r.WantInteractiveLead() {
-		t.Fatal("WantInteractiveLead must see --lead before strip")
+	if !r.WantInteractiveLead() || !r.RequireInteractiveLead() {
+		t.Fatal("explicit --lead must be required before strip")
 	}
 	got := r.StripControlFlags()
 	for _, arg := range got {
@@ -99,6 +144,17 @@ func TestLaunchableProfilesExplicitBusyRemainsLaunchable(t *testing.T) {
 	}
 }
 
+func TestLaunchableProfilesKeepCandidatesForUsageSelectionFallback(t *testing.T) {
+	candidates := []model.Profile{{Name: "selected"}, {Name: "available"}}
+	got, err := launchableProfiles("codex", "selected", candidates, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Name != "selected" || got[1].Name != "available" {
+		t.Fatalf("got %#v; Usage fallback needs the selected profile and its alternatives", got)
+	}
+}
+
 func TestStripControlFlagsRemovesNoLead(t *testing.T) {
 	r := NewLaunchModeResolver(LaunchModeInput{
 		Args:       []string{"--no-lead", "--yolo"},
@@ -110,5 +166,23 @@ func TestStripControlFlagsRemovesNoLead(t *testing.T) {
 	got := r.StripControlFlags()
 	if len(got) != 1 || got[0] != "--yolo" {
 		t.Fatalf("StripControlFlags = %#v", got)
+	}
+}
+
+func TestSupervisedRuntimeLabelsMarkProviderScope(t *testing.T) {
+	labels := supervisedRuntimeLabels([]string{"--yolo"})
+	if got := labels["nexus.scope"]; got != "provider" {
+		t.Fatalf("nexus.scope = %q, want provider", got)
+	}
+}
+
+func TestAnAgentTypedIntoAProjectTerminalSaysSo(t *testing.T) {
+	t.Setenv(launcher.ProjectTerminalEnv, "")
+	if _, marked := supervisedRuntimeLabels()[registry.LabelOpenedIn]; marked {
+		t.Fatal("an agent of another terminal must not claim a Nexus one")
+	}
+	t.Setenv(launcher.ProjectTerminalEnv, "shell-1")
+	if got := supervisedRuntimeLabels()[registry.LabelOpenedIn]; got != "shell-1" {
+		t.Fatalf("opened in %q", got)
 	}
 }

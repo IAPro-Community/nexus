@@ -1,0 +1,16 @@
+IAPro Nexus
+Copyright 2026 IAPro
+
+This product is licensed under the Apache License, Version 2.0. The full
+license text is in LICENSE.
+
+This product includes software developed by third parties. Their notices are
+kept in:
+
+- docs/legal/THIRD_PARTY_NOTICES.md (curated notices for direct dependencies)
+- docs/legal/GO_LICENSES.md (generated license inventory for the Go build graph)
+- docs/legal/WEB_LICENSES.md (generated license inventory for the Web dependency tree)
+- docs/legal/sbom-go-cyclonedx.json (machine-readable CycloneDX SBOM)
+
+The generated inventories are technical evidence, not legal approval. Do not
+remove this file or the notices it points to when redistributing a build.

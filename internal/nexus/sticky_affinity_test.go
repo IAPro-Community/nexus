@@ -20,8 +20,8 @@ func stickyTestAccounts() []ProviderAccount {
 	// Same provider so ProviderPriorities tie-break does not mask quota:
 	// current has low quota, alternative has high quota.
 	return []ProviderAccount{
-		{Provider: "codex", Profile: "main", Authenticated: true, Available: true, Health: "healthy", QuotaRemaining: 0.2, QuotaTotal: 1},
-		{Provider: "codex", Profile: "backup", Authenticated: true, Available: true, Health: "healthy", QuotaRemaining: 0.9, QuotaTotal: 1},
+		{Provider: "codex", Profile: "main", Authenticated: true, Available: true, Health: "healthy", QuotaRemaining: 0.2, QuotaTotal: 1, QuotaView: quotaTestView("codex", "main", 0.2)},
+		{Provider: "codex", Profile: "backup", Authenticated: true, Available: true, Health: "healthy", QuotaRemaining: 0.9, QuotaTotal: 1, QuotaView: quotaTestView("codex", "backup", 0.9)},
 	}
 }
 

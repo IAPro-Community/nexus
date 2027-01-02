@@ -1,7 +1,14 @@
 package spec
 
-import "github.com/IAPro-Community/nexus/internal/runtime"
+import (
+	"maps"
 
-func overlayEnv(base []string, overrides map[string]string, unset []string) []string {
-	return runtime.EnvSet(base, overrides, unset...)
+	"github.com/IAPro-Community/nexus/internal/runtime"
+)
+
+func overlayEnv(base []string, profileHome string, overrides map[string]string, unset []string) []string {
+	merged := make(map[string]string, len(overrides)+10)
+	maps.Copy(merged, overrides)
+	runtime.ShareToolchainCaches(base, merged)
+	return runtime.EnvSet(base, runtime.ApplyProfileIsolationEnv(profileHome, merged), unset...)
 }

@@ -1,0 +1,110 @@
+[
+  {
+    "name": "demo",
+    "width": 320,
+    "height": 568,
+    "file": "demo-320.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 320
+  },
+  {
+    "name": "demo",
+    "width": 390,
+    "height": 844,
+    "file": "demo-390.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 390
+  },
+  {
+    "name": "demo",
+    "width": 768,
+    "height": 1024,
+    "file": "demo-768.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 768
+  },
+  {
+    "name": "demo",
+    "width": 1024,
+    "height": 768,
+    "file": "demo-1024.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1024
+  },
+  {
+    "name": "demo",
+    "width": 1280,
+    "height": 800,
+    "file": "demo-1280.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1280
+  },
+  {
+    "name": "demo",
+    "width": 1440,
+    "height": 900,
+    "file": "demo-1440.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1440
+  },
+  {
+    "name": "site",
+    "width": 320,
+    "height": 568,
+    "file": "site-320.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 320
+  },
+  {
+    "name": "site",
+    "width": 390,
+    "height": 844,
+    "file": "site-390.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 390
+  },
+  {
+    "name": "site",
+    "width": 768,
+    "height": 1024,
+    "file": "site-768.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 768
+  },
+  {
+    "name": "site",
+    "width": 1024,
+    "height": 768,
+    "file": "site-1024.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1024
+  },
+  {
+    "name": "site",
+    "width": 1280,
+    "height": 800,
+    "file": "site-1280.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1280
+  },
+  {
+    "name": "site",
+    "width": 1440,
+    "height": 900,
+    "file": "site-1440.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1440
+  }
+]

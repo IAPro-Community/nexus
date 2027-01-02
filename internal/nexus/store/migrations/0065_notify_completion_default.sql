@@ -1,0 +1,3 @@
+-- Preserve each installation's saved notification category choice. New
+-- preference rows receive the current compiled defaults in Go. A historical
+-- zero cannot be distinguished from a deliberate user opt-out safely.

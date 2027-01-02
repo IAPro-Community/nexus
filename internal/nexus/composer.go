@@ -79,27 +79,56 @@ func ReviewComposerPrompt(brief LivingBrief) ComposerPromptReview {
 	return review
 }
 
+// AssessComposerFlowSuitability recommends a destination, not an execution
+// decision. It relies on observed brief characteristics and explicit intent;
+// availability, cost and real resource admission are still checked at GO.
 func AssessComposerFlowSuitability(brief LivingBrief) FlowSuitabilityAssessment {
 	signals, reasons := []string{}, []string{}
+	score := 0
+	add := func(points int, signal, reason string) {
+		score += points
+		signals = append(signals, signal)
+		reasons = append(reasons, reason)
+	}
 	if len(brief.Scope.InScope) >= 2 {
-		signals = append(signals, "multiple-workstreams")
-		reasons = append(reasons, "há múltiplas frentes no escopo")
+		add(2, "multiple-workstreams", "há frentes independentes que podem exigir coordenação")
 	}
 	if len(brief.Quality.Review) > 0 {
-		signals = append(signals, "independent-review")
-		reasons = append(reasons, "há revisão adicional")
+		add(1, "independent-review", "o plano prevê revisão independente")
 	}
-	if len(brief.Constraints.Security)+len(brief.Risks) > 0 {
-		signals = append(signals, "risk-or-gates")
-		reasons = append(reasons, "há risco ou restrição que beneficia gates")
+	if len(brief.Constraints.Security)+len(brief.Constraints.Compliance) > 0 {
+		add(2, "safety-gates", "regras de segurança ou conformidade exigem gates explícitos")
 	}
-	if len(signals) >= 3 {
+	if len(brief.Risks) > 0 {
+		add(1, "material-risks", "há riscos identificados para acompanhar e verificar")
+	}
+	text := strings.ToLower(strings.Join([]string{brief.Goal, brief.SourcePrompt, brief.Intent.Objective}, " "))
+	if composerContainsAny(text, "parallel", "paralel", "dependenc", "dependên", "dependency", "depende de") {
+		add(3, "dependency-or-parallelism", "o pedido descreve dependências ou trabalho paralelo")
+	}
+	if composerContainsAny(text, "multiple agents", "multi-agent", "múltiplos agentes", "varios agentes", "vários agentes", "especialistas simult") {
+		add(3, "multiple-agents", "há necessidade explícita de vários agentes")
+	}
+	if composerContainsAny(text, "long-running", "longa duração", "longa duracao", "retomada", "reiniciar e continuar", "survive restart", "recovery") {
+		add(3, "durable-execution", "o trabalho precisa sobreviver a interrupções ou ser retomado")
+	}
+	if composerContainsAny(text, "deploy em produção", "deploy in production", "migração de dados", "database migration", "produção sem parar") {
+		add(2, "high-impact-operation", "mudanças de alto impacto requerem controle e evidências")
+	}
+	if score >= 4 {
 		return FlowSuitabilityAssessment{FlowStronglyRecommended, reasons, signals}
 	}
-	if len(signals) > 0 {
+	if score >= 2 {
 		return FlowSuitabilityAssessment{FlowBeneficial, reasons, signals}
 	}
-	return FlowSuitabilityAssessment{FlowDirectFit, []string{"execução direta é suficiente para este escopo"}, signals}
+	if score > 0 {
+		return FlowSuitabilityAssessment{
+			FlowDirectFit,
+			[]string{"um único Agent pode executar este escopo; revisão e riscos continuam necessários"},
+			signals,
+		}
+	}
+	return FlowSuitabilityAssessment{FlowDirectFit, []string{"o escopo conhecido cabe em execução direta; Flow continua disponível para organização manual"}, signals}
 }
 
 func (n *Nexus) CreateComposerSession(ctx context.Context, projectID, goal string) (*ComposerSessionView, error) {
@@ -111,6 +140,24 @@ func (n *Nexus) CreateComposerSessionWithPrompt(ctx context.Context, projectID, 
 }
 
 func (n *Nexus) CreateComposerSessionWithPromptProgress(ctx context.Context, projectID, goal, sourcePrompt string, sink ComposerProgressSink) (*ComposerSessionView, error) {
+	return n.createComposerSessionWithPromptProgress(ctx, projectID, goal, sourcePrompt, ComposerInterviewStandard, sink)
+}
+
+func (n *Nexus) CreateComposerSessionWithPromptInterviewModeProgress(
+	ctx context.Context,
+	projectID, goal, sourcePrompt string,
+	interviewMode ComposerInterviewMode,
+	sink ComposerProgressSink,
+) (*ComposerSessionView, error) {
+	return n.createComposerSessionWithPromptProgress(ctx, projectID, goal, sourcePrompt, interviewMode, sink)
+}
+
+func (n *Nexus) createComposerSessionWithPromptProgress(
+	ctx context.Context,
+	projectID, goal, sourcePrompt string,
+	interviewMode ComposerInterviewMode,
+	sink ComposerProgressSink,
+) (*ComposerSessionView, error) {
 	progress := progressOrNoop(sink)
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -124,7 +171,7 @@ func (n *Nexus) CreateComposerSessionWithPromptProgress(ctx context.Context, pro
 		return nil, err
 	}
 	progress.Step("brief", "started")
-	brief := newComposerBrief(goal, sourcePrompt)
+	brief := newComposerBriefWithInterviewMode(goal, sourcePrompt, interviewMode)
 	brief.Context.Project = project.Name
 	progress.Step("brief", "done")
 
@@ -149,15 +196,16 @@ func (n *Nexus) CreateComposerSessionWithPromptProgress(ctx context.Context, pro
 	}
 
 	progress.Step("project_intel", "started")
-	if grounded, groundedErr := n.BoundedProjectIntelligenceContext(ctx, projectID); groundedErr == nil {
-		applySnapshotFactsToBrief(&brief, grounded)
+	groundedContext, groundedContextErr := n.BoundedProjectIntelligenceContext(ctx, projectID)
+	if groundedContextErr == nil {
+		applySnapshotFactsToBrief(&brief, groundedContext)
 		progress.Step("project_intel", "done")
 	} else {
 		progress.Step("project_intel", "skipped")
 	}
 
 	progress.Step("context_discovery", "started")
-	manifest, manifestErr := n.BuildComposerContextManifest(ctx, projectID, brief)
+	manifest, manifestErr := n.buildComposerContextManifest(ctx, projectID, brief, groundedContext, groundedContextErr, true)
 	if manifestErr != nil {
 		progress.Step("context_discovery", "skipped")
 	} else {
@@ -170,14 +218,19 @@ func (n *Nexus) CreateComposerSessionWithPromptProgress(ctx context.Context, pro
 	// "Starting…" forever — heuristics already seeded the brief above.
 	bootCtx, bootCancel := context.WithTimeout(ctx, composerBootstrapTimeout)
 	progress.Step("extract_brief", "started")
-	n.enrichComposerBriefFromText(bootCtx, projectID, &brief, firstNonEmpty(sourcePrompt, goal), &manifest)
+	discoveryCompleted := n.enrichComposerBriefFromText(bootCtx, projectID, &brief, firstNonEmpty(sourcePrompt, goal), &manifest)
 	if bootCtx.Err() != nil {
 		progress.Step("extract_brief", "skipped")
 	} else {
 		progress.Step("extract_brief", "done")
 	}
 	progress.Step("unknowns", "started")
-	n.seedComposerIntelligenceUnknowns(bootCtx, projectID, &brief, &manifest)
+	// A modern provider can return recommendations and material questions in
+	// the same extraction call. Fall back to legacy two-call analysis only when
+	// the provider did not advertise a complete discovery response.
+	if !discoveryCompleted {
+		n.seedComposerIntelligenceUnknowns(bootCtx, projectID, &brief, &manifest)
+	}
 	if bootCtx.Err() != nil {
 		progress.Step("unknowns", "skipped")
 	} else {
@@ -193,7 +246,7 @@ func (n *Nexus) CreateComposerSessionWithPromptProgress(ctx context.Context, pro
 	if memFacts, memErr := n.MemoryFactsMap(ctx, projectID); memErr == nil {
 		MarkMemoryCoveredUnknowns(&brief, memFacts)
 	}
-	if finalManifest, finalManifestErr := n.BuildComposerContextManifest(ctx, projectID, brief); finalManifestErr == nil {
+	if finalManifest, finalManifestErr := n.buildComposerContextManifest(ctx, projectID, brief, groundedContext, groundedContextErr, true); finalManifestErr == nil {
 		manifest = finalManifest
 	}
 	briefJSON, _ := json.Marshal(brief)
@@ -212,6 +265,18 @@ func (n *Nexus) CreateComposerSessionWithPromptProgress(ctx context.Context, pro
 	}
 	if catalog, catalogErr := n.skillCatalogForProject(projectID); catalogErr == nil {
 		reconcileComposerSkillProposals(st, session.ID, brief, catalog)
+	}
+	// Start with a useful, inspectable discovery summary rather than a blank
+	// conversation plus a mandatory question. This is derived from the LivingBrief
+	// and contains no claimed repository findings that were not grounded.
+	initialReply := composeAssistantReply(brief)
+	if initialReply != "" {
+		if _, err := st.AppendComposerTurn(store.ComposerTurn{
+			SessionID: session.ID, Role: store.ComposerAssistant, Content: initialReply,
+		}); err != nil {
+			progress.Step("persist", "error")
+			return nil, err
+		}
 	}
 	progress.Step("persist", "done")
 	return n.composeSessionView(st, *session, brief)
@@ -327,6 +392,9 @@ func (n *Nexus) AddComposerTurnExpected(ctx context.Context, sessionID, role, co
 	brief := decodeComposerBrief(session.BriefJSON)
 	intelligenceNotice := ""
 	if role == store.ComposerUser {
+		if _, hasQuestion := selectComposerNextUnknownForBrief(brief); hasQuestion {
+			brief.Interview.QuestionsAnswered++
+		}
 		mergeTextIntoBrief(&brief, content, "USER")
 		if facts, factErr := n.MemoryFactsMap(ctx, session.ProjectID); factErr == nil {
 			ApplyMemoriesToBrief(&brief, facts)
@@ -341,32 +409,42 @@ func (n *Nexus) AddComposerTurnExpected(ctx context.Context, sessionID, role, co
 				if manifest, manifestErr := n.BuildComposerContextManifest(turnCtx, session.ProjectID, brief); manifestErr == nil {
 					contextData["context_manifest"] = manifest.IntelligenceContext()
 				}
-				analysis, analyzeErr := provider.AnalyzeIntent(turnCtx, content, contextData)
-				if analyzeErr != nil {
-					intelligenceNotice = turnIntelligenceNotice(analyzeErr)
+				// Prefer one model call for solution proposals + material decisions.
+				// Keep legacy AnalyzeIntent support for providers that do not yet
+				// implement the combined discovery response.
+				discoveryCompleted := false
+				if extraction, extractErr := provider.ExtractBrief(turnCtx, content, contextData); extractErr == nil && extraction != nil {
+					applyBriefExtraction(&brief, extraction)
+					if extraction.DiscoveryComplete {
+						MergeIntelligenceUnknowns(&brief, extraction.Clarifications)
+						discoveryCompleted = true
+					}
+				} else if extractErr != nil {
+					intelligenceNotice = turnIntelligenceNotice(extractErr)
 				}
-				if analysis != nil {
-					brief.Intent.Objective = firstNonEmpty(analysis.Intent, brief.Intent.Objective)
-					brief.Intent.DesiredOutcome = firstNonEmpty(analysis.Intent, brief.Intent.DesiredOutcome)
-					brief.Constraints.Technical = appendUniqueAll(brief.Constraints.Technical, analysis.Constraints)
-					for _, assumption := range analysis.Assumptions {
-						brief.Assumptions = upsertAssumption(brief.Assumptions, PromptAssumption{ID: "intelligence-" + fmt.Sprint(len(brief.Assumptions)+1), Value: assumption, Confidence: "MEDIUM", Status: "INFERRED"})
+				if !discoveryCompleted {
+					analysis, analyzeErr := provider.AnalyzeIntent(turnCtx, content, contextData)
+					if analyzeErr != nil && intelligenceNotice == "" {
+						intelligenceNotice = turnIntelligenceNotice(analyzeErr)
 					}
-					var unknowns []intelligence.AmbiguityItem
-					var unknownErr error
-					if contextual, contextualOK := provider.(intelligence.ContextualAmbiguityEvaluator); contextualOK {
-						unknowns, unknownErr = contextual.EvaluateAmbiguitiesWithContext(turnCtx, analysis, contextData)
-					} else {
-						unknowns, unknownErr = provider.EvaluateAmbiguities(turnCtx, analysis)
-					}
-					if unknownErr != nil && intelligenceNotice == "" {
-						intelligenceNotice = turnIntelligenceNotice(unknownErr)
-					}
-					MergeIntelligenceUnknowns(&brief, unknowns)
-					if extraction, extractErr := provider.ExtractBrief(turnCtx, content, contextData); extractErr == nil {
-						applyBriefExtraction(&brief, extraction)
-					} else if intelligenceNotice == "" {
-						intelligenceNotice = turnIntelligenceNotice(extractErr)
+					if analysis != nil {
+						brief.Intent.Objective = firstNonEmpty(analysis.Intent, brief.Intent.Objective)
+						brief.Intent.DesiredOutcome = firstNonEmpty(analysis.Intent, brief.Intent.DesiredOutcome)
+						brief.Constraints.Technical = appendUniqueAll(brief.Constraints.Technical, analysis.Constraints)
+						for _, assumption := range analysis.Assumptions {
+							brief.Assumptions = upsertAssumption(brief.Assumptions, PromptAssumption{ID: "intelligence-" + fmt.Sprint(len(brief.Assumptions)+1), Value: assumption, Confidence: "MEDIUM", Status: "INFERRED"})
+						}
+						var unknowns []intelligence.AmbiguityItem
+						var unknownErr error
+						if contextual, contextualOK := provider.(intelligence.ContextualAmbiguityEvaluator); contextualOK {
+							unknowns, unknownErr = contextual.EvaluateAmbiguitiesWithContext(turnCtx, analysis, contextData)
+						} else {
+							unknowns, unknownErr = provider.EvaluateAmbiguities(turnCtx, analysis)
+						}
+						if unknownErr != nil && intelligenceNotice == "" {
+							intelligenceNotice = turnIntelligenceNotice(unknownErr)
+						}
+						MergeIntelligenceUnknowns(&brief, unknowns)
 					}
 				}
 			} else if providerErr != nil && !errors.Is(providerErr, intelligence.ErrIntelligenceUnavailable) {
@@ -577,9 +655,13 @@ func (n *Nexus) ResolveComposerUnknownExpected(ctx context.Context, sessionID, u
 	var resolvedField string
 	for i := range brief.Unknowns {
 		if brief.Unknowns[i].ID == unknownID || brief.Unknowns[i].Field == unknownID {
+			wasOpen := brief.Unknowns[i].Status == PromptUnknownOpen
 			brief.Unknowns[i].Answer = strings.TrimSpace(answer)
 			brief.Unknowns[i].Status = PromptUnknownStatus(status)
 			resolvedField = brief.Unknowns[i].Field
+			if wasOpen && (status == string(PromptUnknownAnswered) || status == string(PromptUnknownConfirmed) || status == string(PromptUnknownDismissed)) {
+				brief.Interview.QuestionsAnswered++
+			}
 			if status == string(PromptUnknownAnswered) || status == string(PromptUnknownConfirmed) {
 				applyUnknownAnswerToBrief(&brief, brief.Unknowns[i])
 			}
@@ -595,7 +677,8 @@ func (n *Nexus) ResolveComposerUnknownExpected(ctx context.Context, sessionID, u
 	if err != nil {
 		return nil, err
 	}
-	if resolvedField != "" && (status == string(PromptUnknownAnswered) || status == string(PromptUnknownConfirmed)) {
+	if resolvedField != "" && !strings.HasPrefix(resolvedField, "interview.") &&
+		(status == string(PromptUnknownAnswered) || status == string(PromptUnknownConfirmed)) {
 		_ = n.PromoteHabitMemory(ctx, session.ProjectID, resolvedField, strings.TrimSpace(answer), MemorySourceComposer, false)
 	}
 	return view, nil
@@ -691,51 +774,72 @@ func (n *Nexus) persistComposerSessionExpected(ctx context.Context, st *store.St
 }
 
 func composeAssistantReply(brief LivingBrief) string {
-	var open PromptUnknown
-	for _, u := range brief.Unknowns {
-		if u.Status != PromptUnknownOpen {
-			continue
-		}
-		if u.Severity == PromptUnknownBlocking {
-			open = u
-			break
-		}
-		if open.ID == "" {
-			open = u
+	understood := strings.TrimSpace(firstNonEmpty(brief.Intent.DesiredOutcome, brief.Intent.Objective, brief.Goal))
+	var b strings.Builder
+	if understood != "" {
+		b.WriteString("**Objetivo compreendido:** ")
+		b.WriteString(understood)
+	}
+	if len(brief.Recommendations) > 0 {
+		b.WriteString("\n\n**Caminhos sugeridos pela IA (propostas, ainda não validadas):**")
+		for i, recommendation := range brief.Recommendations {
+			if i >= 3 {
+				break
+			}
+			if recommendation.Status == ComposerFactDismissed {
+				continue
+			}
+			b.WriteString("\n- ")
+			b.WriteString(recommendation.Value)
 		}
 	}
-	understood := firstNonEmpty(brief.Intent.DesiredOutcome, brief.Intent.Objective, brief.Goal)
-	if open.Question != "" {
-		if understood != "" {
-			return "Entendi: " + understood + ". Para aprofundar o prompt: " + open.Question
+	if len(brief.Scope.InScope) > 0 {
+		b.WriteString("\n\n**O que já foi identificado para o plano:**")
+		for i, item := range brief.Scope.InScope {
+			if i >= 3 {
+				break
+			}
+			b.WriteString("\n- ")
+			b.WriteString(item)
 		}
-		return "Para aprofundar o prompt: " + open.Question
 	}
-	if PromptIsShallow(brief) {
-		return "Ainda falta um resultado observável. O que deve ficar pronto e como você vai verificar?"
+	if open, hasOpen := selectComposerNextUnknownForBrief(brief); hasOpen && strings.TrimSpace(open.Question) != "" {
+		b.WriteString("\n\n**Uma decisão que pode mudar a solução:** ")
+		b.WriteString(open.Question)
+		if strings.TrimSpace(open.Rationale) != "" {
+			b.WriteString("\n")
+			b.WriteString(open.Rationale)
+		}
+	} else {
+		b.WriteString("\n\nVocê pode corrigir qualquer hipótese, pedir alternativas ou revisar o plano no painel lateral antes de enviar ao Agent ou preparar um Flow.")
 	}
-	return "O prompt já tem profundidade suficiente para Copiar, enviar ao agente ou transformar em Flow. Você ainda pode refinar."
+	return strings.TrimSpace(b.String())
 }
 
 // enrichComposerBriefFromText asks the configured intelligence provider to
 // extract structured brief fields from free-form text and merges them into the
 // brief. It is a no-op when no provider is available, so heuristics remain the
 // deterministic fallback. Provider resolution mirrors seedComposerIntelligenceUnknowns.
-func (n *Nexus) enrichComposerBriefFromText(ctx context.Context, projectID string, brief *LivingBrief, text string, manifest *ComposerContextManifest) {
+func (n *Nexus) enrichComposerBriefFromText(ctx context.Context, projectID string, brief *LivingBrief, text string, manifest *ComposerContextManifest) bool {
 	if brief == nil || strings.TrimSpace(text) == "" {
-		return
+		return false
 	}
 	provider, err := n.ConfiguredIntelligenceProvider(ctx, projectID)
 	if err != nil || provider == nil || !provider.Available(ctx) {
-		return
+		return false
 	}
 	contextData := map[string]any{"project_id": projectID, "brief": compactComposerIntelligenceBrief(*brief)}
 	if manifest != nil {
 		contextData["context_manifest"] = manifest.IntelligenceContext()
 	}
-	if extraction, extractErr := provider.ExtractBrief(ctx, text, contextData); extractErr == nil {
+	if extraction, extractErr := provider.ExtractBrief(ctx, text, contextData); extractErr == nil && extraction != nil {
 		applyBriefExtraction(brief, extraction)
+		if extraction.DiscoveryComplete {
+			MergeIntelligenceUnknowns(brief, extraction.Clarifications)
+			return true
+		}
 	}
+	return false
 }
 
 func (n *Nexus) seedComposerIntelligenceUnknowns(ctx context.Context, projectID string, brief *LivingBrief, manifest *ComposerContextManifest) {

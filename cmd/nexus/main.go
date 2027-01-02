@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
@@ -9,9 +10,13 @@ import (
 
 	"github.com/IAPro-Community/nexus/internal/app"
 	"github.com/IAPro-Community/nexus/internal/browser"
+	"github.com/IAPro-Community/nexus/internal/browsercontrol"
+	nexusruntime "github.com/IAPro-Community/nexus/internal/runtime"
 )
 
 func main() {
+	nexusruntime.EnsureCLIPath()
+
 	// Enable debug logging when NEXUS_DEBUG=1 or NEXUS_AGY_DEBUG=1
 	if os.Getenv("NEXUS_DEBUG") == "1" || os.Getenv("NEXUS_AGY_DEBUG") == "1" {
 		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
@@ -19,6 +24,15 @@ func main() {
 		})))
 	}
 
+	// Private MCP subprocess invoked by registered provider drivers. This
+	// is not exposed as a user shell command and writes JSON-RPC to stdout.
+	if len(os.Args) == 2 && os.Args[1] == "__browser-mcp-stdio" {
+		if err := browsercontrol.ServeBrowserMCPStdio(context.Background(), os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "Nexus Browser MCP:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	base := filepath.Base(os.Args[0])
 	helperBase := strings.TrimSuffix(strings.ToLower(base), ".exe")
 	if helperBase == "nexus-browser" || helperBase == "ai-browser" || helperBase == "xdg-open" {

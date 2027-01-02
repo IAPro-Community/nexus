@@ -1,0 +1,6 @@
+{
+  "product": "nexus",
+  "registryUrl": "https://connect.example.invalid",
+  "protocolVersion": 1,
+  "notes": "Template moved out of IAPro-SDK per D4. Replace registryUrl via deploy config or environment variables."
+}

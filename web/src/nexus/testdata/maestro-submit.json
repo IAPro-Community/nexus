@@ -1,0 +1,17 @@
+{
+  "artifact_id": "artifact-test",
+  "plan_id": "plan-test",
+  "revision": 1,
+  "confirmation_token": "preview-test",
+  "approved_model_use": true,
+  "max_cost_usd": 0,
+  "assignments": [
+    {
+      "task_id": "task-1",
+      "provider_id": "codex",
+      "model": "chosen",
+      "sandbox": "read-only",
+      "worktree_path": "fixture"
+    }
+  ]
+}

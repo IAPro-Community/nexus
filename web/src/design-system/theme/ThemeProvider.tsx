@@ -1,101 +1,93 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   defaultThemePreferences,
-  MANAGED_THEME_COLOR_VARS,
-  normalizeThemePreferences,
-  resolveScheme,
-  resolveThemeStyleVariables,
   themeStorageKey,
   type ThemeAccent,
   type ThemeDensity,
+  type ThemeVisualFinish,
+  type ThemeFontFamily,
+  type ThemeIconStyle,
   type ThemePreferences,
   type ThemePresetKey,
   type ThemeScheme,
   THEME_PRESETS,
 } from './theme';
+import { readStoredThemePreferences, useDocumentTheme } from './useDocumentTheme';
 
 interface ThemeContextValue extends ThemePreferences {
   resolvedScheme: 'dark' | 'light' | 'high-contrast';
   setScheme: (scheme: ThemeScheme) => void;
   setAccent: (accent: ThemeAccent) => void;
   setDensity: (density: ThemeDensity) => void;
+  setVisualFinish: (finish: ThemeVisualFinish) => void;
   setReducedMotion: (value: boolean) => void;
   setPreset: (preset: ThemePresetKey) => void;
   setFontScale: (scale: number) => void;
+  setFontFamily: (fontFamily: ThemeFontFamily) => void;
+  setIconStyle: (iconStyle: ThemeIconStyle) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-function loadPreferences(): ThemePreferences {
-  if (typeof window === 'undefined') return defaultThemePreferences;
-  try {
-    const raw = JSON.parse(window.localStorage.getItem(themeStorageKey) || 'null') || {};
-    if (typeof raw.fontScale !== 'number') {
-      const legacy = parseFloat(window.localStorage.getItem('iapro:nexus:font-scale') || '');
-      if (Number.isFinite(legacy) && legacy >= 0.7 && legacy <= 2.0) {
-        raw.fontScale = legacy;
-      }
-    }
-    return normalizeThemePreferences(raw);
-  } catch {
-    return defaultThemePreferences;
-  }
+interface ThemeProviderProps {
+  children: React.ReactNode;
+  onPreferencesChange?: (preferences: ThemePreferences) => void;
+  loadFallback?: () => Promise<ThemePreferences | null>;
 }
 
-export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [preferences, setPreferences] = useState<ThemePreferences>(loadPreferences);
-  const [systemDark, setSystemDark] = useState(
-    () =>
-      typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches,
-  );
-
-  useEffect(() => {
-    const media = window.matchMedia?.('(prefers-color-scheme: dark)');
-    if (!media) return;
-    const update = () => setSystemDark(media.matches);
-    media.addEventListener?.('change', update);
-    return () => media.removeEventListener?.('change', update);
+export const ThemeProvider: React.FC<ThemeProviderProps> = ({
+  children,
+  onPreferencesChange,
+  loadFallback,
+}) => {
+  const [selection, setSelection] = useState(readStoredThemePreferences);
+  const preferences = selection ?? defaultThemePreferences;
+  const resolvedScheme = useDocumentTheme(preferences);
+  const setPreferences = useCallback((update: (current: ThemePreferences) => ThemePreferences) => {
+    setSelection((current) => update(current ?? defaultThemePreferences));
   }, []);
 
-  const resolvedScheme = resolveScheme(preferences.scheme, systemDark);
+  useEffect(() => {
+    if (selection || !loadFallback) return;
+    // A missing or unreadable WebView store must not reset the shared theme.
+    let active = true;
+    void loadFallback().then((restored) => {
+      if (active && restored) setSelection((current) => current ?? restored);
+    });
+    return () => {
+      active = false;
+    };
+  }, [selection, loadFallback]);
 
   useEffect(() => {
-    window.localStorage.setItem(themeStorageKey, JSON.stringify(preferences));
-    const root = document.documentElement;
-    root.dataset.theme = resolvedScheme;
-    root.dataset.accent = preferences.accent;
-    root.dataset.density = preferences.density;
-    root.dataset.reducedMotion = preferences.reducedMotion ? 'true' : 'false';
-    const scale = preferences.fontScale || 1.0;
-    root.dataset.fontScale = String(scale);
-    root.style.setProperty('--nx-font-scale', String(scale));
-    root.style.colorScheme = resolvedScheme === 'light' ? 'light' : 'dark';
-
-    // Limpa todas as variáveis CSS gerenciadas para evitar vazamento entre presets e customizações
-    for (const v of MANAGED_THEME_COLOR_VARS) {
-      root.style.removeProperty(v);
+    if (!selection) return;
+    try {
+      window.localStorage.setItem(themeStorageKey, JSON.stringify(selection));
+    } catch {
+      // A restricted WebView may not provide persistent browser storage.
     }
-
-    if (preferences.preset && THEME_PRESETS[preferences.preset]) {
-      root.dataset.preset = preferences.preset;
-      const dynamicVars = resolveThemeStyleVariables(preferences, resolvedScheme);
-      for (const [varName, varVal] of Object.entries(dynamicVars)) {
-        root.style.setProperty(varName, varVal);
-      }
-    } else {
-      delete root.dataset.preset;
-    }
-  }, [preferences, resolvedScheme]);
+    onPreferencesChange?.(selection);
+  }, [selection, onPreferencesChange]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({
       ...preferences,
       resolvedScheme,
       setScheme: (scheme) =>
-        setPreferences((current) => ({ ...current, scheme, isCustomized: true })),
+        setPreferences((current) => ({
+          ...current,
+          scheme,
+          isCustomized: true,
+        })),
       setAccent: (accent) =>
-        setPreferences((current) => ({ ...current, accent, isCustomized: true })),
+        setPreferences((current) => ({
+          ...current,
+          accent,
+          isCustomized: true,
+        })),
       setDensity: (density) => setPreferences((current) => ({ ...current, density })),
+      setVisualFinish: (visualFinish) =>
+        setPreferences((current) => ({ ...current, visualFinish })),
       setReducedMotion: (reducedMotion) =>
         setPreferences((current) => ({ ...current, reducedMotion })),
       setPreset: (preset) =>
@@ -108,15 +100,19 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             isCustomized: false, // Ao trocar de preset, restaura fidelidade total ao preset
           };
         }),
+      setFontFamily: (fontFamily) => setPreferences((current) => ({ ...current, fontFamily })),
+      setIconStyle: (iconStyle) => setPreferences((current) => ({ ...current, iconStyle })),
       setFontScale: (scale) => {
         const clamped = Math.min(Math.max(scale, 0.7), 2.0);
         setPreferences((current) => ({ ...current, fontScale: clamped }));
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('iapro:nexus:font-scale', String(clamped));
+        try {
+          window.localStorage.setItem('iapro:nexus:font-scale', String(clamped));
+        } catch {
+          // The legacy key is optional, including in restricted WebViews.
         }
       },
     }),
-    [preferences, resolvedScheme],
+    [preferences, resolvedScheme, setPreferences],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

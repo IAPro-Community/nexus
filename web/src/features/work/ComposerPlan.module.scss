@@ -1,0 +1,28 @@
+.plan {
+  color: var(--nx-text);
+  font-size: var(--nx-font-size-md);
+  overflow-wrap: anywhere;
+
+  > * {
+    margin: 0;
+    padding: var(--nx-space-4);
+    border-bottom: 1px solid var(--nx-border);
+  }
+
+  h3 {
+    margin: 0 0 var(--nx-space-2);
+    font-size: var(--nx-font-size-sm);
+  }
+
+  p {
+    margin: 0;
+    white-space: pre-wrap;
+  }
+
+  ul {
+    display: grid;
+    gap: var(--nx-space-1);
+    margin: 0;
+    padding-left: var(--nx-space-5);
+  }
+}

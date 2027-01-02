@@ -1,0 +1,361 @@
+.root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--nx-space-5);
+  min-width: 0;
+}
+
+.card > header,
+.card > header > div,
+.bars li > div {
+  display: grid;
+  gap: var(--nx-space-1);
+}
+
+.notice,
+.prompt {
+  margin: 0;
+  padding: var(--nx-space-3) var(--nx-space-4);
+  border: 1px solid var(--nx-warning);
+  border-radius: var(--nx-radius);
+  background: var(--nx-warning-soft);
+  color: var(--nx-text);
+}
+
+.prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-3);
+  border-color: var(--nx-border);
+  background: var(--nx-bg-elevated);
+
+  p {
+    margin: 0;
+  }
+}
+
+.sections {
+  display: flex;
+}
+
+.indicators {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--nx-space-3);
+
+  button {
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    padding: var(--nx-space-3) var(--nx-space-4);
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius);
+    background: var(--nx-bg-elevated);
+    color: var(--nx-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--nx-border-strong);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+      outline-offset: 2px;
+    }
+
+    &[data-tone='attention'] {
+      border-color: var(--nx-warning);
+    }
+  }
+
+  strong {
+    font-size: 1.5rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+
+  span {
+    color: var(--nx-muted);
+  }
+}
+
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  align-items: start;
+  gap: var(--nx-space-5);
+}
+
+.side {
+  display: grid;
+  gap: var(--nx-space-5);
+  min-width: 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nx-space-5);
+}
+
+.pace {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  button {
+    display: grid;
+    grid-template-columns: minmax(48px, 150px) minmax(80px, 1fr) 5ch minmax(0, 190px);
+    align-items: center;
+    gap: var(--nx-space-1) var(--nx-space-4);
+    width: 100%;
+    padding: 9px 0;
+    border: 0;
+    border-radius: var(--nx-radius-sm);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--nx-surface-2);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+      outline-offset: 2px;
+    }
+  }
+
+  strong {
+    overflow-wrap: anywhere;
+  }
+
+  b {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  small {
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-sm);
+  }
+}
+
+:global([data-density='compact']) .pace button {
+  padding-block: var(--nx-space-1);
+}
+
+.unassigned p {
+  margin: 0 0 var(--nx-space-3);
+}
+
+.attention {
+  display: grid;
+  justify-items: start;
+  gap: var(--nx-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  p {
+    margin: var(--nx-space-1) 0 var(--nx-space-3);
+  }
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--nx-space-3);
+  min-width: 0;
+  padding: var(--nx-space-4);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-bg-elevated);
+
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+
+  h2 {
+    font-size: var(--nx-font-size-md);
+  }
+
+  h3 {
+    margin-top: var(--nx-space-2);
+    font-size: var(--nx-font-size-sm);
+  }
+
+  header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+
+    p {
+      color: var(--nx-muted);
+      font-size: var(--nx-font-size-sm);
+    }
+
+    > span {
+      color: var(--nx-muted);
+      font-size: var(--nx-font-size-2xs);
+    }
+  }
+
+  > small {
+    color: var(--nx-muted);
+  }
+}
+
+.bars,
+.renewals {
+  display: grid;
+  gap: var(--nx-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bars li > div {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+
+  strong,
+  small {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  small {
+    grid-column: 1;
+    color: var(--nx-muted);
+  }
+
+  span {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.bars progress {
+  width: 100%;
+  height: var(--nx-space-2);
+  accent-color: var(--nx-accent);
+
+  &[data-risk='true'] {
+    accent-color: var(--nx-danger);
+  }
+}
+
+.renewals li {
+  display: grid;
+  align-items: center;
+  gap: var(--nx-space-2);
+  padding-bottom: var(--nx-space-2);
+  border-bottom: 1px solid var(--nx-border);
+
+  div {
+    display: grid;
+    min-width: 0;
+    gap: var(--nx-space-1);
+  }
+
+  small {
+    color: var(--nx-muted);
+  }
+
+  > span:last-child {
+    color: var(--nx-text-soft);
+    font-size: var(--nx-font-size-sm);
+    text-align: right;
+  }
+}
+
+.renewals li {
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+}
+
+.renewalDetails {
+  display: grid;
+  justify-items: end;
+  gap: var(--nx-space-1);
+  text-align: right;
+}
+
+.renewalsHint,
+.renewalsMore {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm);
+}
+
+.costs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: var(--nx-space-2);
+  margin: 0;
+
+  div {
+    padding: var(--nx-space-3);
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius);
+    background: var(--nx-surface-2);
+  }
+
+  dt {
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-2xs);
+  }
+
+  dd {
+    margin: var(--nx-space-1) 0 0;
+    font-size: var(--nx-font-size-lg);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.empty {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm);
+}
+
+.footnote {
+  margin: 0;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm);
+}
+
+@media (width <= 1100px) {
+  .main,
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width <= 720px) {
+  .indicators {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pace button {
+    grid-template-columns: minmax(0, 1fr) 5ch;
+
+    > :nth-child(2) {
+      grid-row: 2;
+      grid-column: 1 / -1;
+    }
+
+    > small {
+      grid-column: 1 / -1;
+    }
+  }
+}

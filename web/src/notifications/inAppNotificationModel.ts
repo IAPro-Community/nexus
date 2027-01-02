@@ -1,4 +1,7 @@
+import { typedAgentTitle } from '../shared/runtimeAgent';
+import i18n from '../i18n';
 import type { EventRecord, RuntimeSession } from '../types';
+import { sanitizeAttentionText } from '../components/attentionText';
 
 export type InAppNotificationAction = {
   type: 'account_handoff' | 'context_continue';
@@ -20,6 +23,11 @@ export type InAppNotification = {
   action?: InAppNotificationAction;
 };
 
+/** Only an agent's question or approval is a warning tied to a runtime. */
+export function isAgentQuestion(notification: InAppNotification): boolean {
+  return Boolean(notification.runtimeId) && notification.tone === 'warning';
+}
+
 export type QuotaNotificationCopy = {
   degradedTitle: string;
   degradedMessage: (reason: string) => string;
@@ -29,6 +37,15 @@ export function notificationFromQuotaEvent(
   event: EventRecord,
   copy?: QuotaNotificationCopy,
 ): InAppNotification | null {
+  if (event.type === 'QUOTA_RESET' && typeof event.data?.title === 'string') {
+    return {
+      id: event.id || String(event.data.tag),
+      projectName: 'Nexus',
+      title: event.data.title,
+      message: event.summary || '',
+      tone: event.data.kind === 'used' ? 'success' : 'warning',
+    };
+  }
   if (event.type === 'QUOTA_MONITOR_DEGRADED') {
     const reason =
       (event.data?.reason as string) || event.summary || 'Leitura de quota indisponível.';
@@ -117,22 +134,25 @@ export function notificationFromRuntime(runtime: RuntimeSession): InAppNotificat
   }
 
   const message =
-    runtime.attention_context ||
+    sanitizeAttentionText(runtime.attention_context, '') ||
     runtime.last_task_summary ||
+    typedAgentTitle(runtime) ||
     runtime.dynamic_title ||
-    (reason === 'TASK_COMPLETED'
-      ? 'A tarefa foi concluída.'
-      : reason === 'ERROR'
-        ? 'O terminal reportou um erro.'
-        : 'O agente espera sua resposta.');
+    i18n.t(
+      reason === 'TASK_COMPLETED'
+        ? 'notifications.notice.completedBody'
+        : reason === 'ERROR'
+          ? 'notifications.notice.errorBody'
+          : 'notifications.notice.waitingBody',
+    );
 
-  const projectName = runtime.project_name || 'Projeto';
+  const projectName = runtime.project_name || i18n.t('notifications.notice.project');
   if (reason === 'TASK_COMPLETED') {
     return {
       id: `${runtime.runtime_id}:${reason}:${message}`,
       runtimeId: runtime.runtime_id,
       projectName,
-      title: 'Tarefa concluída',
+      title: i18n.t('notifications.notice.completedTitle'),
       message,
       tone: 'success',
     };
@@ -142,7 +162,7 @@ export function notificationFromRuntime(runtime: RuntimeSession): InAppNotificat
       id: `${runtime.runtime_id}:${reason}:${message}`,
       runtimeId: runtime.runtime_id,
       projectName,
-      title: 'Erro no terminal',
+      title: i18n.t('notifications.notice.errorTitle'),
       message,
       tone: 'danger',
     };
@@ -151,7 +171,11 @@ export function notificationFromRuntime(runtime: RuntimeSession): InAppNotificat
     id: `${runtime.runtime_id}:${reason}:${message}`,
     runtimeId: runtime.runtime_id,
     projectName,
-    title: reason === 'APPROVAL' ? 'Aprovação necessária' : 'Confirmação pendente',
+    title: i18n.t(
+      reason === 'APPROVAL'
+        ? 'notifications.notice.approvalTitle'
+        : 'notifications.notice.questionTitle',
+    ),
     message,
     tone: 'warning',
   };

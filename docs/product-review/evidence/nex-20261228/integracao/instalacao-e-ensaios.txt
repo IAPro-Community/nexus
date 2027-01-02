@@ -1,0 +1,26 @@
+159f1317 | GOOS=windows GOARCH=amd64 | Wine 10 | internal/desktop/webview_profile
+--- PASS: TestWebviewUserDataPathIsIsolatedBySurface (0.00s)
+--- PASS: TestWebviewUserDataPathRejectsMissingRootAndUnknownSurface (0.01s)
+--- PASS: TestWindowsWebviewUserDataPathUsesLocalAppData (0.00s)
+PASS
+beb188e5 | Linux x86_64 | scripts/test_linux_bundle.py | disposable signing key
+.......
+----------------------------------------------------------------------
+Ran 7 tests in 6.065s
+
+OK
+beb188e5 | scripts/test_hud_native_evidence.py
+........
+----------------------------------------------------------------------
+Ran 8 tests in 1.328s
+
+OK
+0397a589 | node --test web/scripts/nex-soak*.node-test.mjs
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 362.482952

@@ -28,24 +28,18 @@ export type ComposerBootstrapEvent =
   | ComposerBootstrapComplete
   | ComposerBootstrapError;
 
-const STEP_LABELS: Record<string, string> = {
-  brief: 'Building brief',
-  git_context: 'Reading repository context',
-  memories: 'Applying memories',
-  project_intel: 'Loading project intelligence',
-  context_discovery: 'Selecting bounded context',
-  extract_brief: 'Extracting prompt structure',
-  unknowns: 'Identifying gaps',
-  persist: 'Saving session',
-};
-
 /**
  * Streams POST /composer-sessions with Accept: application/x-ndjson.
  * Falls back callers should use JSON create if this throws before first byte.
  */
 export async function createComposerSessionWithProgress(
   projectId: string,
-  body: { goal: string; input_mode: string; source_prompt?: string },
+  body: {
+    goal: string;
+    input_mode: string;
+    interview_mode?: 'QUICK' | 'STANDARD' | 'DEEP' | string;
+    source_prompt?: string;
+  },
   options: {
     signal?: AbortSignal;
     onEvent: (event: ComposerBootstrapEvent) => void;
@@ -112,6 +106,7 @@ export async function createComposerSessionWithProgress(
 export function bootstrapStepsToActivity(
   steps: Map<string, NexusActivityItem['status']>,
   title: string,
+  t: (key: string) => string,
 ): NexusActivityPayload {
   const order = [
     'brief',
@@ -125,7 +120,7 @@ export function bootstrapStepsToActivity(
   ];
   const items: NexusActivityItem[] = order.map((id) => ({
     id,
-    label: STEP_LABELS[id] || id,
+    label: t(`work.composer.startStep.${id}`),
     status: steps.get(id) || 'pending',
   }));
   const current =

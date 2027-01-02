@@ -8,8 +8,9 @@ import {
   projectSurface,
   type ProjectSurfaceKind,
 } from './surfaces';
+import { RETIRED_SURFACES } from './retiredSurfaces';
 
-export type GlobalSurfaceKind = 'projects' | 'settings' | 'updates' | 'welcome';
+export type GlobalSurfaceKind = 'agents' | 'projects' | 'settings' | 'updates' | 'welcome';
 
 export type ParsedRoute =
   | { kind: 'root' }
@@ -34,16 +35,16 @@ export const validProjectSurfaces = new Set<ProjectSurfaceKind>([
   'missions',
   'terminals',
   'agents',
+  'outputs',
   'maestro',
   'sessions',
+  'chat',
   'settings',
   'resources',
-  'legacy-runtimes',
-  'legacy-providers',
-  'legacy-events',
 ]);
 
 export const validGlobalSurfaces = new Set<GlobalSurfaceKind>([
+  'agents',
   'projects',
   'settings',
   'updates',
@@ -74,7 +75,7 @@ export function parseRouteLocation(pathname: string, _search = ''): ParsedRoute 
 
   const parts = normalized.split('/').filter(Boolean);
 
-  // Global routes: /projects, /settings, /updates, /welcome
+  // Global routes: /agents (phone home), /projects, /settings, /updates, /welcome
   if (parts.length === 1 && validGlobalSurfaces.has(parts[0] as GlobalSurfaceKind)) {
     return { kind: 'global', surface: parts[0] as GlobalSurfaceKind };
   }
@@ -93,7 +94,8 @@ export function parseRouteLocation(pathname: string, _search = ''): ParsedRoute 
       };
     }
 
-    const surfaceParam = parts[2] ? decodeSegment(parts[2]) || 'overview' : 'overview';
+    const asked = parts[2] ? decodeSegment(parts[2]) || 'overview' : 'overview';
+    const surfaceParam = RETIRED_SURFACES[asked] ?? asked;
     const surface = validProjectSurfaces.has(surfaceParam as ProjectSurfaceKind)
       ? (surfaceParam as ProjectSurfaceKind)
       : 'overview';
@@ -163,4 +165,11 @@ export function routeToWorkspaceSurface(
   }
 
   return projectSurface(projectId, surface);
+}
+
+/** The place the side menu marks as current; phone home and root have none. */
+export function railSurfaceForRoute(route: ParsedRoute): string | undefined {
+  if (route.kind === 'project' || route.kind === 'popout') return route.surface;
+  if (route.kind !== 'global') return undefined;
+  return globalSurfaceToProjectSurface(route.surface) ?? route.surface;
 }

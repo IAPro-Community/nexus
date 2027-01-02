@@ -13,7 +13,7 @@ export const AgentConfigurationSurface: React.FC<{ agent?: Agent; onApplied?: ()
 
   const providers = useMemo(
     () =>
-      ['', 'codex', 'claude', 'gemini', 'opencode', 'agy', 'cursor'].map((value) => ({
+      ['', 'codex', 'claude', 'opencode', 'agy', 'cursor'].map((value) => ({
         value,
         label: value || t('agentConfig.automatic', 'Automatic'),
       })),
@@ -105,12 +105,7 @@ export const AgentConfigurationSurface: React.FC<{ agent?: Agent; onApplied?: ()
         <div>
           <span className="nx-eyebrow">{t('agentConfig.eyebrow', 'Agent configuration')}</span>
           <h1>{agent.name}</h1>
-          <p>
-            {t(
-              'agentConfig.desc',
-              'Configuration is versioned. Safe Apply previews continuity impact before the runtime changes.',
-            )}
-          </p>
+          <p>{t('agentConfig.desc')}</p>
         </div>
         <Badge>
           {agent.continuity_status || t('agentConfig.continuityUnknown', 'continuity unknown')}
@@ -230,7 +225,7 @@ export const AgentConfigurationSurface: React.FC<{ agent?: Agent; onApplied?: ()
             {impact.requires_new_session
               ? t('agentConfig.newSessionRequired', 'New provider session required')
               : impact.requires_restart
-                ? t('agentConfig.restartRequired', 'Runtime restart required')
+                ? t('agentConfig.restartRequired')
                 : t('agentConfig.canApplyLive', 'Can be applied live')}
           </strong>
           <p>

@@ -1,0 +1,188 @@
+.gridFullWidth {
+  grid-column: 1 / -1;
+}
+
+.mutedTextSmall {
+  font-size: var(--nx-font-size-xs);
+}
+
+.tunnelControls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-3);
+  margin-top: var(--nx-space-3);
+}
+
+.tunnelStatus {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+}
+
+.tunnelStatusIcon {
+  color: var(--nx-success);
+}
+
+.tunnelStatusActive {
+  font-weight: 600;
+  color: var(--nx-success);
+}
+
+.tunnelUrl {
+  background: var(--nx-bg-elevated);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-sm);
+  padding: var(--nx-space-2) var(--nx-space-3);
+  font-family: var(--nx-font-mono);
+  font-size: var(--nx-font-size-xs);
+  color: var(--nx-text);
+  word-break: break-all;
+}
+
+.tunnelOriginHint {
+  margin: 0;
+  color: var(--nx-text-muted);
+  font-size: var(--nx-font-size-xs);
+  line-height: var(--nx-line-height-caption);
+}
+
+.tunnelOriginHint strong {
+  color: var(--nx-text);
+  font-weight: 600;
+}
+
+.tunnelActions {
+  display: flex;
+  gap: var(--nx-space-3);
+  flex-wrap: wrap;
+}
+
+.qrContainer {
+  display: flex;
+  gap: var(--nx-space-6);
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.qrCode {
+  background: var(--nx-surface);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-md);
+  padding: var(--nx-space-4);
+  flex-shrink: 0;
+}
+
+.qrInfo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-2);
+  min-width: 200px;
+}
+
+.qrLabel {
+  font-weight: 600;
+  font-size: var(--nx-font-size-xs);
+}
+
+.qrUrl {
+  background: var(--nx-bg-elevated);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-sm);
+  padding: var(--nx-space-2) var(--nx-space-3);
+  font-family: var(--nx-font-mono);
+  font-size: var(--nx-font-size-xs);
+  word-break: break-all;
+}
+
+.accessCodeBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-2);
+  margin-top: var(--nx-space-1);
+}
+
+.accessCodeRow {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-3);
+  flex-wrap: wrap;
+}
+
+.accessCodeValue {
+  background: var(--nx-bg-elevated);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-sm);
+  padding: var(--nx-space-2) var(--nx-space-4);
+  font-family: var(--nx-font-mono);
+  font-size: 1.286rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: var(--nx-text);
+}
+
+.tunnelInfoList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-2);
+  font-size: var(--nx-font-size-sm);
+  max-width: 560px;
+  line-height: 1.5;
+
+  code {
+    background: var(--nx-bg-elevated);
+    padding: 0 var(--nx-space-1);
+    border-radius: var(--nx-radius-xs);
+    font-size: var(--nx-font-size-xs);
+  }
+}
+
+/* Remote access on a phone (target 390px, covers narrow handsets): controls
+   stack vertically so every pairing action stays reachable with one thumb. */
+@media (max-width: 420px) {
+  .tunnelActions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--nx-space-2);
+
+    button {
+      justify-content: center;
+      width: 100%;
+    }
+  }
+
+  .tunnelControls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .accessCodeRow {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--nx-space-2);
+  }
+
+  .accessCodeValue {
+    font-size: 1.1rem;
+    letter-spacing: 0.14em;
+    padding: var(--nx-space-2) var(--nx-space-3);
+    text-align: center;
+  }
+
+  .tunnelInfoList {
+    max-width: 100%;
+  }
+
+  .qrContainer {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--nx-space-4);
+  }
+
+  .qrInfo {
+    min-width: 0;
+  }
+
+  .qrCode {
+    align-self: center;
+  }
+}

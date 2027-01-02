@@ -1,0 +1,114 @@
+.layout {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr);
+  gap: var(--nx-space-3);
+  min-block-size: 0;
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-1);
+  margin: 0;
+  max-block-size: 60vh;
+  padding: var(--nx-space-1);
+  overflow-y: auto;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-bg-elevated);
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: var(--nx-space-1);
+  }
+}
+
+.file {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  padding: var(--nx-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--nx-radius-sm);
+  background: transparent;
+  color: var(--nx-text);
+  font: inherit;
+  font-size: var(--nx-font-size-sm);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--nx-surface-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-focus);
+  }
+
+  &[aria-current='true'] {
+    border-color: var(--nx-accent);
+    background: var(--nx-accent-soft);
+  }
+}
+
+.path {
+  overflow-wrap: anywhere;
+  font-family: var(--nx-font-mono, monospace);
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-1);
+  color: var(--nx-text-muted);
+  font-family: var(--nx-font-mono, monospace);
+}
+
+.patch {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--nx-space-2);
+  min-inline-size: 0;
+}
+
+.code {
+  inline-size: 100%;
+  min-block-size: 10rem;
+  overflow: auto;
+  flex: 1 1 auto;
+  padding: var(--nx-space-2);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-bg-elevated);
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-focus);
+  }
+
+  pre {
+    margin: 0;
+    font-family: var(--nx-font-mono, monospace);
+    font-size: var(--nx-font-size-sm);
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+@container (max-width: 640px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+
+  .files {
+    max-block-size: 11rem;
+  }
+}

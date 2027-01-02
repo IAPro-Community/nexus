@@ -1,0 +1,58 @@
+@use '../styles/mixins';
+
+.bar {
+  position: absolute;
+  top: 8px;
+  right: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-space-1);
+  max-width: calc(100% - 28px);
+  padding: 4px 6px;
+  border-radius: var(--nx-radius-md);
+  border: 1px solid var(--nx-border-strong);
+  background: color-mix(in srgb, var(--nx-surface-2) 94%, transparent);
+  backdrop-filter: blur(8px);
+  z-index: 6;
+  box-shadow: var(--nx-shadow-md);
+}
+
+.input {
+  width: 200px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 3px 8px;
+  border-radius: var(--nx-radius-md);
+  border: 1px solid var(--nx-border);
+  background: var(--nx-terminal-bg);
+  color: var(--nx-terminal-text);
+  font-size: var(--nx-font-size-2xs);
+  @include mixins.focus-visible-ring;
+}
+
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  border: 1px solid transparent;
+  border-radius: var(--nx-radius-md);
+  background: transparent;
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-2xs);
+  cursor: pointer;
+  @include mixins.focus-visible-ring;
+
+  &:hover {
+    background: var(--nx-surface-3);
+    color: var(--nx-text);
+  }
+
+  &[aria-pressed='true'] {
+    background: var(--nx-accent-soft);
+    border-color: var(--nx-accent);
+    color: var(--nx-accent);
+  }
+}

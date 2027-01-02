@@ -1,0 +1,209 @@
+@use '../../../styles/mixins';
+
+.body {
+  // Reasons and conversations start where the names do.
+  --tool-import-box: 16px;
+  --tool-import-indent: calc(var(--tool-import-box) + var(--nx-space-2));
+
+  display: grid;
+  gap: var(--nx-space-3);
+  min-width: 0;
+
+  @include mixins.nx-coarse-pointer {
+    --tool-import-box: 20px;
+  }
+}
+
+.hint,
+.reason {
+  margin: 0;
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-sm);
+}
+
+.folders,
+.conversations,
+.results {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folders {
+  gap: var(--nx-space-2);
+}
+
+.folder {
+  min-width: 0;
+  padding: var(--nx-space-2) var(--nx-space-3);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-md);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nx-space-2);
+  min-width: 0;
+  padding-block: var(--nx-space-1);
+
+  input {
+    flex: none;
+    width: var(--tool-import-box);
+    height: var(--tool-import-box);
+    margin: 0.15em 0 0;
+    accent-color: var(--nx-accent);
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+      outline-offset: 2px;
+    }
+  }
+
+  @include mixins.nx-coarse-pointer {
+    min-height: 44px;
+    padding-block: var(--nx-space-2);
+  }
+}
+
+label.row {
+  cursor: pointer;
+
+  &:has(input:disabled) {
+    cursor: default;
+    color: var(--nx-text-soft);
+  }
+}
+
+.name {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-space-1) var(--nx-space-2);
+  min-width: 0;
+
+  strong {
+    overflow-wrap: anywhere;
+  }
+
+  code {
+    flex: 1 1 100%;
+    color: var(--nx-text-soft);
+    font-family: var(--nx-font-mono);
+    font-size: var(--nx-font-size-sm);
+    overflow-wrap: anywhere;
+  }
+}
+
+.conversations,
+.more,
+.folder > .reason {
+  margin-inline-start: var(--tool-import-indent);
+}
+
+.folder > .reason {
+  padding-block-end: var(--nx-space-1);
+}
+
+.conversation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--nx-space-3);
+  min-width: 0;
+  padding-block: var(--nx-space-1);
+  border-block-start: 1px solid var(--nx-border);
+
+  .reason {
+    grid-column: 1 / -1;
+    padding-inline-start: var(--tool-import-indent);
+  }
+
+  @include mixins.nx-phone {
+    grid-template-columns: minmax(0, 1fr);
+
+    .account {
+      width: calc(100% - var(--tool-import-indent));
+      margin-inline-start: var(--tool-import-indent);
+    }
+  }
+}
+
+.talk {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  small {
+    color: var(--nx-text-soft);
+    font-size: var(--nx-font-size-sm);
+  }
+}
+
+.account {
+  max-width: 240px;
+}
+
+.resultTitle {
+  margin: 0;
+  font-size: var(--nx-font-size-md);
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-focus);
+    outline-offset: 2px;
+  }
+}
+
+.result {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nx-space-2);
+  padding-block: var(--nx-space-2);
+  border-block-start: 1px solid var(--nx-border);
+
+  svg {
+    flex: none;
+    margin-block-start: 0.2em;
+    color: var(--nx-success);
+  }
+
+  &[data-refused] svg {
+    color: var(--nx-warning);
+  }
+}
+
+.footer {
+  // The list can be long: the way out stays in sight.
+  position: sticky;
+  bottom: calc(-1 * var(--nx-space-4));
+  flex-wrap: wrap;
+  margin: 0 calc(-1 * var(--nx-space-4)) calc(-1 * var(--nx-space-4));
+  padding: var(--nx-space-3) var(--nx-space-4);
+  border-block-start: 1px solid var(--nx-border);
+  background: var(--nx-surface);
+}
+
+.chosen {
+  flex: 1 1 auto;
+  align-self: center;
+  color: var(--nx-text-soft);
+  font-size: var(--nx-font-size-sm);
+
+  @include mixins.nx-phone {
+    flex-basis: 100%;
+  }
+}
+
+.openProjects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-space-2);
+}

@@ -1,0 +1,11 @@
+# Especificação proposta · Admissão verificável
+
+**REV-02** · [ENG-01](../evidence/eng-maestro.md) · [ENG-02](../09-security-audit.md). Somente Flow com delegação habilitada. Sem alteração do Direct, do ledger ou do worker.
+
+1. Preservar POST `/api/v1/projects/{id}/maestro/runs` e o contrato HTTP atual de atribuições em snake_case. Converter taskId, providerId e worktreePath na borda de envio. Manter prévia e protocolo do Maestro em seus formatos próprios. Publicar exemplo serializado comum e conferir no cliente e no Go.
+2. No servidor carregar projeto, associação entre artefato finalizado e plano aprovado, revisão e owner. Manter tarefas tipadas até a fronteira do Bridge. Comparar conjuntos de IDs e cardinalidade, rejeitando duplicados, desconhecidos, faltas e extras, inclusive quando a quantidade é igual. Não inferir compatibilidade de provedor ou disponibilidade.
+3. Antes de permitir o primeiro enfileiramento, reutilizar a autorização versionada disponível ou acrescentar referência de confirmação vinculada pelo servidor ao operador autenticado, revisão, hash do artefato, atribuições e política de orçamento. Orçamento zero, ausente e inválido são distintos. Sem política autorizada, sem envio. Mudança ou cliente antigo sem comprovação exige nova revisão explícita.
+4. Confirmar atomicamente o direito de despachar e reutilizar identidade idempotente aceita pelo executor. Se a versão negociada não puder reconciliar a submissão, manter o caminho bloqueado. ACK informa admissão em fila. Timeout deixa resultado desconhecido e oferece consulta. Nunca retentar pelo runner local.
+5. Testar handler e rota autenticada com Bridge controlado que contabiliza chamadas. Casos válidos com 1, 2 e 8 passos devem admitir exatamente uma vez. Recusa de viewer, CSRF ausente, revisão alterada, troca de projeto, teto inválido e atribuição divergente devem produzir zero chamadas. Repetição, queda depois de enviar e reconexão devem preservar a mesma referência. Mostrar erro recuperável localizado. Não usar execução paga como teste automático.
+
+**Saída segura:** manter as flags desativadas e suspender novos envios caso se perca reconciliação. Preservar recibos já emitidos. Nenhuma alteração de contrato foi aplicada nesta auditoria.

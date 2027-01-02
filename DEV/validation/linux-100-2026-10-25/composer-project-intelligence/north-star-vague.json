@@ -1,0 +1,34 @@
+{
+  "project_id": "prj_06HB0MKV90FTNGG2FX733T9FD0",
+  "composer_session_id": "cmp_06HB0MM96AFAHDVJC3YKC28408",
+  "initial_blocking_questions": 1,
+  "resolved_blocking_questions": 1,
+  "grounded_frontend_test_command": "test=vitest run · observed 2026-12-26T03:08:47.902288986Z",
+  "complete_prompt_blocking_questions": 0,
+  "plan_id": "plan_06HB0MMWC7WNSH9HMCV3A4D434",
+  "revision": 1,
+  "preview_ready": false,
+  "step_count": 5,
+  "blockers": [
+    "Planning: no provider accounts discovered",
+    "Implementation: no provider accounts discovered",
+    "Implementation: no provider accounts discovered",
+    "Review: no provider accounts discovered",
+    "Verification: no provider accounts discovered"
+  ],
+  "context_manifest": {
+    "fingerprint": "9f9b579ea24d2e83e1c01f4e3e1299f828bc6f4b76c90518c7448f306741c5c5",
+    "budget": {
+      "max_estimated_tokens": 8000,
+      "used_estimated_tokens": 153,
+      "kept_items": 10,
+      "referenced_items": 2,
+      "dropped_items": 0
+    },
+    "item_count": 12
+  },
+  "skill_catalog_count": 16,
+  "console_errors": [],
+  "page_errors": [],
+  "request_failures": []
+}

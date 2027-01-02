@@ -6,11 +6,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
+	"github.com/IAPro-Community/nexus/internal/testutil"
 )
 
 // stubOpenCodeBinary decouples auth tests from host state: the presence of
@@ -151,15 +154,12 @@ func TestOpenCode_InspectAuth_ExternalProvider(t *testing.T) {
 	}
 }
 
-func TestOpenCode_Prepare_CopiesHostAuth(t *testing.T) {
+func TestOpenCode_Prepare_DoesNotCopyHostAuth(t *testing.T) {
 	dataDir := t.TempDir()
 	t.Setenv("AI_DATA_DIR", dataDir)
 	t.Setenv("NEXUS_DATA_DIR", dataDir)
 	hostHome := t.TempDir()
 	t.Setenv("HOME", hostHome)
-	// getBaseHome prefers NEXUS/AI_REAL_HOME, then USERPROFILE (always set
-	// on Windows runners), and only then $HOME: pin the override so host
-	// auth resolution stays hermetic on every OS.
 	t.Setenv("NEXUS_REAL_HOME", hostHome)
 
 	hostAuthDir := filepath.Join(hostHome, ".local", "share", "opencode")
@@ -188,12 +188,54 @@ func TestOpenCode_Prepare_CopiesHostAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	profileAuthFile := filepath.Join(home, ".local", "share", "opencode", "auth.json")
-	copiedData, err := os.ReadFile(profileAuthFile)
-	if err != nil {
-		t.Fatalf("expected profile auth.json to be copied: %v", err)
+	if _, err := os.Stat(profileAuthFile); !os.IsNotExist(err) {
+		t.Fatalf("Prepare must NOT copy host auth.json into isolated profile (err=%v)", err)
 	}
-	if string(copiedData) != string(raw) {
-		t.Fatalf("copied auth content mismatch: got %s, want %s", string(copiedData), string(raw))
+}
+
+func TestOpenCode_ImportHostAuthDisabled(t *testing.T) {
+	stubOpenCodeBinary(t)
+	dataDir := t.TempDir()
+	t.Setenv("AI_DATA_DIR", dataDir)
+	t.Setenv("NEXUS_DATA_DIR", dataDir)
+	hostHome := t.TempDir()
+	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", hostHome)
+	authDir := filepath.Join(hostHome, ".local", "share", "opencode")
+	if err := os.MkdirAll(authDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(map[string]any{
+		"anthropic": map[string]string{"type": "api", "key": "anthropic-host-key"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(authDir, "auth.json")
+	if err := os.WriteFile(source, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	profile := model.Profile{Provider: "opencode", Name: "imported"}
+	adapter := New()
+	copied, err := adapter.ImportHostAuth(t.Context(), profile)
+	if err != nil || copied {
+		t.Fatalf("import = %v, %v; want false, nil", copied, err)
+	}
+	if info := adapter.InspectAuth(t.Context(), profile); info.Email != "" || strings.Contains(info.Plan, "anthropic") {
+		t.Fatalf("disabled ImportHostAuth must NOT adopt host auth entry, got %+v", info)
+	}
+	home, err := config.ProfileHome("opencode", profile.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(home, ".local", "share", "opencode", "auth.json")
+	if _, err := os.Stat(destination); !os.IsNotExist(err) {
+		t.Fatalf("destination must NOT receive host auth: err=%v", err)
+	}
+	unchanged, err := os.ReadFile(source)
+	if err != nil || string(unchanged) != string(raw) {
+		t.Fatalf("host OpenCode auth changed: err=%v", err)
 	}
 }
 
@@ -217,5 +259,33 @@ func TestOpenCode_InspectAuth_BinaryMissingFailsClosed(t *testing.T) {
 	}
 	if info.Health != model.HealthUnavailable {
 		t.Errorf("missing binary health = %v, want UNAVAILABLE", info.Health)
+	}
+}
+
+// The same rule holds for `nexus opencode`, outside the web terminals.
+func TestOpenCodeRunKeepsAPrivateServer(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake CLI that records its arguments is a shell script")
+	}
+	data := t.TempDir()
+	t.Setenv("AI_DATA_DIR", data)
+	t.Setenv("NEXUS_DATA_DIR", data)
+	t.Setenv("AI_MANAGER_DATA_DIR", data)
+	t.Setenv("HOME", t.TempDir())
+	binDir := t.TempDir()
+	recorded := filepath.Join(t.TempDir(), "args")
+	testutil.WriteFakeBinary(t, binDir, "opencode",
+		`if [ "$1" = --version ]; then echo 2.4.6; else echo "$@" > '`+recorded+`'; fi`)
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	if _, err := New().Run(context.Background(), model.Profile{Provider: "opencode", Name: "work"}, []string{"-s", "ses_1"}); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	got, err := os.ReadFile(recorded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "--standalone -s ses_1"; strings.TrimSpace(string(got)) != want {
+		t.Fatalf("args = %q, want %q", strings.TrimSpace(string(got)), want)
 	}
 }

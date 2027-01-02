@@ -3,129 +3,131 @@ package main
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/app"
 	"github.com/IAPro-Community/nexus/internal/control/web"
+	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/desktop"
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/linux"
-	"github.com/wailsapp/wails/v2/pkg/options/mac"
-	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/IAPro-Community/nexus/internal/hudlink"
+	"github.com/IAPro-Community/nexus/internal/localization"
+	"github.com/IAPro-Community/nexus/internal/nexus"
+	"github.com/IAPro-Community/nexus/internal/nexus/store"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
+var hudSingleInstanceID = "com.iapro.nexus.hud"
+
 func main() {
-	distFS, err := web.EmbeddedDistFS()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to access embedded web assets: %v\n", err)
-		os.Exit(1)
-	}
-
-	var core *app.Core
-	var backendHandler http.Handler
-	var serverURL string
-	var desktopSess *web.Session
-
-	if state, stateErr := web.ReadListenState(); stateErr == nil {
-		if sess, attachErr := web.AttachLoopbackSession(state); attachErr == nil {
-			if proxy, proxyErr := web.NewLoopbackBackendHandler(state.URL, distFS); proxyErr == nil {
-				serverURL = state.URL
-				desktopSess = sess
-				backendHandler = proxy
-				fmt.Fprintf(os.Stderr, "Nexus HUD attached to existing Web Core at %s\n", serverURL)
-			}
-		}
-	}
-
-	if backendHandler == nil {
-		core, err = app.NewCore(app.CoreConfig{
-			Host: "127.0.0.1", Port: 0, NoOpen: true,
-		})
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to initialize Nexus Core: %v\n", err)
+	// HUD can also be the binary that spawned a detached SessionHost. Handle
+	// the internal worker command before creating the Wails surface.
+	if len(os.Args) > 1 && os.Args[1] == "__control-host" {
+		if err := app.Run(os.Args[1:]); err != nil {
+			fmt.Fprintf(os.Stderr, "nexus HUD control host: %v\n", err)
 			os.Exit(1)
 		}
-		coreCtx, coreCancel := context.WithCancel(context.Background())
-		defer coreCancel()
+		return
+	}
+
+	// A HUD attached to an already-running Web Core does not initialize its own
+	// app.Core, so resolve the saved language in this process before any toast.
+	appConfig, _ := config.LoadConfig()
+	localization.Set(localization.Resolve("", appConfig.Language))
+
+	// Nex is the only native HUD. Turned off, there is nothing to show, so
+	// leave before opening a backend.
+	if !desktop.NexV2DesktopEnabled() {
+		fmt.Fprintln(os.Stderr, "Nexus HUD is turned off (NEX_V2).")
+		return
+	}
+
+	if runtime.GOOS == "linux" {
+		desktop.PreferXWayland(desktop.XServerReachable)
+	}
+
+	// Linked mode: started as a companion of a Nexus workspace surface. The
+	// HUD follows its core out (see watchLinkedCore) and stays distinguishable
+	// from a standalone or login-autostart launch.
+	linked := hudlink.Linked(os.Args[1:], os.Getenv)
+
+	backend, err := desktop.OpenSharedBackend("Nexus HUD")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to initialize shared Nexus backend: %v\n", err)
+		os.Exit(1)
+	}
+	preferencesStore, preferencesErr := nexus.OpenStore()
+	if preferencesErr != nil {
+		fmt.Fprintf(os.Stderr, "Failed to load Nexus HUD notification preferences: %v\n", preferencesErr)
+	} else {
+		defer preferencesStore.Close()
+		if err := nexus.ApplyNativeNotificationPreferencesFromStore(preferencesStore); err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to apply Nexus HUD notification preferences: %v\n", err)
+		}
+	}
+	notificationCtx, stopNotifications := context.WithCancel(context.Background())
+	preferencesSyncDone := make(chan struct{})
+	if preferencesStore == nil {
+		close(preferencesSyncDone)
+	} else {
 		go func() {
-			if err := core.Start(coreCtx); err != nil {
-				fmt.Fprintf(os.Stderr, "Nexus HUD embedded Core exited: %v\n", err)
-			}
+			defer close(preferencesSyncDone)
+			watchHUDNotificationPreferences(notificationCtx, preferencesStore)
 		}()
-		select {
-		case <-core.Ready():
-		case <-time.After(10 * time.Second):
-			fmt.Fprintln(os.Stderr, "Timeout waiting for Nexus Core to be ready")
-			os.Exit(1)
-		}
-		serverURL = core.URL()
-		backendHandler = core.Handler()
-		desktopSess, err = core.CreateDesktopSession()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to provision HUD desktop session: %v\n", err)
-			os.Exit(1)
-		}
-		fmt.Fprintf(os.Stderr, "Nexus HUD started an embedded Core at %s\n", serverURL)
 	}
+	defer func() {
+		stopNotifications()
+		<-preferencesSyncDone
+	}()
 
-	stateManager := desktop.NewHUDWindowStateManager("")
-	windowState := stateManager.Load()
-	desktopApp := desktop.NewApp(nil, desktop.NewWindowStateManager(""), desktop.BootstrapInfo{
-		ServerURL: serverURL, SessionToken: desktopSess.ID, CSRFToken: desktopSess.CSRFToken,
+	desktopApp := desktop.NewAppForWindow(nil, desktop.NewWindowStateManager(""), desktop.HUDWindowName, desktop.BootstrapInfo{
+		ServerURL:    backend.ServerURL,
+		SessionToken: backend.Session.ID,
+		CSRFToken:    backend.Session.CSRFToken,
 	})
-	hudController := desktop.NewHUDController(stateManager)
+	runNexV2HUD(backend, desktopApp, linked)
+}
 
-	err = wails.Run(&options.App{
-		Title:              "Nexus HUD",
-		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: "com.iapro.nexus.hud"},
-		Width:              windowState.Width,
-		Height:             windowState.Height,
-		MinWidth:           280,
-		MinHeight:          48,
-		MaxWidth:           1200,
-		MaxHeight:          900,
-		Frameless:          true,
-		AlwaysOnTop:        windowState.AlwaysOnTop,
-		DisableResize:      false,
-		BackgroundColour:   &options.RGBA{R: 15, G: 17, B: 23, A: 0},
-		AssetServer:        &assetserver.Options{Assets: distFS, Handler: backendHandler},
-		OnStartup: func(ctx context.Context) {
-			desktopApp.Startup(ctx)
-			hudController.Startup(ctx)
-		},
-		OnDomReady: func(ctx context.Context) {
-			hudController.RestoreHUDWindow()
-		},
-		OnShutdown: func(ctx context.Context) {
-			_ = hudController.CaptureHUDWindowState()
-			desktopApp.Shutdown(ctx)
-			if core != nil {
-				shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-				defer cancel()
-				_ = core.Stop(shutdownCtx)
+func watchHUDNotificationPreferences(ctx context.Context, preferencesStore *store.Store) {
+	ticker := time.NewTicker(3 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			preferences, err := preferencesStore.GetCapacityPreferences()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Failed to refresh Nexus HUD notification preferences: %v\n", err)
+				continue
 			}
-		},
-		Bind: []any{desktopApp, hudController},
-		Windows: &windows.Options{
-			WebviewIsTransparent: true,
-			WindowIsTranslucent:  true,
-			DisableWindowIcon:    true,
-		},
-		Mac: &mac.Options{
-			TitleBar:             mac.TitleBarHiddenInset(),
-			WebviewIsTransparent: true,
-			WindowIsTranslucent:  true,
-		},
-		Linux: &linux.Options{
-			ProgramName: "nexus-hud",
-		},
-	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Nexus HUD Wails error: %v\n", err)
-		os.Exit(1)
+			nexus.ApplyNativeNotificationPreferences(preferences)
+		}
+	}
+}
+
+// watchLinkedCore keeps the HUD bound to the Nexus core that launched it: the
+// listen file for that exact core URL must stay live, so when the companion
+// core stops (or dies hard) the HUD follows even if another local core exists.
+func watchLinkedCore(app *application.App, coreURL string) {
+	const (
+		startGrace    = 20 * time.Second
+		probeInterval = 3 * time.Second
+		maxFailures   = 4
+	)
+	time.Sleep(startGrace)
+	failures := 0
+	for {
+		time.Sleep(probeInterval)
+		if _, err := web.ListenStateForURL(coreURL); err != nil {
+			failures++
+			if failures >= maxFailures {
+				app.Quit()
+				return
+			}
+			continue
+		}
+		failures = 0
 	}
 }

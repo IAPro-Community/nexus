@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -25,9 +26,26 @@ func newNexusPackageExecutor(n *Nexus) runner.PackageExecutor {
 	return &nexusPackageExecutor{n: n}
 }
 
+func requireLocalNexusExecutorOwner(run *runner.MissionRun) error {
+	if run == nil {
+		return fmt.Errorf("mission run is required")
+	}
+	owner, err := runner.CanonicalExecutionOwner(run.ExecutionOwner)
+	if err != nil {
+		return fmt.Errorf("%w: run %s", err, run.ID)
+	}
+	if owner != runner.ExecutionOwnerNexus {
+		return fmt.Errorf("%w: run %s is owned by %s", runner.ErrExecutionOwnerNotLocal, run.ID, owner)
+	}
+	return nil
+}
+
 func (e *nexusPackageExecutor) Allocate(ctx context.Context, run *runner.MissionRun, pkg *runner.PackageRun) (runner.AllocationResult, error) {
 	if e.n == nil {
 		return runner.AllocationResult{}, fmt.Errorf("nexus executor unavailable")
+	}
+	if err := requireLocalNexusExecutorOwner(run); err != nil {
+		return runner.AllocationResult{}, err
 	}
 	st, err := e.n.OpenProject()
 	if err != nil {
@@ -125,9 +143,13 @@ func (e *nexusPackageExecutor) Allocate(ctx context.Context, run *runner.Mission
 	if candidateErr != nil {
 		return runner.AllocationResult{}, candidateErr
 	}
-	candidateAccounts, isolationRejected := filterAccountsByAutonomyIsolation(candidateAccounts, run.Contract, false)
+	candidateAccounts, isolationRejected, isolationFallback := missionIsolationCandidates(accounts, candidateAccounts, run.Contract, preferenceMode)
 	if len(candidateAccounts) == 0 && len(isolationRejected) > 0 {
 		return runner.AllocationResult{}, fmt.Errorf("%w: no provider satisfies the Mission isolation contract for Flow Step %s: %s", ErrBlockedResource, pkg.PackageID, strings.Join(isolationRejected, "; "))
+	}
+	var isolationFallbackReason string
+	if isolationFallback {
+		isolationFallbackReason = "isolation fallback: desired provider rejected (" + strings.Join(isolationRejected, "; ") + "); routed to a verified provider"
 	}
 	if len(candidateAccounts) == 0 {
 		if preferenceMode == AffinityPin {
@@ -139,11 +161,15 @@ func (e *nexusPackageExecutor) Allocate(ctx context.Context, run *runner.Mission
 	var selected ProviderAccount
 	var keepCurrent bool
 	routingReason := ""
+	if isolationFallbackReason != "" {
+		routingReason = isolationFallbackReason
+	}
+	resourceRequirements := providerResourceRequirements(req)
 	if !isFailover {
-		selected, keepCurrent = selectCurrentResource(candidateAccounts, current, req, policy)
+		selected, keepCurrent = selectCurrentResource(candidateAccounts, current, resourceRequirements, policy)
 	}
 	if !keepCurrent {
-		recommendation := RecommendResources(candidateAccounts, req, policy)
+		recommendation := RecommendResources(candidateAccounts, resourceRequirements, policy)
 		if recommendation.Recommended == nil {
 			if preferenceMode == AffinityPin {
 				return runner.AllocationResult{}, fmt.Errorf("%w: pinned runtime unavailable for Flow Step %s: %s", ErrBlockedResource, pkg.PackageID, recommendation.Explanation)
@@ -217,12 +243,10 @@ func (e *nexusPackageExecutor) Allocate(ctx context.Context, run *runner.Mission
 	if err != nil {
 		return runner.AllocationResult{}, err
 	}
-	if run.Autonomous && pkg.ContextCapsule == nil {
-		if err := prepareAutonomousPackageWorkspace(ctx, run, pkg, project.CanonicalPath, workspace); err != nil {
-			return runner.AllocationResult{}, fmt.Errorf("prepare autonomous package workspace: %w", err)
-		}
+	if err := prepareStepWorkspace(ctx, run, pkg, project.CanonicalPath, workspace); err != nil {
+		return runner.AllocationResult{}, fmt.Errorf("prepare autonomous package workspace: %w", err)
 	}
-	return runner.AllocationResult{AgentID: agent.ID, Workspace: workspace}, nil
+	return runner.AllocationResult{AgentID: agent.ID, Workspace: workspace, Kind: agent.IdentityKind}, nil
 }
 
 // buildMissionRoutingDecision projects the concrete allocation made by the
@@ -392,7 +416,10 @@ func createMissionAgent(st *store.Store, projectID string, pkg *runner.PackageRu
 		role = requirements.PreferredRoles[0]
 	}
 	spec := missionAgentSpec(role, requirements)
-	agent, err := st.CreateAgent(store.Agent{ProjectID: projectID, Name: prefix + name, Role: role})
+	agent, err := st.CreateAgent(store.Agent{
+		ProjectID: projectID, Name: prefix + name, Role: role,
+		IdentityKind: string(runner.ExecutionIdentityEphemeralWorker),
+	})
 	if err != nil {
 		return store.Agent{}, err
 	}
@@ -671,6 +698,9 @@ func isQuotaOrRateLimitFailure(kind model.FailureKind) bool {
 }
 
 func (e *nexusPackageExecutor) Compile(ctx context.Context, run *runner.MissionRun, pkg *runner.PackageRun) (runner.PromptArtifact, error) {
+	if err := requireLocalNexusExecutorOwner(run); err != nil {
+		return runner.PromptArtifact{}, err
+	}
 	if pkg.ContextCapsule == nil {
 		return runner.PromptArtifact{}, runner.ErrMissingContextCapsule
 	}
@@ -795,13 +825,12 @@ func missionCoordinationPromptInstructions() string {
 	return `
 
 ## Mission coordination protocol
-If this step cannot continue safely without information, an artifact, bounded delegation, or an independent review, stop before modifying files or causing external side effects and emit one line per request using exactly:
-NEXUS_COORDINATION_REQUEST: {"operation":"NEED_INFO","subject":"concise question or exact memory key","objective":"what is needed","preferred_role":"investigator","preferred_provider":"","required_capabilities":[],"artifact_refs":[]}
+Use coordination only when this step cannot continue safely without missing information, an existing artifact, bounded delegation, or an independent review. First inspect the available project context and evidence; do not ask for information already present.
 
-Allowed operations are NEED_INFO, DELEGATE, ARTIFACT_REQUEST, REVIEW_REQUEST.
-DELEGATE requires a non-empty objective.
-After emitting a coordination request, stop the turn and do not claim task completion.
-Never emit a coordination request after modifying the workspace or performing an external side effect.
+
+When a concrete request is necessary, emit one line beginning with NEXUS_COORDINATION_REQUEST: followed by a JSON object. Its required fields are operation (NEED_INFO, DELEGATE, ARTIFACT_REQUEST, or REVIEW_REQUEST) and subject (the specific question, artifact, or bounded task). Include objective with the concrete result and evidence required; preferred_role, preferred_provider, required_capabilities, and artifact_refs are optional.
+
+Every string must contain concrete request details. Never copy template text, generic labels, or placeholder values into a request. If no specific request is necessary, continue the assigned step without emitting a coordination request. A coordination request must not be emitted after modifying the workspace or performing an external side effect. After emitting one, stop the turn and do not claim task completion.
 `
 }
 
@@ -945,6 +974,9 @@ func coordinationReplaySafety(contract runner.AutonomyContract, before, after st
 }
 
 func (e *nexusPackageExecutor) Execute(ctx context.Context, run *runner.MissionRun, pkg *runner.PackageRun, prompt string) (runner.ExecutionResult, error) {
+	if err := requireLocalNexusExecutorOwner(run); err != nil {
+		return runner.ExecutionResult{}, err
+	}
 	if strings.TrimSpace(pkg.AssignedAgent) == "" {
 		return runner.ExecutionResult{}, fmt.Errorf("package has no assigned persistent agent")
 	}
@@ -953,9 +985,18 @@ func (e *nexusPackageExecutor) Execute(ctx context.Context, run *runner.MissionR
 	}
 
 	before, beforeFingerprintErr := workspaceFingerprint(ctx, pkg.Workspace)
-	result, err := e.n.executeAgentPrompt(ctx, pkg.AssignedAgent, pkg.Workspace, prompt, agentPromptPolicy{Contract: run.Contract, MissionRunID: run.ID, PackageID: pkg.PackageID})
+	result, err := e.n.executeAgentPrompt(ctx, pkg.AssignedAgent, pkg.Workspace, prompt, agentPromptPolicy{
+		Contract: run.Contract, MissionRunID: run.ID, PackageID: pkg.PackageID,
+		OnRuntimeLaunched: func(runtimeID string) error {
+			return e.n.Runner().PersistPackageRuntime(ctx, run, pkg.PackageID, runtimeID)
+		},
+	})
 	if err != nil {
 		if result == nil {
+			var preDispatchErr *providerDispatchNotAttemptedError
+			if errors.As(err, &preDispatchErr) {
+				return runner.ExecutionResult{}, runner.MarkDispatchNotSent(preDispatchErr)
+			}
 			return runner.ExecutionResult{}, err
 		}
 		return runner.ExecutionResult{RuntimeID: result.RuntimeID, Output: result.Output, Failure: result.Failure}, err
@@ -979,28 +1020,39 @@ func (e *nexusPackageExecutor) Execute(ctx context.Context, run *runner.MissionR
 	if len(run.Contract.AllowedFilePatterns) > 0 {
 		changed, guardErr := autonomyguard.GitChangedPaths(ctx, pkg.Workspace)
 		if guardErr != nil {
-			return runner.ExecutionResult{}, fmt.Errorf("enforce allowed file patterns: %w", guardErr)
+			return runner.ExecutionResult{RuntimeID: result.RuntimeID, Output: result.Output, Failure: result.Failure}, fmt.Errorf("enforce allowed file patterns: %w", guardErr)
 		}
 		if guardErr := autonomyguard.ValidateAllowedChanges(changed, run.Contract.AllowedFilePatterns); guardErr != nil {
-			return runner.ExecutionResult{}, guardErr
+			return runner.ExecutionResult{RuntimeID: result.RuntimeID, Output: result.Output, Failure: result.Failure}, guardErr
 		}
 	}
 	if pkg.Attempt > 1 && isQuotaOrRateLimitFailure(pkg.FailureKind) {
+		var accountName string
+		if e.n != nil && e.n.Store() != nil {
+			if scope := registeredAccountScope(pkg.Provider, pkg.Profile); scope.Verifiable() {
+				accountName = e.n.Store().LookupManagerAssignedName(ctx, scope.Key())
+			}
+		}
+		targetLabel := formatAccountWithManagerName(pkg.Provider, pkg.Profile, accountName)
+		data := map[string]any{
+			"package_id": pkg.PackageID,
+			"provider":   pkg.Provider,
+			"profile":    pkg.Profile,
+			"attempt":    pkg.Attempt,
+			"workspace":  pkg.Workspace,
+			"runtime_id": result.RuntimeID,
+		}
+		if accountName != "" {
+			data["account_name"] = accountName
+		}
 		events.DefaultBus().Publish(events.NewEventWithCorrelation(
 			run.ID,
 			run.ID,
 			pkg.Provider,
 			pkg.Profile,
 			events.EventQuotaFailoverCompleted,
-			fmt.Sprintf("Auto-failover confirmado para %s:%s após execução bem-sucedida no destino.", pkg.Provider, pkg.Profile),
-			map[string]any{
-				"package_id": pkg.PackageID,
-				"provider":   pkg.Provider,
-				"profile":    pkg.Profile,
-				"attempt":    pkg.Attempt,
-				"workspace":  pkg.Workspace,
-				"runtime_id": result.RuntimeID,
-			},
+			fmt.Sprintf("Auto-failover confirmado para %s após execução bem-sucedida no destino.", targetLabel),
+			data,
 		))
 	}
 	return runner.ExecutionResult{
@@ -1013,9 +1065,12 @@ func (e *nexusPackageExecutor) Execute(ctx context.Context, run *runner.MissionR
 }
 
 func (e *nexusPackageExecutor) Review(ctx context.Context, run *runner.MissionRun, pkg *runner.PackageRun) (runner.ReviewVerdict, error) {
+	if err := requireLocalNexusExecutorOwner(run); err != nil {
+		return runner.ReviewVerdict{}, runner.MarkDispatchNotSent(err)
+	}
 	st, err := e.n.OpenProject()
 	if err != nil {
-		return runner.ReviewVerdict{}, err
+		return runner.ReviewVerdict{}, runner.MarkDispatchNotSent(err)
 	}
 	implementerID := pkg.AssignedAgent
 	reviewWorkspace := pkg.Workspace
@@ -1037,7 +1092,7 @@ func (e *nexusPackageExecutor) Review(ctx context.Context, run *runner.MissionRu
 		}
 	}
 	if implementerID == "" {
-		return runner.ReviewVerdict{}, fmt.Errorf("cannot review package without implementer identity")
+		return runner.ReviewVerdict{}, runner.MarkDispatchNotSent(fmt.Errorf("cannot review package without implementer identity"))
 	}
 
 	var reviewer store.Agent
@@ -1047,14 +1102,29 @@ func (e *nexusPackageExecutor) Review(ctx context.Context, run *runner.MissionRu
 		reviewer, err = e.ensureReviewerAgent(ctx, st, run, pkg, implementerID)
 	}
 	if err != nil {
-		return runner.ReviewVerdict{}, err
+		return runner.ReviewVerdict{}, runner.MarkDispatchNotSent(err)
 	}
 
 	reviewPrompt := buildReviewPrompt(pkg)
 	before, _ := workspaceFingerprint(ctx, reviewWorkspace)
-	result, err := e.n.executeAgentPrompt(ctx, reviewer.ID, reviewWorkspace, reviewPrompt, agentPromptPolicy{Contract: run.Contract, Review: true, MissionRunID: run.ID, PackageID: pkg.PackageID})
+	result, err := e.n.executeAgentPrompt(ctx, reviewer.ID, reviewWorkspace, reviewPrompt, agentPromptPolicy{
+		Contract: run.Contract, Review: true, MissionRunID: run.ID, PackageID: pkg.PackageID,
+		OnRuntimeLaunched: func(runtimeID string) error {
+			return e.n.Runner().PersistReviewRuntime(ctx, run, pkg.PackageID, runtimeID)
+		},
+	})
+	if result != nil && result.RuntimeID != "" {
+		pkg.ReviewRuntimeID = result.RuntimeID
+	}
 	if err != nil {
+		var preDispatchErr *providerDispatchNotAttemptedError
+		if result == nil && errors.As(err, &preDispatchErr) {
+			return runner.ReviewVerdict{}, runner.MarkDispatchNotSent(preDispatchErr)
+		}
 		return runner.ReviewVerdict{}, fmt.Errorf("reviewer execution failed: %w", err)
+	}
+	if result == nil {
+		return runner.ReviewVerdict{}, fmt.Errorf("reviewer execution returned no runtime result")
 	}
 	after, _ := workspaceFingerprint(ctx, reviewWorkspace)
 	if before != "" && after != "" && before != after {
@@ -1103,7 +1173,7 @@ func (e *nexusPackageExecutor) ensureReviewerAgent(ctx context.Context, st *stor
 		if !accountSupportsHeadlessReview(account) {
 			continue
 		}
-		if ok, _ := providerSatisfiesAutonomyIsolation(account.Provider, run.Contract, true); ok {
+		if ok, _ := providerSatisfiesAutonomyIsolation(account.Provider, run.Contract, true, nil); ok {
 			reviewAccounts = append(reviewAccounts, account)
 		}
 	}

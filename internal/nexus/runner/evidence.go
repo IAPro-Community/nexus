@@ -7,14 +7,16 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/ids"
+	"github.com/IAPro-Community/nexus/internal/executil"
 )
 
 var ErrMissingContextCapsule = errors.New("flow step context capsule is missing")
@@ -29,12 +31,12 @@ const (
 	maxReceiptFiles   = 256
 )
 
-func capStrings(values []string, limit int) []string {
-	if limit <= 0 || len(values) == 0 {
+func capStrings(values []string) []string {
+	if len(values) == 0 {
 		return []string{}
 	}
 	seen := map[string]struct{}{}
-	out := make([]string, 0, min(limit, len(values)))
+	out := make([]string, 0, min(maxCapsuleStrings, len(values)))
 	for _, value := range values {
 		value = strings.TrimSpace(value)
 		if value == "" {
@@ -45,7 +47,7 @@ func capStrings(values []string, limit int) []string {
 		}
 		seen[value] = struct{}{}
 		out = append(out, value)
-		if len(out) >= limit {
+		if len(out) >= maxCapsuleStrings {
 			break
 		}
 	}
@@ -57,7 +59,7 @@ func gitText(ctx context.Context, workspace string, args ...string) string {
 		return ""
 	}
 	all := append([]string{"-C", workspace}, args...)
-	out, err := exec.CommandContext(ctx, "git", all...).Output()
+	out, err := executil.GitCommandContext(ctx, "git", all...).Output()
 	if err != nil {
 		return ""
 	}
@@ -65,15 +67,24 @@ func gitText(ctx context.Context, workspace string, args ...string) string {
 }
 
 func mutationPaths(ctx context.Context, workspace string) []string {
+	paths, _ := readMutationPaths(ctx, workspace)
+	return paths
+}
+
+// readMutationPaths also reports that Git could not answer, for callers that
+// must not take an unread workspace for an unchanged one.
+func readMutationPaths(ctx context.Context, workspace string) ([]string, error) {
+	var failure error
 	commands := [][]string{
-		{"-C", workspace, "diff", "--name-only", "-z"},
-		{"-C", workspace, "diff", "--cached", "--name-only", "-z"},
+		{"-C", workspace, "diff", "--no-renames", "--name-only", "-z"},
+		{"-C", workspace, "diff", "--no-renames", "--cached", "--name-only", "-z"},
 		{"-C", workspace, "ls-files", "--others", "--exclude-standard", "-z"},
 	}
 	seen := map[string]struct{}{}
 	for _, args := range commands {
-		out, err := exec.CommandContext(ctx, "git", args...).Output()
+		out, err := executil.GitCommandContext(ctx, "git", args...).Output()
 		if err != nil {
+			failure = errors.Join(failure, err)
 			continue
 		}
 		for _, raw := range bytes.Split(out, []byte{0}) {
@@ -88,14 +99,14 @@ func mutationPaths(ctx context.Context, workspace string) []string {
 		out = append(out, name)
 	}
 	sort.Strings(out)
-	if len(out) > maxReceiptFiles {
-		out = out[:maxReceiptFiles]
-	}
-	return out
+	return out, failure
 }
 
 func workspaceMutationSnapshot(ctx context.Context, workspace string) map[string]string {
-	paths := mutationPaths(ctx, workspace)
+	return fileDigests(ctx, workspace, mutationPaths(ctx, workspace))
+}
+
+func fileDigests(ctx context.Context, workspace string, paths []string) map[string]string {
 	if len(paths) == 0 {
 		return map[string]string{}
 	}
@@ -139,25 +150,6 @@ func snapshotFingerprint(snapshot map[string]string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-func revisionChangedPaths(ctx context.Context, workspace, baseRevision, resultRevision string) []string {
-	if strings.TrimSpace(workspace) == "" || strings.TrimSpace(baseRevision) == "" || strings.TrimSpace(resultRevision) == "" || baseRevision == resultRevision {
-		return []string{}
-	}
-	out, err := exec.CommandContext(ctx, "git", "-C", workspace, "diff", "--name-only", "-z", baseRevision, resultRevision, "--").Output()
-	if err != nil {
-		return []string{}
-	}
-	paths := make([]string, 0)
-	for _, raw := range bytes.Split(out, []byte{0}) {
-		name := strings.TrimSpace(string(raw))
-		if name == "" {
-			continue
-		}
-		paths = append(paths, strings.ReplaceAll(name, "\\", "/"))
-	}
-	return capStrings(paths, maxReceiptFiles)
-}
-
 func changedSinceSnapshot(before, after map[string]string) []string {
 	seen := map[string]struct{}{}
 	for k := range before {
@@ -173,19 +165,33 @@ func changedSinceSnapshot(before, after map[string]string) []string {
 		}
 	}
 	sort.Strings(out)
-	if len(out) > maxReceiptFiles {
-		out = out[:maxReceiptFiles]
-	}
 	return out
 }
 
-func receiptChangedFiles(ctx context.Context, workspace, baseRevision, resultRevision string, before, after map[string]string) []string {
-	if strings.TrimSpace(baseRevision) != "" && strings.TrimSpace(resultRevision) != "" && baseRevision != resultRevision {
-		if paths := revisionChangedPaths(ctx, workspace, baseRevision, resultRevision); len(paths) > 0 {
-			return capStrings(paths, maxReceiptFiles)
+// receiptChangedFiles lists everything the step changed since its starting
+// point: what was committed, what was left uncommitted and the new files. What
+// was already in the workspace when it started is not part of it.
+func receiptChangedFiles(ctx context.Context, workspace, baseRevision string, before, after map[string]string) []string {
+	names := slices.Concat(slices.Collect(maps.Keys(before)), slices.Collect(maps.Keys(after)))
+	if base := strings.TrimSpace(baseRevision); base != "" && strings.TrimSpace(workspace) != "" {
+		out, err := executil.GitCommandContext(ctx, "git", "-C", workspace, "diff", "--no-renames", "--name-only", "-z", base, "--").Output()
+		if err != nil {
+			out = nil
+		}
+		for _, raw := range bytes.Split(out, []byte{0}) {
+			if name := strings.TrimSpace(string(raw)); name != "" {
+				names = append(names, strings.ReplaceAll(name, "\\", "/"))
+			}
 		}
 	}
-	return changedSinceSnapshot(before, after)
+	files := []string{}
+	for name, digest := range fileDigests(ctx, workspace, names) {
+		if before[name] != digest {
+			files = append(files, name)
+		}
+	}
+	slices.Sort(files)
+	return files[:min(len(files), maxReceiptFiles)]
 }
 
 func durableContextRefs(workspace string) []string {
@@ -211,7 +217,7 @@ func capsuleConstraints(contract AutonomyContract) []string {
 		out = append(out, "Deploy/publish/release is not authorized.")
 	}
 	if len(contract.AllowedFilePatterns) > 0 {
-		out = append(out, "Allowed file patterns: "+strings.Join(capStrings(contract.AllowedFilePatterns, maxCapsuleStrings), ", "))
+		out = append(out, "Allowed file patterns: "+strings.Join(capStrings(contract.AllowedFilePatterns), ", "))
 	}
 	return out
 }
@@ -245,7 +251,7 @@ func (r *MissionRunner) hydrateEvidence(ctx context.Context, run *MissionRun) {
 				pkg.ContextCapsule = capsule
 			}
 		}
-		if pkg.WorkReceipt == nil {
+		if pkg.WorkReceipt == nil && !pkg.ReceiptOutdated {
 			if receipt, getErr := evidence.GetWorkReceipt(ctx, run.ID, pkg.PackageID); getErr == nil {
 				pkg.WorkReceipt = receipt
 				if receipt.Status == "VERIFIED" && pkg.State == StateReviewing {
@@ -270,7 +276,7 @@ func (r *MissionRunner) directDependencyReceipts(ctx context.Context, run *Missi
 			continue
 		}
 		receipt := dep.WorkReceipt
-		if receipt == nil && evidence != nil {
+		if receipt == nil && evidence != nil && !dep.ReceiptOutdated {
 			if stored, err := evidence.GetWorkReceipt(ctx, run.ID, depID); err == nil {
 				receipt = stored
 				dep.WorkReceipt = stored
@@ -287,9 +293,7 @@ func (r *MissionRunner) ensureContextCapsule(ctx context.Context, run *MissionRu
 	if pkg.ContextCapsule != nil && !pkg.ContextRefreshRequired {
 		return nil
 	}
-	if pkg.ContextRefreshRequired {
-		pkg.ContextCapsule = nil
-	}
+	previous := pkg.ContextCapsule
 	evidence, err := evidenceRepository(r.repo)
 	if err != nil {
 		return err
@@ -297,13 +301,18 @@ func (r *MissionRunner) ensureContextCapsule(ctx context.Context, run *MissionRu
 	branch := gitText(ctx, pkg.Workspace, "branch", "--show-current")
 	head := gitText(ctx, pkg.Workspace, "rev-parse", "HEAD")
 	baseline := workspaceMutationSnapshot(ctx, pkg.Workspace)
+	if previous != nil && previous.Head != "" {
+		// The step continues in the same folder: what an interrupted attempt left
+		// there is part of this step, not of the starting point.
+		head, baseline = previous.Head, previous.BaselineWorkspaceSnapshot
+	}
 	skillIDs := append([]string(nil), pkg.SkillIDs...)
 	if len(skillIDs) == 0 {
 		skillIDs = append(skillIDs, pkg.MaestroSkills...)
 	}
 	capsule := &ContextCapsule{ID: "capsule_" + ids.NewRuntimeID(), RunID: run.ID, ProjectID: run.ProjectID, FlowID: run.PlanID, FlowRevision: run.PlanRevision, Branch: branch, Head: head, DirtyFingerprint: snapshotFingerprint(baseline), HandoffJSON: pkg.HandoffJSON,
-		Step:          ContextCapsuleStep{ID: pkg.PackageID, Title: pkg.Title, Goal: pkg.Goal, Role: pkg.Role, Dependencies: capStrings(pkg.Dependencies, maxCapsuleStrings), AssignmentStrategy: pkg.AssignmentStrategy, VerificationRequirements: capStrings(pkg.VerificationRequirements, maxCapsuleStrings)},
-		RelevantPaths: capStrings(pkg.RelevantPaths, maxCapsuleStrings), DurableContextRefs: durableContextRefs(pkg.Workspace), DependencyReceipts: r.directDependencyReceipts(ctx, run, pkg), SkillIDs: capStrings(skillIDs, maxCapsuleStrings), MaestroSkills: capStrings(pkg.MaestroSkills, maxCapsuleStrings), AcceptanceCriteria: capStrings(pkg.AcceptanceCriteria, maxCapsuleStrings), Constraints: capsuleConstraints(run.Contract), BaselineWorkspaceSnapshot: baseline, CreatedAt: time.Now().UTC()}
+		Step:          ContextCapsuleStep{ID: pkg.PackageID, Title: pkg.Title, Goal: pkg.Goal, Role: pkg.Role, Dependencies: capStrings(pkg.Dependencies), AssignmentStrategy: pkg.AssignmentStrategy, VerificationRequirements: capStrings(pkg.VerificationRequirements)},
+		RelevantPaths: capStrings(pkg.RelevantPaths), DurableContextRefs: durableContextRefs(pkg.Workspace), DependencyReceipts: r.directDependencyReceipts(ctx, run, pkg), SkillIDs: capStrings(skillIDs), MaestroSkills: capStrings(pkg.MaestroSkills), AcceptanceCriteria: capStrings(pkg.AcceptanceCriteria), Constraints: capsuleConstraints(run.Contract), BaselineWorkspaceSnapshot: baseline, CreatedAt: time.Now().UTC()}
 	if err := evidence.SaveContextCapsule(ctx, capsule); err != nil {
 		// Keep storage/SQL details out of the user-facing error while retaining
 		// an errors.Is classification for the runner and telemetry.
@@ -321,7 +330,7 @@ func receiptCommands(results []VerificationResult) []string {
 			out = append(out, result.Command)
 		}
 	}
-	return capStrings(out, maxCapsuleStrings)
+	return capStrings(out)
 }
 
 func (r *MissionRunner) ensureWorkReceipt(ctx context.Context, run *MissionRun, pkg *PackageRun) error {
@@ -351,7 +360,7 @@ func (r *MissionRunner) ensureWorkReceipt(ctx context.Context, run *MissionRun, 
 	}
 	after := workspaceMutationSnapshot(ctx, pkg.Workspace)
 	resultRevision := gitText(ctx, pkg.Workspace, "rev-parse", "HEAD")
-	changedFiles := receiptChangedFiles(ctx, pkg.Workspace, base, resultRevision, baseline, after)
+	changedFiles := receiptChangedFiles(ctx, pkg.Workspace, base, baseline, after)
 	remaining := []string{}
 	if status == "FAILED" && strings.TrimSpace(pkg.ErrorMessage) != "" {
 		remaining = []string{strings.TrimSpace(pkg.ErrorMessage)}
@@ -367,7 +376,17 @@ func (r *MissionRunner) ensureWorkReceipt(ctx context.Context, run *MissionRun, 
 		return fmt.Errorf("persist work receipt: %w", err)
 	}
 	pkg.WorkReceipt = receipt
+	pkg.ReceiptOutdated = false
 	return nil
+}
+
+// dropReceipt is called when a step is reopened: the receipt describes the
+// attempt that ended, and the stored one must not come back after a restart.
+func dropReceipt(pkg *PackageRun) {
+	if pkg.WorkReceipt != nil {
+		pkg.ReceiptOutdated = true
+	}
+	pkg.WorkReceipt = nil
 }
 
 func (r *MissionRunner) saveRun(ctx context.Context, run *MissionRun) error {
@@ -406,7 +425,7 @@ func validateMissionRunLifecycle(run *MissionRun) error {
 			return fmt.Errorf("BLOCKED_NEEDS_USER intervention contains an invalid option")
 		}
 		switch option.Operation {
-		case InterventionRetrySafePackage, InterventionReplanPackage, InterventionConfirmExternalOutcome:
+		case InterventionRetrySafePackage, InterventionReplanPackage, InterventionConfirmExternalOutcome, InterventionVerifyCompletedWithoutReplay, InterventionRetryReview, InterventionRedoStep, InterventionAcceptNoChanges:
 		default:
 			return fmt.Errorf("BLOCKED_NEEDS_USER intervention contains unsupported option %q", option.Operation)
 		}

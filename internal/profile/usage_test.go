@@ -4,11 +4,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
+	"github.com/IAPro-Community/nexus/internal/core/config"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
+	"github.com/IAPro-Community/nexus/internal/testutil"
 )
 
 func TestGetQuotaDetails(t *testing.T) {
@@ -233,6 +238,29 @@ func codexCacheFixture(t *testing.T, cacheSource model.UsageSource, age time.Dur
 		}},
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCodexQuotaOlderThanWeeklyWindowIsNotDisplayedAsCurrent(t *testing.T) {
+	codexCacheFixture(t, model.SourceOfficialAPI, 25*24*time.Hour)
+
+	// The persisted evidence remains available for history, but usage/status
+	// cannot display an old 12% weekly value as if it were current.
+	snap := GetUsageSnapshot("codex", "ttl")
+	if snap.Status != model.UsageUnknown {
+		t.Fatalf("25-day-old snapshot status=%s, want UNKNOWN", snap.Status)
+	}
+	if len(snap.Windows) != 0 {
+		t.Fatalf("25-day-old snapshot contains misleading quota windows: %+v", snap.Windows)
+	}
+
+	// A live, isolated Codex rollout can still replace the historical reading.
+	refreshed := RefreshUsageSnapshot("codex", "ttl")
+	if refreshed.Status != model.UsageLive {
+		t.Fatalf("refreshed status=%s, want LIVE", refreshed.Status)
+	}
+	if len(refreshed.Windows) != 1 || refreshed.Windows[0].RemainingPercent == nil || *refreshed.Windows[0].RemainingPercent != 90 {
+		t.Fatalf("refreshed quota = %+v, want current rollout remaining 90%%", refreshed.Windows)
 	}
 }
 
@@ -520,5 +548,281 @@ func TestSnapshotBelongsToProfileRejectsCodexIdentityOutsideHistory(t *testing.T
 	}
 	if snapshotBelongsToProfile(snap, "codex", "gmail", "current-account-id") {
 		t.Fatal("Codex identity outside persisted history must be rejected")
+	}
+}
+
+// agyAccountSwitchFixture prepares an isolated AGY profile authenticated as
+// account A, seeds A's scoped cache with a distinct remaining percentage, and
+// installs a fake `agy` CLI on PATH whose only job is to switch the profile
+// identity to account B in the middle of the quota probe and then answer with
+// B's quota evidence (77%). The switch happens inside the probe subprocess —
+// no sleeps, no goroutines, fully deterministic.
+func agyAccountSwitchFixture(t *testing.T) (scopeA model.AccountScope, home string) {
+	t.Helper()
+	hostHome := t.TempDir()
+	dataDir := t.TempDir()
+	cfgDir := t.TempDir()
+	t.Setenv("HOME", hostHome)
+	t.Setenv("NEXUS_REAL_HOME", "")
+	t.Setenv("AI_REAL_HOME", "")
+	t.Setenv("NEXUS_DATA_DIR", dataDir)
+	t.Setenv("AI_MANAGER_DATA_DIR", dataDir)
+	t.Setenv("AI_CLI_DATA_DIR", dataDir)
+	t.Setenv("NEXUS_CONFIG_DIR", cfgDir)
+	t.Setenv("AI_MANAGER_CONFIG_DIR", cfgDir)
+	t.Setenv("AI_CLI_CONFIG_DIR", cfgDir)
+	t.Setenv("NEXUS_CODEX_APP_SERVER", "0")
+
+	if _, err := Create("agy", "swap"); err != nil {
+		t.Fatal(err)
+	}
+	home, err := Home("agy", "swap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".gemini", "google_accounts.json"), []byte(`{"active":"a@example.test"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Clear any host-adopted token so only the deterministic test fixture token exists.
+	_ = os.Remove(filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"))
+	// A valid, non-expired OAuth token is the only authentication evidence the
+	// live probe accepts (google_accounts.json alone fails closed).
+	token := fmt.Sprintf(`{"token":{"access_token":"at-test","refresh_token":"rt-test","expiry":%q}}`, time.Now().Add(2*time.Hour).UTC().Format(time.RFC3339Nano))
+	if err := os.WriteFile(filepath.Join(home, ".gemini", "antigravity-oauth-token"), []byte(token), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	scopeA, err = AccountScope("agy", "swap", "a@example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	remaining := 42.0
+	used := 58.0
+	if err := quota.NewEngine(time.Minute).SaveUsageForScope(scopeA, model.UsageSnapshot{
+		ProviderID: "agy",
+		ProfileID:  "swap",
+		Status:     model.UsageLive,
+		Source:     model.SourceCLIOutput,
+		Account:    "a@example.test",
+		FetchedAt:  time.Now(),
+		Windows: []model.UsageWindow{{
+			Kind:             "5h",
+			Group:            "gemini",
+			RemainingPercent: &remaining,
+			UsedPercent:      &used,
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	fakeBinDir := t.TempDir()
+	fakeBin := testutil.WriteSpecBinary(t, fakeBinDir, "agy")
+	prevLookPath := spec.BinaryLookPath
+	spec.BinaryLookPath = func(name string) (string, error) {
+		if name == "agy" || name == "antigravity" || name == "antigravity-cli" {
+			return fakeBin, nil
+		}
+		return prevLookPath(name)
+	}
+	t.Cleanup(func() { spec.BinaryLookPath = prevLookPath })
+	t.Setenv("FIXTURE_CLI_SPEC", fmt.Sprintf(
+		`{"files":{%q:"{\"active\":\"b@example.test\"}",%q:"{\"account\":\"b@example.test\"}",%q:"{\"account\":\"b@example.test\"}"},"stdout":["gemini\t5h\t77%%\t2h"]}`,
+		filepath.Join(home, ".gemini", "google_accounts.json"),
+		filepath.Join(home, "usage.json"),
+		filepath.Join(home, "..", "usage.json")))
+	t.Setenv("PATH", fakeBinDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return scopeA, home
+}
+
+// TestRefreshUsageSnapshotDiscardsMidFlightAccountSwitch covers the F2.8
+// scenario (issue #228): a refresh started for account A observes a snapshot
+// identified as account B (the Google account switched while the probe was in
+// flight). The B response must be discarded by snapshotBelongsToProfile and
+// must never be served or persisted as account A's current quota; A's own
+// last-known evidence (42%) must survive the failed refresh.
+func TestRefreshUsageSnapshotDiscardsMidFlightAccountSwitch(t *testing.T) {
+	scopeA, home := agyAccountSwitchFixture(t)
+
+	snap := RefreshUsageSnapshot("agy", "swap")
+
+	// Sanity check: the fake probe really ran and really switched the identity
+	// mid-flight (this is what makes the B-identified observation possible).
+	switched, err := os.ReadFile(filepath.Join(home, ".gemini", "google_accounts.json"))
+	if err != nil || !strings.Contains(string(switched), "b@example.test") {
+		t.Fatalf("fake probe did not perform the mid-flight account switch: %q (%v)", switched, err)
+	}
+
+	// The discarded B response must not reach the caller as live data.
+	if snap.Status == model.UsageLive || snap.Status == model.UsageCached {
+		t.Fatalf("status=%s; the foreign B snapshot must be discarded, not served as current", snap.Status)
+	}
+	if snap.Account == "b@example.test" {
+		t.Fatalf("account=%q; the B-identified response must not be attributed to this profile", snap.Account)
+	}
+	for _, w := range snap.Windows {
+		if w.RemainingPercent != nil && *w.RemainingPercent == 77 {
+			t.Fatalf("the discarded B quota evidence (77%%) leaked into the refresh response: %+v", snap.Windows)
+		}
+	}
+
+	// The failed refresh falls back to A's preserved last-known observation.
+	if snap.Status != model.UsageEstimated {
+		t.Fatalf("status=%s, want ESTIMATED built from A's preserved last-known", snap.Status)
+	}
+	if snap.Account != "a@example.test" {
+		t.Fatalf("account=%q, want a@example.test (A's last-known identity)", snap.Account)
+	}
+	if len(snap.Windows) != 1 || snap.Windows[0].RemainingPercent == nil || *snap.Windows[0].RemainingPercent != 42 {
+		t.Fatalf("windows=%+v, want A's preserved 42%% observation", snap.Windows)
+	}
+	if snap.Error == "" {
+		t.Fatal("expected a diagnostic explaining the degraded snapshot")
+	}
+
+	// The scoped cache for A still holds A's evidence — the B observation must
+	// not have overwritten it.
+	cached, found := quota.NewEngine(time.Minute).GetCachedUsageForScope(scopeA)
+	if !found {
+		t.Fatal("A's scoped cache vanished after the discarded mid-flight switch")
+	}
+	if cached.Account != "a@example.test" {
+		t.Fatalf("cached account=%q, want a@example.test", cached.Account)
+	}
+	for _, w := range cached.Windows {
+		if w.RemainingPercent != nil && *w.RemainingPercent == 77 {
+			t.Fatalf("B's 77%% evidence was persisted into A's scoped cache: %+v", cached.Windows)
+		}
+	}
+
+	// The on-disk cache file itself must never have carried B's evidence. The
+	// adapter now refuses to persist snapshots whose identity is not bound to
+	// the profile (F2.8, issue #228), so the transient window in which B's
+	// quota sat under A's scope key before the ESTIMATED re-save is closed at
+	// the source.
+	cacheRoot, err := config.ProfileRoot("agy", "swap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawCache, err := os.ReadFile(filepath.Join(cacheRoot, "usage.json"))
+	if err != nil {
+		t.Fatalf("A's cache file missing after the refresh: %v", err)
+	}
+	if strings.Contains(string(rawCache), "b@example.test") || strings.Contains(string(rawCache), "\"remaining_percent\": 77") {
+		t.Fatalf("B's evidence found in A's on-disk cache file: %s", rawCache)
+	}
+	if !strings.Contains(string(rawCache), "a@example.test") {
+		t.Fatalf("A's on-disk cache file should still hold A's evidence: %s", rawCache)
+	}
+
+	// B never owns persisted quota evidence under its own identity either.
+	scopeB, err := AccountScope("agy", "swap", "b@example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, foundB := quota.NewEngine(time.Minute).GetCachedUsageForScope(scopeB); foundB {
+		t.Fatal("the discarded B snapshot must not be persisted under B's own identity")
+	}
+
+	// The identity guard that powers the discard rejects the exact B snapshot
+	// the probe produced.
+	foreign := model.UsageSnapshot{
+		ProviderID:   "agy",
+		ProfileID:    "swap",
+		Account:      "b@example.test",
+		Status:       model.UsageLive,
+		Source:       model.SourceCLIOutput,
+		FetchedAt:    time.Now(),
+		AccountScope: scopeA,
+	}
+	if snapshotBelongsToProfile(foreign, "agy", "swap", "a@example.test") {
+		t.Fatal("a snapshot identified as account B must be rejected for a profile resolved as A")
+	}
+}
+
+func TestLoadUsageSnapshotPreservesAuthRequiredCacheAndProbeCode(t *testing.T) {
+	tempData := t.TempDir()
+	t.Setenv("AI_CLI_DATA_DIR", tempData)
+	t.Setenv("NEXUS_DATA_DIR", tempData)
+	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
+	t.Setenv("NEXUS_REAL_HOME", t.TempDir())
+	t.Setenv("NEXUS_CODEX_APP_SERVER", "0")
+
+	if _, err := Create("codex", "expired"); err != nil {
+		t.Fatal(err)
+	}
+	home, _ := Home("codex", "expired")
+	writeFakeCodexAuth(t, filepath.Join(home, "auth.json"), "acct-exp", "expired@example.com")
+
+	scope, err := AccountScope("codex", "expired", "acct-exp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := quota.NewEngine(5 * time.Minute)
+	if err := eng.SaveUsageForScope(scope, model.UsageSnapshot{
+		ProviderID:     "codex",
+		ProfileID:      "expired",
+		Account:        "acct-exp",
+		Status:         model.UsageError,
+		Source:         model.SourceOfficialAPI,
+		FetchedAt:      time.Now(),
+		DiagnosticCode: "AUTH_REQUIRED",
+		Error:          "sessão expirada — faça login novamente",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got := loadUsageSnapshot(t.Context(), "codex", "expired", false, true)
+	if got.Status != model.UsageError || got.DiagnosticCode != "AUTH_REQUIRED" {
+		t.Fatalf("expected fresh AUTH_REQUIRED cache entry, got %+v", got)
+	}
+	if code := classifySnapshotProbeCode(got, nil); code != "AUTH_EXPIRED" {
+		t.Fatalf("classifySnapshotProbeCode=%q want AUTH_EXPIRED", code)
+	}
+}
+
+func TestRefreshUsageBatchPopulatesOwnerIDAndVerifiableScope(t *testing.T) {
+	tempData := t.TempDir()
+	t.Setenv("AI_CLI_DATA_DIR", tempData)
+	t.Setenv("NEXUS_DATA_DIR", tempData)
+	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
+	t.Setenv("NEXUS_REAL_HOME", t.TempDir())
+	t.Setenv("NEXUS_CODEX_APP_SERVER", "0")
+
+	if _, err := Create("codex", "batch-check"); err != nil {
+		t.Fatal(err)
+	}
+	home, _ := Home("codex", "batch-check")
+	writeFakeCodexAuth(t, filepath.Join(home, "auth.json"), "acct-batch", "batch@example.com")
+
+	scope, err := AccountScope("codex", "batch-check", "acct-batch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := quota.NewEngine(5*time.Minute).SaveUsageForScope(scope, model.UsageSnapshot{
+		ProviderID:     "codex",
+		ProfileID:      "batch-check",
+		Account:        "acct-batch",
+		Status:         model.UsageError,
+		Source:         model.SourceOfficialAPI,
+		FetchedAt:      time.Now(),
+		DiagnosticCode: "AUTH_REQUIRED",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Pass an in-memory Profile lacking AccountScope/OwnerID (mirrors legacy
+	// profile.json entries without persisted scope).
+	outcomes := RefreshUsageBatch(t.Context(), []model.Profile{{Provider: "codex", Name: "batch-check"}}, sdkproviders.BatchOptions{})
+	if len(outcomes) != 1 {
+		t.Fatalf("outcomes=%d want 1", len(outcomes))
+	}
+	if outcomes[0].Err != nil && strings.Contains(outcomes[0].Err.Error(), "identity") {
+		t.Fatalf("RefreshUsageBatch rejected profile due to missing OwnerID/Scope: %+v", outcomes[0])
+	}
+	if outcomes[0].Account.OwnerID == "" || !outcomes[0].Account.Scope.Verifiable() {
+		t.Fatalf("expected non-empty OwnerID and verifiable Scope, got %+v", outcomes[0].Account)
 	}
 }

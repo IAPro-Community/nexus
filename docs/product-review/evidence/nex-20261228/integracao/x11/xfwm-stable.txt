@@ -1,0 +1,61 @@
+X11 compositor owner 0x200033
+_NET_WM_NAME(UTF8_STRING) = "Xfwm4"
+  dimensions:    1440x900 pixels (366x229 millimeters)
+  resolution:    100x100 dots per inch
+desktop window 0x800010
+WM_CLASS(STRING) = "com.iapro.nexus.desktop", "Com.iapro.nexus.desktop"
+_NET_WM_STATE(ATOM) = _NET_WM_STATE_FOCUSED
+WM_STATE(WM_STATE):
+		window state: Normal
+		icon window: 0x0
+_NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_NORMAL
+_GTK_APPLICATION_ID(UTF8_STRING) = "com.iapro.nexus.desktop"
+  Absolute upper-left X:  85
+  Absolute upper-left Y:  79
+  Width: 1280
+  Height: 800
+  Map State: IsViewable
+afe50557c35d02052015380a4f897519f46b263f580d728bbf77a45d904c255d  -
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+hud window 0xe00011
+WM_CLASS(STRING) = "com.iapro.nexus.hud", "Com.iapro.nexus.hud"
+_NET_WM_STATE(ATOM) = _NET_WM_STATE_ABOVE, _NET_WM_STATE_FOCUSED
+WM_STATE(WM_STATE):
+		window state: Normal
+		icon window: 0x0
+_NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_NORMAL
+_GTK_APPLICATION_ID(UTF8_STRING) = "com.iapro.nexus.hud"
+  Absolute upper-left X:  1104
+  Absolute upper-left Y:  544
+  Width: 160
+  Height: 160
+  Map State: IsViewable
+24bb9211395d700e15b5e4643eb58ec444e36f85a2ff0824977d2ebb0615e31c  -
+desktop final
+WM_CLASS(STRING) = "com.iapro.nexus.desktop", "Com.iapro.nexus.desktop"
+_NET_WM_STATE(ATOM) =
+WM_STATE(WM_STATE):
+		window state: Normal
+		icon window: 0x0
+  Absolute upper-left X:  85
+  Absolute upper-left Y:  79
+  Width: 1280
+  Height: 800
+  Map State: IsViewable
+hud final
+WM_CLASS(STRING) = "com.iapro.nexus.hud", "Com.iapro.nexus.hud"
+_NET_WM_STATE(ATOM) = _NET_WM_STATE_ABOVE, _NET_WM_STATE_FOCUSED
+WM_STATE(WM_STATE):
+		window state: Normal
+		icon window: 0x0
+  Absolute upper-left X:  1264
+  Absolute upper-left Y:  724
+  Width: 160
+  Height: 160
+  Map State: IsViewable
+fe44dfc411004ab3065c35cd4b87f540c3d5299f5c75fdaad4f89f13a902f286  nexus-desktop
+f116f47cbb64a21061f5a062523eb202d7580ccd6ebcb26ffc8c0d30e7b981b6  nexus-hud
+D-Bus tray count
+2
+X11 compositor owner 0x200033
+PASS isolated xfwm-stable X11 WM_CLASS

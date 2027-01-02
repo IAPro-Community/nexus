@@ -9,10 +9,14 @@ import (
 	"strings"
 	"time"
 
+	sdkopencode "github.com/IAPro-Community/IAPro-SDK/providers/opencode"
 	"github.com/IAPro-Community/nexus/internal/core/classifier"
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/historysync"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/provider/authcopy"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
+	"github.com/IAPro-Community/nexus/internal/core/provider/versionprobe"
 	"github.com/IAPro-Community/nexus/internal/core/security"
 	"github.com/IAPro-Community/nexus/internal/runtime"
 )
@@ -47,16 +51,7 @@ func (a *Adapter) Detect(ctx context.Context) model.DetectionResult {
 	if err != nil {
 		return model.DetectionResult{Installed: false, Error: "binary not found in PATH"}
 	}
-	out, err := runtime.RunCommandCapture(ctx, bin, []string{"--version"}, os.Environ(), "")
-	version := strings.TrimSpace(out)
-	if err != nil && version == "" {
-		return model.DetectionResult{Installed: true, BinaryPath: bin, Version: "unknown"}
-	}
-	return model.DetectionResult{
-		Installed:  true,
-		BinaryPath: bin,
-		Version:    version,
-	}
+	return versionprobe.Detect(ctx, bin)
 }
 
 func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
@@ -67,7 +62,6 @@ func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
 	home := filepath.Join(root, "home")
 	dirs := []string{
 		home,
-		filepath.Join(home, ".config", "opencode"),
 		filepath.Join(home, ".local", "share", "opencode"),
 		filepath.Join(home, ".cache", "opencode"),
 	}
@@ -77,24 +71,54 @@ func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
 		}
 	}
 
-	// Copy host auth.json into profile if profile does not have one yet
-	profileAuth := filepath.Join(home, ".local", "share", "opencode", "auth.json")
-	if _, err := os.Stat(profileAuth); os.IsNotExist(err) {
-		hostHome := config.BaseHome()
-		if hostHome == "" {
-			hostHome, _ = os.UserHomeDir()
-		}
-		if hostHome != "" {
-			hostAuth := filepath.Join(hostHome, ".local", "share", "opencode", "auth.json")
-			if hostData, rerr := os.ReadFile(hostAuth); rerr == nil && len(hostData) > 0 {
-				_ = os.WriteFile(profileAuth, hostData, 0600)
-			}
-		}
-	}
-
+	// Per security policy (D3 / P0-02), Prepare never copies host OpenCode
+	// credentials into an isolated profile home. Users authenticate explicitly.
 	cfgObj, _ := config.LoadConfig()
 	policy := security.GetPolicy(cfgObj.IsolationPreset)
-	return security.ApplyIsolation(home, policy)
+	if err := security.ApplyIsolationPreservingConfigDirs(home, policy, "opencode"); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".config", "opencode"), 0700); err != nil {
+		return err
+	}
+	_ = historysync.SyncProviderHistory(string(a.ID()), p.Name, home)
+	return nil
+}
+
+// DetectHostAuth inspects the host machine for OpenCode credentials and installation.
+func (a *Adapter) DetectHostAuth(ctx context.Context) (model.HostAuthDetection, bool) {
+	det := model.HostAuthDetection{
+		Provider: string(a.ID()),
+	}
+	detectResult := a.Detect(ctx)
+	det.Installed = detectResult.Installed
+
+	hostHome := config.BaseHome()
+	if hostHome == "" {
+		hostHome, _ = os.UserHomeDir()
+	}
+	if hostHome == "" {
+		return det, false
+	}
+	hostAuth := filepath.Join(hostHome, ".local", "share", "opencode", "auth.json")
+	validHost, err := authcopy.ReadValidatedFile(hostAuth, validHostOpenCodeAuth)
+	if err == nil && validHost {
+		det.Available = true
+		det.AuthType = "api_key"
+		det.Plan = "OpenCode Provider Keys"
+		return det, true
+	}
+	return det, false
+}
+
+// ImportHostAuth is disabled per security policy (D3 / P0-02): OpenCode
+// credentials are never copied silently from the host home.
+func (a *Adapter) ImportHostAuth(_ context.Context, _ model.Profile) (bool, error) {
+	return false, nil
+}
+
+func validHostOpenCodeAuth(data []byte) bool {
+	return sdkopencode.HasCredentialMetadata(data)
 }
 
 func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (model.Failure, error) {
@@ -105,7 +129,10 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	if err != nil {
 		return model.Failure{Kind: model.FailureProvider, Message: "opencode binary not found"}, err
 	}
-	root, _ := config.ProfileRoot(string(a.ID()), p.Name)
+	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	if err != nil {
+		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+	}
 	home := filepath.Join(root, "home")
 	cwd, _ := os.Getwd()
 
@@ -121,8 +148,9 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 		envMap["SSH_AUTH_SOCK"] = sock
 	}
 
-	env := runtime.EnvSet(os.Environ(), envMap)
-	return runtime.RunInteractive(bin, args, env, cwd)
+	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envMap))
+	args = spec.OpenCodePrivateServer(versionprobe.Detect(ctx, bin).Version, args)
+	return runtime.RunInteractiveWithProfileContext(ctx, bin, args, env, cwd, string(a.ID()), p.Name)
 }
 
 func (a *Adapter) Login(ctx context.Context, p model.Profile) error {
@@ -133,7 +161,10 @@ func (a *Adapter) Login(ctx context.Context, p model.Profile) error {
 	if err != nil {
 		return fmt.Errorf("opencode binary not found: %w", err)
 	}
-	root, _ := config.ProfileRoot(string(a.ID()), p.Name)
+	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	if err != nil {
+		return err
+	}
 	home := filepath.Join(root, "home")
 	cwd, _ := os.Getwd()
 
@@ -149,8 +180,8 @@ func (a *Adapter) Login(ctx context.Context, p model.Profile) error {
 		envMap["SSH_AUTH_SOCK"] = sock
 	}
 
-	env := runtime.EnvSet(os.Environ(), envMap)
-	_, runErr := runtime.RunInteractive(bin, []string{"providers", "login"}, env, cwd)
+	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envMap))
+	_, runErr := runtime.RunInteractive(bin, spec.MustGet("opencode").LoginCommand(), env, cwd, string(a.ID()))
 	return runErr
 }
 
@@ -192,17 +223,7 @@ func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.Accoun
 	}
 
 	authFile := filepath.Join(home, ".local", "share", "opencode", "auth.json")
-	data, err := os.ReadFile(authFile)
-	if err != nil {
-		hostHome := config.BaseHome()
-		if hostHome == "" {
-			hostHome, _ = os.UserHomeDir()
-		}
-		if hostHome != "" {
-			hostAuthFile := filepath.Join(hostHome, ".local", "share", "opencode", "auth.json")
-			data, _ = os.ReadFile(hostAuthFile)
-		}
-	}
+	data, _ := os.ReadFile(authFile)
 
 	if len(data) > 0 {
 		var auth openCodeAuthFile
@@ -245,13 +266,17 @@ func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, worksp
 
 	for _, e := range entries {
 		id := strings.TrimSuffix(e.Name(), ".json")
+		var updated time.Time
+		if info, infoErr := e.Info(); infoErr == nil {
+			updated = info.ModTime()
+		}
 		sessions = append(sessions, model.Session{
 			ProviderID:      string(a.ID()),
 			ProfileID:       p.Name,
 			ID:              id,
 			Title:           "OpenCode Session " + id,
 			Workspace:       workspace,
-			UpdatedAt:       time.Now(),
+			UpdatedAt:       updated,
 			ResumeSupported: true,
 		})
 	}

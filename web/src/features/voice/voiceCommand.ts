@@ -13,15 +13,19 @@ const normalize = (value: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const includesAny = (value: string, phrases: string[]) =>
-  phrases.some((phrase) => value === phrase || value.includes(phrase));
+// The whole order, not a word inside it: "apague os agentes" opens nothing.
+// Around it only a verb of opening and a polite ending are allowed.
+const isOrder = (value: string, phrases: string[]) => {
+  const order = value.replace(/ (por favor|please)$/, '');
+  return phrases.includes(order) || phrases.includes(order.replace(/^(abrir|abra|abre|open) /, ''));
+};
 
 export const interpretNexusVoiceCommand = (transcript: string): NexusVoiceCommand => {
   const value = normalize(transcript);
   if (!value) return { kind: 'unknown' };
 
   if (
-    includesAny(value, [
+    isOrder(value, [
       'configurar voz',
       'configuracoes de voz',
       'configuracao de voz',
@@ -32,18 +36,13 @@ export const interpretNexusVoiceCommand = (transcript: string): NexusVoiceComman
     return { kind: 'voice-settings' };
   }
   if (
-    includesAny(value, [
-      'abrir comandos',
-      'paleta de comandos',
-      'command palette',
-      'mostrar comandos',
-    ])
+    isOrder(value, ['abrir comandos', 'paleta de comandos', 'command palette', 'mostrar comandos'])
   ) {
     return { kind: 'palette' };
   }
 
   const commands: Array<[string, string[]]> = [
-    ['project-manager', ['abrir projetos', 'projetos', 'project manager', 'projects']],
+    ['projects', ['abrir projetos', 'projetos', 'project manager', 'projects']],
     ['overview', ['abrir inicio', 'visao geral', 'overview', 'inicio']],
     ['terminals', ['abrir terminais', 'terminais', 'terminals']],
     ['agents', ['abrir agentes', 'agentes', 'agents']],
@@ -56,7 +55,7 @@ export const interpretNexusVoiceCommand = (transcript: string): NexusVoiceComman
     ['new-ai-session', ['nova sessao de ia', 'nova sessao ia', 'new ai session']],
   ];
   for (const [commandId, phrases] of commands) {
-    if (includesAny(value, phrases)) return { kind: 'command', commandId };
+    if (isOrder(value, phrases)) return { kind: 'command', commandId };
   }
   return { kind: 'unknown' };
 };

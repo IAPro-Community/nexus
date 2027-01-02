@@ -5,7 +5,11 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
+	sdkproviders "github.com/IAPro-Community/IAPro-SDK/providers"
+	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/desktopcmd"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/profile"
 )
@@ -22,12 +26,16 @@ func (h *NexusHandler) handleResourcesList(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if accounts == nil {
-		accounts = []nexus.ProviderAccount{}
+	canControl := false
+	if h.auth != nil {
+		if session := h.auth.AuthenticateRequest(r); session != nil {
+			canControl = session.CanControl()
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"accounts": accounts,
-		"policy":   "BALANCED",
+		"accounts":    toWorkspaceResourceDTOs(accounts),
+		"policy":      "BALANCED",
+		"can_control": canControl,
 	})
 }
 
@@ -53,16 +61,43 @@ func (h *NexusHandler) handleResourcesRefresh(w http.ResponseWriter, r *http.Req
 		targetName = strings.TrimSpace(r.URL.Query().Get("profile"))
 	}
 
+	var probeDiagnostics []map[string]any
 	if targetProv != "" && targetName != "" {
-		_ = profile.RefreshUsageSnapshot(targetProv, targetName)
+		outcomes := profile.RefreshUsageBatch(r.Context(), []model.Profile{{Provider: targetProv, Name: targetName}}, sdkproviders.BatchOptions{
+			MaxConcurrency:  1,
+			PerProbeTimeout: 8 * time.Second,
+			GlobalTimeout:   10 * time.Second,
+		})
+		for _, out := range outcomes {
+			if out.Code != "" {
+				probeDiagnostics = append(probeDiagnostics, map[string]any{
+					"provider": out.Account.Scope.ProviderID,
+					"profile":  out.Account.Scope.ProfileID,
+					"code":     string(out.Code),
+					"message":  out.Snapshot.Error,
+				})
+			}
+		}
 	} else {
 		profiles, err := profile.List()
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		for _, p := range profiles {
-			_ = profile.RefreshUsageSnapshot(p.Provider, p.Name)
+		outcomes := profile.RefreshUsageBatch(r.Context(), profiles, sdkproviders.BatchOptions{
+			MaxConcurrency:  4,
+			PerProbeTimeout: 8 * time.Second,
+			GlobalTimeout:   10 * time.Second,
+		})
+		for _, out := range outcomes {
+			if out.Code != "" {
+				probeDiagnostics = append(probeDiagnostics, map[string]any{
+					"provider": out.Account.Scope.ProviderID,
+					"profile":  out.Account.Scope.ProfileID,
+					"code":     string(out.Code),
+					"message":  out.Snapshot.Error,
+				})
+			}
 		}
 	}
 	accounts, err := h.resources.List(r.Context())
@@ -70,13 +105,18 @@ func (h *NexusHandler) handleResourcesRefresh(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if accounts == nil {
-		accounts = []nexus.ProviderAccount{}
+	canControl := false
+	if h.auth != nil {
+		if session := h.auth.AuthenticateRequest(r); session != nil {
+			canControl = session.CanControl()
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"accounts":  accounts,
-		"policy":    "BALANCED",
-		"refreshed": true,
+		"accounts":          toWorkspaceResourceDTOs(accounts),
+		"policy":            "BALANCED",
+		"can_control":       canControl,
+		"refreshed":         true,
+		"probe_diagnostics": probeDiagnostics,
 	})
 }
 
@@ -122,6 +162,7 @@ func (h *NexusHandler) handleResourceRecommend(w http.ResponseWriter, r *http.Re
 	var req struct {
 		Requirements nexus.TaskRequirements `json:"requirements"`
 		Policy       string                 `json:"policy"`
+		Workspace    string                 `json:"workspace"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body")
@@ -141,5 +182,60 @@ func (h *NexusHandler) handleResourceRecommend(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusRequestTimeout, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, result)
+	order, err := nexus.AccountEntryOrder(r.Context(), req.Workspace)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	nexus.ApplyEntryOrder(&result, order)
+	writeJSON(w, http.StatusOK, struct {
+		nexus.RecommendationResult
+		EntryOrder []nexus.EntryOrderItem `json:"entry_order"`
+	}{result, order})
+}
+
+// handleDesktopCommand POST /api/v1/desktop/commands
+//
+// Lets another local surface (the HUD) ask the Desktop window to open a
+// specific flow. The command is delivered in-process to the Desktop app; when
+// no Desktop window is attached the request fails instead of being queued.
+func (h *NexusHandler) handleDesktopCommand(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req struct {
+		Action    string `json:"action"`
+		Draft     string `json:"draft"`
+		ProjectID string `json:"project_id"`
+		RuntimeID string `json:"runtime_id"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	command, err := desktopcmd.Validate(desktopcmd.Command{
+		Action:    req.Action,
+		Draft:     req.Draft,
+		ProjectID: req.ProjectID,
+		RuntimeID: req.RuntimeID,
+	})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	accepted := desktopcmd.Dispatch(command)
+	if !accepted && h.nexLocalControllerSession(r) != "" {
+		// The Desktop may be attached to this Core from its own process.
+		accepted, err = h.desktopBridge.Navigate(r.Context(), command)
+		if err != nil {
+			writeError(w, http.StatusGatewayTimeout, "desktop navigation outcome unknown")
+			return
+		}
+	}
+	if !accepted {
+		writeError(w, http.StatusConflict, "desktop window unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "dispatched", "action": command.Action})
 }

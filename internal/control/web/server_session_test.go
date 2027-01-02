@@ -47,8 +47,7 @@ func newStartedTestServer(t *testing.T) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = srv.Start() }()
-	t.Cleanup(func() { _ = srv.Shutdown(context.Background()) })
+	serveForTest(t, srv)
 	return srv
 }
 
@@ -83,7 +82,7 @@ func TestServer_LoopbackCookieSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = first.Start() }()
+	serveForTest(t, first)
 	client, _ := authenticatedTestClient(t, first)
 	port := first.listener.Addr().(*net.TCPAddr).Port
 	if err := first.Shutdown(context.Background()); err != nil {
@@ -94,8 +93,7 @@ func TestServer_LoopbackCookieSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = second.Start() }()
-	t.Cleanup(func() { _ = second.Shutdown(context.Background()) })
+	serveForTest(t, second)
 
 	sessResp, err := client.Get(second.URL() + "/api/v1/session")
 	if err != nil {

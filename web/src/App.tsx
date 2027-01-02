@@ -1,11 +1,29 @@
-import React from 'react';
+import React, { Suspense } from 'react';
+import { ConnectFrameRoute } from './shared/ConnectFrameRoute';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { NexusWorkspaceApp } from './app/NexusWorkspaceApp';
-import { NexusDemoApp } from './app/NexusDemoApp';
-import { ConversationSpikePage } from './app/ConversationSpikePage';
+import { NotificationRoute } from './app/NotificationRoute';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { DesktopHudApp, isDesktopHudApp } from './app/DesktopHudApp';
+import { SurfaceLoadingFallback } from './app/SurfaceLoadingFallback';
 import type { WorkspaceSurface } from './workspace/model';
+
+// Secondary surfaces stay out of the boot chunk: the workspace is the only
+// route every session needs, while the demo and the native HUD
+// window are loaded on demand so their chunks are never parsed at startup.
+const NexusWorkspaceApp = React.lazy(() =>
+  import('./app/NexusWorkspaceApp').then((m) => ({ default: m.NexusWorkspaceApp })),
+);
+const NexusDemoApp = React.lazy(() =>
+  import('./app/NexusDemoApp').then((m) => ({ default: m.NexusDemoApp })),
+);
+const ConversationSpikePage =
+  process.env.NODE_ENV === 'production'
+    ? null
+    : React.lazy(() =>
+        import('./app/ConversationSpikePage').then((m) => ({ default: m.ConversationSpikePage })),
+      );
+// The standalone manager panel is a separate chunk: a remote manager session
+// never needs the workspace bundle, and this surface must stay minimal.
+const ManagerPanelApp = React.lazy(() => import('./app/ManagerPanelApp'));
 
 function isWorkspaceSurface(obj: unknown): obj is WorkspaceSurface {
   if (typeof obj !== 'object' || obj === null) return false;
@@ -46,10 +64,15 @@ export const AppRoutes: React.FC = () => {
 
   return (
     <Routes>
+      <Route path="/manager" element={<ManagerPanelApp />} />
+      <Route path="/manager/*" element={<ManagerPanelApp />} />
       <Route path="/demo" element={<NexusDemoApp />} />
-      <Route path="/dev/conversation-spike" element={<ConversationSpikePage />} />
+      {ConversationSpikePage && (
+        <Route path="/dev/conversation-spike" element={<ConversationSpikePage />} />
+      )}
       <Route path="/p/:projectId/popout/:surface" element={<NexusWorkspaceApp />} />
       <Route path="/p/:projectId/*" element={<NexusWorkspaceApp />} />
+      <Route path="/agents" element={<NexusWorkspaceApp initialGlobalSurface="agents" />} />
       <Route path="/projects" element={<NexusWorkspaceApp initialGlobalSurface="projects" />} />
       <Route path="/settings" element={<NexusWorkspaceApp initialGlobalSurface="settings" />} />
       <Route path="/updates" element={<NexusWorkspaceApp initialGlobalSurface="updates" />} />
@@ -61,21 +84,25 @@ export const AppRoutes: React.FC = () => {
 };
 
 export const App: React.FC = () => {
-  if (isDesktopHudApp()) {
-    return <DesktopHudApp />;
-  }
-
   if (
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('demo') === '1'
   ) {
-    return <NexusDemoApp />;
+    return (
+      <Suspense fallback={<SurfaceLoadingFallback />}>
+        <NexusDemoApp />
+      </Suspense>
+    );
   }
 
   return (
     <BrowserRouter>
+      <NotificationRoute />
+      <ConnectFrameRoute />
       <ErrorBoundary>
-        <AppRoutes />
+        <Suspense fallback={<SurfaceLoadingFallback />}>
+          <AppRoutes />
+        </Suspense>
       </ErrorBoundary>
     </BrowserRouter>
   );

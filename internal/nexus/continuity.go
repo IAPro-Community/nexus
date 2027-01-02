@@ -16,6 +16,10 @@ type continuityLaunch struct {
 	Status            string
 }
 
+func continuityLaunchFallback() continuityLaunch {
+	return continuityLaunch{Status: store.ContinuityNewSession}
+}
+
 func (n *Nexus) continuityForNextGeneration(ctx context.Context, cfg AgentConfig, previous *store.RuntimeGeneration) (continuityLaunch, error) {
 	return continuityForNextGenerationWithRegistry(ctx, cfg, previous, n.controlDrivers())
 }

@@ -71,3 +71,19 @@ func TestHumanizeHelpKeepsMaestroUpdateExplicit(t *testing.T) {
 	}
 	Set(DefaultLanguage)
 }
+
+func TestHUDNotificationCopyIsLocalized(t *testing.T) {
+	previous := Current()
+	t.Cleanup(func() { Set(previous) })
+	wants := map[string]string{
+		"en":    "finished its task",
+		"pt-BR": "concluiu a tarefa",
+		"es":    "terminó la tarea",
+	}
+	for lang, want := range wants {
+		Set(lang)
+		if got := T("hud.agent_finished"); got != want {
+			t.Errorf("%s finished copy = %q, want %q", lang, got, want)
+		}
+	}
+}

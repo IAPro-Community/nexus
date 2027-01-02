@@ -1,0 +1,211 @@
+{
+  "revision": "a31436f94944f981cbe03895ef659402db051e0e",
+  "assets": {
+    "nex-v2.js": "f24100bd8495c1cb77934bd5b1df4d2f15c99abe41a5612b6cf0f9945f0037df",
+    "nex-v2.css": "e312439b86e11107c8655f26681f8f9bfcf6158ffdd17681f651d1445a8b45b4",
+    "nex-v2.html": "8147aba4c1f8678b609f89ceda21b37e1cb049cf18a8fc8f39d50e01f2cbdd0f"
+  },
+  "chromium": "159.0.8154.112",
+  "reader": {
+    "available": true,
+    "enabled": false,
+    "speech": []
+  },
+  "assistant": "intercepted local reply",
+  "complete": true,
+  "keyboard": [
+    {
+      "state": "launcher",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "Home-resources",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "ArrowRight-attention",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "End-chat",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "ArrowLeft-attention",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "End-chat",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "input",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "input-320",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "input-390",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "input-768",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "input-820",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "input-821",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "input-1024",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "input-1280",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "input-1440",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "reply",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "settings",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "settings-restore",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "panel-restore",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "reopen",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    },
+    {
+      "state": "reopen-restore",
+      "target": true,
+      "focusVisible": true,
+      "indicator": true,
+      "exposed": true
+    }
+  ],
+  "screens": [
+    {
+      "width": 320,
+      "height": 568,
+      "overflow": 0
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "overflow": 0
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "overflow": 0
+    },
+    {
+      "width": 820,
+      "height": 900,
+      "overflow": 0
+    },
+    {
+      "width": 821,
+      "height": 900,
+      "overflow": 0
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "overflow": 0
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflow": 0
+    }
+  ],
+  "findings": [],
+  "pageErrors": 0,
+  "assistantPosts": 1,
+  "status": "PASS"
+}

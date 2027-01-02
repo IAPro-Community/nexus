@@ -1,0 +1,134 @@
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-3);
+  height: 100%;
+  min-height: 0;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-2) var(--nx-space-4);
+
+  p {
+    margin: 0;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-sm);
+  }
+}
+
+.viewer {
+  display: grid;
+  flex: 1;
+  min-height: 220px;
+  overflow: hidden;
+  place-items: center;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-bg-elevated);
+
+  p {
+    margin: 0;
+    padding: var(--nx-space-4);
+    color: var(--nx-muted);
+    text-align: center;
+  }
+
+  img,
+  video {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    min-height: 0;
+    object-fit: contain;
+  }
+
+  audio {
+    width: min(100%, 520px);
+  }
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+
+  p {
+    border-bottom: 1px solid var(--nx-border);
+    font-size: var(--nx-font-size-sm);
+  }
+
+  pre {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: var(--nx-space-4);
+    overflow: auto;
+    color: var(--nx-text);
+    font-family: var(--nx-font-mono);
+    font-size: var(--nx-font-size-sm);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  pre:focus-visible {
+    outline: 2px solid var(--nx-focus);
+    outline-offset: -2px;
+  }
+}
+
+.details {
+  flex: none;
+  max-height: 40%;
+  overflow: auto;
+  font-size: var(--nx-font-size-sm);
+
+  summary {
+    padding: 12px 0;
+    line-height: 20px;
+    cursor: pointer;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--nx-space-1) var(--nx-space-4);
+    margin: 0;
+  }
+
+  dt,
+  li span {
+    color: var(--nx-muted);
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--nx-font-mono);
+    overflow-wrap: anywhere;
+  }
+
+  h3 {
+    margin: var(--nx-space-3) 0 var(--nx-space-2);
+    font-size: var(--nx-font-size-sm);
+  }
+
+  ul {
+    display: grid;
+    gap: var(--nx-space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--nx-space-2);
+  }
+}

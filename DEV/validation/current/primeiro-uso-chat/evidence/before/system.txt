@@ -1,0 +1,3 @@
+Linux Dev-Web-Kiver 7.0.0-44-generic #44-Ubuntu SMP PREEMPT_DYNAMIC Fri Nov  6 02:38:04 UTC 2026 x86_64 GNU/Linux
+v22.17.0
+go version go1.26.12 linux/amd64

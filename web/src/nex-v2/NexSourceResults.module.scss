@@ -1,0 +1,24 @@
+.table {
+  table-layout: fixed;
+  width: 100%;
+  text-align: start;
+  border-collapse: collapse;
+  overflow-wrap: anywhere;
+  th,
+  td {
+    vertical-align: top;
+    padding: var(--nx-space-1);
+    text-align: start;
+    border-bottom: 1px solid var(--nx-border);
+  }
+  th:first-child:not(:last-child) {
+    width: 30%;
+  }
+  summary {
+    color: var(--nx-accent-text);
+  }
+  p {
+    white-space: pre-wrap;
+    margin: var(--nx-space-1) 0;
+  }
+}

@@ -1,0 +1,35 @@
+import {chromium} from 'playwright'
+import Axe from '@axe-core/playwright'
+import fs from 'node:fs'
+import {spawn,execFileSync} from 'node:child_process'
+let path=process.env.HOME
+let server=spawn('./nexus',['web','--port','0','--listen','127.0.0.1','--no-open'],{stdio:'ignore'})
+let wait=ms=>new Promise(r=>setTimeout(r,ms)),url
+for(let i=0;i<60;i++){await wait(200);try{url=execFileSync('./nexus',['web','url'],{stdio:['ignore','pipe','ignore']}).toString().trim();if(url.includes('#'))break}catch{}}
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--disable-dev-shm-usage']})
+const c=await b.newContext({locale:'pt-BR',viewport:{width:1366,height:768},reducedMotion:'reduce'})
+const p=await c.newPage(), log=console.log
+p.setDefaultTimeout(3500)
+const v=async()=>{}, shot=async name=>{await wait(650);await p.screenshot({path:path+'/'+name+'.png'});await v()}, btn=(name)=>p.getByRole('button',{name}), click=async name=>btn(name).first().click(), key=async k=>p.keyboard.press(k), axe=async name=>{let a=await new Axe({page:p}).analyze();let issues=a.violations.map(x=>[x.id,x.impact,x.nodes.length,x.nodes[0]?.target,x.nodes[0]?.failureSummary]);fs.writeFileSync(path+'/'+name+'.json',JSON.stringify({passes:a.passes.length,incomplete:a.incomplete.length,issues},null,2));log(issues.map(x=>x.slice(0,3)))}
+await p.goto(url);await wait(3500);await shot("inicio")
+try {
+ await axe("inicio")
+ await click("Avançar");await shot("contas");await key("Escape");await shot("hub");await axe('hub')
+ const input=p.getByRole('textbox').first()
+ await input.fill(path+'/inexistente');await click("Adicionar Projeto");await shot('erro')
+ await input.fill(path+'/projeto');await click('Adicionar Projeto');await wait(1200);await shot('projeto');await axe('projeto')
+ await click("Nova Sessão IA");await shot("sessao");await axe("sessao");await key("Escape")
+ await click("Terminal do Projeto")
+ await p.locator('.xterm textarea').first().focus()
+ await p.keyboard.type("PS1='nexus-review $ '; export TERM=xterm; clear; echo NEXUS_OK; git branch --show-current")
+ await key("Enter");await wait(800);await shot('ramo')
+ const tabs=async name=>p.getByRole('tab',{name}).click()
+ await tabs("Visão geral");await tabs("Terminais")
+ await p.setViewportSize({width:390,height:844});await shot('mobile');await axe('mobile')
+ await p.setViewportSize({width:1366,height:768});await click("Maestro");await wait(1200);await shot("maestro")
+ await click(/^Configurações$/);await shot("config");await key("Escape");await tabs('Terminais')
+ await p.reload();await wait(2500);await shot("reload")
+ log("marker after reload", (await p.locator("body").innerText()).includes("NEXUS_OK"),"shells",await p.locator(".nx-project-shell-surface").count())
+ await p.locator('.xterm textarea').first().focus();await p.keyboard.type("exit");await key("Enter");await wait(1000)
+ await click(/^Acesso Remoto$/);await shot("remoto")
+} finally {await b.close();server.kill()}

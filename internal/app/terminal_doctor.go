@@ -57,10 +57,10 @@ func terminalDoctorCmd(args []string) error {
 	} else {
 		fmt.Println("Runtime generations:")
 		for _, runtime := range report.Runtimes {
-			fmt.Printf("  %-22s state=%-10s host_pid=%d generation=%d binary=%s attachable=%t\n",
+			fmt.Printf("  %-22s state=%-10s host_pid=%d generation=%d process=%s binary=%s attachable=%t\n",
 				runtime.RuntimeID, runtime.State, runtime.HostPID, runtime.HostGeneration,
-				runtime.BinaryStatus, runtime.Attachable)
-			if !runtime.Attachable {
+				runtime.ProcessStatus, runtime.BinaryStatus, runtime.Attachable)
+			if !runtime.Attachable || runtime.ProcessStatus == "recoverable-stale" {
 				fmt.Printf("    action: %s\n", runtime.RecoveryAction)
 			}
 		}

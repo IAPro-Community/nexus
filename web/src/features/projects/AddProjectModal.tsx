@@ -5,15 +5,22 @@ import { Button, Dialog, IconButton, Input, Badge } from '../../design-system';
 import { nexus } from '../../nexus/api';
 import type { FSInspectResult, Project } from '../../types';
 import { DirectoryBrowserModal } from './DirectoryBrowserModal';
+import { ToolImportButton } from './toolImport/ToolImportButton';
 import { ProjectScanModal } from './ProjectScanModal';
 import { selectProjectDirectory } from './projectDirectoryPicker';
+import { getRepositoryPathPlaceholderKey } from './repositoryPathPlaceholder';
 
 export const AddProjectModal: React.FC<{
   open: boolean;
   onClose: () => void;
   onCreated: (project: Project) => void;
-}> = ({ open, onClose, onCreated }) => {
+  initialPath?: string;
+  initialName?: string;
+}> = ({ open, onClose, onCreated, initialPath = '', initialName = '' }) => {
   const { t } = useTranslation();
+  const pathPlaceholder = t(
+    getRepositoryPathPlaceholderKey(typeof navigator === 'undefined' ? '' : navigator.userAgent),
+  );
   const [path, setPath] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -22,13 +29,16 @@ export const AddProjectModal: React.FC<{
   const [dirPickerOpen, setDirPickerOpen] = useState(false);
   const [scanModalOpen, setScanModalOpen] = useState(false);
 
-  // Reset form when modal opens
+  // Rehydrate only on modal open/explicit folder selection. Never use
+  // guessed absolute paths or silently create a project in a fake directory.
   useEffect(() => {
     if (open) {
+      setPath(initialPath);
+      setName(initialName);
       setError('');
       setInspectInfo(null);
     }
-  }, [open]);
+  }, [open, initialPath, initialName]);
 
   // Live inspect when path changes
   useEffect(() => {
@@ -103,6 +113,14 @@ export const AddProjectModal: React.FC<{
               <RefreshCw size={13} />
               <span>{t('projectManager.scanOS')}</span>
             </Button>
+            <ToolImportButton
+              explainRemote
+              onDone={(projects, chosen) => {
+                const project = chosen ?? projects[0];
+                if (project) onCreated(project);
+                onClose();
+              }}
+            />
           </div>
 
           {/* Repository Path Input */}
@@ -113,7 +131,7 @@ export const AddProjectModal: React.FC<{
                 value={path}
                 onChange={setPath}
                 onEnter={handleCreate}
-                placeholder="/home/user/my-repository"
+                placeholder={pathPlaceholder}
                 mono
                 autoFocus
               />
@@ -152,7 +170,7 @@ export const AddProjectModal: React.FC<{
               value={name}
               onChange={setName}
               onEnter={handleCreate}
-              placeholder="Payment Backend Service"
+              placeholder={t('projects.namePlaceholder')}
             />
           </label>
 

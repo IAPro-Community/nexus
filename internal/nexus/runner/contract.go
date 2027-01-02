@@ -114,6 +114,10 @@ func DefaultAutonomyContract() AutonomyContract {
 			InterventionRetrySafePackage,
 			InterventionReplanPackage,
 			InterventionConfirmExternalOutcome,
+			InterventionVerifyCompletedWithoutReplay,
+			InterventionRetryReview,
+			InterventionRedoStep,
+			InterventionAcceptNoChanges,
 		},
 	}
 }
@@ -128,5 +132,53 @@ func (c AutonomyContract) AllowsHumanOperation(operation InterventionOperation) 
 			return true
 		}
 	}
-	return false
+	// These operations were added after durable Mission contracts had already
+	// been stored. Treat the exact former default operation sets as the old
+	// default, while keeping purposefully restricted contracts restricted.
+	switch operation {
+	case InterventionRetryReview, InterventionRedoStep, InterventionAcceptNoChanges:
+		return isLegacyDefaultHumanOperations(allowed)
+	default:
+		return false
+	}
+}
+
+func isLegacyDefaultHumanOperations(allowed []InterventionOperation) bool {
+	legacySeptemberDefaults := [...]InterventionOperation{
+		InterventionRetrySafePackage,
+		InterventionReplanPackage,
+		InterventionConfirmExternalOutcome,
+	}
+	legacyOctoberDefaults := [...]InterventionOperation{
+		InterventionRetrySafePackage,
+		InterventionReplanPackage,
+		InterventionConfirmExternalOutcome,
+		InterventionVerifyCompletedWithoutReplay,
+	}
+	legacyDecemberDefaults := [...]InterventionOperation{
+		InterventionRetrySafePackage,
+		InterventionReplanPackage,
+		InterventionConfirmExternalOutcome,
+		InterventionVerifyCompletedWithoutReplay,
+		InterventionRetryReview,
+	}
+	return exactInterventionOperationSet(allowed, legacySeptemberDefaults[:]) ||
+		exactInterventionOperationSet(allowed, legacyOctoberDefaults[:]) ||
+		exactInterventionOperationSet(allowed, legacyDecemberDefaults[:])
+}
+
+func exactInterventionOperationSet(allowed, expected []InterventionOperation) bool {
+	if len(allowed) != len(expected) {
+		return false
+	}
+	seen := make(map[InterventionOperation]struct{}, len(allowed))
+	for _, operation := range allowed {
+		seen[operation] = struct{}{}
+	}
+	for _, operation := range expected {
+		if _, ok := seen[operation]; !ok {
+			return false
+		}
+	}
+	return true
 }

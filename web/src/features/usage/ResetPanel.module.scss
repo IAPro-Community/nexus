@@ -1,0 +1,64 @@
+.panel,
+.review {
+  display: grid;
+  min-width: 0;
+  gap: var(--nx-space-sm, 10px);
+  overflow-wrap: anywhere;
+}
+
+.panel :is(h2, h3, p) {
+  margin: 0;
+}
+
+.panel p,
+.panel small {
+  color: var(--nx-muted);
+}
+
+.actions,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-space-sm, 10px);
+  align-items: center;
+}
+
+.filter {
+  flex: 1 1 12rem;
+  max-width: 18rem;
+}
+
+.row {
+  justify-content: space-between;
+  font-size: 0.875rem;
+}
+
+.grow {
+  flex: 1 1 18rem;
+  display: grid;
+  gap: var(--nx-space-xs, 6px);
+  min-width: 0;
+}
+
+.panel summary,
+.row label {
+  cursor: pointer;
+}
+
+.row label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-space-xs, 6px);
+}
+
+.panel :is(input, summary):focus-visible,
+.review:focus-visible {
+  outline: 2px solid var(--nx-accent);
+  outline-offset: 2px;
+}
+
+@media (width <= 820px), (pointer: coarse) {
+  .panel :is(summary, label, button) {
+    min-height: var(--nx-touch-min, 44px);
+  }
+}

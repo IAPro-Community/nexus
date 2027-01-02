@@ -1,0 +1,50 @@
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+	# Navegador que acessa por IP não envia SNI.
+	default_sni {$MANAGER_HOST}
+	servers {
+		protocols h1 h2
+		# Quem digitar http:// na mesma porta vai para https://.
+		listener_wrappers {
+			http_redirect
+			tls
+		}
+	}
+}
+
+https://{$MANAGER_HOST}:{$MANAGER_PORT} {
+	tls {$MANAGER_TLS}
+
+	# O Manager só aceita escrita com Origin igual ao próprio endereço. Só a
+	# origem pública deste painel é traduzida; qualquer outra segue intacta e
+	# é recusada por ele. A origem interna nunca vem de um navegador legítimo.
+	# "route" mantém esta ordem: recusar antes de traduzir.
+	route {
+		# Leitura aberta. O start.sh gera a regra de escrita: bloqueada, ou
+		# com senha quando /config/users tem algum usuário.
+		@escrita not method GET HEAD
+		import /tmp/escrita.caddy
+
+		@interna header Origin http://127.0.0.1:13002
+		respond @interna 403
+		@painel header Origin https://{$MANAGER_HOST}:{$MANAGER_PORT}
+		request_header @painel Origin http://127.0.0.1:13002
+
+		redir / /manager
+		reverse_proxy 127.0.0.1:13002 {
+			header_up Host 127.0.0.1:13002
+			header_up -Authorization
+		}
+	}
+
+	# Quem fez o quê: usuário, hora e rota. O Nexus só enxerga 127.0.0.1.
+	log {
+		output file /data/logs/access.log {
+			roll_size 10MiB
+			roll_keep 20
+			roll_keep_for 8760h
+		}
+	}
+}

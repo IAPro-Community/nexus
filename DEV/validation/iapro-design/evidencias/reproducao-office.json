@@ -1,0 +1,110 @@
+[
+  {
+    "name": "office",
+    "width": 320,
+    "height": 568,
+    "file": "office-320.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 320
+  },
+  {
+    "name": "office",
+    "width": 390,
+    "height": 844,
+    "file": "office-390.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 390
+  },
+  {
+    "name": "office",
+    "width": 768,
+    "height": 1024,
+    "file": "office-768.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 768
+  },
+  {
+    "name": "office",
+    "width": 1024,
+    "height": 768,
+    "file": "office-1024.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1024
+  },
+  {
+    "name": "office",
+    "width": 1280,
+    "height": 800,
+    "file": "office-1280.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1280
+  },
+  {
+    "name": "office",
+    "width": 1440,
+    "height": 900,
+    "file": "office-1440.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1440
+  },
+  {
+    "name": "mobile",
+    "width": 320,
+    "height": 568,
+    "file": "mobile-320.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 320
+  },
+  {
+    "name": "mobile",
+    "width": 390,
+    "height": 844,
+    "file": "mobile-390.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 390
+  },
+  {
+    "name": "mobile",
+    "width": 768,
+    "height": 1024,
+    "file": "mobile-768.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 768
+  },
+  {
+    "name": "mobile",
+    "width": 1024,
+    "height": 768,
+    "file": "mobile-1024.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1024
+  },
+  {
+    "name": "mobile",
+    "width": 1280,
+    "height": 800,
+    "file": "mobile-1280.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1280
+  },
+  {
+    "name": "mobile",
+    "width": 1440,
+    "height": 900,
+    "file": "mobile-1440.png",
+    "errors": [],
+    "violations": [],
+    "scrollWidth": 1440
+  }
+]

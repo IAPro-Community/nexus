@@ -4,122 +4,155 @@ import (
 	"fmt"
 	"strings"
 
+	sdkprovider "github.com/IAPro-Community/IAPro-SDK/providers/spec"
 	"github.com/IAPro-Community/nexus/internal/runtime"
 )
 
-// QuotaSource describes how a provider obtains attributable usage data.
-type QuotaSource string
-type IsolationGuarantee string
+type QuotaSource = sdkprovider.QuotaSource
+type IsolationGuarantee = sdkprovider.IsolationGuarantee
+type GroupTier = sdkprovider.GroupTier
+type ModelGroupSpec = sdkprovider.ModelGroupSpec
+type AuthKind = sdkprovider.AuthKind
+type QuotaPolicy = sdkprovider.QuotaPolicy
+type HistorySyncMode = sdkprovider.HistorySyncMode
+type HistorySyncPolicy = sdkprovider.HistorySyncPolicy
 
 const (
-	IsolationUnverified              IsolationGuarantee = "UNVERIFIED"
-	IsolationWorkspaceWriteNoNetwork IsolationGuarantee = "WORKSPACE_WRITE_NO_NETWORK"
-	IsolationReadOnlyNoNetwork       IsolationGuarantee = "READ_ONLY_NO_NETWORK"
+	IsolationUnverified              = sdkprovider.IsolationUnverified
+	IsolationWorkspaceWriteNoNetwork = sdkprovider.IsolationWorkspaceWriteNoNetwork
+	IsolationReadOnlyNoNetwork       = sdkprovider.IsolationReadOnlyNoNetwork
 
-	QuotaLiveHTTP    QuotaSource = "LIVE_HTTP"
-	QuotaLiveRPC     QuotaSource = "LIVE_RPC"
-	QuotaLiveCLI     QuotaSource = "LIVE_CLI"
-	QuotaUnsupported QuotaSource = "UNSUPPORTED"
+	QuotaLiveHTTP    = sdkprovider.QuotaLiveHTTP
+	QuotaLiveRPC     = sdkprovider.QuotaLiveRPC
+	QuotaLiveCLI     = sdkprovider.QuotaLiveCLI
+	QuotaUnsupported = sdkprovider.QuotaUnsupported
+
+	GroupTierPrimary   = sdkprovider.GroupTierPrimary
+	GroupTierAuxiliary = sdkprovider.GroupTierAuxiliary
+
+	AuthKindOAuthCLI    = sdkprovider.AuthKindOAuthCLI
+	AuthKindAPIKey      = sdkprovider.AuthKindAPIKey
+	AuthKindHostSession = sdkprovider.AuthKindHostSession
+
+	HistorySyncNone            = sdkprovider.HistorySyncNone
+	HistorySyncLink            = sdkprovider.HistorySyncLink
+	HistorySyncIncrementalCopy = sdkprovider.HistorySyncIncrementalCopy
 )
 
-// FlagTable maps canonical Nexus aliases to provider-native flags.
-type FlagTable map[string]CanonicalAlias
+// Register registers a product-specific or test provider specification in the shared SDK registry.
+func Register(s Spec) error {
+	return sdkprovider.Register(s.Spec)
+}
 
-// Spec is the single source of truth for a provider's binary, env, flags and
-// mission launch contracts. Adapters, drivers and mission execution must derive
-// from Spec instead of maintaining parallel tables.
+// Extend updates an existing specification in the shared SDK registry.
+func Extend(id string, fn func(*sdkprovider.Spec)) error {
+	return sdkprovider.Extend(id, fn)
+}
+
+// Unregister removes a registered specification from the shared SDK registry.
+func Unregister(id string) {
+	sdkprovider.Unregister(id)
+}
+
+type FlagTable = sdkprovider.FlagTable
+
+// Spec embeds the SDK contract. Its methods below preserve Nexus's injectable
+// executable lookup and host-specific environment isolation.
 type Spec struct {
-	ID                  string
-	BinaryCandidates    []string
-	EnvKeys             func(profileHome, binDir, profileName string) map[string]string
-	EnvDelete           []string
-	Flags               FlagTable
-	Kickoff             func(prompt string) []string
-	Resume              func(sessionID string) []string
-	AutoApproval        []string
-	ReviewMode          []string
-	AutonomousIsolation IsolationGuarantee
-	ReviewIsolation     IsolationGuarantee
-	// ClearLine is the provider-native control sequence used before a prompt
-	// promoted from an interactive terminal is replaced by Nexus' banner.
-	ClearLine     string
-	Quota         QuotaSource
-	KnownVersions []string
+	sdkprovider.Spec
 }
 
-var registry = map[string]Spec{
-	"agy":      agySpec,
-	"claude":   claudeSpec,
-	"codex":    codexSpec,
-	"cursor":   cursorSpec,
-	"gemini":   geminiSpec,
-	"opencode": opencodeSpec,
-}
+// BinaryLookPath remains injectable for hermetic adapter tests.
+var BinaryLookPath = runtime.LookPath
 
-var orderedIDs = []string{"agy", "claude", "codex", "cursor", "gemini", "opencode"}
-
-func (s Spec) AutonomousIsolationLevel() IsolationGuarantee {
-	if s.AutonomousIsolation == "" {
-		return IsolationUnverified
+func adaptSDKSpec(source sdkprovider.Spec) Spec {
+	originalEnv := source.EnvKeys
+	source.EnvKeys = func(profileHome, binDir, profileName string) map[string]string {
+		env := originalEnv(profileHome, binDir, profileName)
+		if source.ID == "agy" {
+			internalBin, _ := runtime.InternalBinDir()
+			pathBins := make([]string, 0, 2)
+			if strings.TrimSpace(internalBin) != "" {
+				pathBins = append(pathBins, internalBin)
+			}
+			if strings.TrimSpace(binDir) != "" {
+				pathBins = append(pathBins, binDir)
+			}
+			env["PATH"] = runtime.EnhancedPATH(pathBins...)
+			if strings.TrimSpace(internalBin) != "" {
+				env["BROWSER"] = runtime.BrowserHelperPath(internalBin)
+			} else if strings.TrimSpace(binDir) != "" {
+				env["BROWSER"] = runtime.BrowserHelperPath(binDir)
+			}
+		} else {
+			env["PATH"] = runtime.EnhancedPATH(binDir)
+		}
+		if source.ID == "codex" {
+			// Always set: a value inherited from another Codex would mix databases.
+			env[EnvCodexSQLiteHome] = profileHome
+			if store := CodexSharedHome(profileHome); store != "" {
+				env[EnvCodexSQLiteHome] = store
+			}
+			env[runtime.EnvCodexDisableKeyboardEnhancement] = "1"
+		}
+		return env
 	}
-	return s.AutonomousIsolation
+	return Spec{Spec: source}
 }
 
-func (s Spec) ReviewIsolationLevel() IsolationGuarantee {
-	if s.ReviewIsolation == "" {
-		return IsolationUnverified
-	}
-	return s.ReviewIsolation
-}
-
-// Get returns the Spec for a provider id.
 func Get(id string) (Spec, bool) {
-	value, ok := registry[strings.ToLower(strings.TrimSpace(id))]
-	return value, ok
+	id = strings.ToLower(strings.TrimSpace(id))
+	shared, ok := sdkprovider.Get(id)
+	if !ok {
+		return Spec{}, false
+	}
+	return adaptSDKSpec(shared), true
 }
 
-// MustGet returns the Spec or panics.
 func MustGet(id string) Spec {
-	value, ok := Get(id)
+	spec, ok := Get(id)
 	if !ok {
 		panic(fmt.Sprintf("unknown provider spec %q", id))
 	}
-	return value
+	return spec
 }
 
-// All returns Specs in stable order.
 func All() []Spec {
-	result := make([]Spec, 0, len(orderedIDs))
-	for _, id := range orderedIDs {
-		result = append(result, registry[id])
+	shared := sdkprovider.All()
+	result := make([]Spec, 0, len(shared))
+	for _, item := range shared {
+		result = append(result, adaptSDKSpec(item))
 	}
 	return result
 }
 
-// BinaryLookPath resolves provider binaries. It defaults to the
-// PATH-plus-developer-dirs lookup and is a variable (not a direct call) so
-// tests can stub binary presence without depending on host state.
-var BinaryLookPath = runtime.LookPath
+func (s Spec) AutonomousIsolationLevel() IsolationGuarantee {
+	return s.Spec.AutonomousIsolationLevel()
+}
 
-// ResolveBinary tries BinaryCandidates via BinaryLookPath.
+func (s Spec) ReviewIsolationLevel() IsolationGuarantee {
+	return s.Spec.ReviewIsolationLevel()
+}
+
 func (s Spec) ResolveBinary() (string, error) {
 	for _, candidate := range s.BinaryCandidates {
-		if bin, err := BinaryLookPath(candidate); err == nil {
-			return bin, nil
+		path, err := BinaryLookPath(candidate)
+		if err != nil {
+			continue
 		}
+		// Cursor's generic "agent" name collides with Grok's agent.exe; running
+		// Grok's `agent status` opens its device sign-in page.
+		if s.ID == "cursor" && !acceptCursorBinary(candidate, path) {
+			continue
+		}
+		return path, nil
 	}
 	return "", fmt.Errorf("%s binary not found (tried %s)", s.ID, strings.Join(s.BinaryCandidates, ", "))
 }
 
-// OverlayEnv applies Spec env keys and deletions onto base.
 func (s Spec) OverlayEnv(base []string, profileHome, binDir, profileName string) []string {
 	if s.EnvKeys == nil {
 		return append([]string(nil), base...)
 	}
-	return overlayEnv(base, s.EnvKeys(profileHome, binDir, profileName), s.EnvDelete)
-}
-
-// NormalizeFlags maps canonical aliases for this provider.
-func (s Spec) NormalizeFlags(args []string) []string {
-	return Normalize(s.ID, args, nil)
+	return overlayEnv(base, profileHome, s.EnvKeys(profileHome, binDir, profileName), s.EnvDelete)
 }

@@ -1,0 +1,2 @@
+# PDF cross-reference offsets require byte-identical checkouts.
+*.pdf binary

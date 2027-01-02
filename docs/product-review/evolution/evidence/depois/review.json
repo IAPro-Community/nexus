@@ -1,0 +1,14 @@
+{
+  "browser": "159.0.8154.112",
+  "intelligence": "local fixture",
+  "bridge": "synthetic JSON-RPC",
+  "owner": "MAESTRO",
+  "revision": 2,
+  "tasks": 5,
+  "preview": 200,
+  "withoutConsent": 403,
+  "budgetChangeInvalidatedReview": true,
+  "submissions": 0,
+  "runs": 0,
+  "agents": 0
+}

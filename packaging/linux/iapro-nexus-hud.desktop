@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Nexus HUD
+Name[pt_BR]=Nexus HUD
+Name[es]=Nexus HUD
+Comment=IAPro Nexus operational HUD
+Comment[pt_BR]=HUD operacional do IAPro Nexus
+Comment[es]=HUD operativo de IAPro Nexus
+Exec=/usr/local/bin/nexus-hud
+Icon=iapro-nexus-hud
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+StartupWMClass=com.iapro.nexus.hud

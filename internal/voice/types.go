@@ -88,6 +88,7 @@ type SettingsView struct {
 	AutomaticFallback   bool           `json:"automatic_fallback"`
 	MaxCaptureSeconds   int            `json:"max_capture_seconds"`
 	Providers           []ProviderView `json:"providers"`
+	Local               *LocalView     `json:"local,omitempty"`
 }
 
 type TranscribeRequest struct {

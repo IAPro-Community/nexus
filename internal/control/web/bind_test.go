@@ -58,6 +58,23 @@ func TestValidateBindHostnameRefused(t *testing.T) {
 	}
 }
 
+func TestValidateManagerLANRequiresPrivateExplicitCIDRs(t *testing.T) {
+	if _, err := ValidateManagerLAN("127.0.0.1", []string{"127.0.0.0/8"}); err != nil {
+		t.Fatalf("loopback manager network should be allowed: %v", err)
+	}
+	if _, err := ValidateManagerLAN("127.0.0.1", nil); err == nil {
+		t.Fatal("manager internal mode must require an explicit CIDR")
+	}
+	for _, cidr := range []string{"0.0.0.0/0", "8.8.8.0/24", "10.0.0.0/7", "192.168.1.0/24,not-a-cidr"} {
+		if _, err := ValidateManagerLAN("127.0.0.1", []string{cidr}); err == nil {
+			t.Errorf("unsafe or invalid CIDR %q should be rejected", cidr)
+		}
+	}
+	if _, err := ValidateManagerLAN("127.0.0.1", []string{"192.168.1.0/24"}); err == nil {
+		t.Fatal("listener outside the configured allowlist should be rejected")
+	}
+}
+
 func TestHostFilesystemIsDisabledForRemoteBinds(t *testing.T) {
 	if !hostFilesystemEnabled("127.0.0.1") {
 		t.Fatal("loopback bind should allow host filesystem operations")

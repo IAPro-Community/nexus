@@ -1,0 +1,29 @@
+/* A terminal stays dark in every theme, and so do the controls around it. The
+   interface tokens are remapped to the terminal ones so that shared controls
+   keep a readable contrast there without a second set of styles. */
+.palette {
+  --nx-text: var(--nx-terminal-text);
+  --nx-text-bright: var(--nx-terminal-text);
+  --nx-text-soft: var(--nx-terminal-text-soft);
+  --nx-text-muted: var(--nx-terminal-text-soft);
+  --nx-muted: var(--nx-terminal-text-soft);
+  --nx-subtle: var(--nx-terminal-text-soft);
+  --nx-surface: var(--nx-terminal-surface);
+  --nx-surface-2: var(--nx-terminal-surface);
+  --nx-surface-3: var(--nx-terminal-border);
+  --nx-surface-raised: var(--nx-terminal-surface);
+  --nx-surface-hover: var(--nx-terminal-border);
+  --nx-hover: var(--nx-terminal-border);
+  --nx-bg-elevated: var(--nx-terminal-bg);
+  --nx-border: var(--nx-terminal-border);
+  --nx-border-strong: var(--nx-terminal-muted);
+  --nx-warning: var(--nx-terminal-attention);
+  --nx-success: var(--nx-terminal-success);
+  --nx-danger: var(--nx-terminal-danger);
+  --nx-accent-text: var(--nx-terminal-cursor);
+  --nx-accent-soft: color-mix(in srgb, var(--nx-terminal-cursor) 18%, var(--nx-terminal-surface));
+  --nx-accent-subtle: var(--nx-accent-soft);
+  --nx-focus: var(--nx-terminal-cursor);
+
+  color: var(--nx-terminal-text);
+}

@@ -1,0 +1,17 @@
+2f1b89960e6561fe084095fca56cc6bdb4a8e87d
+5ad3ced69857b31790f25e9337dcd2e690a5f23c01990243d0f40eff72c16949  nexus-linux-gtk3
+set -eu
+go test -count=1 -race -run 'TestNexWriting|TestNexCompatibility|TestNexChatRoute|TestNexDestination' ./internal/nexus ./internal/control/web
+golangci-lint run --timeout=6m ./internal/app ./internal/control/web ./internal/nexus
+ok  	github.com/IAPro-Community/nexus/internal/nexus	1.443s
+ok  	github.com/IAPro-Community/nexus/internal/control/web	31.749s
+0 issues.
+PASS writing
+PASS sources
+PASS meeting
+PASS notes
+PASS routines
+PASS history
+PASS v2-assistant
+node web/scripts/e2e-nex-sources.mjs (40f139b1)
+PASS sources

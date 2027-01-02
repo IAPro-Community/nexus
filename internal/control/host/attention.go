@@ -1,14 +1,18 @@
 package host
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/IAPro-Community/nexus/internal/control/events"
 	"github.com/IAPro-Community/nexus/internal/control/notify"
@@ -40,6 +44,10 @@ var (
 
 	ynTokenPattern = regexp.MustCompile(`(?i)(\[[yY]/[nN]\]|\([yY]/[nN]\)|\byes\s*/\s*no\b|\by\s*/\s*n\b)`)
 
+	// The reply the terminal echoes next to a yes/no question. The line still
+	// holds the question, but it is not another one.
+	ynTypedReply = regexp.MustCompile(`(?i)(?:\[y/n|\(y/n|\byes\s*/\s*no|\by\s*/\s*n)[\s:?>\])]*(?:\([^()\r\n]{0,48}\)|default\s+[yn])?[\s:?>\])]*(?:yes|ye|y|no|não|nã|nao|na|n|sim|sí|si|s)(?:\s*(?:yes|ye|y|no|não|nã|nao|na|n|sim|sí|si|s))*$`)
+
 	questionPhrasePatterns = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)do you want to proceed\?`),
 		regexp.MustCompile(`(?i)por favor,?\s*revise o plano`),
@@ -67,6 +75,7 @@ var (
 		regexp.MustCompile(`(?i)select all that apply`),
 		regexp.MustCompile(`(?i)press\s+(?:space|espaço).{0,40}toggle`),
 		regexp.MustCompile(`(?i)space to (?:select|toggle)`),
+		regexp.MustCompile(`(?i)^press (?:enter|return) to (?:select|confirm)\b`),
 	}
 
 	// Numbered bullets alone are agent narration, not a choice prompt.
@@ -91,9 +100,9 @@ var (
 	// agent narration quoting "CreateProcessW failed: …" or checklist rows
 	// (FC-01 | … | STILL_PRESENT | CI run …) does not OS-notify.
 	errorPatterns = []*regexp.Regexp{
-		regexp.MustCompile(`(?i)^error:\s+\S+`),
-		regexp.MustCompile(`(?i)^failed:\s+\S+`),
-		regexp.MustCompile(`(?i)^exited with code [1-9]`),
+		regexp.MustCompile(`(?i)^(?:error|fatal error|uncaught exception|panic):\s+\S+`),
+		regexp.MustCompile(`(?i)^(?:failed|failure):\s+\S+`),
+		regexp.MustCompile(`(?i)^(?:process )?exited with code [1-9]`),
 	}
 
 	errorCitationNoise = []*regexp.Regexp{
@@ -122,27 +131,43 @@ func ExtractOSCTitle(raw string) string {
 // PTY regex is only a TERMINAL-mode fallback: when ControlLevel is EVENTS/CONTROL_API
 // (structured provider events), ProcessChunk is a no-op for classification.
 type AttentionDetector struct {
-	mu               sync.Mutex
-	runtimeID        string
-	providerID       string
-	profileID        string
-	workspace        string
-	projectID        string
-	projectName      string
-	agentID          string
-	controlLevel     registry.ControlLevel
-	structuredEvents bool
-	buffer           strings.Builder
-	lastState        registry.RuntimeState
-	lastReason       string
-	lastKind         string
-	lastPrompt       string
-	lastTitle        string
-	lastOSCTitle     string
-	lastFingerprint  string
-	lastUpdateAt     time.Time
-	registry         *registry.Registry
-	onAttention      func(reason, context, dynamicTitle string, state registry.RuntimeState)
+	mu                    sync.Mutex
+	runtimeID             string
+	providerID            string
+	foreground            string // agent typed into this shell, if any
+	profileID             string
+	workspace             string
+	projectID             string
+	projectName           string
+	agentID               string
+	controlLevel          registry.ControlLevel
+	structuredEvents      bool
+	buffer                strings.Builder
+	lastState             registry.RuntimeState
+	lastReason            string
+	lastKind              string
+	lastPrompt            string
+	lastTitle             string
+	lastOSCTitle          string
+	oscTail               string
+	nativeStatus          bool
+	nativeRoot            bool // a report about the agent itself, not a sub-task, was seen
+	lastFingerprint       string
+	lastYNBaseFingerprint string
+	lastYNReaskCount      int
+	lastYNConsumedInput   uint64
+	ynInputSerial         uint64
+	ynInputBuffer         string
+	runtimeGeneration     string
+	lastUpdateAt          time.Time
+	registry              *registry.Registry
+	onAttention           func(reason, context, dynamicTitle string, state registry.RuntimeState)
+	// The person answering at the terminal closes the question for the phone.
+	typing             typedInput
+	typedSinceQuestion bool
+	askedLine          string // the prompt of the current question
+	askedYN            bool
+	answered           bool // submitted with Enter, or gone from the screen
 }
 
 // NewAttentionDetector creates an attention detector for a session.
@@ -196,6 +221,139 @@ func (d *AttentionDetector) SetRegistry(reg *registry.Registry) {
 	d.registry = reg
 }
 
+// AnswerState tells whether someone typed at the terminal since the current
+// question appeared, and which kind of question it is.
+func (d *AttentionDetector) AnswerState() (typed bool, prompt string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	typed = d.typedSinceQuestion || (d.lastKind == AttentionNeedsUser && d.typing.loneEscape())
+	return typed, d.lastPrompt
+}
+
+// questionShown and anotherQuestionSince tell whether a second question took
+// the place of the one being answered.
+func (d *AttentionDetector) questionShown() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.askedLine
+}
+
+func (d *AttentionDetector) anotherQuestionSince(asked string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.lastKind == AttentionNeedsUser && d.askedLine != asked
+}
+
+// promptLine is the line of a question that stays the same while it is answered.
+func promptLine(context string) string {
+	line, _, _ := strings.Cut(context, "\n")
+	return strings.TrimSpace(strings.TrimSuffix(line, "..."))
+}
+
+// withoutEcho drops the lines where an answer was typed after the prompt: they
+// are the question already answered, not a new one.
+func withoutEcho(text, prompt string) string {
+	lines := strings.Split(text, "\n")
+	kept := lines[:0]
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if len(trimmed) > len(prompt) && strings.HasPrefix(trimmed, prompt) {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return strings.Join(kept, "\n")
+}
+
+// ObserveTerminalInput records a complete yes/no answer without clearing the
+// pending prompt. A later unanswered prompt can then be distinguished from a
+// repaint of the already answered line, even after the output buffer rolls.
+func (d *AttentionDetector) ObserveTerminalInput(data []byte) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.typing.holdsText(data) && d.lastKind == AttentionNeedsUser {
+		d.typedSinceQuestion = true
+	}
+	// Enter submits the answer: what is on screen is answered, and whatever the
+	// program asks next is another question. Yes/no prompts keep their own count.
+	if d.lastKind == AttentionNeedsUser && d.lastPrompt != PromptKindYN && bytes.IndexByte(data, '\r') >= 0 {
+		d.answered = true
+		d.buffer.Reset()
+	}
+	if d.lastKind != AttentionNeedsUser || d.lastPrompt != PromptKindYN {
+		d.ynInputBuffer = ""
+		return
+	}
+
+	for _, char := range string(data) {
+		switch char {
+		case '\r', '\n':
+			if isYNAnswer(d.ynInputBuffer) {
+				d.ynInputSerial++
+			}
+			d.ynInputBuffer = ""
+		case '\b', 0x7f:
+			runes := []rune(d.ynInputBuffer)
+			if len(runes) > 0 {
+				d.ynInputBuffer = string(runes[:len(runes)-1])
+			}
+		default:
+			if unicode.IsPrint(char) && len([]rune(d.ynInputBuffer)) < 16 {
+				d.ynInputBuffer += string(char)
+			} else if unicode.IsControl(char) {
+				d.ynInputBuffer = ""
+			}
+		}
+	}
+}
+
+func isYNAnswer(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "y", "ye", "yes", "n", "na", "nao", "não", "nã", "no", "s", "si", "sí", "sim":
+		return true
+	default:
+		return false
+	}
+}
+
+// SetRuntimeGeneration binds this detector to one SessionHost incarnation.
+// Delayed events from an old host cannot rewrite an equivalent runtime ID.
+func (d *AttentionDetector) SetRuntimeGeneration(hostGeneration, providerGeneration int64) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.runtimeGeneration = fmt.Sprintf("%d:%d", hostGeneration, providerGeneration)
+}
+
+// SetForeground names the agent now in front of a shell, or "" when it left.
+// Whatever the previous one reported ends with it.
+func (d *AttentionDetector) SetForeground(providerID string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	reported := d.lastKind != AttentionIdle || d.lastReason != ""
+	d.resetLocked()
+	d.foreground = providerID
+	d.lastState = registry.StateRunning
+	if !reported {
+		return
+	}
+	_ = d.ownerRegistry().UpdateAttentionMeta(d.runtimeID, registry.AttentionUpdate{
+		State: registry.StateRunning, PromptKind: PromptKindNone, Kind: AttentionIdle,
+		Generation: d.runtimeGeneration,
+	})
+	if d.onAttention != nil {
+		d.onAttention("", "", "", registry.StateRunning)
+	}
+}
+
+// agentLocked is whose reports count: the agent of this session or the one
+// typed into this shell. Empty for a plain shell.
+func (d *AttentionDetector) agentLocked() string {
+	if isShellProvider(d.providerID) {
+		return d.foreground
+	}
+	return d.providerID
+}
+
 func (d *AttentionDetector) ownerRegistry() *registry.Registry {
 	if d.registry != nil {
 		return d.registry
@@ -234,9 +392,48 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 	defer d.mu.Unlock()
 
 	raw := string(chunk)
+	// Parse native program-status messages before any PTY heuristics.
+	// A native status is a self-report, not a remote-approval contract.
+	agent := d.agentLocked()
+	if agent != "" {
+		d.oscTail += raw
+		if len(d.oscTail) > 4096 {
+			d.oscTail = d.oscTail[len(d.oscTail)-4096:]
+		}
+		reports, consumed := parseOSC7501(d.oscTail)
+		d.oscTail = d.oscTail[consumed:]
+		applied := false
+		for _, status := range reports {
+			// A child process can also write program-status frames. Never
+			// use a child's completion to mark the coding agent as done.
+			app := strings.ToLower(status.App)
+			provider := strings.ToLower(agent)
+			ownsStatus := app == provider ||
+				(provider == "agy" && (app == "antigravity" || app == "antigravity-cli")) ||
+				(provider == "claude" && app == "claude-code")
+			if !ownsStatus {
+				continue
+			}
+			applied = true
+			if status.ID == "" {
+				d.nativeRoot = true
+			} else if (d.nativeRoot || strings.Contains(status.ID, "/")) && status.State != "blocked" {
+				// A sub-task that ends does not end the agent's turn. One that
+				// asks something still needs the user.
+				continue
+			}
+			d.applyNativeStatusLocked(status, "osc7501", "", nil)
+		}
+		if d.foreground == "" && (applied || d.nativeStatus) {
+			return
+		}
+	}
 	oscTitle := ExtractOSCTitle(raw)
 	if oscTitle != "" && !isChromeLine(oscTitle) {
 		d.applyOSCTitleLocked(oscTitle)
+	}
+	if d.foreground != "" {
+		return // only what the typed agent reports counts, never its screen
 	}
 
 	heuristic := ptyHeuristicAllowed(d.providerID, d.controlLevel, d.structuredEvents)
@@ -249,12 +446,21 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 
 	if d.buffer.Len() > 8192 {
 		s := d.buffer.String()
+		retained := s[len(s)-4096:]
 		d.buffer.Reset()
-		d.buffer.WriteString(s[len(s)-4096:])
+		d.buffer.WriteString(retained)
 	}
 
 	cleanText := stripANSIKeepNewlines(d.buffer.String())
+	if d.typedSinceQuestion && d.askedLine != "" && !d.askedYN {
+		cleanText = withoutEcho(cleanText, d.askedLine)
+	}
 	recentLines := recentUsefulLines(cleanText, 2)
+	// AGY's ask_question UI redraws the prompt, options and key hints on
+	// separate TUI lines, frequently with the actual question outside the
+	// last two rows. Expand *only* the explicit questionnaire recognizer.
+	// Do not broaden generic free-text/? detection (false positive risk).
+	questionnaireLines := recentUsefulLines(cleanText, 14)
 	lastLine := ""
 	if len(recentLines) > 0 {
 		lastLine = recentLines[len(recentLines)-1]
@@ -268,7 +474,7 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 	dynamicTitle := ""
 
 	if shellQuestionnaire && !heuristic {
-		if ctx, pk := classifyQuestionnaire(recentLines); ctx != "" && pk != PromptKindNone {
+		if ctx, pk := classifyQuestionnaire(questionnaireLines); ctx != "" && pk != PromptKindNone {
 			state = registry.StateWaiting
 			reason = "QUESTION"
 			kind = AttentionNeedsUser
@@ -298,7 +504,8 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 		}
 
 		if reason == "" && lastLine != "" && isLiveErrorLine(lastLine) {
-			state = registry.StateFailed
+			// Printed text never proves that the process ended: see
+			// applyNativeStatusLocked. waitProcess records a real exit.
 			reason = "ERROR"
 			kind = AttentionError
 			attentionCtx = lastLine
@@ -319,7 +526,14 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 		}
 
 		if reason == "" {
-			if ctx, pk := classifyNeedsUser(recentLines); ctx != "" && pk != PromptKindNone {
+			if ctx, pk := classifyQuestionnaire(questionnaireLines); ctx != "" && pk != PromptKindNone {
+				state = registry.StateWaiting
+				reason = "QUESTION"
+				kind = AttentionNeedsUser
+				promptKind = pk
+				attentionCtx = truncateRunes(ctx, 200)
+				dynamicTitle = d.projectName + " · " + truncateRunes(attentionCtx, 72)
+			} else if ctx, pk := classifyNeedsUser(recentLines); ctx != "" && pk != PromptKindNone {
 				state = registry.StateWaiting
 				reason = "QUESTION"
 				kind = AttentionNeedsUser
@@ -343,18 +557,58 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 
 	fingerprint := ""
 	if kind == AttentionNeedsUser || kind == AttentionError {
-		fingerprint = attentionFingerprint(d.runtimeID, promptKind, attentionCtx)
+		episode := errorFingerprintContext(kind, attentionCtx, time.Now())
+		if promptKind == PromptKindYN {
+			baseFingerprint := attentionFingerprint(d.runtimeID, promptKind, episode)
+			if baseFingerprint != d.lastYNBaseFingerprint {
+				d.lastYNBaseFingerprint = baseFingerprint
+				d.lastYNReaskCount = 0
+				d.lastYNConsumedInput = d.ynInputSerial
+			} else if d.ynInputSerial > d.lastYNConsumedInput && !ynTypedReply.MatchString(lastLine) {
+				d.lastYNReaskCount += int(d.ynInputSerial - d.lastYNConsumedInput)
+				d.lastYNConsumedInput = d.ynInputSerial
+			}
+			if d.lastYNReaskCount > 0 {
+				episode += "|again " + strconv.Itoa(d.lastYNReaskCount)
+			}
+		} else {
+			d.lastYNBaseFingerprint = ""
+			d.lastYNReaskCount = 0
+			d.lastYNConsumedInput = d.ynInputSerial
+			d.ynInputBuffer = ""
+		}
+		fingerprint = attentionFingerprint(d.runtimeID, promptKind, episode)
+	} else {
+		d.lastYNBaseFingerprint = ""
+		d.lastYNReaskCount = 0
+		d.lastYNConsumedInput = d.ynInputSerial
+		d.ynInputBuffer = ""
 	}
 
 	// Same honest wait/error fingerprint = one radar/toast/OS/title mention.
-	if fingerprint != "" && fingerprint == d.lastFingerprint && kind == d.lastKind {
+	if fingerprint != "" && fingerprint == d.lastFingerprint && kind == d.lastKind && (!d.answered || kind != AttentionNeedsUser) {
 		return
 	}
-	if state == d.lastState && reason == d.lastReason && kind == d.lastKind && promptKind == d.lastPrompt && dynamicTitle == d.lastTitle && time.Since(d.lastUpdateAt) < 3*time.Second {
+	askedAgain := promptKind == PromptKindYN && fingerprint != d.lastFingerprint
+	if !askedAgain && !d.answered && state == d.lastState && reason == d.lastReason && kind == d.lastKind && promptKind == d.lastPrompt && dynamicTitle == d.lastTitle && time.Since(d.lastUpdateAt) < 3*time.Second {
 		return
 	}
 
 	prevFingerprint := d.lastFingerprint
+	if kind != AttentionNeedsUser && d.lastKind == AttentionNeedsUser {
+		d.answered = true
+	}
+	if kind == AttentionNeedsUser && (fingerprint != prevFingerprint || d.answered) {
+		// An input box under the question changes its text while the person
+		// types: same prompt, same question, until Enter.
+		if line := promptLine(attentionCtx); d.answered || line != d.askedLine || askedAgain {
+			d.askedLine, d.answered, d.typedSinceQuestion = line, false, false
+			d.askedYN = promptKind == PromptKindYN
+			if d.typing.loneEscape() {
+				d.typing.state = typedPlain
+			}
+		}
+	}
 	d.lastState = state
 	d.lastReason = reason
 	d.lastKind = kind
@@ -374,6 +628,8 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 		PromptKind:   promptKind,
 		Kind:         kind,
 		Fingerprint:  fingerprint,
+		Source:       "INFERRED",
+		Generation:   d.runtimeGeneration,
 		ProjectID:    d.projectID,
 		ProjectName:  d.projectName,
 		TaskSummary:  attentionCtx,
@@ -407,9 +663,11 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 		))
 	} else if kind == AttentionError && fingerprint != "" && fingerprint != prevFingerprint {
 		_ = notify.Default().Notify(notify.Payload{
-			Title: "Nexus · " + d.projectName,
-			Body:  "Erro no terminal: " + attentionCtx + " — Abra o Nexus para revisar.",
-			Tag:   fingerprint,
+			Title:      "Nexus · " + d.projectName,
+			Body:       "Erro no terminal: " + attentionCtx + " — Abra o Nexus para revisar.",
+			Tag:        fingerprint,
+			Category:   notify.CategoryCriticalFailure,
+			EpisodeKey: fingerprint,
 		})
 	} else if reason == "TASK_COMPLETED" {
 		data := map[string]any{
@@ -439,6 +697,149 @@ func (d *AttentionDetector) ProcessChunk(chunk []byte) {
 	}
 }
 
+// attentionEvidenceSource describes whether lifecycle or response-submission
+// evidence came from a provider, a correlated local adapter, or inference.
+func attentionEvidenceSource(source string) string {
+	switch source {
+	case "acp", "pi_rpc":
+		return "AUTHORITATIVE"
+	case "acp_response_submitted", "pi_rpc_response_submitted":
+		return "SIGNALLED"
+	case "osc7501":
+		return "SIGNALLED"
+	default:
+		return "INFERRED"
+	}
+}
+
+// ApplyProviderSignal ingests a structured provider lifecycle update or a
+// correlated response-submitted signal from a native interaction adapter.
+func (d *AttentionDetector) ApplyProviderSignal(state, kind, summary, source, interactionID string) {
+	d.ApplyProviderSignalWithOptions(state, kind, summary, source, interactionID, nil)
+}
+
+// ApplyProviderSignalWithOptions carries exact choices from a structured
+// provider protocol. Text scraped from a terminal never enters this path.
+func (d *AttentionDetector) ApplyProviderSignalWithOptions(state, kind, summary, source, interactionID string, options []registry.AttentionOption) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	switch source {
+	case "acp", "pi_rpc", "acp_response_submitted", "pi_rpc_response_submitted":
+	default:
+		return
+	}
+	summary = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, summary)
+	summary = truncateRunes(summary, 320)
+	d.applyNativeStatusLocked(oscStatus{State: state, Kind: kind, Message: summary, App: d.providerID}, source, interactionID, options)
+}
+
+func (d *AttentionDetector) applyNativeStatusLocked(status oscStatus, source, interactionID string, options []registry.AttentionOption) {
+	state := registry.StateRunning
+	reason := "WORKING"
+	kind := AttentionWorking
+	promptKind := PromptKindNone
+	context := status.Message
+	switch status.State {
+	case "blocked":
+		state = registry.StateWaiting
+		kind = AttentionNeedsUser
+		// OSC 7501 signals that an interaction exists, but provides no
+		// correlated response protocol: show the question, open the terminal.
+		promptKind = "native_status"
+		if source != "osc7501" && len(options) > 0 {
+			promptKind = PromptKindChoice
+		}
+		switch status.Kind {
+		case "permission":
+			reason = "APPROVAL"
+		case "auth":
+			reason = "AUTH"
+		default:
+			reason = "QUESTION"
+		}
+		if context == "" {
+			context = "Agent requires your attention in the terminal"
+		}
+	case "done":
+		reason, kind = "TASK_COMPLETED", AttentionCompleted
+	case "cancelled":
+		reason, kind = "CANCELLED", AttentionIdle
+	case "error":
+		// The turn failed, not the process. FAILED is final in the registry and
+		// would silence every later question of a session that is still open.
+		reason, kind = "ERROR", AttentionError
+	case "idle":
+		reason, kind = "IDLE", AttentionIdle
+	}
+	agent := d.agentLocked()
+	title := d.projectName + " · " + strings.ToUpper(agent)
+	if context != "" {
+		title = d.projectName + " · " + truncateRunes(context, 72)
+	}
+	if d.foreground != "" {
+		title = "" // the terminal keeps the name it has
+	}
+	fingerprint := ""
+	if kind == AttentionNeedsUser || kind == AttentionError {
+		fingerprint = attentionFingerprint(d.runtimeID, promptKind, errorFingerprintContext(kind, context, time.Now()))
+		if source != "osc7501" && interactionID != "" {
+			fingerprint = attentionFingerprint(d.runtimeID, promptKind, interactionID)
+		}
+	}
+	if fingerprint != "" && fingerprint == d.lastFingerprint && kind == d.lastKind {
+		return
+	}
+	if status.State == "working" && d.lastKind == AttentionWorking && d.nativeStatus {
+		return
+	}
+	previous := d.lastFingerprint
+	if kind == AttentionNeedsUser && fingerprint != previous {
+		d.typedSinceQuestion = false
+	}
+	d.nativeStatus = true
+	d.lastState, d.lastReason, d.lastKind = state, reason, kind
+	d.lastPrompt, d.lastTitle, d.lastFingerprint = promptKind, title, fingerprint
+	d.lastUpdateAt = time.Now()
+	_ = d.ownerRegistry().UpdateAttentionMeta(d.runtimeID, registry.AttentionUpdate{
+		State: state, Reason: reason, Kind: kind, Context: context,
+		PromptKind: promptKind, Fingerprint: fingerprint,
+		Source: attentionEvidenceSource(source), InteractionID: interactionID,
+		Options:    options,
+		Generation: d.runtimeGeneration,
+		ProjectID:  d.projectID, ProjectName: d.projectName, DynamicTitle: title,
+	})
+	if kind == AttentionNeedsUser && fingerprint != previous {
+		data := map[string]any{
+			"project_id":          d.projectID,
+			"project_name":        d.projectName,
+			"attention_reason":    reason,
+			"attention_kind":      kind,
+			"prompt_kind":         promptKind,
+			"context":             context,
+			"dynamic_title":       title,
+			"fingerprint":         fingerprint,
+			"interaction_id":      interactionID,
+			"source":              source,
+			"response_capability": "focus_terminal",
+		}
+		if d.agentID != "" {
+			data["agent_id"] = d.agentID
+		}
+		events.DefaultBus().Publish(events.NewEvent(
+			d.runtimeID, agent, d.profileID, events.EventApprovalRequired,
+			"["+d.projectName+"] "+context, data,
+		))
+	}
+	if d.onAttention != nil {
+		d.onAttention(reason, context, title, state)
+	}
+}
+
 // applyOSCTitleLocked records the raw terminal settitle (OSC 0/2) without
 // scraping agent narration or clearing an active wait/error.
 func (d *AttentionDetector) applyOSCTitleLocked(title string) {
@@ -452,22 +853,85 @@ func (d *AttentionDetector) applyOSCTitleLocked(title string) {
 	}
 }
 
+// Clear resets all internal attention state, buffers, and prompts.
+func (d *AttentionDetector) Clear() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.resetLocked()
+	d.lastState = registry.StateStopped
+}
+
+func (d *AttentionDetector) resetLocked() {
+	d.buffer.Reset()
+	d.oscTail = ""
+	d.lastReason = ""
+	d.lastKind = AttentionIdle
+	d.lastPrompt = PromptKindNone
+	d.lastFingerprint = ""
+	d.lastYNBaseFingerprint = ""
+	d.lastYNReaskCount = 0
+	d.lastYNConsumedInput = d.ynInputSerial
+	d.ynInputBuffer = ""
+	d.ynInputSerial = 0
+	d.nativeStatus = false
+	d.nativeRoot = false
+	d.typing = typedInput{}
+	d.typedSinceQuestion, d.answered, d.askedLine = false, false, ""
+}
+
 func classifyQuestionnaire(lines []string) (context string, promptKind string) {
 	if len(lines) == 0 {
 		return "", PromptKindNone
 	}
-	for i := len(lines) - 1; i >= 0; i-- {
+	// A questionnaire must be visible in the CURRENT terminal repaint,
+	// not merely mentioned in a long log or older scrollback. In the
+	// fallback PTY path we require an interactive marker within the final
+	// 6 useful lines (question counter, selection instructions, or footer).
+	// Generic text "ask_question" alone is not a sufficient signal.
+	latest := len(lines) - 1
+	for i := latest; i >= 0 && latest-i < 6; i-- {
 		line := strings.TrimSpace(lines[i])
 		if line == "" || isChromeLine(line) || isGarbageAttentionText(line) {
 			continue
 		}
 		for _, p := range questionnairePatterns {
-			if p.MatchString(line) {
-				return line, PromptKindChoice
+			if !p.MatchString(line) {
+				continue
 			}
+			// Avoid treating generated prose, code blocks and terminal
+			// logs that only *mention* ask_question as live prompts.
+			if strings.Contains(line, "`") || strings.Contains(line, "|") {
+				continue
+			}
+			// Prefer the actual numbered question over a "Select all"
+			// footer. Both are bounded, sanitized display metadata.
+			for j := i; j >= 0 && i-j < 8; j-- {
+				candidate := strings.TrimSpace(lines[j])
+				if candidate == "" || isGarbageAttentionText(candidate) {
+					continue
+				}
+				if strings.HasPrefix(strings.ToLower(candidate), "question ") ||
+					strings.HasPrefix(strings.ToLower(candidate), "pergunta ") {
+					return candidate, PromptKindChoice
+				}
+			}
+			return line, PromptKindChoice
 		}
 	}
 	return "", PromptKindNone
+}
+
+func withoutTypedReply(line string) string {
+	line = strings.TrimSpace(line)
+	markers := ynTokenPattern.FindAllStringIndex(line, -1)
+	if len(markers) == 0 {
+		return line
+	}
+	marker := markers[len(markers)-1]
+	if strings.TrimSpace(line[marker[1]:]) == "" {
+		return line
+	}
+	return strings.TrimSpace(line[:marker[1]])
 }
 
 func classifyNeedsUser(lines []string) (context string, promptKind string) {
@@ -492,6 +956,10 @@ func classifyNeedsUser(lines []string) (context string, promptKind string) {
 	prev := ""
 	if len(filtered) > 1 {
 		prev = filtered[len(filtered)-2]
+	}
+	last = withoutTypedReply(last)
+	if withoutTypedReply(prev) != prev {
+		prev = "" // answered: what follows is the agent's reaction
 	}
 
 	// yn only when a real question phrase shares the line or the line above.
@@ -712,6 +1180,28 @@ func attentionFingerprint(runtimeID, promptKind, context string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// rateLimitBannerPattern detects provider rate-limit banners. Their text
+// carries a volatile retry countdown or reset clock ("Try again in 37
+// minutes"), so hashing the exact line would mint a new fingerprint on every
+// retry and re-notify the user for the same episode.
+var rateLimitBannerPattern = regexp.MustCompile(`(?i)\b429\b|too many requests|rate limit`)
+
+// rateLimitFingerprintBucket coalesces one provider rate-limit episode into a
+// bounded window: repeats inside the bucket stay silent, and a real recurrence
+// after it notifies again.
+const rateLimitFingerprintBucket = 30 * time.Minute
+
+// errorFingerprintContext replaces a rate-limit banner with a stable bucket
+// key. The notification body still shows the honest line; only the dedupe
+// identity is canonicalized.
+func errorFingerprintContext(kind, context string, now time.Time) string {
+	if kind != AttentionError || !rateLimitBannerPattern.MatchString(context) {
+		return context
+	}
+	bucket := now.Unix() / int64(rateLimitFingerprintBucket/time.Second)
+	return "rate-limit-bucket-" + strconv.FormatInt(bucket, 10)
+}
+
 func formatDesktopAttentionBody(promptKind, context string) string {
 	ctx := strings.Join(strings.Fields(strings.TrimSpace(context)), " ")
 	if ctx == "" {
@@ -730,7 +1220,7 @@ func formatDesktopAttentionBody(promptKind, context string) string {
 // stripANSIKeepNewlines removes CSI/OSC chrome but keeps line breaks so the
 // classifier can inspect only the last useful lines fail-closed.
 func stripANSIKeepNewlines(str string) string {
-	var b strings.Builder
+	out := make([]byte, 0, len(str))
 	inEsc := false
 	for i := 0; i < len(str); i++ {
 		c := str[i]
@@ -744,10 +1234,26 @@ func stripANSIKeepNewlines(str string) string {
 			}
 			continue
 		}
-		if c == '\n' || c == '\t' || c >= 32 {
-			b.WriteByte(c)
+		switch c {
+		case '\n', '\t':
+			out = append(out, c)
+		case '\r':
+			if i+1 < len(str) && str[i+1] == '\n' {
+				continue
+			}
+			if lineStart := bytes.LastIndexByte(out, '\n') + 1; lineStart < len(out) {
+				out = out[:lineStart]
+			}
+		case '\b':
+			if lineStart := bytes.LastIndexByte(out, '\n') + 1; lineStart < len(out) {
+				_, size := utf8.DecodeLastRune(out[lineStart:])
+				out = out[:len(out)-size]
+			}
+		default:
+			if c >= 32 {
+				out = append(out, c)
+			}
 		}
-		// drop other controls including \r
 	}
-	return b.String()
+	return string(out)
 }

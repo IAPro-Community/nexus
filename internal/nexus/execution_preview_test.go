@@ -45,6 +45,7 @@ func TestPreviewPlanExecutionUsesExistingMatcherAndResourceSchedulerWithoutMutat
 			ID: "frontend", Title: "Frontend", Goal: "Improve the React login flow", Status: "READY",
 			Role: "implementer", TaskRequirements: string(rawRequirements), AssignmentStrategy: "AUTO",
 			ResourcePolicy: "BALANCED", AcceptanceCriteria: []string{"login flow works"},
+			VerificationRequirements: []string{"go test ./..."},
 		}},
 	}}, nil)
 	if err != nil {
@@ -55,13 +56,13 @@ func TestPreviewPlanExecutionUsesExistingMatcherAndResourceSchedulerWithoutMutat
 		{
 			ID: "codex-main", Provider: "codex", Profile: "main", DisplayName: "Codex main",
 			Authenticated: true, Available: true, Health: "healthy",
-			QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.80,
+			QuotaView: quotaTestView("codex", "main", 0.80), QuotaRemaining: 0.80,
 			Capabilities: map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
 		},
 		{
 			ID: "claude-low", Provider: "claude", Profile: "default", DisplayName: "Claude low",
 			Authenticated: true, Available: true, Health: "healthy",
-			QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.25,
+			QuotaView: quotaTestView("claude", "default", 0.25), QuotaRemaining: 0.25,
 			Capabilities: map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
 		},
 	}
@@ -163,6 +164,7 @@ func TestPreviewPlanExecutionExplainsSpecialistCreationWithoutStartingAgent(t *t
 			ID: "review", Title: "Independent review", Goal: "Review the change", Status: "READY",
 			Role: "reviewer", TaskRequirements: string(rawRequirements), AssignmentStrategy: "AUTO",
 			ResourcePolicy: "BALANCED", AcceptanceCriteria: []string{"review completed"},
+			VerificationRequirements: []string{"go test ./..."},
 		}},
 	}}, nil)
 	if err != nil {
@@ -171,7 +173,7 @@ func TestPreviewPlanExecutionExplainsSpecialistCreationWithoutStartingAgent(t *t
 	accounts := []ProviderAccount{{
 		ID: "codex-main", Provider: "codex", Profile: "main", DisplayName: "Codex main",
 		Authenticated: true, Available: true, Health: "healthy",
-		QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.70,
+		QuotaView: quotaTestView("codex", "main", 0.70), QuotaRemaining: 0.70,
 		Capabilities: map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
 	}}
 
@@ -209,6 +211,7 @@ func TestPreviewPlanExecutionBlocksWhenNoEligibleResourceExists(t *testing.T) {
 		Packages: []store.WorkPackage{{
 			ID: "step", Title: "Build", Goal: "Build safely", Status: "READY", Role: "implementer",
 			AssignmentStrategy: "AUTO", ResourcePolicy: "BALANCED",
+			AcceptanceCriteria: []string{"builds"}, VerificationRequirements: []string{"go test ./..."},
 		}},
 	}}, nil)
 	if err != nil {
@@ -245,6 +248,7 @@ func TestPreviewPlanExecutionRequiresCostConfirmationWithoutClaimingHeadroom(t *
 		Packages: []store.WorkPackage{{
 			ID: "step", Title: "Build", Goal: "Build safely", Status: "READY", Role: "implementer",
 			AssignmentStrategy: "AUTO", ResourcePolicy: "BALANCED",
+			AcceptanceCriteria: []string{"builds"}, VerificationRequirements: []string{"go test ./..."},
 		}},
 	}}, nil)
 	if err != nil {
@@ -258,7 +262,7 @@ func TestPreviewPlanExecutionRequiresCostConfirmationWithoutClaimingHeadroom(t *
 	accounts := []ProviderAccount{{
 		ID: "codex-main", Provider: "codex", Profile: "main", DisplayName: "Codex main",
 		Authenticated: true, Available: true, Health: "healthy",
-		QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.80,
+		QuotaView: quotaTestView("codex", "main", 0.80), QuotaRemaining: 0.80,
 		Capabilities: map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
 	}}
 
@@ -320,15 +324,16 @@ func TestExecutionPreviewAdmissionUsesApprovedAutonomyContract(t *testing.T) {
 		Packages: []store.WorkPackage{{
 			ID: "step", Title: "Build", Goal: "Build with explicit permissions", Status: "READY",
 			Role: "implementer", AssignmentStrategy: "AUTO", ResourcePolicy: "BALANCED",
+			AcceptanceCriteria: []string{"builds"}, VerificationRequirements: []string{"go test ./..."},
 		}},
 	}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	accounts := []ProviderAccount{{
-		ID: "gemini-main", Provider: "gemini", Profile: "default", DisplayName: "Gemini",
+		ID: "cursor-main", Provider: "cursor", Profile: "default", DisplayName: "Cursor",
 		Authenticated: true, Available: true, Health: "healthy",
-		QuotaView: &quota.QuotaView{Status: "LIVE"}, QuotaRemaining: 0.8,
+		QuotaView: quotaTestView("cursor", "default", 0.8), QuotaRemaining: 0.8,
 		Capabilities: map[string]string{"headless": "SUPPORTED", "submit_prompt": "SUPPORTED"},
 	}}
 

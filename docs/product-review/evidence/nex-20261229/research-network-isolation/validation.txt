@@ -1,0 +1,36 @@
+Source commit: ab6d27c2c808d2e504e1a53e26d5487fb13c911a
+Date: 2026-12-29
+
+PASS  npm --prefix web run verify
+      format, typecheck, lint, stylelint, null-arrays, test, i18n, build,
+      embed-sync, and ui-markers.
+
+PASS  NEXUS_BROWSER_INTEGRATION=1 go test -race ./internal/browsercontrol \
+        -run 'TestNexResearch' -count=1
+      ok github.com/IAPro-Community/nexus/internal/browsercontrol 13.983s
+
+PASS  go test -race ./internal/control/web \
+        -run 'TestNexResearch|Test.*Git.*Worktree' -count=1
+      ok github.com/IAPro-Community/nexus/internal/control/web 10.717s
+
+PASS  PATH=/home/desenvolvedor/go/bin:$PATH golangci-lint run \
+        ./internal/browsercontrol ./internal/control/web (0 issues)
+PASS  go vet ./internal/browsercontrol ./internal/control/web
+PASS  go build -v -trimpath -buildvcs=false -o /tmp/nex-nexus-ab6d27c2 ./cmd/nexus
+PASS  Playwright Chromium research E2E; see report.json and the 12 captures.
+
+PASS  node scripts/verify-nex-identity-lock.mjs
+PASS  node scripts/verify-nex-visual.mjs
+BLOCKED  node scripts/verify-nex-release-readiness.mjs --require-ready
+         Official joint release state: 4 PASSED + 7 WAIVED_BY_OWNER / 11;
+         public site false. Waivers do not replace evidence or owner approval.
+
+BLOCKED  make lint-go did not complete in this host. The host probe
+         pkg-config --modversion gtk+-3.0 reports that gtk+-3.0 is missing.
+PASS  SKIP_BUILD=1 NEXUS_E2E_BINARY=/tmp/nex-nexus-f76598cd \
+        npm --prefix web run docs:capture
+      captured 10 synthetic surfaces; 11 manifest rows at f76598cd.
+PASS  make docs-verify in a clean worktree at f76598cd.
+
+The browser E2E endpoint and page contents are synthetic fixtures. These
+results are local engineering evidence, not native or public homologation.

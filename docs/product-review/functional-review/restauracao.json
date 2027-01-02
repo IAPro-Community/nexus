@@ -1,0 +1,33 @@
+{
+  "published": "7e110c64456309a8a8eb59259165fb8c45a1996c",
+  "target": "fa961b0ce849b9970b5a88133ed70df1a6fc213d",
+  "bytes": {
+    "source": 1044480,
+    "backup": 1044480,
+    "upgrade": 1257472,
+    "fallback": 1044480,
+    "restore": 1044480,
+    "source_wal": 156592
+  },
+  "ms": {
+    "backup": 48.51,
+    "interrupt": 90.33,
+    "fallback": 23.68,
+    "interrupt_57": 74.66,
+    "retry": 61.57,
+    "restore": 41.56
+  },
+  "rows_before_and_after_restore": {
+    "projects": 2,
+    "work_plans": 1,
+    "plan_revisions": 2,
+    "mission_runs": 1,
+    "mission_schedules": 1,
+    "flow_work_receipts": 1,
+    "cost_observations": 3,
+    "mission_run_events": 0,
+    "runtime_generations": 0,
+    "external_claude_messages": 1,
+    "external_claude_offsets": 1
+  }
+}

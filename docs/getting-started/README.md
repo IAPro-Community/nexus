@@ -6,7 +6,7 @@ Documentação de entrada do Nexus, **separada por caminho de distribuição**.
 
 | Documento | Escopo |
 | --- | --- |
-| [Instalação nativa](installation.md) | `install.sh` / `install.ps1`, release assinada, upgrade, uninstall, Web e doctor |
+| [Instalação nativa](installation.md) | Linux, Windows amd64 e macOS arm64; instaladores assinados, upgrade, uninstall, Web e doctor |
 | [Pacotes e artefatos](packages.md) | DEB, archives de CLI e Desktop; formatos futuros são marcados explicitamente |
 | [Docker (compatibilidade)](docker-compat.md) | `docker-compose.yaml`, host-parity, providers no container |
 | [Primeiro projeto](first-project.md) | Fluxo pós-instalação no produto |

@@ -51,10 +51,33 @@ nfpms:
     homepage: https://github.com/IAPro-Community/nexus
     maintainer: Vinicius Kiver <kivervinicius@gmail.com>
     description: IAPro Nexus Autonomous Multi-Agent Workspace OS
-    license: MIT
+    license: Apache-2.0
     formats:
       - deb
+      - rpm
     bindir: /usr/local/bin
+    # native-begin
+    # Desktop/HUD are built on Ubuntu 24.04 against GTK 3 and WebKitGTK 4.1.
+    dependencies:
+      - libc6 (>= 2.39)
+      - libgtk-3-0t64 | libgtk-3-0
+      - libwebkit2gtk-4.1-0
+      - libsoup-3.0-0
+      - libx11-6
+      # The "install the AI" button runs the vendor's own installer with curl,
+      # which a fresh Ubuntu does not ship.
+      - curl
+    # Fedora names the same libraries differently.
+    overrides:
+      rpm:
+        dependencies:
+          - glibc >= 2.39
+          - gtk3
+          - webkit2gtk4.1
+          - libsoup3
+          - libX11
+          - curl
+    # native-end
     contents:
       - src: ./LICENSE
         dst: /usr/share/doc/nexus/LICENSE
@@ -66,6 +89,41 @@ nfpms:
       - src: ./packaging/linux/.nexus-rpm
         dst: /usr/local/bin/.nexus-rpm
         packager: rpm
+      # native-begin
+      # Desktop and HUD come from the certified desktop-linux job, staged by
+      # scripts/stage-linux-native.sh before GoReleaser runs.
+      - src: ./.release-native/nexus-desktop
+        dst: /usr/local/bin/nexus-desktop
+        file_info:
+          mode: 0755
+      - src: ./.release-native/nexus-hud
+        dst: /usr/local/bin/nexus-hud
+        file_info:
+          mode: 0755
+      # Transcription on this computer (whisper.cpp, MIT).
+      - src: ./.release-native/nexus-whisper
+        dst: /usr/local/bin/nexus-whisper
+        file_info:
+          mode: 0755
+      - src: ./.release-native/whisper.cpp.LICENSE
+        dst: /usr/share/doc/nexus/whisper.cpp.LICENSE
+      - src: ./packaging/linux/com.iapro.nexus.desktop.desktop
+        dst: /usr/share/applications/com.iapro.nexus.desktop.desktop
+        file_info:
+          mode: 0644
+      - src: ./packaging/linux/iapro-nexus-hud.desktop
+        dst: /usr/share/applications/iapro-nexus-hud.desktop
+        file_info:
+          mode: 0644
+      - src: ./.release-native/nexus-icon-256.png
+        dst: /usr/share/icons/hicolor/256x256/apps/iapro-nexus.png
+        file_info:
+          mode: 0644
+      - src: ./.release-native/nex-hud-icon-256.png
+        dst: /usr/share/icons/hicolor/256x256/apps/iapro-nexus-hud.png
+        file_info:
+          mode: 0644
+      # native-end
 
 changelog:
   sort: asc
@@ -73,3 +131,8 @@ changelog:
     exclude:
       - '^docs:'
       - '^test:'
+
+# Homologation snapshots are built before the release tag exists, so they must
+# carry the version declared in VERSION instead of the previous tag (v1.0.0-beta.1).
+snapshot:
+  version_template: '{{ .Env.NEXUS_VERSION }}'

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import {
+  playwrightExecutablePath,
   seedFixtureProject,
   startFixtureServer,
   terminateProcess,
@@ -18,54 +19,112 @@ mkdirSync(screenshotDir, { recursive: true });
 
 const themes = [
   {
+    preset: 'ember-studio',
+    scheme: 'dark',
+    finish: 'flat',
+  },
+  {
+    preset: 'nexus-dusk',
+    scheme: 'dark',
+    finish: 'subtle-gradient',
+  },
+  {
+    preset: 'slate-flat',
+    scheme: 'dark',
+    finish: 'flat',
+  },
+  {
+    preset: 'paper-flat',
+    scheme: 'light',
+    finish: 'flat',
+  },
+  {
+    preset: 'clay-flat',
+    scheme: 'light',
+    finish: 'flat',
+  },
+  {
     preset: 'nexus-dark',
     scheme: 'dark',
-    category: /Dark Modern/i,
-    label: /Nexus Dark/i,
   },
   {
     preset: 'nexus-light',
     scheme: 'light',
-    category: /Light Clean/i,
-    label: /Nexus Light/i,
+  },
+  {
+    preset: 'midnight',
+    scheme: 'dark',
+  },
+  {
+    preset: 'nord',
+    scheme: 'dark',
+  },
+  {
+    preset: 'dracula',
+    scheme: 'dark',
+  },
+  {
+    preset: 'solarized-dark',
+    scheme: 'dark',
+  },
+  {
+    preset: 'solarized-light',
+    scheme: 'light',
+  },
+  {
+    preset: 'graphite-focus',
+    scheme: 'dark',
+  },
+  {
+    preset: 'vasco-noir',
+    scheme: 'dark',
+  },
+  {
+    preset: 'nord-light',
+    scheme: 'light',
+  },
+  {
+    preset: 'aurora-ops',
+    scheme: 'dark',
+  },
+  {
+    preset: 'monokai',
+    scheme: 'dark',
+  },
+  {
+    preset: 'obsidian',
+    scheme: 'dark',
   },
   {
     preset: 'high-contrast-dark',
     scheme: 'high-contrast',
-    category: /Acessibilidade Extrema/i,
-    label: /High Contrast Dark/i,
   },
   {
     preset: 'high-contrast-light',
     scheme: 'light',
-    category: /Acessibilidade Extrema/i,
-    label: /High Contrast Light/i,
   },
 ];
 
 let fixture;
 let browser;
 
-async function ensureThemeCategoryOpen(page, theme) {
-  let radio = page.getByRole('radio', { name: theme.label }).first();
+async function findTheme(page, theme) {
+  const radio = page.locator(`[data-theme-option="${theme.preset}"]`);
   if ((await radio.count()) === 0) {
-    const header = page.getByRole('button', { name: theme.category }).first();
-    await header.waitFor({ state: 'visible', timeout: 10000 });
-    if ((await header.getAttribute('aria-expanded')) !== 'true') {
-      await header.click();
-    }
-    radio = page.getByRole('radio', { name: theme.label }).first();
+    await page.getByRole('button', { name: /Ver todos os temas/i }).click();
   }
   await radio.waitFor({ state: 'visible', timeout: 10000 });
   return radio;
 }
 
 async function assertThemeApplied(page, theme) {
+  const expectedFinish = theme.scheme === 'high-contrast' ? 'standard' : theme.finish || 'flat';
   await page.waitForFunction(
-    ({ preset, scheme }) =>
+    ({ preset, scheme, finish }) =>
       document.documentElement.dataset.preset === preset &&
-      document.documentElement.dataset.theme === scheme,
-    { preset: theme.preset, scheme: theme.scheme },
+      document.documentElement.dataset.theme === scheme &&
+      document.documentElement.dataset.finish === finish,
+    { preset: theme.preset, scheme: theme.scheme, finish: expectedFinish },
     { timeout: 10000 },
   );
   const applied = await page.evaluate(() => {
@@ -74,6 +133,7 @@ async function assertThemeApplied(page, theme) {
     return {
       preset: root.dataset.preset || '',
       theme: root.dataset.theme || '',
+      finish: root.dataset.finish || '',
       background: style.getPropertyValue('--nx-bg').trim(),
       text: style.getPropertyValue('--nx-text').trim(),
       accent: style.getPropertyValue('--nx-accent').trim(),
@@ -81,10 +141,15 @@ async function assertThemeApplied(page, theme) {
   });
   assert.equal(applied.preset, theme.preset);
   assert.equal(applied.theme, theme.scheme);
+  assert.equal(applied.finish, expectedFinish);
   assert.ok(applied.background, `${theme.preset} must define --nx-bg`);
   assert.ok(applied.text, `${theme.preset} must define --nx-text`);
   assert.ok(applied.accent, `${theme.preset} must define --nx-accent`);
-  assert.notEqual(applied.background, applied.text, `${theme.preset} foreground/background must differ`);
+  assert.notEqual(
+    applied.background,
+    applied.text,
+    `${theme.preset} foreground/background must differ`,
+  );
 }
 
 async function assertComposerLayout(page, viewportName) {
@@ -155,20 +220,37 @@ async function assertA11y(page, theme) {
 
 async function selectThemeThroughSettings(page, apiOrigin, theme) {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`${apiOrigin}/settings`, { waitUntil: 'domcontentloaded', timeout: 15000 });
-  await page.locator('.nx-settings-tabs').waitFor({ state: 'visible', timeout: 10000 });
+  // Cold start (first navigation in a fresh browser context) pays the bundle
+  // decode and JIT warm-up cost, which can exceed 10s on a loaded machine.
+  await page.goto(`${apiOrigin}/settings`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.locator('#settings-panel').waitFor({ state: 'visible', timeout: 30000 });
 
-  const radio = await ensureThemeCategoryOpen(page, theme);
+  const radio = await findTheme(page, theme);
   await radio.click();
+
+  // Palette and visual finish are independent preferences. Select the finish
+  // explicitly so the matrix checks the intended UI state rather than relying
+  // on stale data from the previously selected preset.
+  if (theme.scheme !== 'high-contrast') {
+    const finishLabel =
+      theme.finish === 'subtle-gradient'
+        ? /Degradê suave/i
+        : theme.finish === 'standard'
+          ? /Clássico/i
+          : /Flat/i;
+    const finishGroup = page.getByRole('radiogroup', { name: /Acabamento visual/i });
+    await finishGroup.getByRole('radio', { name: finishLabel }).click();
+  }
   await assertThemeApplied(page, theme);
   assert.equal(await radio.getAttribute('aria-checked'), 'true');
 
   // Reload proves the user's selected preset is persisted by ThemeProvider,
-  // rather than surviving only in transient React state.
-  await page.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
-  await page.locator('.nx-settings-tabs').waitFor({ state: 'visible', timeout: 10000 });
+  // rather than surviving only in transient React state. Same 30s budget as
+  // the cold path: a loaded machine can stall the reload render too.
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.locator('#settings-panel').waitFor({ state: 'visible', timeout: 30000 });
   await assertThemeApplied(page, theme);
-  const persistedRadio = await ensureThemeCategoryOpen(page, theme);
+  const persistedRadio = await findTheme(page, theme);
   assert.equal(
     await persistedRadio.getAttribute('aria-checked'),
     'true',
@@ -182,7 +264,10 @@ async function validateComposerTheme(page, apiOrigin, project, theme) {
     waitUntil: 'domcontentloaded',
     timeout: 15000,
   });
-  await page.locator('.nx-composer-surface').waitFor({ state: 'visible', timeout: 10000 });
+  // The composer mounts after the workspace bootstrap. Mirror the 30s settings
+  // budgets above: a transient render stall on a busy machine must not fail
+  // the theme matrix (observed as a >10s first paint after a theme switch).
+  await page.locator('.nx-composer-surface').waitFor({ state: 'visible', timeout: 30000 });
   await assertThemeApplied(page, theme);
   await assertComposerLayout(page, `${theme.preset} desktop`);
   await assertA11y(page, theme);
@@ -192,7 +277,7 @@ async function validateComposerTheme(page, apiOrigin, project, theme) {
   });
 
   await page.setViewportSize({ width: 768, height: 1024 });
-  await page.locator('.nx-composer-surface').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('.nx-composer-surface').waitFor({ state: 'visible', timeout: 15000 });
   await assertThemeApplied(page, theme);
   await assertComposerLayout(page, `${theme.preset} tablet`);
   await assertA11y(page, theme);
@@ -202,7 +287,7 @@ async function validateComposerTheme(page, apiOrigin, project, theme) {
   });
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator('.nx-composer-surface').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('.nx-composer-surface').waitFor({ state: 'visible', timeout: 15000 });
   await assertThemeApplied(page, theme);
   await page.screenshot({
     path: path.join(screenshotDir, `${theme.preset}-mobile.png`),
@@ -212,13 +297,55 @@ async function validateComposerTheme(page, apiOrigin, project, theme) {
   await assertA11y(page, theme);
 }
 
+async function assertAppearanceControlsPersist(page, apiOrigin) {
+  await page.goto(`${apiOrigin}/settings`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.locator('#settings-panel').waitFor({ state: 'visible', timeout: 30000 });
+
+  const fonts = page.getByRole('radiogroup', { name: /Fonte da interface/i });
+  const icons = page.getByRole('radiogroup', { name: /Traço dos ícones/i });
+  await fonts.getByRole('radio', { name: 'Leitura' }).click();
+  await icons.getByRole('radio', { name: 'Marcado' }).click();
+
+  await page.waitForFunction(
+    () =>
+      document.documentElement.dataset.fontFamily === 'readable' &&
+      document.documentElement.dataset.iconStyle === 'bold',
+  );
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.locator('#settings-panel').waitFor({ state: 'visible', timeout: 30000 });
+  assert.equal(
+    await fonts.getByRole('radio', { name: 'Leitura' }).getAttribute('aria-checked'),
+    'true',
+  );
+  assert.equal(
+    await icons.getByRole('radio', { name: 'Marcado' }).getAttribute('aria-checked'),
+    'true',
+  );
+
+  // Restore defaults so the existing screenshot matrix remains comparable.
+  await fonts.getByRole('radio', { name: 'Padrão' }).click();
+  await icons.getByRole('radio', { name: 'Padrão' }).click();
+  await page.waitForFunction(
+    () =>
+      document.documentElement.dataset.fontFamily === 'default' &&
+      document.documentElement.dataset.iconStyle === 'default',
+  );
+}
+
 async function main() {
-  fixture = await startFixtureServer();
+  fixture = await startFixtureServer({ composerFlow: true });
   browser = await chromium.launch({
+    executablePath: playwrightExecutablePath(),
     headless: true,
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
   });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // This suite owns its context, so it must also mark the first-run guide as seen.
+  await context.addInitScript(() => {
+    try {
+      window.localStorage.setItem('iapro:welcome:v1:seen', '1');
+    } catch (_) {}
+  });
   const { project, apiOrigin } = await seedFixtureProject(
     context,
     fixture.bootstrapUrl,
@@ -232,14 +359,33 @@ async function main() {
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
 
+  await assertAppearanceControlsPersist(page, apiOrigin);
+
   const themeFailures = [];
   for (const theme of themes) {
     console.log(`composer theme validation: ${theme.preset}`);
-    try {
-      await selectThemeThroughSettings(page, apiOrigin, theme);
-      await validateComposerTheme(page, apiOrigin, project, theme);
-    } catch (error) {
-      const detail = error instanceof Error ? error.stack || error.message : String(error);
+    let lastError;
+    // One retry per theme: the first attempt can lose a render window to a
+    // machine-level stall (bundle/AV scan after a fresh build). A real theme
+    // regression fails both attempts and is still reported.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await selectThemeThroughSettings(page, apiOrigin, theme);
+        await validateComposerTheme(page, apiOrigin, project, theme);
+        lastError = undefined;
+        break;
+      } catch (error) {
+        lastError = error;
+        if (attempt === 1) {
+          console.log(
+            `composer theme validation retrying after transient failure: ${theme.preset}`,
+          );
+        }
+      }
+    }
+    if (lastError) {
+      const detail =
+        lastError instanceof Error ? lastError.stack || lastError.message : String(lastError);
       themeFailures.push(`${theme.preset}: ${detail}`);
       console.error(`composer theme validation failed: ${theme.preset}`);
       console.error(detail);

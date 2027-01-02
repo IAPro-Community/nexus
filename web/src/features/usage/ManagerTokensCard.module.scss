@@ -1,0 +1,179 @@
+/* Two providers stay apart by lightness as well as by position and label, so
+   the chart reads the same in every theme and with any color vision. */
+@mixin provider-color {
+  background: var(--nx-accent);
+
+  &[data-provider='codex'] {
+    background: color-mix(in oklab, var(--nx-accent) 35%, var(--nx-text));
+  }
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--nx-space-2);
+  margin: 0;
+
+  dt {
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-2xs);
+  }
+
+  dd {
+    margin: 0;
+    font-size: var(--nx-font-size-lg);
+    font-weight: 600;
+  }
+}
+
+.legend {
+  display: flex;
+  gap: var(--nx-space-3);
+  margin: 0;
+  padding: 0;
+  font-size: var(--nx-font-size-2xs);
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: var(--nx-space-1);
+  }
+
+  li::before {
+    width: 10px;
+    height: 10px;
+    border-radius: var(--nx-radius-xs);
+    background: var(--nx-accent);
+    content: '';
+  }
+
+  li[data-provider='codex']::before {
+    background: color-mix(in oklab, var(--nx-accent) 35%, var(--nx-text));
+  }
+}
+
+.days {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 140px;
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--nx-border);
+  list-style: none;
+
+  li {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  li:hover {
+    background: var(--nx-surface-2);
+  }
+
+  i {
+    display: block;
+    width: 100%;
+    max-width: 24px;
+    height: var(--bar-size);
+    min-height: 1px;
+
+    @include provider-color;
+  }
+
+  i:last-child {
+    border-radius: 4px 4px 0 0;
+  }
+}
+
+.dates {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--nx-space-2);
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-2xs);
+}
+
+.tableScroll {
+  min-width: 0;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--nx-font-size-sm);
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: var(--nx-space-1) var(--nx-space-2);
+    border-bottom: 1px solid var(--nx-border);
+    text-align: right;
+  }
+
+  th:first-child {
+    width: 50%;
+    padding-left: 0;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+
+  thead th {
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-2xs);
+    font-weight: 400;
+  }
+
+  i {
+    display: block;
+    width: var(--bar-size);
+    height: 4px;
+    margin-top: 2px;
+    border-radius: 0 var(--nx-radius-xs) var(--nx-radius-xs) 0;
+    background: var(--nx-accent);
+  }
+}
+
+@container manager-usage (width <= 480px) {
+  .table {
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      padding: var(--nx-space-2) 0;
+      border-bottom: 1px solid var(--nx-border);
+    }
+
+    th:first-child {
+      grid-column: 1 / -1;
+      width: auto;
+    }
+
+    th,
+    td {
+      padding: var(--nx-space-1) 0;
+      border: 0;
+      text-align: left;
+    }
+
+    td::before {
+      display: block;
+      color: var(--nx-muted);
+      font-size: var(--nx-font-size-2xs);
+      content: attr(data-label);
+    }
+  }
+}

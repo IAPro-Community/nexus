@@ -1,0 +1,192 @@
+@use '../../styles/mixins';
+
+.switcher {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+  padding: 0 var(--nx-space-2);
+  border: 0;
+  border-radius: var(--nx-radius-md);
+  background: transparent;
+  color: var(--nx-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  @include mixins.focus-visible-ring;
+
+  > span {
+    min-width: 0;
+    display: grid;
+  }
+
+  > svg {
+    flex: 0 0 auto;
+    color: var(--nx-muted);
+  }
+
+  strong {
+    font-size: var(--nx-font-size-base);
+    line-height: 1.25;
+    @include mixins.text-ellipsis;
+  }
+
+  small {
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-xs);
+    @include mixins.text-ellipsis;
+  }
+}
+
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.project {
+  min-width: 0;
+  @include mixins.text-ellipsis;
+}
+
+.liveDot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-muted);
+
+  &[data-status='typing'] {
+    background: var(--nx-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--nx-accent) 28%, transparent);
+  }
+
+  &[data-status='watching'] {
+    background: var(--nx-success);
+  }
+
+  &[data-status='connecting'],
+  &[data-status='reconnecting'] {
+    background: var(--nx-warning);
+  }
+
+  &[data-status='ended'],
+  &[data-status='revoked'],
+  &[data-status='unavailable'] {
+    background: var(--nx-danger);
+  }
+}
+
+.harness {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-surface-2);
+  color: var(--nx-text-soft);
+  font-family: var(--nx-font-mono);
+  font-size: var(--nx-font-size-2xs);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.sheet {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--nx-space-3);
+
+  input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+.list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  h3 {
+    margin: var(--nx-space-3) 0 var(--nx-space-2);
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-sm);
+    font-weight: 600;
+
+    span {
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius-lg);
+    background: var(--nx-surface);
+    list-style: none;
+  }
+
+  li + li {
+    border-top: 1px solid var(--nx-border);
+  }
+
+  button {
+    width: 100%;
+    min-height: 56px;
+    display: grid;
+    gap: 2px;
+    align-content: center;
+    padding: var(--nx-space-2) var(--nx-space-3);
+    border: 0;
+    background: transparent;
+    color: var(--nx-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    @include mixins.focus-visible-ring;
+
+    &[data-needs-you='true'] {
+      box-shadow: inset 3px 0 0 var(--nx-warning);
+    }
+
+    &[aria-current='true'] {
+      background: var(--nx-accent-soft);
+    }
+
+    strong {
+      font-size: var(--nx-font-size-base);
+      overflow-wrap: anywhere;
+    }
+
+    small {
+      color: var(--nx-muted);
+      font-size: var(--nx-font-size-sm);
+    }
+  }
+}
+
+@media (orientation: landscape) and (max-height: 450px) {
+  .switcher .meta {
+    display: none;
+  }
+}
+
+// Upright phones: the name of the agent matters more than its CLI.
+@media (max-width: 480px) and (min-height: 600px) {
+  .switcher strong {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: var(--nx-font-size-sm);
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .switcher .harness {
+    display: none;
+  }
+}

@@ -1,0 +1,44 @@
+import {chromium} from 'playwright'
+import {spawn,execFileSync,spawnSync} from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+const wait=ms=>new Promise(r=>setTimeout(r,ms))
+const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true})
+for(let i=0;i<12;i++){
+ const version=['base','latest','latest','base'][i%4]
+ process.chdir(version==='base'?process.env.BASELINE_ROOT:process.env.FINAL_ROOT)
+ const h=fs.mkdtempSync(os.tmpdir()+'/nxp-')
+ const env={...process.env,HOME:h,NEXUS_DATA_DIR:h+'/data',NEXUS_CONFIG_DIR:h+'/config',NEXUS_STATE_DIR:h+'/state',NEXUS_LOCAL_USAGE:'off'}
+ const c=await browser.newContext({locale:'pt-BR',viewport:{width:1366,height:768}}),p=await c.newPage()
+ const t=performance.now(),s=spawn('./nexus',['web','--port','0','--listen','127.0.0.1','--no-open'],{env,stdio:'ignore'})
+ try{
+ let u
+ for(let j=0;j<100;j++){await wait(30);try{u=execFileSync('./nexus',['web','url'],{env,stdio:['ignore','pipe','ignore']}).toString().trim();if(u.includes('#'))break}catch{}}
+ let ready=Math.round(performance.now()-t)
+ await p.goto(u,{waitUntil:'domcontentloaded'})
+ await p.getByRole('dialog').waitFor()
+ let guide=Math.round(performance.now()-t)
+ await p.keyboard.press('Escape')
+ await p.getByTestId('project-hub-create').waitFor()
+ let hub=Math.round(performance.now()-t)
+ await wait(800)
+ const net=()=>p.evaluate(()=>performance.getEntriesByType('resource').reduce((a,e)=>[a[0]+1,a[1]+e.transferSize,a[2]+e.decodedBodySize],[0,0,0]))
+ const first=await net()
+ let api={}
+ for(let k of ['projects','providers','resources','session']){
+ api[k]=[]
+ for(let a=0;a<4;a++){let t0=performance.now();let res=await c.request.get(new URL('/api/v1/'+k,u).href);api[k].push([res.status(),Math.round((performance.now()-t0)*10)/10,(await res.body()).length]);await res.dispose()}
+ }
+ let t2=performance.now()
+ await p.reload({waitUntil:'domcontentloaded'})
+ await p.getByTestId('project-hub-create').waitFor()
+ let reload=Math.round(performance.now()-t2)
+ await wait(800)
+ const warm=await net()
+ let cpu=()=>fs.readFileSync('/proc/'+s.pid+'/stat','utf8').split(' ').slice(13,15).map(Number).reduce((x,y)=>x+y)
+ let start=cpu();await wait(3000)
+ let idleTicks=cpu()-start,rss=+fs.readFileSync('/proc/'+s.pid+'/status','utf8').match(/VmRSS:\s+(\d+)/)[1]
+ console.log(JSON.stringify({i,version,ready,guide,hub,first,api,reload,warm,idleTicks,rss}))
+ }finally{await c.close();s.kill();spawnSync('./nexus',['control','cleanup'],{env,stdio:'ignore',timeout:4000})}
+}
+await browser.close()

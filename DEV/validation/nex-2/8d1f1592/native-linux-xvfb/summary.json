@@ -1,0 +1,36 @@
+{
+  "result": "PASS_XVFB_SMOKE_ONLY",
+  "sourceCommit": "3c94036fc1f6e376a58285032b00dba68a0d0fc8",
+  "buildTags": ["production", "gtk3"],
+  "containerImage": "nexus-native-check:latest",
+  "toolchain": "go1.26.12 linux/amd64",
+  "gtk": "3.24.41",
+  "webkitgtk": "2.52.6",
+  "display": "Xvfb 1440x900x24, isolated D-Bus, no compositor",
+  "featureFlags": {
+    "NEXUS_FEATURES_ENABLED": true,
+    "NEXUS_FEATURE_NEX_V2": true,
+    "otherOptionalFeatures": false
+  },
+  "binary": "/tmp/nex-native-qa-3c94036f/nexus-hud",
+  "binarySha256": "1630855ce512231328989e8824d2d7f4fd5a323fd5acf5a45ec51b40c3afa82b",
+  "observed": {
+    "processStarted": true,
+    "embeddedCoreStarted": true,
+    "initialWindow": "160x160",
+    "afterClickWindow": "440x620",
+    "panelAndNexVisible": true,
+    "gtkCritical": false,
+    "appExitedCleanlyAfterControlledStop": true
+  },
+  "screenshots": {
+    "nex-v2-xvfb-capsule.png": "6bdc3bf2be4b66f219fe102e221f8e13f70ff6c4e70776340f79f6afc6d1075c",
+    "nex-v2-xvfb-after-idle.png": "2e9d2a167562555551af9bb52fddc6268295925fa89634c0b7fffbb2e863863c"
+  },
+  "limits": [
+    "Xvfb is not a real desktop compositor; the transparent capsule capture appears black without compositing.",
+    "The Xvfb image does not verify Wayland transparency, focus, occlusion, monitor hotplug, or Windows/macOS behavior.",
+    "Systray registration and remote identity vault warnings are expected in this isolated profile."
+  ],
+  "formalRuntimeQaGate": "BLOCKED"
+}

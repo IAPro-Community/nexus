@@ -2,10 +2,16 @@ package driver
 
 import (
 	"context"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 )
+
+func ensureProfileExecution(provider string, p model.Profile) error {
+	return profilepolicy.CheckExecution(provider, p.Name)
+}
 
 type CapabilityStatus string
 
@@ -24,6 +30,12 @@ type CapabilityEvidence struct {
 	Mechanism       string           `json:"mechanism,omitempty"`
 	Reason          string           `json:"reason,omitempty"`
 	Tested          bool             `json:"tested"`
+}
+
+// IsSupportedAndTested reports whether this evidence is safe to project as an
+// enabled capability in consumers that cannot preserve the full evidence.
+func (e CapabilityEvidence) IsSupportedAndTested() bool {
+	return e.Status == CapabilitySupported && e.Tested
 }
 
 // EffectiveCapabilities holds truthful derived capabilities for a supervised provider driver.
@@ -66,21 +78,24 @@ type ControlCapabilities struct {
 
 // ToBooleanCaps converts EffectiveCapabilities to legacy ControlCapabilities.
 func (ec EffectiveCapabilities) ToBooleanCaps() ControlCapabilities {
+	// The legacy boolean contract has no field for confidence or verification.
+	// Only project a capability as enabled when its evidence is both supported
+	// and tested; richer clients can inspect EffectiveCapabilities directly.
 	return ControlCapabilities{
-		Process:          ec.Process.Status == CapabilitySupported,
-		Terminal:         ec.Terminal.Status == CapabilitySupported,
-		Attach:           ec.Attach.Status == CapabilitySupported,
-		StructuredEvents: ec.StructuredEvents.Status == CapabilitySupported,
-		Sessions:         ec.Sessions.Status == CapabilitySupported,
-		Resume:           ec.Resume.Status == CapabilitySupported,
-		Fork:             ec.Fork.Status == CapabilitySupported,
-		SubmitPrompt:     ec.SubmitPrompt.Status == CapabilitySupported,
-		CancelTurn:       ec.CancelTurn.Status == CapabilitySupported,
-		Approvals:        ec.Approvals.Status == CapabilitySupported,
-		NativeUIAttach:   ec.NativeUIAttach.Status == CapabilitySupported,
-		Headless:         ec.Headless.Status == CapabilitySupported,
-		SlashControl:     ec.SlashControl.Status == CapabilitySupported,
-		ReadOnlyReview:   ec.ReadOnlyReview.Status == CapabilitySupported,
+		Process:          ec.Process.IsSupportedAndTested(),
+		Terminal:         ec.Terminal.IsSupportedAndTested(),
+		Attach:           ec.Attach.IsSupportedAndTested(),
+		StructuredEvents: ec.StructuredEvents.IsSupportedAndTested(),
+		Sessions:         ec.Sessions.IsSupportedAndTested(),
+		Resume:           ec.Resume.IsSupportedAndTested(),
+		Fork:             ec.Fork.IsSupportedAndTested(),
+		SubmitPrompt:     ec.SubmitPrompt.IsSupportedAndTested(),
+		CancelTurn:       ec.CancelTurn.IsSupportedAndTested(),
+		Approvals:        ec.Approvals.IsSupportedAndTested(),
+		NativeUIAttach:   ec.NativeUIAttach.IsSupportedAndTested(),
+		Headless:         ec.Headless.IsSupportedAndTested(),
+		SlashControl:     ec.SlashControl.IsSupportedAndTested(),
+		ReadOnlyReview:   ec.ReadOnlyReview.IsSupportedAndTested(),
 		ControlLevel:     ec.ControlLevel,
 	}
 }
@@ -95,4 +110,14 @@ type ControlDriver interface {
 	CanResume(ctx context.Context, p model.Profile, providerSessionID string) (bool, string)
 	BuildResumeArgs(ctx context.Context, p model.Profile, providerSessionID string) ([]string, error)
 	BuildKickoffArgs(ctx context.Context, p model.Profile, kickoffPrompt string) ([]string, error)
+}
+
+// SessionIDDiscoverer is an optional driver capability for supervised terminal
+// runtimes that cannot report a provider session id over a structured channel.
+// It probes the provider's own session store for the live session id of a
+// runtime. Implementations must be strict read-only observers: no PTY writes,
+// no profile mutations, no provider commands, and no contention with an
+// interactive TUI (no locks, no probes that race the child process).
+type SessionIDDiscoverer interface {
+	DiscoverSessionID(ctx context.Context, p model.Profile, workspace string, since time.Time) (string, error)
 }

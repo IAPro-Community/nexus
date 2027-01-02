@@ -3,12 +3,34 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
+	"github.com/IAPro-Community/nexus/internal/control/registry"
 	"github.com/IAPro-Community/nexus/internal/nexus"
 	"github.com/IAPro-Community/nexus/internal/nexus/promotion"
 )
+
+func TestInteractiveDelegationModeFailsClosedAndHonorsExplicitOverride(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "true")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
+	t.Setenv("NEXUS_DELEGATION_MODE", "")
+	if got := interactiveDelegationMode(registry.RuntimeSession{}); got != nexus.DelegationOff {
+		t.Fatalf("missing runtime mode=%q want OFF", got)
+	}
+	if got := interactiveDelegationMode(registry.RuntimeSession{Labels: map[string]string{"nexus.delegation_mode": "invalid"}}); got != nexus.DelegationOff {
+		t.Fatalf("invalid runtime mode=%q want OFF", got)
+	}
+	if got := interactiveDelegationMode(registry.RuntimeSession{Labels: map[string]string{"nexus.delegation_mode": "AUTO"}}); got != nexus.DelegationAuto {
+		t.Fatalf("explicit runtime AUTO=%q", got)
+	}
+
+	t.Setenv("NEXUS_DELEGATION_MODE", "ASK")
+	if got := interactiveDelegationMode(registry.RuntimeSession{}); got != nexus.DelegationAsk {
+		t.Fatalf("explicit env ASK=%q", got)
+	}
+}
 
 func TestDecideInteractiveSubmitBypassesProviderSlash(t *testing.T) {
 	slow := promotion.Promoter{
@@ -48,15 +70,15 @@ func TestDecideInteractiveSubmitTimesOutToKeepWithLead(t *testing.T) {
 	}
 }
 
-func TestDecideInteractiveSubmitPropagatesPromote(t *testing.T) {
+func TestDecideInteractiveSubmitKeepsHeuristicPlanWithLead(t *testing.T) {
 	fast := promotion.Promoter{
 		DecideIntent: func(context.Context, string, string) (nexus.IntentDecision, error) {
 			return nexus.IntentDecision{Strategy: nexus.IntentPlan}, nil
 		},
 	}
 	action := decideInteractiveSubmit(context.Background(), fast, "project", "implemente backend API, frontend React e testes E2E", nexus.DelegationAuto)
-	if action != promotion.Promote {
-		t.Fatalf("action=%s want Promote (got err path?)", action)
+	if action != promotion.KeepWithLead {
+		t.Fatalf("action=%s want KeepWithLead; plan heuristics do not authorize a Mission", action)
 	}
 }
 
@@ -98,5 +120,36 @@ func TestConfirmedInteractiveDelegationModeClearsAskPendingApproval(t *testing.T
 	}
 	if got := confirmedInteractiveDelegationMode(nexus.DelegationAuto); got != nexus.DelegationAuto {
 		t.Fatalf("AUTO must remain AUTO, got %s", got)
+	}
+}
+
+func TestSubmitPromptWithAskFallbackNeverReplaysAmbiguousDelivery(t *testing.T) {
+	fallbackCalls := 0
+	fallback := func() error {
+		fallbackCalls++
+		return nil
+	}
+	ambiguous := fmt.Errorf("wrapped: %w", nexus.ErrPromptSubmit)
+	if err := submitPromptWithAskFallback(func() error { return ambiguous }, fallback); !errors.Is(err, nexus.ErrPromptSubmit) {
+		t.Fatalf("ambiguous AskAgent failure=%v, want ErrPromptSubmit", err)
+	}
+	if fallbackCalls != 0 {
+		t.Fatalf("ambiguous AskAgent failure retried through the PTY %d times", fallbackCalls)
+	}
+
+	if err := submitPromptWithAskFallback(func() error { return nexus.ErrPromptNotSent }, fallback); err != nil {
+		t.Fatalf("known-not-sent AskAgent failure did not use safe fallback: %v", err)
+	}
+	if fallbackCalls != 1 {
+		t.Fatalf("known-not-sent AskAgent failure used fallback %d times, want 1", fallbackCalls)
+	}
+}
+
+func TestGlobalFlagPreventsMissionPromotion(t *testing.T) {
+	t.Setenv("NEXUS_FEATURES_ENABLED", "false")
+	t.Setenv("NEXUS_FEATURE_MISSIONS", "true")
+	t.Setenv("NEXUS_DELEGATION_MODE", "AUTO")
+	if got := interactiveDelegationMode(registry.RuntimeSession{}); got != nexus.DelegationOff {
+		t.Fatalf("disabled global gate must keep delegation OFF, got %q", got)
 	}
 }

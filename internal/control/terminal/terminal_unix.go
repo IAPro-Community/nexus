@@ -4,6 +4,7 @@ package terminal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,24 +12,28 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/creack/pty"
+	"github.com/IAPro-Community/IAPro-SDK/ospty"
 )
 
 type unixPTYBackend struct {
-	mu     sync.Mutex
-	cmd    *exec.Cmd
-	ptmx   *os.File
-	inPipe io.WriteCloser
-	rPipe  io.ReadCloser
-	isPTY  bool
+	mu      sync.Mutex
+	cmd     *exec.Cmd
+	session ospty.Session
+	inPipe  io.WriteCloser
+	rPipe   io.ReadCloser
+	isPTY   bool
 }
 
 func newPlatformBackend() Backend {
 	return &unixPTYBackend{}
 }
 
+func newPlatformBackendForProvider(string) Backend { return newPlatformBackend() }
+
 // BackendMechanism reports the platform's primary terminal backend.
-func BackendMechanism() string { return "PTY (creack/pty)" }
+func BackendMechanism() string { return "PTY (IAPro-SDK/ospty)" }
+
+func platformBackendMechanismForProvider(string) string { return BackendMechanism() }
 
 func (b *unixPTYBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) error {
 	b.mu.Lock()
@@ -43,14 +48,23 @@ func (b *unixPTYBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		initialCols = 80
 	}
 
-	size := &pty.Winsize{
-		Rows: uint16(initialRows),
-		Cols: uint16(initialCols),
+	var args []string
+	if len(cmd.Args) > 1 {
+		args = cmd.Args[1:]
 	}
-
-	ptmx, err := pty.StartWithSize(cmd, size)
+	session, err := ospty.Start(context.Background(), cmd.Path, ospty.Options{
+		Args:       args,
+		Env:        cmd.Env,
+		Dir:        cmd.Dir,
+		ExtraFiles: cmd.ExtraFiles,
+		Cols:       uint16(initialCols),
+		Rows:       uint16(initialRows),
+	})
 	if err != nil {
-		// Reset Stdin, Stdout, Stderr in case pty partially set them
+		if !errors.Is(err, ospty.ErrUnavailable) {
+			return fmt.Errorf("failed to start process: %w", err)
+		}
+		// Reset Stdin, Stdout, Stderr before falling back to standard pipes.
 		cmd.Stdin = nil
 		cmd.Stdout = nil
 		cmd.Stderr = nil
@@ -83,19 +97,22 @@ func (b *unixPTYBackend) Start(cmd *exec.Cmd, initialRows, initialCols int) erro
 		return nil
 	}
 
-	b.ptmx = ptmx
+	b.session = session
 	b.isPTY = true
+	if cmd.Process == nil {
+		cmd.Process = &os.Process{Pid: session.PID()}
+	}
 	return nil
 }
 
 func (b *unixPTYBackend) Read(p []byte) (int, error) {
 	b.mu.Lock()
-	ptmx := b.ptmx
+	session := b.session
 	rPipe := b.rPipe
 	b.mu.Unlock()
 
-	if ptmx != nil {
-		return ptmx.Read(p)
+	if session != nil {
+		return session.Read(p)
 	}
 	if rPipe != nil {
 		return rPipe.Read(p)
@@ -105,12 +122,12 @@ func (b *unixPTYBackend) Read(p []byte) (int, error) {
 
 func (b *unixPTYBackend) Write(p []byte) (int, error) {
 	b.mu.Lock()
-	ptmx := b.ptmx
+	session := b.session
 	inPipe := b.inPipe
 	b.mu.Unlock()
 
-	if ptmx != nil {
-		return ptmx.Write(p)
+	if session != nil {
+		return session.Write(p)
 	}
 	if inPipe != nil {
 		return inPipe.Write(p)
@@ -122,31 +139,31 @@ func (b *unixPTYBackend) Resize(rows, cols int) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	if !b.isPTY || b.ptmx == nil || rows <= 0 || cols <= 0 {
+	if !b.isPTY || b.session == nil || rows <= 0 || cols <= 0 {
 		return nil
 	}
 
-	return pty.Setsize(b.ptmx, &pty.Winsize{
-		Rows: uint16(rows),
-		Cols: uint16(cols),
-	})
+	return b.session.Resize(uint16(cols), uint16(rows))
 }
 
 func (b *unixPTYBackend) Close() error {
 	b.mu.Lock()
-	defer b.mu.Unlock()
+	session := b.session
+	b.session = nil
+	inPipe := b.inPipe
+	b.inPipe = nil
+	rPipe := b.rPipe
+	b.rPipe = nil
+	b.mu.Unlock()
 
-	if b.ptmx != nil {
-		_ = b.ptmx.Close()
-		b.ptmx = nil
+	if session != nil {
+		return session.Close()
 	}
-	if b.inPipe != nil {
-		_ = b.inPipe.Close()
-		b.inPipe = nil
+	if inPipe != nil {
+		_ = inPipe.Close()
 	}
-	if b.rPipe != nil {
-		_ = b.rPipe.Close()
-		b.rPipe = nil
+	if rPipe != nil {
+		_ = rPipe.Close()
 	}
 	return nil
 }
@@ -154,6 +171,9 @@ func (b *unixPTYBackend) Close() error {
 func (b *unixPTYBackend) PID() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.session != nil {
+		return b.session.PID()
+	}
 	if b.cmd != nil && b.cmd.Process != nil {
 		return b.cmd.Process.Pid
 	}
@@ -173,30 +193,29 @@ func (b *unixPTYBackend) SupportsRawMode() bool {
 }
 
 func (b *unixPTYBackend) Mechanism() string {
-	return "PTY (creack/pty)"
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.isPTY && b.rPipe != nil {
+		return "standard pipes (PTY unavailable)"
+	}
+	return "PTY (IAPro-SDK/ospty)"
 }
 
 func (b *unixPTYBackend) Supervise() error { return nil }
 
 func (b *unixPTYBackend) Wait() error {
 	b.mu.Lock()
+	session := b.session
 	cmd := b.cmd
-	ptmx := b.ptmx
 	b.mu.Unlock()
+	if session != nil {
+		_, err := session.Wait()
+		return err
+	}
 	if cmd == nil {
 		return nil
 	}
-	err := cmd.Wait()
-	if ptmx != nil {
-		buf := make([]byte, 4096)
-		for {
-			_, readErr := ptmx.Read(buf)
-			if readErr != nil {
-				break
-			}
-		}
-	}
-	return err
+	return cmd.Wait()
 }
 
 func (b *unixPTYBackend) WaitContext(ctx context.Context) error {
@@ -214,8 +233,20 @@ func (b *unixPTYBackend) WaitContext(ctx context.Context) error {
 // Signal delivers sig to the child process group.
 func (b *unixPTYBackend) Signal(sig os.Signal) error {
 	b.mu.Lock()
+	session := b.session
 	cmd := b.cmd
 	b.mu.Unlock()
+	if session != nil {
+		signaler, ok := session.(ospty.Signaler)
+		if !ok {
+			return errors.ErrUnsupported
+		}
+		sysSig, ok := sig.(syscall.Signal)
+		if !ok {
+			sysSig = syscall.SIGTERM
+		}
+		return signaler.Signal(sysSig)
+	}
 	if cmd == nil || cmd.Process == nil || cmd.Process.Pid <= 0 {
 		return nil
 	}
@@ -232,8 +263,12 @@ func (b *unixPTYBackend) Signal(sig os.Signal) error {
 // Kill forcefully terminates the child process group.
 func (b *unixPTYBackend) Kill() error {
 	b.mu.Lock()
+	session := b.session
 	cmd := b.cmd
 	b.mu.Unlock()
+	if session != nil {
+		return session.KillTree()
+	}
 	if cmd == nil || cmd.Process == nil || cmd.Process.Pid <= 0 {
 		return nil
 	}

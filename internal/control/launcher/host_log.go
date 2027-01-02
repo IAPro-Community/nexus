@@ -13,6 +13,9 @@ import (
 
 // HostLogPath returns the detached SessionHost log path for a runtime.
 func HostLogPath(runtimeID string) string {
+	if !config.IsPathElement(runtimeID) {
+		runtimeID = "invalid-runtime-id"
+	}
 	dataDir, err := config.DataDir()
 	if err != nil {
 		dataDir = filepath.Join(os.TempDir(), "ai-control")

@@ -1,0 +1,4 @@
+/* The phone's bottom bar replaces the open tabs, so the panel takes it all. */
+section.phoneStack {
+  grid-template-rows: minmax(0, 1fr);
+}

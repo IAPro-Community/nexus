@@ -57,6 +57,41 @@ func (r *RingBuffer) Bytes() []byte {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
+	return r.bytesLocked()
+}
+
+// ReplaySnapshot returns the buffer content aligned to a clean boundary for
+// attaching clients. When the ring has wrapped, the oldest retained byte can
+// be the middle of an ANSI escape sequence (or of a UTF-8 rune), and replaying
+// from there corrupts the first line of the reattached terminal. The snapshot
+// therefore starts after the first newline found in the retained window — a
+// line boundary is the safest resynchronization point for line-oriented TUI
+// output — and falls back to the raw copy when no newline is retained.
+func (r *RingBuffer) ReplaySnapshot() []byte {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	out := r.bytesLocked()
+	wrapped := r.length == r.size
+	if !wrapped || len(out) == 0 {
+		return out
+	}
+	// Search a bounded prefix: the first retained newline is the natural
+	// start of a line, and truncating the replay by one partial line is
+	// strictly better than corrupting it with half an escape sequence.
+	limit := len(out)
+	if limit > 8192 {
+		limit = 8192
+	}
+	for i := 0; i < limit; i++ {
+		if out[i] == '\n' {
+			return out[i+1:]
+		}
+	}
+	return out
+}
+
+func (r *RingBuffer) bytesLocked() []byte {
 	out := make([]byte, r.length)
 	for i := 0; i < r.length; i++ {
 		out[i] = r.buf[(r.start+i)%r.size]

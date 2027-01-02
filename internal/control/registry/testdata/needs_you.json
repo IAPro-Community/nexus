@@ -1,0 +1,142 @@
+[
+  {
+    "name": "a question",
+    "want": true,
+    "session": {
+      "state": "RUNNING",
+      "attention_kind": "needs_user",
+      "attention_reason": "QUESTION",
+      "attention_context": "Continue?",
+      "prompt_kind": "yn"
+    }
+  },
+  {
+    "name": "an approval",
+    "want": true,
+    "session": {
+      "state": "APPROVAL",
+      "attention_kind": "needs_user",
+      "attention_reason": "APPROVAL",
+      "attention_context": "Continue?",
+      "prompt_kind": "choice"
+    }
+  },
+  {
+    "name": "the agent said it waits",
+    "want": true,
+    "session": {
+      "state": "WAITING",
+      "attention_kind": "needs_user",
+      "attention_reason": "QUESTION",
+      "attention_context": "Continue?",
+      "prompt_kind": "native_status"
+    }
+  },
+  {
+    "name": "a waiting state without a question",
+    "want": false,
+    "session": {
+      "state": "WAITING"
+    }
+  },
+  {
+    "name": "a question without text",
+    "want": false,
+    "session": {
+      "state": "RUNNING",
+      "attention_kind": "needs_user",
+      "attention_reason": "QUESTION",
+      "prompt_kind": "yn"
+    }
+  },
+  {
+    "name": "a question already answered",
+    "want": false,
+    "session": {
+      "state": "WAITING",
+      "attention_kind": "needs_user",
+      "attention_reason": "QUESTION",
+      "attention_context": "Continue?",
+      "prompt_kind": "yn",
+      "attention_revision": 2,
+      "attention_submitted_revision": 2
+    }
+  },
+  {
+    "name": "a new question after an answer",
+    "want": true,
+    "session": {
+      "state": "WAITING",
+      "attention_kind": "needs_user",
+      "attention_reason": "QUESTION",
+      "attention_context": "Continue?",
+      "prompt_kind": "yn",
+      "attention_revision": 3,
+      "attention_submitted_revision": 2
+    }
+  },
+  {
+    "name": "an older record with only the reason",
+    "want": true,
+    "session": {
+      "state": "RUNNING",
+      "attention_reason": "QUESTION",
+      "attention_context": "Continue?"
+    }
+  },
+  {
+    "name": "working again after a question",
+    "want": false,
+    "session": {
+      "state": "RUNNING",
+      "attention_kind": "working",
+      "attention_reason": "QUESTION",
+      "attention_context": "Continue?",
+      "prompt_kind": "yn"
+    }
+  },
+  {
+    "name": "a process that stopped",
+    "want": false,
+    "session": {
+      "state": "STOPPED",
+      "attention_kind": "needs_user",
+      "attention_reason": "QUESTION",
+      "attention_context": "Continue?",
+      "prompt_kind": "yn"
+    }
+  },
+  {
+    "name": "a process that was lost",
+    "want": false,
+    "session": {
+      "state": "STALE",
+      "attention_kind": "needs_user",
+      "attention_reason": "QUESTION",
+      "attention_context": "Continue?",
+      "prompt_kind": "yn"
+    }
+  },
+  {
+    "name": "an unknown way to answer",
+    "want": false,
+    "session": {
+      "state": "RUNNING",
+      "attention_kind": "needs_user",
+      "attention_reason": "QUESTION",
+      "attention_context": "Continue?",
+      "prompt_kind": "none"
+    }
+  },
+  {
+    "name": "text with nothing to read",
+    "want": false,
+    "session": {
+      "state": "RUNNING",
+      "attention_kind": "needs_user",
+      "attention_reason": "QUESTION",
+      "attention_context": "\ufffd\u0001 ",
+      "prompt_kind": "yn"
+    }
+  }
+]

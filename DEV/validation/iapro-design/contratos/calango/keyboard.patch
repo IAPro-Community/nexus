@@ -1,0 +1,12 @@
+--- a/site/index.html
++++ b/site/index.html
+@@ -317,3 +317,3 @@
+ .ide{border-radius:14px;background:#1E1810;border:1px solid rgba(255,236,190,.12);overflow:hidden;font:400 13px/1.65 var(--mono);box-shadow:0 30px 60px -30px #000}
+-.ide-tabs{display:flex;gap:2px;padding:8px 8px 0;background:#16110A;overflow-x:auto;scrollbar-width:none}
++.ide-tabs{display:flex;flex-wrap:wrap;gap:2px;padding:8px 8px 0;background:#16110A;overflow-x:auto;scrollbar-width:none}
+ .ide-tabs span{white-space:nowrap}
+@@ -391,3 +391,3 @@
+ .term-card{max-width:100%}
+-.term-card pre{margin:0;padding:18px;font:500 14px/1.7 var(--mono);color:var(--ink);overflow-x:auto;white-space:pre;max-width:100%}
++.term-card pre{margin:0;padding:18px;font:500 14px/1.7 var(--mono);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+ .term-card .p{color:var(--moss-text)}

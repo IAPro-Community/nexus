@@ -1,0 +1,138 @@
+.card {
+  display: grid;
+  flex: 0 0 auto;
+  gap: var(--nx-space-2);
+  width: min(320px, 100%);
+  padding: var(--nx-space-3);
+  border: 1px solid color-mix(in srgb, var(--nx-border) 55%, transparent);
+  border-radius: var(--nx-radius-xl);
+  background: var(--nx-surface-raised);
+  color: var(--nx-text);
+  box-shadow: var(--nx-shadow-md);
+
+  --wails-draggable: no-drag;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-1);
+}
+
+.summary {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: var(--nx-font-size-sm);
+  font-weight: 600;
+}
+
+.ask {
+  display: flex;
+  gap: var(--nx-space-1);
+}
+
+.field {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--nx-space-8);
+  padding: 0 var(--nx-space-2);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-surface);
+  color: var(--nx-text);
+  font: inherit;
+  font-size: var(--nx-font-size-xs);
+}
+
+.field::placeholder {
+  color: var(--nx-muted);
+}
+
+.close,
+.send,
+.action,
+.item {
+  border: 1px solid transparent;
+  border-radius: var(--nx-radius);
+  color: var(--nx-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--nx-font-size-xs);
+}
+
+.close,
+.send {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+}
+
+.close {
+  width: var(--nx-space-6);
+  height: var(--nx-space-6);
+  background: transparent;
+  color: var(--nx-text-soft);
+}
+
+.send {
+  width: var(--nx-space-8);
+  height: var(--nx-space-8);
+  border-color: color-mix(in srgb, var(--nx-accent) 55%, transparent);
+  background: var(--nx-accent-soft);
+  color: var(--nx-accent-text);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nx-space-1);
+}
+
+.menu {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.action,
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-space-2);
+  width: 100%;
+  min-height: var(--nx-space-8);
+  padding: var(--nx-space-1) var(--nx-space-2);
+  background: transparent;
+  text-align: start;
+}
+
+.action {
+  background: var(--nx-surface-2);
+}
+
+.check {
+  margin-inline-start: auto;
+}
+
+.close:hover,
+.action:hover:not(:disabled),
+.item:hover {
+  background: var(--nx-surface-3);
+}
+
+.send:disabled,
+.action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.field:focus-visible,
+.close:focus-visible,
+.send:focus-visible,
+.action:focus-visible,
+.item:focus-visible {
+  outline: 2px solid var(--nx-focus);
+  outline-offset: 1px;
+}

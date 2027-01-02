@@ -178,11 +178,19 @@ describe('KeyboardShortcutRegistry', () => {
     );
     expect(zenTriggered).toBe(true);
 
-    // Ctrl+B must trigger
+    // Ctrl+B belongs to the CLI (tmux prefix, cursor back); Cmd+B does not reach it.
     registry.handleKeyDown(
       new (globalThis as any).KeyboardEvent('keydown', {
         key: 'b',
         ctrlKey: true,
+        target: mockTerminalEl,
+      }),
+    );
+    expect(railTriggered).toBe(false);
+    registry.handleKeyDown(
+      new (globalThis as any).KeyboardEvent('keydown', {
+        key: 'b',
+        metaKey: true,
         target: mockTerminalEl,
       }),
     );

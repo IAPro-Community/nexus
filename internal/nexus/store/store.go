@@ -10,9 +10,7 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
-	"io/fs"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -24,26 +22,33 @@ var migrationsFS embed.FS
 
 // Store is the Nexus durable product state handle.
 type Store struct {
-	db *sql.DB
+	db             *sql.DB
+	memoryFenceDir string
 }
 
 // Open opens (creating if needed) the Nexus SQLite database at path and runs
 // all pending schema migrations idempotently.
 func Open(path string) (*Store, error) {
-	dsn := path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+	// Transactions take the write lock when they begin: one that starts by
+	// reading and only then writes is refused at once, without waiting.
+	dsn := path + "?_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open nexus store: %w", err)
 	}
+	db.SetMaxOpenConns(1)
 	if err := db.Ping(); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("ping nexus store: %w", err)
 	}
-	s := &Store{db: db}
+	s := &Store{db: db, memoryFenceDir: filepath.Dir(path)}
+	secureDatabaseFile(path)
+	s.backupBeforeMigration(path, migrationsFS)
 	if err := s.migrate(); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
+	s.confirmMigration(path, migrationsFS)
 	return s, nil
 }
 
@@ -61,58 +66,8 @@ func (s *Store) DB() *sql.DB { return s.db }
 // migrate applies embedded migrations in filename order, recording each
 // applied version in schema_migrations. Re-runs are no-ops.
 func (s *Store) migrate() error {
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
-		version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (datetime('now'))
-	)`); err != nil {
-		return fmt.Errorf("create schema_migrations: %w", err)
-	}
-
-	entries, err := fs.Glob(migrationsFS, "migrations/*.sql")
-	if err != nil {
+	if err := s.applyMigrations(migrationsFS); err != nil {
 		return err
-	}
-	sort.Strings(entries)
-
-	for _, entry := range entries {
-		name := filepath.Base(entry)
-		var version int
-		if _, err := fmt.Sscanf(name, "%d_", &version); err != nil {
-			continue
-		}
-		applied := false
-		_ = s.db.QueryRow(`SELECT 1 FROM schema_migrations WHERE version=?`, version).Scan(&applied)
-		_ = applied
-		var exists int
-		err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=?)`, version).Scan(&exists)
-		if err != nil {
-			return err
-		}
-		if exists == 1 {
-			continue
-		}
-
-		body, err := migrationsFS.ReadFile(entry)
-		if err != nil {
-			return fmt.Errorf("read migration %s: %w", name, err)
-		}
-
-		tx, err := s.db.Begin()
-		if err != nil {
-			return err
-		}
-		for _, stmt := range splitSQLStatements(string(body)) {
-			if _, err := tx.Exec(stmt); err != nil {
-				_ = tx.Rollback()
-				return fmt.Errorf("apply migration %s: %w", name, err)
-			}
-		}
-		if _, err := tx.Exec(`INSERT INTO schema_migrations(version) VALUES(?)`, version); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
 	}
 	// Migration numbers alone are insufficient: databases can have a recorded
 	// migration with a missing or incompatible table (for example after a
@@ -127,32 +82,46 @@ func (s *Store) migrate() error {
 	if err := s.repairCapacityMonitorSchema(); err != nil {
 		return err
 	}
+	if err := s.repairTokenBarUsageSchema(); err != nil {
+		return err
+	}
+	if err := s.repairAuditLogSchema(); err != nil {
+		return err
+	}
+	if err := s.repairMissionLeaseSchema(); err != nil {
+		return err
+	}
 	return nil
 }
 
-// splitSQLStatements splits a migration file into executable statements.
-// modernc.org/sqlite Exec accepts only one statement per call; multi-statement
-// files were previously marked applied after running only the first clause.
-func splitSQLStatements(body string) []string {
-	var cleaned strings.Builder
-	for _, line := range strings.Split(body, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "--") {
-			continue
-		}
-		cleaned.WriteString(line)
-		cleaned.WriteByte('\n')
+func (s *Store) repairMissionLeaseSchema() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin mission lease repair: %w", err)
 	}
-	parts := strings.Split(cleaned.String(), ";")
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		stmt := strings.TrimSpace(part)
-		if stmt == "" {
-			continue
-		}
-		out = append(out, stmt)
+	defer tx.Rollback()
+
+	cols, exists, err := tableColumns(tx, "mission_runs")
+	if err != nil {
+		return err
 	}
-	return out
+	if !exists {
+		return nil
+	}
+	if !cols["lease_expires_at_unix_ns"] {
+		if _, err := tx.Exec(`ALTER TABLE mission_runs ADD COLUMN lease_expires_at_unix_ns INTEGER`); err != nil {
+			return fmt.Errorf("add mission_runs.lease_expires_at_unix_ns: %w", err)
+		}
+	}
+	if !cols["lease_fence"] {
+		if _, err := tx.Exec(`ALTER TABLE mission_runs ADD COLUMN lease_fence INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return fmt.Errorf("add mission_runs.lease_fence: %w", err)
+		}
+	}
+	if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_mission_runs_lease_ns ON mission_runs(lease_expires_at_unix_ns)`); err != nil {
+		return fmt.Errorf("index mission_runs.lease_expires_at_unix_ns: %w", err)
+	}
+	return tx.Commit()
 }
 
 func (s *Store) repairComposerConversationSchema() error {
@@ -263,7 +232,7 @@ func repairConversationAttachmentsShape(tx *sql.Tx) error {
 // 0021 idempotently on every open. Databases that recorded version 21 while
 // two 0021 files existed may miss one half (the runner skips same-version
 // files after the first); CREATE IF NOT EXISTS closes that drift without
-// touching present tables. Column-for-column identical to 0021.
+// touching present tables. Later nullable columns are repaired explicitly.
 func (s *Store) repairCapacityMonitorSchema() error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -320,6 +289,8 @@ func (s *Store) repairCapacityMonitorSchema() error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_capacity_events_fingerprint ON capacity_events(fingerprint)`,
 		`CREATE INDEX IF NOT EXISTS idx_capacity_events_emitted ON capacity_events(emitted_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_capacity_events_resource_recent
+			ON capacity_events(provider, profile, quota_group, window_kind, severity, emitted_at DESC)`,
 		`CREATE TABLE IF NOT EXISTS capacity_delivery_receipts (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			alert_id TEXT NOT NULL,
@@ -355,6 +326,13 @@ func (s *Store) repairCapacityMonitorSchema() error {
 			browser_notifications_enabled INTEGER NOT NULL DEFAULT 1,
 			native_notifications_enabled INTEGER NOT NULL DEFAULT 1,
 			lock_screen_safe_copy INTEGER NOT NULL DEFAULT 1,
+			notify_action_required INTEGER NOT NULL DEFAULT 1,
+			notify_auth_permission INTEGER NOT NULL DEFAULT 1,
+			notify_critical_failure INTEGER NOT NULL DEFAULT 1,
+			notify_quota_exhausted INTEGER NOT NULL DEFAULT 1,
+			notify_quota_low INTEGER NOT NULL DEFAULT 0,
+			notify_completion_recovery INTEGER NOT NULL DEFAULT 1,
+			notify_runtime_connection INTEGER NOT NULL DEFAULT 0,
 			updated_at TEXT NOT NULL
 		)`,
 		`CREATE TABLE IF NOT EXISTS capacity_alert_states (
@@ -367,6 +345,15 @@ func (s *Store) repairCapacityMonitorSchema() error {
 	for _, stmt := range stmts {
 		if _, err := tx.Exec(stmt); err != nil {
 			return fmt.Errorf("repair capacity monitor schema: %w", err)
+		}
+	}
+	cols, _, err := tableColumns(tx, "capacity_observations")
+	if err != nil {
+		return err
+	}
+	if !cols["reset_at"] {
+		if _, err := tx.Exec(`ALTER TABLE capacity_observations ADD COLUMN reset_at TEXT`); err != nil {
+			return fmt.Errorf("repair capacity reset timestamp: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {

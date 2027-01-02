@@ -1,0 +1,49 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-3, 12px);
+}
+
+.description {
+  margin: 0;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm, 0.857rem);
+  line-height: 1.5;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-1, 4px);
+  font-size: var(--nx-font-size-sm, 0.857rem);
+  font-weight: 500;
+  color: var(--nx-text);
+}
+
+.input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--nx-radius-sm, 4px);
+  border: 1px solid var(--nx-border-strong);
+  background: var(--nx-surface-2);
+  color: var(--nx-text);
+  font-family: var(--nx-font-mono, monospace);
+  font-size: var(--nx-font-size-sm, 0.857rem);
+
+  &:focus-visible {
+    outline: 2px solid var(--nx-focus);
+    outline-offset: 1px;
+  }
+}
+
+.error {
+  margin: 0;
+  color: var(--nx-danger);
+  font-size: var(--nx-font-size-xs, 0.786rem);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--nx-space-2, 8px);
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"strings"
 	"sync"
 	"time"
 )
@@ -20,7 +21,14 @@ type Client struct {
 
 // NewClient connects to the specified runtime ID.
 func NewClient(runtimeID string) (*Client, error) {
-	conn, err := Dial(runtimeID)
+	ctx, cancel := context.WithTimeout(context.Background(), defaultDialTimeout)
+	defer cancel()
+	return NewClientContext(ctx, runtimeID)
+}
+
+// NewClientContext connects to the specified runtime ID until ctx expires.
+func NewClientContext(ctx context.Context, runtimeID string) (*Client, error) {
+	conn, err := DialContext(ctx, runtimeID)
 	if err != nil {
 		return nil, err
 	}
@@ -45,14 +53,22 @@ func (c *Client) Close() error {
 
 const MaxRPCResponseSize = 1024 * 1024
 
+// maxAttachResponseSize bounds the CmdAttach reply. The SessionHost replays
+// its retained terminal history as one JSON string, and JSON escaping can
+// expand each historical byte up to six characters (for example an ANSI ESC
+// becomes `\u001b`). A raw replay up to MaxTerminalHistoryBytes therefore
+// needs a proportionally larger line budget; the frame allowance covers the
+// response envelope and metadata.
+const maxAttachResponseSize = 6*MaxTerminalHistoryBytes + 2 + MaxFrameSize
+
 func readBounded(r *bufio.Reader, limit int) ([]byte, error) {
 	var buf []byte
 	for {
 		chunk, isPrefix, err := r.ReadLine()
-		buf = append(buf, chunk...)
-		if len(buf) > limit {
+		if len(chunk) > limit-len(buf) {
 			return nil, errors.New("response exceeded max size limit")
 		}
+		buf = append(buf, chunk...)
 		if err != nil {
 			return nil, err
 		}
@@ -113,6 +129,10 @@ func (c *Client) SendContext(ctx context.Context, cmd CommandType, payload any) 
 	}
 
 	deadline := time.Now().Add(5 * time.Second)
+	if cmd == CmdSwitchTypedAgent {
+		// The agent has up to ten seconds to close what it was doing.
+		deadline = deadline.Add(15 * time.Second)
+	}
 	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
 		deadline = ctxDeadline
 	}
@@ -124,7 +144,11 @@ func (c *Client) SendContext(ctx context.Context, cmd CommandType, payload any) 
 		return Response{}, err
 	}
 
-	line, err := readBounded(c.reader, MaxRPCResponseSize)
+	limit := MaxRPCResponseSize
+	if cmd == CmdAttach {
+		limit = maxAttachResponseSize
+	}
+	line, err := readBounded(c.reader, limit)
 	_ = conn.SetDeadline(time.Time{}) // Disable deadline after RPC completes
 	if err != nil {
 		if ctx.Err() != nil {
@@ -162,13 +186,23 @@ func (c *Client) Reader() *bufio.Reader {
 
 // Ping checks if the SessionHost is alive.
 func (c *Client) Ping() error {
-	_, err := c.Send(CmdPing, nil)
+	return c.PingContext(context.Background())
+}
+
+// PingContext checks if the SessionHost is alive with cancellation support.
+func (c *Client) PingContext(ctx context.Context) error {
+	_, err := c.SendContext(ctx, CmdPing, nil)
 	return err
 }
 
 // Status fetches the runtime status.
 func (c *Client) Status() (StatusData, error) {
-	resp, err := c.Send(CmdStatus, nil)
+	return c.StatusContext(context.Background())
+}
+
+// StatusContext fetches the runtime status with cancellation support.
+func (c *Client) StatusContext(ctx context.Context) (StatusData, error) {
+	resp, err := c.SendContext(ctx, CmdStatus, nil)
 	if err != nil {
 		return StatusData{}, err
 	}
@@ -177,6 +211,33 @@ func (c *Client) Status() (StatusData, error) {
 		return StatusData{}, err
 	}
 	return st, nil
+}
+
+// PingStatusContext checks readiness and returns the minimal process identity
+// carried by the same ping response for startup registration. Hosts from
+// before the readiness ping carried StatusData reply with the legacy "pong"
+// string; in that case the identity comes from the same connection's CmdStatus.
+func (c *Client) PingStatusContext(ctx context.Context) (StatusData, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	resp, err := c.SendContext(ctx, CmdPing, nil)
+	if err != nil {
+		return StatusData{}, err
+	}
+	var status StatusData
+	unmarshalErr := json.Unmarshal(resp.Data, &status)
+	if unmarshalErr == nil {
+		return status, nil
+	}
+	var legacyPong string
+	if json.Unmarshal(resp.Data, &legacyPong) != nil || !strings.EqualFold(strings.TrimSpace(legacyPong), "pong") {
+		return StatusData{}, unmarshalErr
+	}
+	if ctx.Err() != nil {
+		return StatusData{}, ctx.Err()
+	}
+	return c.StatusContext(ctx)
 }
 
 // Events fetches a bounded, redacted event history without attaching to the

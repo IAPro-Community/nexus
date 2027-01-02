@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/executil"
 	"github.com/IAPro-Community/nexus/internal/nexus/runner"
 )
 
@@ -30,6 +30,9 @@ type deliveryFileOwner struct {
 func (e *nexusPackageExecutor) IntegrateDelivery(ctx context.Context, run *runner.MissionRun) (runner.DeliveryIntegrationEvidence, error) {
 	if e == nil || e.n == nil || run == nil {
 		return runner.DeliveryIntegrationEvidence{}, fmt.Errorf("delivery integration requires Nexus executor and Mission run")
+	}
+	if err := requireLocalNexusExecutorOwner(run); err != nil {
+		return runner.DeliveryIntegrationEvidence{}, err
 	}
 	st, err := e.n.OpenProject()
 	if err != nil {
@@ -91,7 +94,7 @@ func (e *nexusPackageExecutor) IntegrateDelivery(ctx context.Context, run *runne
 		}
 	}
 
-	if len(applied) == 0 {
+	if len(applied) == 0 && !acceptedWithoutChanges(run) {
 		return runner.DeliveryIntegrationEvidence{}, fmt.Errorf("no verified package delivery could be materialized")
 	}
 	files := sortedMapKeys(changed)
@@ -105,6 +108,36 @@ func (e *nexusPackageExecutor) IntegrateDelivery(ctx context.Context, run *runne
 		ChangedFiles: files,
 		IntegratedAt: time.Now().UTC(),
 	}, nil
+}
+
+// acceptedWithoutChanges is true when the person confirmed that a step had
+// nothing to change, so an empty delivery is the expected result.
+func acceptedWithoutChanges(run *runner.MissionRun) bool {
+	for _, pkg := range run.PackageRuns {
+		if pkg.NoChangesAccepted {
+			return true
+		}
+	}
+	return false
+}
+
+// prepareStepWorkspace brings what the previous steps delivered to a folder where
+// the step starts.
+func prepareStepWorkspace(ctx context.Context, run *runner.MissionRun, pkg *runner.PackageRun, canonicalWorkspace, target string) error {
+	if !run.Autonomous || !stepWorkspaceIsNew(pkg, target) {
+		return nil
+	}
+	return prepareAutonomousPackageWorkspace(ctx, run, pkg, canonicalWorkspace, target)
+}
+
+// stepWorkspaceIsNew is true when the step has not worked in this folder yet: on
+// its first attempt, and when another Agent takes over in a folder of its own,
+// which must also receive what the previous steps delivered.
+func stepWorkspaceIsNew(pkg *runner.PackageRun, workspace string) bool {
+	if pkg.ContextCapsule == nil {
+		return true
+	}
+	return pkg.Workspace != "" && filepath.Clean(pkg.Workspace) != filepath.Clean(workspace)
 }
 
 // prepareAutonomousPackageWorkspace proves a package worktree starts from the
@@ -189,7 +222,7 @@ func packageDeliveryDeltaPaths(ctx context.Context, pkg *runner.PackageRun, cano
 	}
 
 	seen := map[string]struct{}{}
-	diff, err := gitOutputBytes(ctx, pkg.Workspace, "diff", "--name-only", "-z", base, "--")
+	diff, err := gitOutputBytes(ctx, pkg.Workspace, "diff", "--no-renames", "--name-only", "-z", base, "--")
 	if err != nil {
 		return nil, fmt.Errorf("diff package workspace from base: %w", err)
 	}
@@ -255,7 +288,7 @@ func recreateDetachedIntegrationWorktree(ctx context.Context, canonical, integra
 		return fmt.Errorf("integration target escapes Nexus integration root")
 	}
 	if _, err := os.Stat(target); err == nil {
-		_ = exec.CommandContext(ctx, "git", "-C", canonical, "worktree", "remove", "--force", target).Run()
+		_ = executil.GitCommandContext(ctx, "git", "-C", canonical, "worktree", "remove", "--force", target).Run()
 		if err := os.RemoveAll(target); err != nil {
 			return fmt.Errorf("remove stale integration workspace: %w", err)
 		}
@@ -265,7 +298,7 @@ func recreateDetachedIntegrationWorktree(ctx context.Context, canonical, integra
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return err
 	}
-	out, err := exec.CommandContext(ctx, "git", "-C", canonical, "worktree", "add", "--detach", target, base).CombinedOutput()
+	out, err := executil.GitCommandContext(ctx, "git", "-C", canonical, "worktree", "add", "--detach", target, base).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("create integration worktree: %w: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -512,7 +545,7 @@ func gitOutput(ctx context.Context, workspace string, args ...string) (string, e
 
 func gitOutputBytes(ctx context.Context, workspace string, args ...string) ([]byte, error) {
 	all := append([]string{"-C", workspace}, args...)
-	out, err := exec.CommandContext(ctx, "git", all...).Output()
+	out, err := executil.GitCommandContext(ctx, "git", all...).Output()
 	if err != nil {
 		return nil, err
 	}

@@ -8,29 +8,42 @@ import (
 
 const ProtocolVersion = 1
 
+// MaxFrameSize is the maximum number of bytes in a newline-delimited IPC
+// request, excluding the line terminator.
+const MaxFrameSize = 64 * 1024
+
+// MaxTerminalHistoryBytes bounds the terminal output a SessionHost retains
+// for attach replay. The replay travels as one JSON-encoded RPC response, so
+// clients sizing their response buffer must account for JSON escaping.
+const MaxTerminalHistoryBytes = 3 * 1024 * 1024
+
 type CommandType string
 
 const (
-	CmdPing            CommandType = "ping"
-	CmdStatus          CommandType = "status"
-	CmdMetadata        CommandType = "metadata"
-	CmdAttach          CommandType = "attach"
-	CmdDetach          CommandType = "detach"
-	CmdResize          CommandType = "resize"
-	CmdInput           CommandType = "input"
-	CmdSubmitPrompt    CommandType = "submit_prompt"
-	CmdStop            CommandType = "stop"
-	CmdTerminate       CommandType = "terminate"
-	CmdHandoff         CommandType = "handoff"
-	CmdContinue        CommandType = "continue"
-	CmdEvents          CommandType = "events"
-	CmdUsage           CommandType = "usage"
-	CmdSlash           CommandType = "slash"
-	CmdLeaseAcquire    CommandType = "lease_acquire"
-	CmdLeaseRelease    CommandType = "lease_release"
-	CmdRuntimeChanged  CommandType = "runtime_changed"  // Gate 4: notify WS clients of generation switch
-	CmdAgentState      CommandType = "agent_state"      // Gate 4: push effective agent state
-	CmdContinuityState CommandType = "continuity_state" // Gate 4: push continuity status
+	CmdPing               CommandType = "ping"
+	CmdStatus             CommandType = "status"
+	CmdMetadata           CommandType = "metadata"
+	CmdAttach             CommandType = "attach"
+	CmdDetach             CommandType = "detach"
+	CmdResize             CommandType = "resize"
+	CmdInput              CommandType = "input"
+	CmdRespondToAttention CommandType = "respond_to_attention"
+	CmdSubmitPrompt       CommandType = "submit_prompt"
+	CmdChooseInteraction  CommandType = "choose_interaction"
+	CmdStop               CommandType = "stop"
+	CmdTerminate          CommandType = "terminate"
+	CmdHandoff            CommandType = "handoff"
+	CmdContinue           CommandType = "continue"
+	CmdEvents             CommandType = "events"
+	CmdUsage              CommandType = "usage"
+	CmdSlash              CommandType = "slash"
+	CmdLeaseAcquire       CommandType = "lease_acquire"
+	CmdLeaseRelease       CommandType = "lease_release"
+	CmdTypedAgent         CommandType = "typed_agent"
+	CmdSwitchTypedAgent   CommandType = "switch_typed_agent"
+	CmdRuntimeChanged     CommandType = "runtime_changed"  // Gate 4: notify WS clients of generation switch
+	CmdAgentState         CommandType = "agent_state"      // Gate 4: push effective agent state
+	CmdContinuityState    CommandType = "continuity_state" // Gate 4: push continuity status
 )
 
 // Request is a versioned command request sent to a SessionHost.
@@ -79,12 +92,68 @@ type ResizePayload struct {
 
 // InputPayload contains raw terminal input bytes.
 type InputPayload struct {
-	Data string `json:"data"` // Base64 or plain string
+	Data         string `json:"data"` // Base64 or plain string
+	RequireLease bool   `json:"require_lease,omitempty"`
 }
+
+// AttentionResponsePayload carries a validated response to a pending provider
+// attention through its dedicated control operation.
+type AttentionResponsePayload struct {
+	Text string `json:"text"`
+}
+
+// TypedAgentPayload names the exact agent and conversation the person saw when
+// confirming a change of account.
+type TypedAgentPayload struct {
+	ProfileID         string    `json:"profile_id"`
+	ProviderSessionID string    `json:"provider_session_id"`
+	StartedAt         time.Time `json:"started_at"`
+}
+
+// TypedAgentData describes the agent typed into a terminal. It never carries
+// the folder, the environment or what the person asked.
+type TypedAgentData struct {
+	ProviderID        string    `json:"provider_id"`
+	ProviderSessionID string    `json:"provider_session_id,omitempty"`
+	StartedAt         time.Time `json:"started_at"`
+	Login             string    `json:"login"`
+	// Blocked is the code of what prevents the change now, or empty.
+	Blocked string   `json:"blocked,omitempty"`
+	Options []string `json:"options"`
+	// Dropped names the options that do not follow the conversation.
+	Dropped       []string `json:"dropped"`
+	ReturnCommand string   `json:"return_command,omitempty"`
+}
+
+// Why a typed agent keeps its login.
+const (
+	TypedAgentChanged      = "AGENT_CHANGED"
+	TypedAgentBusy         = "AGENT_BUSY"
+	TypedAgentDraft        = "AGENT_DRAFT"
+	TypedAgentUnproven     = "CONVERSATION_UNPROVEN"
+	TypedAgentBound        = "CONVERSATION_BOUND"
+	TypedAgentService      = "CONVERSATION_IN_SERVICE"
+	TypedAgentFolder       = "FOLDER_UNSUPPORTED"
+	TypedAgentOption       = "OPTION_UNSUPPORTED"
+	TypedAgentAccount      = "ACCOUNT_UNAVAILABLE"
+	TypedAgentDidNotExit   = "AGENT_DID_NOT_EXIT"
+	TypedAgentTerminalBusy = "TERMINAL_BUSY"
+	TypedAgentSwitching    = "SWITCH_IN_PROGRESS"
+	TypedAgentOutdated     = "TERMINAL_OUTDATED"
+)
 
 // EventsPayload bounds a read-only event query.
 type EventsPayload struct {
 	Limit int `json:"limit,omitempty"`
+}
+
+// TerminalClientPayload binds a WebSocket identity to its exact attached
+// SessionHost stream. ActorID is an application-generated pseudonym; it must
+// never contain an authentication token or session secret.
+type TerminalClientPayload struct {
+	ClientID string `json:"client_id"`
+	ActorID  string `json:"actor_id"`
+	Observe  bool   `json:"observe,omitempty"`
 }
 
 // EventData is the redacted transport representation returned by CmdEvents.
@@ -115,6 +184,12 @@ type UsageData struct {
 // and is forwarded literally, including a leading slash.
 type SubmitPromptPayload struct {
 	Prompt string `json:"prompt"`
+}
+
+// ChooseInteractionPayload carries exact provider-owned option identifiers.
+type ChooseInteractionPayload struct {
+	InteractionID string `json:"interaction_id"`
+	OptionID      string `json:"option_id"`
 }
 
 // SlashPayload contains an explicit control command. It is not accepted from
@@ -164,6 +239,7 @@ type StatusData struct {
 	ProviderSessionID         string    `json:"provider_session_id,omitempty"`
 	Workspace                 string    `json:"workspace"`
 	PID                       int       `json:"pid"`
+	ProviderGeneration        int64     `json:"provider_generation,omitempty"`
 	HostPID                   int       `json:"host_pid,omitempty"`
 	HostGeneration            int64     `json:"host_generation,omitempty"`
 	HostBinaryPath            string    `json:"host_binary_path,omitempty"`
@@ -179,6 +255,8 @@ type StatusData struct {
 	QuotaStatus               string    `json:"quota_status,omitempty"`
 	QuotaPercent              float64   `json:"quota_percent,omitempty"`
 	DroppedOutputChunks       uint64    `json:"dropped_output_chunks,omitempty"`
+	Rows                      int       `json:"rows,omitempty"`
+	Cols                      int       `json:"cols,omitempty"`
 	AttentionReason           string    `json:"attention_reason,omitempty"`
 	AttentionContext          string    `json:"attention_context,omitempty"`
 	AttentionKind             string    `json:"attention_kind,omitempty"`

@@ -1,25 +1,40 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FolderGit2, GitBranch, Wifi, AlertTriangle } from 'lucide-react';
+import { FolderGit2, GitBranch, Wifi, AlertTriangle, RotateCcw, RefreshCw } from 'lucide-react';
 import { nexus } from '../nexus/api';
+import type { ProjectHead } from '../nexus/useProjectHead';
 import { BranchSwitcherModal } from '../features/projects/BranchSwitcherModal';
+import { FeatureTour } from '../features/work/FeatureTour';
 import { Tooltip } from '../design-system';
 import type { Agent, Project } from '../types';
+import type { SystemUpdateInfo } from '../app/useSystemInfo';
+import { WorkspaceSnapshotsControl } from './WorkspaceSnapshotsControl';
 import styles from './WorkspaceTaskbar.module.scss';
 
 export const WorkspaceTaskbar: React.FC<{
-  project?: Project;
+  project: Project;
+  head: ProjectHead;
   agents?: Agent[];
+  sysInfo?: SystemUpdateInfo | null;
+  onOpenUpdates?: () => void;
   onFocusAgent?: (agentId: string) => void;
-}> = ({ project, agents = [], onFocusAgent }) => {
+  onRestoreWorkspace?: () => void;
+  restoringWorkspace?: boolean;
+}> = ({
+  project,
+  head,
+  agents = [],
+  sysInfo: externalSysInfo,
+  onOpenUpdates,
+  onFocusAgent,
+  onRestoreWorkspace,
+  restoringWorkspace = false,
+}) => {
   const { t } = useTranslation();
-  const [branchModalOpen, setBranchModalOpen] = useState(false);
-  const [currentBranch, setCurrentBranch] = useState<string>('');
-  const [sysInfo, setSysInfo] = useState<{
-    nexus_version: string;
-    maestro_version: string;
-    maestro_available: boolean;
-  } | null>(null);
+  const [branchModalProject, setBranchModalProject] = useState<string | null>(null);
+  const closeBranchModal = React.useCallback(() => setBranchModalProject(null), []);
+  const [localSysInfo, setLocalSysInfo] = useState<SystemUpdateInfo | null>(null);
+  const sysInfo = externalSysInfo !== undefined ? externalSysInfo : localSysInfo;
 
   const [intelligence, setIntelligence] = useState<{
     available: boolean;
@@ -27,21 +42,24 @@ export const WorkspaceTaskbar: React.FC<{
   } | null>(null);
 
   useEffect(() => {
-    nexus
-      .getSystemUpdates()
-      .then(setSysInfo)
-      .catch(() => undefined);
+    if (externalSysInfo === undefined) {
+      nexus
+        .getSystemUpdates()
+        .then(setLocalSysInfo)
+        .catch(() => undefined);
+    }
     nexus
       .getIntelligence(project?.id)
       .then(setIntelligence)
       .catch(() => undefined);
-  }, [project?.id]);
+  }, [externalSysInfo, project?.id]);
 
   useEffect(() => {
-    if (project?.default_branch) {
-      setCurrentBranch(project.default_branch);
-    }
-  }, [project?.default_branch]);
+    setBranchModalProject(null);
+    const open = () => setBranchModalProject(project.id);
+    window.addEventListener('nexus:open-branch-switcher', open);
+    return () => window.removeEventListener('nexus:open-branch-switcher', open);
+  }, [project.id]);
 
   const working = agents.filter((a) => a.status === 'WORKING').length;
   // Agent health (FAILED/STALE/…) is not the same as Radar "needs you" waits.
@@ -53,8 +71,9 @@ export const WorkspaceTaskbar: React.FC<{
     <div
       className={`nx-workspace-statusbar ${styles.statusbar}`}
       data-tour="taskbar"
+      data-feature-tour-scope="workspace"
       role="status"
-      aria-label="Status Bar"
+      aria-label={t('workspace.statusBar')}
     >
       {/* Left: Project & Branch */}
       <div className="nx-statusbar-left">
@@ -76,43 +95,62 @@ export const WorkspaceTaskbar: React.FC<{
               <button
                 type="button"
                 className="nx-statusbar-item nx-statusbar-branch nx-statusbar-btn"
-                onClick={() => setBranchModalOpen(true)}
+                onClick={() => setBranchModalProject(project.id)}
               >
                 <GitBranch size={11} />
-                <span>{currentBranch || project.default_branch || 'unknown'}</span>
+                <span>{head.label}</span>
               </button>
             </Tooltip>
 
-            <BranchSwitcherModal
-              open={branchModalOpen}
-              onClose={() => setBranchModalOpen(false)}
-              project={project}
-              onBranchChanged={(b) => setCurrentBranch(b)}
-            />
+            {branchModalProject === project.id && (
+              <BranchSwitcherModal onClose={closeBranchModal} project={project} head={head} />
+            )}
           </>
         )}
+        {project?.id && <WorkspaceSnapshotsControl projectId={project.id} />}
       </div>
 
       {/* Center: Agents status */}
       <div className="nx-statusbar-center">
         {degraded > 0 ? (
-          <Tooltip content="Clique para focar no agente com erro ou atenção" side="top">
-            <button
-              type="button"
-              className={`nx-statusbar-item nx-statusbar-btn ${styles.degradedButton}`}
-              onClick={() => {
-                const degradedAgent = agents.find((a) =>
-                  ['FAILED', 'STALE', 'RECOVERABLE', 'RATE_LIMITED'].includes(a.status),
-                );
-                if (degradedAgent && onFocusAgent) {
-                  onFocusAgent(degradedAgent.id);
-                }
-              }}
-            >
-              <AlertTriangle size={12} />
-              <span>{t('statusBar.degraded', { count: degraded })}</span>
-            </button>
-          </Tooltip>
+          <>
+            <Tooltip content={t('statusBar.focusDegradedTooltip')} side="top">
+              <button
+                type="button"
+                className={`nx-statusbar-item nx-statusbar-btn ${styles.degradedButton}`}
+                onClick={() => {
+                  const degradedAgent = agents.find((a) =>
+                    ['FAILED', 'STALE', 'RECOVERABLE', 'RATE_LIMITED'].includes(a.status),
+                  );
+                  if (degradedAgent && onFocusAgent) {
+                    onFocusAgent(degradedAgent.id);
+                  }
+                }}
+              >
+                <AlertTriangle size={12} />
+                <span>{t('statusBar.degraded', { count: degraded })}</span>
+              </button>
+            </Tooltip>
+            {onRestoreWorkspace && (
+              <button
+                type="button"
+                className="nx-statusbar-item nx-statusbar-btn"
+                disabled={restoringWorkspace}
+                onClick={onRestoreWorkspace}
+              >
+                {restoringWorkspace ? (
+                  <RefreshCw size={11} className="nx-spin-slow" aria-hidden="true" />
+                ) : (
+                  <RotateCcw size={11} aria-hidden="true" />
+                )}
+                <span>
+                  {restoringWorkspace
+                    ? t('terminalsView.restoring')
+                    : t('workspace.autoRestore.taskbarAction')}
+                </span>
+              </button>
+            )}
+          </>
         ) : working > 0 ? (
           <span className="nx-statusbar-item nx-statusbar-working">
             <span className="nx-status-dot nx-status-dot--working" />
@@ -128,19 +166,41 @@ export const WorkspaceTaskbar: React.FC<{
 
       {/* Right: Versions & Connection */}
       <div className="nx-statusbar-right">
-        <Tooltip content="Nexus Core Runtime" side="top">
-          <span className="nx-statusbar-item nx-statusbar-version">
-            <strong>Nexus</strong> v{sysInfo?.nexus_version || 'unknown'}
-          </span>
+        <Tooltip content={t('statusBar.coreRuntimeTooltip')} side="top">
+          {onOpenUpdates ? (
+            <button
+              type="button"
+              className="nx-statusbar-item nx-statusbar-btn nx-statusbar-version"
+              onClick={onOpenUpdates}
+            >
+              <strong>Nexus</strong>
+              {/* Never render "vunknown": the server reports that before a build
+                  stamps its version. */}
+              {sysInfo?.nexus_version && sysInfo.nexus_version !== 'unknown'
+                ? ` v${sysInfo.nexus_version}`
+                : ''}
+            </button>
+          ) : (
+            <span className="nx-statusbar-item nx-statusbar-version">
+              <strong>Nexus</strong>
+              {/* Never render "vunknown": the server reports that before a build
+                  stamps its version. */}
+              {sysInfo?.nexus_version && sysInfo.nexus_version !== 'unknown'
+                ? ` v${sysInfo.nexus_version}`
+                : ''}
+            </span>
+          )}
         </Tooltip>
         {intelligence?.available && (
           <Tooltip
-            content={`Inteligência Nexus ativa: ${intelligence.provider || 'default'}`}
+            content={t('statusBar.intelligenceActiveTooltip', {
+              provider: intelligence.provider || 'default',
+            })}
             side="top"
           >
             <span className={`nx-statusbar-item ${styles.intelligenceStatus}`}>
               <span className={`nx-status-dot ${styles.accentDot}`} />
-              <span>{intelligence.provider || 'Intelligence'}</span>
+              <span>{intelligence.provider || t('workspace.intelligence')}</span>
             </span>
           </Tooltip>
         )}
@@ -148,6 +208,7 @@ export const WorkspaceTaskbar: React.FC<{
           <Wifi size={11} />
           <span>{t('statusBar.local')}</span>
         </span>
+        {project?.id && <FeatureTour projectId={project.id} surface="workspace" compact />}
       </div>
     </div>
   );

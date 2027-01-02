@@ -2,15 +2,87 @@
 @use '../../styles/typography';
 @use '../../styles/mixins';
 
-.updateStatus {
+.browserDetails {
+  color: var(--nx-text);
   font-size: var(--nx-font-size-sm);
+
+  summary {
+    min-height: var(--nx-touch-min, 44px);
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    color: var(--nx-muted);
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-accent);
+      outline-offset: -2px;
+    }
+  }
 }
 
-.updateWarning {
-  color: var(--nx-warning);
-  font-weight: 600;
+.localSetup {
+  display: grid;
+  gap: var(--nx-space-2, 8px);
 }
 
-.updateSuccess {
-  color: var(--nx-success);
+.localAddressCard,
+.autoStartCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-space-2, 8px);
+  padding: var(--nx-space-3, 12px);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  background: var(--nx-bg-elevated);
+  color: var(--nx-text);
+}
+
+.localAddressCard {
+  gap: var(--nx-space-1, 4px);
+  padding: var(--nx-space-2, 8px);
+
+  a {
+    color: var(--nx-accent-text);
+    overflow-wrap: anywhere;
+  }
+
+  p {
+    margin: 0;
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-sm);
+  }
+}
+
+.localAddressRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nx-space-2, 8px);
+}
+
+.localAddressLink {
+  min-width: 0;
+}
+
+.copyButton {
+  min-height: max(var(--nx-touch-min, 44px), 44px);
+  white-space: nowrap;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.setupError {
+  margin: 0;
+  color: var(--nx-danger);
+  font-size: var(--nx-font-size-sm);
 }

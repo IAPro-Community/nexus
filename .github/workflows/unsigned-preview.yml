@@ -1,0 +1,560 @@
+name: Unsigned Source Release Preview
+
+# Manual opt-in only. This is NOT the signed production release or updater channel.
+# workflow_dispatch is only listed in the UI when this file is on main.
+# On release/v1.0.0, an opt-in commit marked [unsigned-preview] triggers it.
+on:
+  push:
+    branches: ['release/v1.0.0']
+  workflow_dispatch:
+    inputs:
+      acceptance_only:
+        description: 'Produce hosted platform acceptance evidence without publishing an unsigned preview tag'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-unsigned-preview-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  GOTOOLCHAIN: local
+  GOFLAGS: -mod=readonly
+
+jobs:
+  linux:
+    name: Linux amd64 unsigned preview
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[unsigned-preview]')
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.9'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.3'
+      - name: Install native Wails build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev pkg-config
+          pkg-config --exists gtk+-3.0 webkit2gtk-4.1 libsoup-3.0 gio-unix-2.0
+      # Same as ci.yml: Ubuntu 24.04 blocks the namespaces the sandbox tests need.
+      - name: Allow unprivileged user namespaces for sandbox tests
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+      - name: Verify and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          NEXUS_UPDATE_PUBLIC_KEY="$(tr -d '\r\n[:space:]' < UPDATE_PUBLIC_KEY)"
+          export NEXUS_UPDATE_PUBLIC_KEY
+          test "${#NEXUS_UPDATE_PUBLIC_KEY}" -eq 64
+          bun install --cwd web --frozen-lockfile
+          bun run --cwd web quality:full
+          go test -tags gtk3 -count=1 -timeout=30m ./... 2>&1 | tee "$RUNNER_TEMP/go-test.log" || {
+            # Job logs need a sign-in; an annotation shows the failure to anyone.
+            summary="$(grep -E -B12 '^(FAIL|panic)|--- FAIL' "$RUNNER_TEMP/go-test.log" | grep -vE '^(ok|=== )' | tail -n 60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            echo "::error title=Go tests::$summary"
+            exit 1
+          }
+          make build
+          make build-desktop-wails
+          make build-hud-wails
+          mkdir -p preview-out/payload
+          cp nexus cmd/nexus-desktop/build/bin/nexus-desktop cmd/nexus-hud/build/bin/nexus-hud LICENSE preview-out/payload/
+          printf '%s\n' "$GITHUB_SHA" > preview-out/payload/SOURCE_SHA.txt
+          test "$(go version -m preview-out/payload/nexus | grep -c 'go1.26.12')" -gt 0
+          test -x preview-out/payload/nexus-desktop
+          test -x preview-out/payload/nexus-hud
+          tar -czf preview-out/nexus-preview-linux-amd64.tar.gz -C preview-out/payload .
+          rm -rf preview-out/payload
+          mkdir -p .release-native
+          cp cmd/nexus-desktop/build/bin/nexus-desktop cmd/nexus-hud/build/bin/nexus-hud \
+            internal/desktop/assets/brand/nexus-icon-256.png internal/desktop/assets/brand/nex-hud-icon-256.png \
+            .release-native/
+          scripts/build-whisper.sh .release-native
+      - name: Resolve package version
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "NEXUS_VERSION=$(tr -d '\r\n' < VERSION)" >> "$GITHUB_ENV"
+          echo "NEXUS_UPDATE_PUBLIC_KEY=$(tr -d '\r\n[:space:]' < UPDATE_PUBLIC_KEY)" >> "$GITHUB_ENV"
+      - name: Build DEB and RPM
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: v2.18.0
+          args: release --snapshot --clean
+      - name: Install and remove the packages in clean systems
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb="$(ls dist/*_linux_amd64.deb)"
+          rpm="$(ls dist/*_linux_amd64.rpm)"
+          scripts/verify-deb.sh "$deb"
+          for image in ubuntu:24.04 debian:trixie; do
+            docker run --rm -v "$PWD:/w" -w /w "$image" sh scripts/smoke-linux-package.sh "$deb" "$NEXUS_VERSION"
+          done
+          docker run --rm -v "$PWD:/w" -w /w fedora:42 sh scripts/smoke-linux-package.sh "$rpm" "$NEXUS_VERSION"
+          cp "$deb" preview-out/nexus-preview-linux-amd64.deb
+          cp "$rpm" preview-out/nexus-preview-linux-amd64.rpm
+      - name: Produce V1 workspace acceptance record (linux-amd64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/workspace-acceptance-e2e.mjs run \
+            --platform linux-amd64 \
+            --sha "$GITHUB_SHA" \
+            --job-url "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --log-dir "$RUNNER_TEMP/workspace-acceptance-logs" \
+            --out "$RUNNER_TEMP/workspace-acceptance-linux-amd64.json" \
+            --allow-incomplete
+          test -s "$RUNNER_TEMP/workspace-acceptance-linux-amd64.json"
+      - name: Upload V1 workspace acceptance record (linux-amd64)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-v1-workspace-acceptance-linux-amd64-${{ github.sha }}
+          path: ${{ runner.temp }}/workspace-acceptance-linux-amd64.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Check NEX gate for Linux preview package
+        id: nex-preview-publication
+        env:
+          NEX_EXPECTED_REFERENCE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_version="v$(tr -d '\r\n[:space:]' < VERSION)"
+          if node scripts/verify-nex-release-target.mjs "$release_version" --channel=unsigned-preview; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::NEX binary upload is blocked: this code is not authorized for the unsigned preview."
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.nex-preview-publication.outputs.allowed == 'true'
+        with:
+          name: preview-linux
+          path: preview-out/nexus-preview-*
+          if-no-files-found: error
+
+  windows:
+    name: Windows amd64 unsigned preview
+    runs-on: windows-2022
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[unsigned-preview]')
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.9'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.3'
+      - name: Verify and build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          bun install --cwd web --frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { throw 'bun install failed' }
+          bun run --cwd web quality:full
+          if ($LASTEXITCODE -ne 0) { throw 'frontend quality failed' }
+          go test -count=1 ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Go tests failed' }
+          $version = (Get-Content VERSION -Raw).Trim()
+          $commit = (git rev-parse --short HEAD).Trim()
+          $date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+          $module = 'github.com/IAPro-Community/nexus'
+          $publicKey = (Get-Content UPDATE_PUBLIC_KEY -Raw).Trim()
+          if ($publicKey -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid canonical update public key' }
+          $ld = "-s -w -X $module/internal/buildinfo.Version=$version -X $module/internal/buildinfo.Commit=$commit -X $module/internal/buildinfo.BuildDate=$date -X $module/internal/update.ProductionTrustRootHex=$publicKey"
+          foreach ($target in @(@('nexus','./cmd/nexus'),@('nexus-desktop','./cmd/nexus-desktop'),@('nexus-hud','./cmd/nexus-hud'))) {
+            go build -trimpath -buildvcs=false -tags production -ldflags $ld -o "$($target[0]).exe" $target[1]
+            if ($LASTEXITCODE -ne 0) { throw "build failed: $($target[0])" }
+          }
+          New-Item -ItemType Directory -Force preview-out/payload | Out-Null
+          (git rev-parse HEAD).Trim() | Set-Content -Encoding ascii preview-out/payload/SOURCE_SHA.txt
+          Copy-Item nexus.exe,nexus-desktop.exe,nexus-hud.exe,LICENSE preview-out/payload/
+          foreach ($bin in @('nexus.exe','nexus-desktop.exe','nexus-hud.exe')) {
+            if (-not (Test-Path "preview-out/payload/$bin")) { throw "missing $bin" }
+            $metadata = (& go version -m "preview-out/payload/$bin") -join "`n"
+            if ($LASTEXITCODE -ne 0 -or $metadata -notmatch 'go1\.26\.12') { throw "unexpected Go toolchain for $bin" }
+          }
+          Compress-Archive -Path preview-out/payload/* -DestinationPath preview-out/nexus-preview-windows-amd64.zip -Force
+      - name: Build the installer, then install, run and remove it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $makensis = (Get-Command makensis.exe -ErrorAction SilentlyContinue).Source
+          if (-not $makensis) { $makensis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe' }
+          $version = (Get-Content VERSION -Raw).Trim()
+          # Collisions, PATH ownership and removal in a shared folder.
+          ./scripts/test-nsis-ownership-windows.ps1 -Compiler $makensis
+          New-Item -ItemType Directory -Force packaging/windows/payload | Out-Null
+          Copy-Item nexus.exe,nexus-desktop.exe,nexus-hud.exe packaging/windows/payload/
+          Push-Location packaging/windows
+          try {
+            & $makensis "/DVERSION=$version" '.\nexus.nsi'
+            if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
+          } finally { Pop-Location }
+          $setup = Join-Path (Get-Location) 'preview-out\nexus-preview-windows-amd64-setup.exe'
+          Copy-Item packaging/windows/nexus-setup-Windows_x86_64.exe $setup
+
+          $dir = Join-Path $env:RUNNER_TEMP 'nexus-installed'
+          $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'IAPro Nexus.lnk'
+          $result = Start-Process -FilePath $setup -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "installer exit code $($result.ExitCode)" }
+          $reported = (& "$dir\nexus.exe" version) -join ' '
+          if ($LASTEXITCODE -ne 0 -or -not $reported.Contains($version)) { throw "installed nexus reports '$reported'" }
+          if (-not (Test-Path -LiteralPath $menu)) { throw 'Start Menu shortcut missing' }
+          # A second run over a running Nexus must close it and replace the files.
+          $running = Start-Process -FilePath "$dir\nexus.exe" -ArgumentList @('web', '--no-open') -PassThru
+          Start-Sleep -Seconds 5
+          $result = Start-Process -FilePath $setup -ArgumentList @('/S', "/D=$dir") -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw 'upgrade over a running Nexus failed' }
+          if (-not $running.HasExited) { throw 'upgrade left the old Nexus running' }
+          $result = Start-Process -FilePath "$dir\Uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+          Start-Sleep -Seconds 3
+          if (Test-Path -LiteralPath "$dir\nexus.exe") { throw 'uninstall left nexus.exe' }
+          if (Test-Path -LiteralPath $menu) { throw 'uninstall left the Start Menu shortcut' }
+      - name: Produce V1 workspace acceptance record (windows-amd64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node scripts/workspace-acceptance-e2e.mjs run `
+            --platform windows-amd64 `
+            --sha "$env:GITHUB_SHA" `
+            --job-url "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" `
+            --log-dir "$env:RUNNER_TEMP/workspace-acceptance-logs" `
+            --out "$env:RUNNER_TEMP/workspace-acceptance-windows-amd64.json" `
+            --allow-incomplete
+          if ($LASTEXITCODE -ne 0) { throw 'acceptance record failed' }
+          if (-not (Test-Path "$env:RUNNER_TEMP/workspace-acceptance-windows-amd64.json")) { throw 'missing acceptance record' }
+      - name: Upload V1 workspace acceptance record (windows-amd64)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-v1-workspace-acceptance-windows-amd64-${{ github.sha }}
+          path: ${{ runner.temp }}/workspace-acceptance-windows-amd64.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Check NEX gate for Windows preview package
+        id: nex-preview-publication
+        env:
+          NEX_EXPECTED_REFERENCE_SHA: ${{ github.sha }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $releaseVersion = "v$((Get-Content VERSION -Raw).Trim())"
+          node scripts/verify-nex-release-target.mjs $releaseVersion --channel=unsigned-preview
+          $gateExitCode = $LASTEXITCODE
+          if ($gateExitCode -eq 0) {
+            "allowed=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "allowed=false" >> $env:GITHUB_OUTPUT
+            Write-Host 'NEX binary upload is blocked: this code is not authorized for the unsigned preview.'
+          }
+          # A pwsh step exits with the last native exit code. A blocked gate
+          # must skip the upload through the output, not fail the job.
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: steps.nex-preview-publication.outputs.allowed == 'true'
+        with:
+          name: preview-windows
+          path: preview-out/nexus-preview-*
+          if-no-files-found: error
+
+  macos:
+    name: macOS ${{ matrix.arch }} unsigned preview
+    runs-on: ${{ matrix.runner }}
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[unsigned-preview]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+            machine: arm64
+          - arch: intel
+            runner: macos-15-intel
+            machine: x86_64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.9'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.3'
+      - name: Verify and build native apps
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.machine }}"
+          bun install --cwd web --frozen-lockfile
+          bun run --cwd web quality:full
+          go test -count=1 ./... 2>&1 | tee "$RUNNER_TEMP/go-test.log" || {
+            # Job logs need a sign-in; an annotation shows the failure to anyone.
+            summary="$(grep -E -B12 '^(FAIL|panic)|--- FAIL' "$RUNNER_TEMP/go-test.log" | grep -vE '^(ok|=== )' | tail -n 60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            echo "::error title=Go tests::$summary"
+            exit 1
+          }
+          make build
+          version="$(tr -d '\r\n' < VERSION)"
+          commit="$(git rev-parse --short HEAD)"
+          build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          module='github.com/IAPro-Community/nexus'
+          NEXUS_UPDATE_PUBLIC_KEY="$(tr -d '\r\n[:space:]' < UPDATE_PUBLIC_KEY)"
+          export NEXUS_UPDATE_PUBLIC_KEY
+          test "${#NEXUS_UPDATE_PUBLIC_KEY}" -eq 64
+          export NEXUS_NATIVE_LDFLAGS="-s -w -X $module/internal/buildinfo.Version=$version -X $module/internal/buildinfo.Commit=$commit -X $module/internal/buildinfo.BuildDate=$build_date -X $module/internal/update.ProductionTrustRootHex=$NEXUS_UPDATE_PUBLIC_KEY"
+          mkdir -p preview-out staging
+          bash scripts/build-wails-v3-macos-app.sh ./cmd/nexus-desktop "staging/IAPro Nexus.app" nexus-desktop com.iapro.nexus.desktop "IAPro Nexus" "$version"
+          bash scripts/build-wails-v3-macos-app.sh ./cmd/nexus-hud "staging/IAPro Nexus HUD.app" nexus-hud com.iapro.nexus.hud "Nexus HUD" "$version"
+          mkdir -p preview-out/cli
+          cp nexus LICENSE preview-out/cli/
+          printf '%s\n' "$GITHUB_SHA" > preview-out/cli/SOURCE_SHA.txt
+          test "$(go version -m preview-out/cli/nexus | grep -c 'go1.26.12')" -gt 0
+          plutil -lint "staging/IAPro Nexus.app/Contents/Info.plist"
+          plutil -lint "staging/IAPro Nexus HUD.app/Contents/Info.plist"
+          test -x "staging/IAPro Nexus.app/Contents/MacOS/nexus-desktop"
+          test -x "staging/IAPro Nexus HUD.app/Contents/MacOS/nexus-hud"
+          tar -czf preview-out/nexus-preview-macos-${{ matrix.arch }}-cli.tar.gz -C preview-out/cli .
+          rm -rf preview-out/cli
+          ditto -c -k --sequesterRsrc --keepParent "staging/IAPro Nexus.app" preview-out/nexus-preview-macos-${{ matrix.arch }}-desktop.zip
+          ditto -c -k --sequesterRsrc --keepParent "staging/IAPro Nexus HUD.app" preview-out/nexus-preview-macos-${{ matrix.arch }}-hud.zip
+      - name: Build the package, then install, run and remove it
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(tr -d '\r\n' < VERSION)"
+          root="$RUNNER_TEMP/pkgroot"
+          mkdir -p "$root/usr/local/bin" "$root/Applications"
+          install -m 0755 nexus "$root/usr/local/bin/nexus"
+          touch "$root/usr/local/bin/.nexus-pkg"
+          install -m 0755 packaging/macos/uninstall.sh "$root/usr/local/bin/nexus-uninstall"
+          # Ad hoc signatures: there is no Developer ID in this channel.
+          codesign --force --sign - "$root/usr/local/bin/nexus"
+          for app in "IAPro Nexus.app" "IAPro Nexus HUD.app"; do
+            ditto "staging/$app" "$root/Applications/$app"
+            codesign --force --deep --sign - "$root/Applications/$app"
+            codesign --verify --deep --strict "$root/Applications/$app"
+          done
+          # Keep the apps in /Applications even if a copy exists elsewhere.
+          pkgbuild --analyze --root "$root" "$RUNNER_TEMP/components.plist"
+          for index in 0 1; do
+            plutil -replace "$index.BundleIsRelocatable" -bool NO "$RUNNER_TEMP/components.plist"
+          done
+          pkg="preview-out/nexus-preview-macos-${{ matrix.arch }}.pkg"
+          pkgbuild --root "$root" --component-plist "$RUNNER_TEMP/components.plist" \
+            --identifier com.iapro.nexus --version "${version%%-*}" --install-location / "$pkg"
+
+          sudo installer -pkg "$pkg" -target /
+          /usr/local/bin/nexus version | tee "$RUNNER_TEMP/version.txt"
+          grep -F "$version" "$RUNNER_TEMP/version.txt"
+          test -x "/Applications/IAPro Nexus.app/Contents/MacOS/nexus-desktop"
+          test -x "/Applications/IAPro Nexus HUD.app/Contents/MacOS/nexus-hud"
+          sudo nexus-uninstall
+          test ! -e /usr/local/bin/nexus
+          test ! -e "/Applications/IAPro Nexus.app"
+      - name: Produce V1 workspace acceptance record (macos-arm64)
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/workspace-acceptance-e2e.mjs run \
+            --platform macos-arm64 \
+            --sha "$GITHUB_SHA" \
+            --job-url "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --log-dir "$RUNNER_TEMP/workspace-acceptance-logs" \
+            --out "$RUNNER_TEMP/workspace-acceptance-macos-arm64.json" \
+            --allow-incomplete
+          test -s "$RUNNER_TEMP/workspace-acceptance-macos-arm64.json"
+      - name: Upload V1 workspace acceptance record (macos-arm64)
+        if: always() && matrix.arch == 'arm64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexus-v1-workspace-acceptance-macos-arm64-${{ github.sha }}
+          path: ${{ runner.temp }}/workspace-acceptance-macos-arm64.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Check NEX gate for macOS preview package
+        id: nex-preview-publication
+        env:
+          NEX_EXPECTED_REFERENCE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_version="v$(tr -d '\r\n[:space:]' < VERSION)"
+          if node scripts/verify-nex-release-target.mjs "$release_version" --channel=unsigned-preview; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::NEX binary upload is blocked: this code is not authorized for the unsigned preview."
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.nex-preview-publication.outputs.allowed == 'true'
+        with:
+          name: preview-macos-${{ matrix.arch }}
+          path: preview-out/*
+          if-no-files-found: error
+
+  hosted-matrix-seal:
+    name: Hosted cross-platform matrix seal
+    needs: [linux, windows, macos]
+    if: always() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[unsigned-preview]'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.3'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nexus-v1-workspace-acceptance-*
+          path: acceptance
+          merge-multiple: true
+      - name: Seal hosted exact-SHA cross-platform proof
+        shell: bash
+        env:
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "${#TARGET_SHA}" -eq 40
+          test -s acceptance/workspace-acceptance-linux-amd64.json
+          test -s acceptance/workspace-acceptance-windows-amd64.json
+          test -s acceptance/workspace-acceptance-macos-arm64.json
+          node scripts/workspace-acceptance-e2e.mjs assemble \
+            --sha "$TARGET_SHA" \
+            --ci-run-id "$GITHUB_RUN_ID" \
+            --linux-amd64 acceptance/workspace-acceptance-linux-amd64.json \
+            --windows-amd64 acceptance/workspace-acceptance-windows-amd64.json \
+            --macos-arm64 acceptance/workspace-acceptance-macos-arm64.json \
+            --native-certification-job-url "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --out hosted-cross-platform-proof.json
+          test -s hosted-cross-platform-proof.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hosted-cross-platform-proof-${{ github.sha }}
+          path: hosted-cross-platform-proof.json
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish clearly unsigned preview to source repository
+    needs: [linux, windows, macos]
+    if: (github.event_name != 'workflow_dispatch' || !inputs.acceptance_only) && !contains(github.event.head_commit.message, '[no-publish]')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The source must remain the exact approved candidate SHA.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.3'
+      - name: Require approved NEX candidate before publishing preview
+        env:
+          NEX_EXPECTED_REFERENCE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_version="v$(tr -d '\r\n[:space:]' < VERSION)"
+          node scripts/verify-nex-release-target.mjs "$release_version" --channel=unsigned-preview
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: preview-*
+          path: preview-assets
+          merge-multiple: true
+      - name: Verify exact release source and checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          # Preview builds are immutable snapshots of their triggering SHA.
+          # Parallel fixes may advance the branch; never relabel their content.
+          for file in nexus-preview-windows-amd64-setup.exe nexus-preview-macos-arm64.pkg nexus-preview-macos-intel.pkg nexus-preview-linux-amd64.deb nexus-preview-linux-amd64.rpm nexus-preview-linux-amd64.tar.gz nexus-preview-windows-amd64.zip nexus-preview-macos-arm64-cli.tar.gz nexus-preview-macos-arm64-desktop.zip nexus-preview-macos-arm64-hud.zip nexus-preview-macos-intel-cli.tar.gz nexus-preview-macos-intel-desktop.zip nexus-preview-macos-intel-hud.zip; do
+            test -s "preview-assets/$file" || { echo "Missing $file" >&2; exit 1; }
+          done
+          (cd preview-assets && sha256sum nexus-preview-* > SHA256SUMS.txt)
+      - name: Publish unsigned preview (not an updater channel)
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: ${{ github.repository }}
+          token: ${{ github.token }}
+          tag_name: preview-${{ github.sha }}
+          target_commitish: ${{ github.sha }}
+          name: Nexus - teste sem assinatura (${{ github.sha }})
+          prerelease: true
+          make_latest: false
+          files: preview-assets/*
+          fail_on_unmatched_files: true
+          body: |
+            UNSIGNED DEVELOPMENT PREVIEW - NOT A CERTIFIED RELEASE.
+            Source SHA: ${{ github.sha }}
+            Source: https://github.com/IAPro-Community/nexus/tree/release/v1.0.0
+
+            Linux amd64, Windows amd64, macOS arm64 and macOS Intel builds were compiled by GitHub-hosted runners.
+            No Microsoft Authenticode certificate, Apple Developer ID, notarization or signed update manifest.
+            Windows SmartScreen and macOS Gatekeeper may warn or block launch.
+            Immutable snapshot, manual installation/testing only. Signed updater channels never reference preview tags.
+            See SHA256SUMS.txt and the workflow logs. Do not advertise this as stable.
+      - name: Point the fixed test address at these files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(tr -d '\r\n' < VERSION)"
+          cat > channel-notes.md <<EOF
+          **Nexus $version, versão de teste sem assinatura.**
+
+          | Seu computador | Arquivo |
+          | --- | --- |
+          | Windows | nexus-preview-windows-amd64-setup.exe |
+          | Mac com chip Apple | nexus-preview-macos-arm64.pkg |
+          | Mac com Intel | nexus-preview-macos-intel.pkg |
+          | Ubuntu 24.04+ ou Debian 13+ | nexus-preview-linux-amd64.deb |
+          | Fedora | nexus-preview-linux-amd64.rpm |
+
+          O Windows e o Mac avisam que o programa não tem assinatura. Veja em
+          https://github.com/$GITHUB_REPOSITORY/blob/release/v1.0.0/docs/getting-started/installation.md como liberar.
+          Não se atualiza sozinho. Código: $GITHUB_SHA
+          EOF
+          if ! gh release view channel-preview --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create channel-preview --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --latest=false --title "Baixar o Nexus (teste)" --notes-file channel-notes.md
+          fi
+          gh release upload channel-preview preview-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit channel-preview --repo "$GITHUB_REPOSITORY" --title "Baixar o Nexus (teste)" \
+            --notes-file channel-notes.md --prerelease
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/channel-preview" -f sha="$GITHUB_SHA" -F force=true >/dev/null

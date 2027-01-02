@@ -11,6 +11,10 @@ import {
   resizeMosaicWindow,
   restoreDesktopWindow,
   setActivePtyView,
+  setTerminalSplitOrientation,
+  setTerminalSplitRatio,
+  setTerminalSplitSecondary,
+  setTerminalSplitPrimary,
   setPresentationCanvas,
   setPresentationMode,
   syncDesktopWindows,
@@ -19,6 +23,7 @@ import {
   toggleZenMode,
   setZenMode,
   type MosaicResizeEdge,
+  type TerminalSplitOrientation,
   type WorkspacePresentationMode,
   type WorkspacePresentationState,
 } from './presentation';
@@ -28,15 +33,21 @@ import type { WorkspaceSurface } from './model';
 import type { ArrangePresetName } from './arrangePresets';
 import { arrangeByPreset, resolveArrangePreset } from './arrangePresets';
 import { useWorkspaceLayoutPersistence } from './WorkspaceProvider';
+import { getOptionalFeatures } from '../app/composerFlowFlag';
 
 interface ContextValue {
   state: WorkspacePresentationState;
+  replaceState: (state: WorkspacePresentationState) => void;
   setMode: (mode: WorkspacePresentationMode) => void;
   toggleZenMode: () => void;
   setZenMode: (enabled: boolean) => void;
   sync: (surfaces: WorkspaceSurface[]) => void;
   focus: (viewId: string) => void;
   setActivePty: (viewId: string) => void;
+  setSplitOrientation: (orientation: TerminalSplitOrientation) => void;
+  setSplitRatio: (ratio: number) => void;
+  setSplitSecondary: (viewId: string) => void;
+  setSplitPrimary: (viewId: string) => void;
   move: (viewId: string, x: number, y: number) => void;
   commitMove: (
     viewId: string,
@@ -53,7 +64,7 @@ interface ContextValue {
   ) => void;
   patchChrome: (
     viewId: string,
-    chrome: { customTitle?: string; accent?: string; icon?: string },
+    chrome: { customTitle?: string; allowAiTitle?: boolean; accent?: string; icon?: string },
   ) => void;
   minimize: (viewId: string) => void;
   restore: (viewId: string) => void;
@@ -64,12 +75,17 @@ interface ContextValue {
 }
 
 type Action =
+  | { type: 'replace'; state: WorkspacePresentationState }
   | { type: 'mode'; mode: WorkspacePresentationMode }
   | { type: 'toggleZenMode' }
   | { type: 'setZenMode'; enabled: boolean }
   | { type: 'sync'; surfaces: WorkspaceSurface[] }
   | { type: 'focus'; viewId: string }
   | { type: 'setActivePty'; viewId: string }
+  | { type: 'splitOrientation'; orientation: TerminalSplitOrientation }
+  | { type: 'splitRatio'; ratio: number }
+  | { type: 'splitSecondary'; viewId: string }
+  | { type: 'splitPrimary'; viewId: string }
   | { type: 'move'; viewId: string; x: number; y: number }
   | {
       type: 'commitMove';
@@ -95,7 +111,7 @@ type Action =
   | {
       type: 'patchChrome';
       viewId: string;
-      chrome: { customTitle?: string; accent?: string; icon?: string };
+      chrome: { customTitle?: string; allowAiTitle?: boolean; accent?: string; icon?: string };
     }
   | { type: 'minimize'; viewId: string }
   | { type: 'restore'; viewId: string }
@@ -133,6 +149,8 @@ function applyPreset(
 
 function reducer(state: WorkspacePresentationState, action: Action): WorkspacePresentationState {
   switch (action.type) {
+    case 'replace':
+      return migratePresentationState(action.state);
     case 'mode':
       return setPresentationMode(state, action.mode);
     case 'toggleZenMode':
@@ -145,6 +163,14 @@ function reducer(state: WorkspacePresentationState, action: Action): WorkspacePr
       return focusDesktopWindow(state, action.viewId);
     case 'setActivePty':
       return setActivePtyView(state, action.viewId);
+    case 'splitOrientation':
+      return setTerminalSplitOrientation(state, action.orientation);
+    case 'splitRatio':
+      return setTerminalSplitRatio(state, action.ratio);
+    case 'splitSecondary':
+      return setTerminalSplitSecondary(state, action.viewId);
+    case 'splitPrimary':
+      return setTerminalSplitPrimary(state, action.viewId);
     case 'move':
       return moveDesktopWindow(state, action.viewId, action.x, action.y);
     case 'commitMove':
@@ -172,8 +198,10 @@ function reducer(state: WorkspacePresentationState, action: Action): WorkspacePr
     case 'canvas':
       return setPresentationCanvas(state, action.canvas);
     case 'rearrange':
-      return rearrangeSmart(state);
+      return getOptionalFeatures().SMART_LAYOUTS_ENABLED ? rearrangeSmart(state) : state;
     case 'rearrangePreset':
+      if (action.preset === 'automatic' && !getOptionalFeatures().SMART_LAYOUTS_ENABLED)
+        return state;
       return applyPreset(state, action.preset);
   }
 }
@@ -196,12 +224,17 @@ export const WorkspacePresentationProvider: React.FC<{
   const value = useMemo<ContextValue>(
     () => ({
       state,
+      replaceState: (nextState) => dispatch({ type: 'replace', state: nextState }),
       setMode: (mode) => dispatch({ type: 'mode', mode }),
       toggleZenMode: () => dispatch({ type: 'toggleZenMode' }),
       setZenMode: (enabled) => dispatch({ type: 'setZenMode', enabled }),
       sync: (surfaces) => dispatch({ type: 'sync', surfaces }),
       focus: (viewId) => dispatch({ type: 'focus', viewId }),
       setActivePty: (viewId) => dispatch({ type: 'setActivePty', viewId }),
+      setSplitOrientation: (orientation) => dispatch({ type: 'splitOrientation', orientation }),
+      setSplitRatio: (ratio) => dispatch({ type: 'splitRatio', ratio }),
+      setSplitSecondary: (viewId) => dispatch({ type: 'splitSecondary', viewId }),
+      setSplitPrimary: (viewId) => dispatch({ type: 'splitPrimary', viewId }),
       move: (viewId, x, y) => dispatch({ type: 'move', viewId, x, y }),
       commitMove: (viewId, origin, pointer) =>
         dispatch({ type: 'commitMove', viewId, origin, pointer }),
@@ -232,4 +265,15 @@ export function useWorkspacePresentation(): ContextValue {
   if (!value)
     throw new Error('useWorkspacePresentation must be used inside WorkspacePresentationProvider');
   return value;
+}
+
+/**
+ * Whether `viewId` is mounted but minimized in the desktop/mosaic shell. Used by
+ * surfaces that must stop layout work while hidden (fit/timers) without
+ * unmounting the terminal or closing its PTY.
+ */
+export function useWorkspaceViewHidden(viewId?: string): boolean {
+  const value = useContext(WorkspacePresentationContext);
+  if (!value || !viewId) return false;
+  return value.state.windows[viewId]?.minimized === true;
 }

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/IAPro-Community/nexus/internal/nexus"
+	"github.com/IAPro-Community/nexus/internal/profile"
 )
 
 func TestPromoterDecideOFFKeepsLead(t *testing.T) {
@@ -18,7 +19,7 @@ func TestPromoterDecideOFFKeepsLead(t *testing.T) {
 	}
 }
 
-func TestPromoterDecideAUTOUsesExistingNexusPolicies(t *testing.T) {
+func TestPromoterDecideAUTOKeepsHeuristicDelegationWithLead(t *testing.T) {
 	p := Promoter{DecideIntent: func(context.Context, string, string) (nexus.IntentDecision, error) {
 		return nexus.IntentDecision{Strategy: nexus.IntentPlan}, nil
 	}}
@@ -26,8 +27,8 @@ func TestPromoterDecideAUTOUsesExistingNexusPolicies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decision.Action != Promote || !decision.Delegation.Delegate {
-		t.Fatalf("expected promotion from deterministic delegation policy: %+v", decision)
+	if decision.Action != KeepWithLead || !decision.Delegation.Delegate {
+		t.Fatalf("heuristic delegation must not create a Mission: %+v", decision)
 	}
 }
 
@@ -39,8 +40,8 @@ func TestPromoterDecideASKRequiresConfirmation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decision.Action != Ask {
-		t.Fatalf("expected ASK action, got %+v", decision)
+	if decision.Action != KeepWithLead {
+		t.Fatalf("ASK must not create a Mission without an explicit request: %+v", decision)
 	}
 }
 
@@ -100,8 +101,8 @@ func TestPromoterDecideAUTORequiresDecompositionPromotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decision.Action != Promote {
-		t.Fatalf("decomposition-worthy PLAN must promote: %+v", decision)
+	if decision.Action != KeepWithLead {
+		t.Fatalf("decomposition alone must not create a Mission: %+v", decision)
 	}
 }
 
@@ -121,7 +122,18 @@ func TestPromoterDecideAUTOExplicitMissionPromotes(t *testing.T) {
 	}
 }
 
-func TestPromoterHeuristicPromotionIsNotMarkedExplicit(t *testing.T) {
+func TestPromoterDecideOffStillPromotesExplicitMission(t *testing.T) {
+	p := Promoter{}
+	decision, err := p.Decide(context.Background(), "project", "execute esta tarefa como Mission", ModeOff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decision.Action != Promote || !decision.ExplicitMissionRequest {
+		t.Fatalf("explicit Mission request must override OFF: %+v", decision)
+	}
+}
+
+func TestPromoterHeuristicDelegationIsNotPromotedToMission(t *testing.T) {
 	p := Promoter{DecideIntent: func(context.Context, string, string) (nexus.IntentDecision, error) {
 		return nexus.IntentDecision{Strategy: nexus.IntentPlan}, nil
 	}}
@@ -129,8 +141,8 @@ func TestPromoterHeuristicPromotionIsNotMarkedExplicit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decision.Action != Promote || !decision.Delegation.Delegate {
-		t.Fatalf("fixture must be heuristically promoted: %+v", decision)
+	if decision.Action != KeepWithLead || !decision.Delegation.Delegate {
+		t.Fatalf("heuristic task must stay with Lead: %+v", decision)
 	}
 	if decision.ExplicitMissionRequest {
 		t.Fatalf("heuristic promotion must remain eligible for Lead fallback: %+v", decision)
@@ -177,5 +189,94 @@ func TestExplicitMissionMatcherAcceptsStandaloneLocalizedForms(t *testing.T) {
 		if !IsExplicitMissionRequest(input) {
 			t.Fatalf("expected explicit Mission intent for %q", input)
 		}
+	}
+}
+
+func TestExplicitMissionMatcherIgnoresIntentBuriedInMultilinePaste(t *testing.T) {
+	paste := "git clone --branch foundation/import-clean https://github.com/kivervinicius/web-builder.git\n\ncd web-builder\n\n passeio pelo histórico:\n- execute esta migração como Mission\n- depois rode de forma autônoma\n"
+	if IsExplicitMissionRequest(paste) {
+		t.Fatal("mission intent buried inside a multi-line paste must not promote the submission")
+	}
+	firstLineIntent := "execute esta migração como Mission\nsegunda linha com passos\n"
+	if !IsExplicitMissionRequest(firstLineIntent) {
+		t.Fatal("mission intent stated on the first line must still promote the submission")
+	}
+}
+
+func TestPromoterRegisteredProviderRequestDelegatesWithoutMission(t *testing.T) {
+	t.Setenv("AI_CLI_DATA_DIR", t.TempDir())
+	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
+	t.Setenv("AI_CLI_STATE_DIR", t.TempDir())
+	if _, err := profile.Create("codex", "work"); err != nil {
+		t.Fatal(err)
+	}
+	n := &nexus.Nexus{}
+	p := Promoter{
+		Nexus: n,
+		DecideIntent: func(context.Context, string, string) (nexus.IntentDecision, error) {
+			return nexus.IntentDecision{
+				Strategy: nexus.IntentDirect,
+				TaskRequirements: nexus.TaskRequirements{
+					TaskKind: "review",
+					Role:     "reviewer",
+				},
+			}, nil
+		},
+	}
+	decision, err := p.Decide(context.Background(), "project", "chame o codex para revisar isso", ModeAuto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decision.Action != Delegate {
+		t.Fatalf("registered provider request action=%s, want DELEGATE: %+v", decision.Action, decision)
+	}
+	if decision.ExplicitMissionRequest {
+		t.Fatalf("provider request must not become explicit Mission: %+v", decision)
+	}
+	if decision.Intent.TaskRequirements.PreferProvider != "codex" {
+		t.Fatalf("prefer provider=%q, want codex", decision.Intent.TaskRequirements.PreferProvider)
+	}
+}
+
+func TestPromoterDelegationOffStillKeepsProviderBytesWithLead(t *testing.T) {
+	p := Promoter{}
+	decision, err := p.Decide(context.Background(), "project", "chame o codex para revisar isso", ModeOff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decision.Action != KeepWithLead {
+		t.Fatalf("delegation OFF action=%s, want KEEP_WITH_LEAD", decision.Action)
+	}
+}
+
+func TestPromoterWriteCapableProviderRequestDelegatesWithoutMission(t *testing.T) {
+	t.Setenv("AI_CLI_DATA_DIR", t.TempDir())
+	t.Setenv("AI_CLI_CONFIG_DIR", t.TempDir())
+	t.Setenv("AI_CLI_STATE_DIR", t.TempDir())
+	if _, err := profile.Create("codex", "work"); err != nil {
+		t.Fatal(err)
+	}
+	n := &nexus.Nexus{}
+	p := Promoter{
+		Nexus: n,
+		DecideIntent: func(context.Context, string, string) (nexus.IntentDecision, error) {
+			return nexus.IntentDecision{
+				Strategy: nexus.IntentDirect,
+				TaskRequirements: nexus.TaskRequirements{
+					TaskKind: "coding",
+					Role:     "implementer",
+				},
+			}, nil
+		},
+	}
+	decision, err := p.Decide(context.Background(), "project", "use codex para corrigir esse typo", ModeAuto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decision.Action != Delegate {
+		t.Fatalf("write-capable explicit provider request action=%s, want DELEGATE; execution permissions are checked by the delegate: %+v", decision.Action, decision)
+	}
+	if decision.Intent.TaskRequirements.PreferProvider != "codex" {
+		t.Fatalf("prefer provider=%q, want codex", decision.Intent.TaskRequirements.PreferProvider)
 	}
 }

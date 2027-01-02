@@ -1,32 +1,57 @@
-@use '../../styles/tokens';
-@use '../../styles/typography';
-@use '../../styles/mixins';
-
-.actionsHeader {
-  text-align: right;
+.page {
+  display: grid;
+  gap: var(--nx-space-4);
+  min-width: 0;
 }
 
-.actionsCell {
-  text-align: right;
-}
-
-.configModal {
-  padding: 16px;
-}
-
-.configSectionTitle {
-  font-size: var(--nx-font-size-sm);
-  font-weight: 600;
-  color: var(--nx-text-primary);
-}
-
-.configSectionSpacing {
-  margin-bottom: 8px;
-}
-
-.branchSelectRow {
+.toolbar {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
   align-items: center;
-  margin-bottom: 12px;
+  gap: var(--nx-space-2);
+}
+
+.search {
+  flex: 1 1 200px;
+  max-width: 420px;
+  min-width: 0;
+}
+
+.refresh {
+  min-width: var(--nx-touch-min);
+  min-height: var(--nx-touch-min);
+  margin-left: auto;
+}
+
+.extras {
+  min-width: 0;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface);
+
+  summary {
+    min-height: var(--nx-touch-min);
+    padding: var(--nx-space-3) var(--nx-space-4);
+    border-radius: var(--nx-radius-lg);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+      outline-offset: 2px;
+    }
+
+    span {
+      display: block;
+      margin-top: 2px;
+      color: var(--nx-muted);
+      font-size: var(--nx-font-size-sm);
+    }
+  }
+}
+
+.extrasBody {
+  display: grid;
+  gap: var(--nx-space-4);
+  padding: 0 var(--nx-space-4) var(--nx-space-4);
 }

@@ -1,19 +1,34 @@
+import { typedAgentTitle } from '../shared/runtimeAgent';
 import type { RuntimeSession } from '../types';
 import { sanitizeAttentionText } from '../components/attentionText';
-import { attentionMessageKey, isHonestNeedsUser } from './documentTitle';
+import {
+  attentionResponseGuardForRuntime,
+  type AttentionResponseGuard,
+} from '../components/attentionResponseGuard';
+import {
+  attentionFingerprintOf,
+  isActiveAttentionRuntime,
+  isHonestNeedsUser,
+} from './documentTitle';
+import { needsYou } from '../shared/needsYou';
+import { isReported } from '../shared/runtimeStatus';
 
-export type RadarBadge = 'needs_user' | 'working' | 'completed' | 'error' | 'idle';
+/** `active`: running, and its CLI said nothing about what it is doing. */
+export type RadarBadge = 'needs_user' | 'working' | 'active' | 'completed' | 'error' | 'idle';
 
 export type RadarRuntimeItem = {
   runtimeId: string;
   agentId?: string;
+  providerSessionId?: string;
   projectId: string;
   projectName: string;
   title: string;
   badge: RadarBadge;
+  waiting?: boolean;
   context?: string;
   fingerprint?: string;
   promptKind?: string;
+  responseGuard?: AttentionResponseGuard;
 };
 
 export type RadarProjectGroup = {
@@ -25,27 +40,23 @@ export type RadarProjectGroup = {
 
 function badgeFor(runtime: RuntimeSession): RadarBadge {
   if (runtime.attention_kind === 'needs_user' || isHonestNeedsUser(runtime)) return 'needs_user';
-  if (
-    runtime.attention_kind === 'error' ||
-    runtime.attention_reason === 'ERROR' ||
-    runtime.state === 'FAILED'
-  ) {
-    return 'error';
-  }
+  if (runtime.state === 'FAILED') return 'error';
+  // Beyond this, only what the CLI reported: words on the screen prove nothing,
+  // and saying it stopped would claim as much as saying it works.
+  if (!isReported(runtime)) return 'active';
+  if (runtime.attention_kind === 'error' || runtime.attention_reason === 'ERROR') return 'error';
   if (runtime.attention_kind === 'completed' || runtime.attention_reason === 'TASK_COMPLETED') {
     return 'completed';
   }
   if (runtime.attention_kind === 'working' || runtime.attention_reason === 'WORKING') {
     return 'working';
   }
-  return 'idle';
+  return runtime.attention_kind === 'idle' ? 'idle' : 'active';
 }
 
 export function buildAttentionRadar(runtimes: RuntimeSession[]): RadarProjectGroup[] {
   const list = Array.isArray(runtimes) ? runtimes : [];
-  const active = list.filter((runtime) =>
-    ['STARTING', 'RUNNING', 'WAITING', 'APPROVAL', 'DETACHED', 'HANDOFF'].includes(runtime.state),
-  );
+  const active = list.filter(isActiveAttentionRuntime);
 
   const groups = new Map<string, RadarProjectGroup>();
   for (const runtime of active) {
@@ -54,17 +65,24 @@ export function buildAttentionRadar(runtimes: RuntimeSession[]): RadarProjectGro
     const badge = badgeFor(runtime);
     const honest = isHonestNeedsUser(runtime);
     const sanitizedContext = honest ? sanitizeAttentionText(runtime.attention_context, '') : '';
-    const messageKey = honest ? attentionMessageKey(runtime) : undefined;
+    const messageKey = honest
+      ? `${runtime.runtime_id}\0${attentionFingerprintOf(runtime)}`
+      : undefined;
     const item: RadarRuntimeItem = {
       runtimeId: runtime.runtime_id,
       agentId: runtime.agent_id || undefined,
+      providerSessionId: runtime.provider_session_id || undefined,
       projectId,
       projectName,
-      title: runtime.dynamic_title || runtime.title || runtime.runtime_id,
+      title:
+        typedAgentTitle(runtime) || runtime.dynamic_title || runtime.title || runtime.runtime_id,
       badge: honest ? 'needs_user' : badge === 'needs_user' ? 'idle' : badge,
       context: sanitizedContext || undefined,
       fingerprint: messageKey,
+      // Answered and not yet taken in: still listed, no longer counted.
+      waiting: needsYou(runtime),
       promptKind: runtime.prompt_kind,
+      responseGuard: honest ? (attentionResponseGuardForRuntime(runtime) ?? undefined) : undefined,
     };
 
     const existing = groups.get(projectId);
@@ -73,15 +91,15 @@ export function buildAttentionRadar(runtimes: RuntimeSession[]): RadarProjectGro
         projectId,
         projectName,
         items: [item],
-        needsUserCount: item.badge === 'needs_user' ? 1 : 0,
+        needsUserCount: item.waiting ? 1 : 0,
       });
       continue;
     }
-    // Collapse identical needs_user messages to one radar row (count + list).
+    // Each independently actionable runtime gets a separate row and counter.
     if (item.badge === 'needs_user' && item.fingerprint) {
-      const already = existing.items.some((other) => other.fingerprint === item.fingerprint);
+      const already = existing.items.some((other) => other.runtimeId === item.runtimeId);
       if (already) continue;
-      existing.needsUserCount += 1;
+      if (item.waiting) existing.needsUserCount += 1;
     }
     existing.items.push(item);
   }

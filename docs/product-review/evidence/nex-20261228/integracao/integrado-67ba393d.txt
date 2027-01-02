@@ -1,0 +1,22 @@
+NEX · 28/12/2026 · Linux local · NO_GO
+Build de produto e capturas web em 67ba393d464ace810a2c91923e218900381182fa.
+SHA-256 dos arquivos exercitados
+71826f3c02cd250a445d6b6518e6ff1d891ebb7ea9abd1822dd41ec500db694d  nexus
+63d0df49ebffa53c5ed12070dc6a845e67dd5f3909e7fb5f205be639a82ba105  nex-v2.js
+cd6c170e7147119bb683a02b11281e388b00c424f3a17ccbdd435c2a3b9e141b  nex-v2.css
+
+Oito roteiros Chromium passaram com dados sintéticos. Scripts web/scripts/e2e-nex-*.mjs
+research · prévia, cancelar, nova seleção, leitura única e comparação. Rota de pesquisa simulada.
+sources · pesquisa e comparação local, revogação.
+v2-assistant · autenticação, CSRF, conversas, memória, privacidade e recibos.
+writing · 32 capturas com provedor simulado.
+meeting · calendário local, revisão, consentimento e revogação.
+notes · privacidade, recarga e exclusão.
+routines · rotinas de revisão local.
+history · ativação, restauração, desativação, importação e recusa entre projetos.
+
+O teste antigo do Chat carregava o dist de outro build sem a rota de conversas. A execução válida usou NEXUS_E2E_DIST_DIR e o ajuste de 82a39818. As execuções interrompidas não contam como aprovação.
+Vitest com testes de 08f3cc02 · 427 testes em 38 arquivos de NEX, descoberta e auditoria i18n.
+Go · testes focados de pesquisa com detector de corrida, lint de browsercontrol e control/web sem achados. Extração em Chromium isolado e consentimento HTTP em testes separados.
+Capturas · 10 superfícies web sintéticas revistas. Desktop histórico fora desta rodada. Permanecem mensagem técnica do Composer em inglês, colunas apertadas em Provedores e botão de histórico no limite inferior da captura de Flow.
+Não comprova assinatura nativa, uso em página pública externa, acessibilidade humana ou estabilidade por oito horas.

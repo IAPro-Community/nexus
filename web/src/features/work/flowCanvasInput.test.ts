@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(new URL('./FlowCanvas.tsx', import.meta.url), 'utf8');
-const styles = readFileSync(new URL('../../app/workspace-os.css', import.meta.url), 'utf8');
+const styles = readFileSync(new URL('./FlowCanvas.module.scss', import.meta.url), 'utf8');
 
 describe('Flow canvas wheel interaction', () => {
   it('does not call preventDefault from React wheel handlers', () => {
@@ -10,7 +10,7 @@ describe('Flow canvas wheel interaction', () => {
   });
 
   it('contains scroll chaining at the canvas boundary', () => {
-    expect(styles).toMatch(/\.nx-flow-canvas\s*\{[\s\S]*?overscroll-behavior:\s*contain;/);
+    expect(styles).toMatch(/\.canvas\s*\{[\s\S]*?overscroll-behavior:\s*contain;/);
   });
 
   it('fits the graph once after init instead of enabling continuous fitView', () => {
@@ -31,6 +31,6 @@ const historyStyles = readFileSync(
 describe('Flow studio surface layout', () => {
   it('scrolls inside the workspace panel instead of being clipped', () => {
     expect(historySource).toContain('nx-surface-scroll');
-    expect(historyStyles).toMatch(/\.canvasHost\s*\{[\s\S]*?height:\s*100%;/);
+    expect(historyStyles).toMatch(/\.surface\s*\{[\s\S]*?height:\s*100%;/);
   });
 });

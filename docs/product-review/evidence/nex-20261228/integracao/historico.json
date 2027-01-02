@@ -1,0 +1,26 @@
+{
+  "widths": [
+    320,
+    390,
+    768,
+    820,
+    821,
+    1024,
+    1280,
+    1440
+  ],
+  "csrfBlocked": true,
+  "confirmedActions": [
+    "enable",
+    "restore",
+    "disable",
+    "import"
+  ],
+  "savedCopies": 2,
+  "wrongProjectBlocked": true,
+  "sourceStayedEmpty": true,
+  "automaticRestoreOffByDefault": true,
+  "pageErrors": 0,
+  "consoleErrors": 0,
+  "requestFailures": 0
+}

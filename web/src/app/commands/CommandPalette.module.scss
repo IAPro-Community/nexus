@@ -1,0 +1,92 @@
+@use '../../styles/mixins';
+
+.palette {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    padding: 0 var(--nx-space-2);
+    border: 1px solid var(--nx-border);
+    border-radius: var(--nx-radius-full);
+    background: transparent;
+    color: var(--nx-text-soft);
+    font: inherit;
+    font-size: var(--nx-font-size-xs);
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    @include mixins.focus-visible-ring;
+
+    &[aria-pressed='true'] {
+      border-color: var(--nx-accent);
+      background: var(--nx-accent-soft);
+      color: var(--nx-accent-text);
+      font-weight: 600;
+    }
+  }
+
+  kbd {
+    color: var(--nx-muted);
+  }
+}
+
+.count {
+  margin: 0;
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-sm);
+
+  &:empty {
+    display: none;
+  }
+}
+
+@media (max-width: 820px) {
+  // The dialog fills the phone: the results scroll, the field stays.
+  .palette {
+    height: 100%;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+
+    > .list {
+      max-height: none;
+      align-content: start;
+    }
+
+    .list button {
+      grid-template-columns: 32px minmax(0, 1fr);
+      min-height: 56px;
+    }
+
+    .list .meta {
+      display: none;
+    }
+
+    input {
+      min-height: 44px;
+      font-size: 16px;
+    }
+  }
+
+  .scopes {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    button {
+      min-height: 44px;
+      padding: 0 var(--nx-space-3);
+    }
+
+    kbd {
+      display: none;
+    }
+  }
+}

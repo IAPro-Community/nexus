@@ -1,0 +1,87 @@
+.card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface);
+
+  > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--nx-space-1) var(--nx-space-2);
+    padding: var(--nx-space-3) var(--nx-space-4);
+
+    h2 {
+      margin: 0;
+      color: var(--nx-text);
+      font-size: var(--nx-font-size-md);
+      font-weight: 650;
+    }
+
+    p {
+      flex-basis: 100%;
+      margin: 0;
+      color: var(--nx-muted);
+      font-size: var(--nx-font-size-sm);
+    }
+  }
+}
+
+/* Every direct child is one row, so a card reads as a list of decisions. */
+.body {
+  > * {
+    min-width: 0;
+    margin: 0;
+    padding: var(--nx-space-3) var(--nx-space-4);
+    border-top: 1px solid var(--nx-border);
+  }
+
+  /* A switch row: text first, control at the end; the whole row toggles. */
+  > label {
+    min-height: var(--nx-touch-min);
+    cursor: pointer;
+
+    > [role='switch'] {
+      order: 1;
+      margin-left: auto;
+    }
+  }
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-2) var(--nx-space-4);
+
+  /* On narrow panes the choices share the full width instead of overflowing. */
+  [role='radiogroup'] {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  select {
+    width: auto;
+    max-width: 100%;
+    min-height: var(--nx-touch-min);
+  }
+}
+
+.copy {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  strong {
+    font-size: var(--nx-font-size-sm);
+  }
+
+  small {
+    color: var(--nx-muted);
+    font-size: var(--nx-font-size-xs);
+  }
+}

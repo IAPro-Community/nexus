@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/control/ids"
+	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
@@ -28,6 +29,10 @@ func (s *PlanApplicationService) store(ctx context.Context) (*store.Store, error
 }
 
 func (s *PlanApplicationService) Create(ctx context.Context, projectID, title, description string, phases []store.PlanPhase, facts map[string]string) (*store.WorkPlan, error) {
+	return s.createOwned(ctx, projectID, title, description, phases, facts, model.ExecutionOwnerNexus)
+}
+
+func (s *PlanApplicationService) createOwned(ctx context.Context, projectID, title, description string, phases []store.PlanPhase, facts map[string]string, owner string) (*store.WorkPlan, error) {
 	st, err := s.store(ctx)
 	if err != nil {
 		return nil, err
@@ -37,11 +42,18 @@ func (s *PlanApplicationService) Create(ctx context.Context, projectID, title, d
 	}
 
 	plan := store.WorkPlan{
+		ExecutionOwner:  owner,
 		ProjectID:       projectID,
 		Title:           title,
 		Description:     description,
 		Phases:          phases,
 		StructuredFacts: s.ensureIntentDecisionFacts(ctx, projectID, title, description, phases, facts),
+	}
+	if owner == model.ExecutionOwnerMaestro {
+		if err := ValidateMaestroHandoff(&plan); err != nil {
+			return nil, err
+		}
+		plan.Status = "READY"
 	}
 	for pi := range plan.Phases {
 		if plan.Phases[pi].ID == "" {
@@ -137,6 +149,22 @@ func (s *PlanApplicationService) Update(ctx context.Context, plan store.WorkPlan
 		if plan.StructuredFacts == nil {
 			plan.StructuredFacts = map[string]string{}
 		}
+		// Composer provenance is an immutable part of the original approval.
+		// A Flow edit may revise tasks, but may not delete or replace the
+		// source artifact, original decision contract or its pending blockers.
+		// Replanning requires a new Composer artifact and WorkPlan.
+		for _, key := range []string{
+			"composer.handoff.v1", "composer.handoff.schema_version",
+			"nexus.source_artifact_id", "nexus.source_artifact_revision",
+			"nexus.source_artifact_hash", "nexus.source_composer_session_id",
+			"composer.context",
+		} {
+			if original, exists := current.StructuredFacts[key]; exists {
+				if updated, present := plan.StructuredFacts[key]; !present || updated != original {
+					return nil, nil, fmt.Errorf("immutable Composer plan provenance %q cannot be changed; create a new Composer artifact and WorkPlan", key)
+				}
+			}
+		}
 		for _, key := range []string{DelegationDecisionFactKey, DelegationModeFactKey, LeadAgentFactKey} {
 			if _, present := plan.StructuredFacts[key]; !present {
 				if value := current.StructuredFacts[key]; value != "" {
@@ -154,11 +182,17 @@ func (s *PlanApplicationService) Update(ctx context.Context, plan store.WorkPlan
 }
 
 func (s *PlanApplicationService) Delete(ctx context.Context, planID string) error {
+	return s.DeleteExpected(ctx, planID, 0)
+}
+
+// DeleteExpected rejects stale UI confirmations and all WorkPlans with
+// snapshots, Missions or schedules, avoiding SQLite cascaded evidence loss.
+func (s *PlanApplicationService) DeleteExpected(ctx context.Context, planID string, expectedRevision int) error {
 	st, err := s.store(ctx)
 	if err != nil {
 		return err
 	}
-	return st.DeleteWorkPlan(planID)
+	return st.DeleteWorkPlanExpected(planID, expectedRevision)
 }
 
 func (s *PlanApplicationService) Revisions(ctx context.Context, planID string) ([]store.PlanRevision, error) {

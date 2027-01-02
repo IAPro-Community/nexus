@@ -3,7 +3,8 @@
 package terminal
 
 import (
-	"io"
+	"context"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -85,6 +86,32 @@ func TestPrepareInteractiveCommandDoesNotMutateNormalTerminal(t *testing.T) {
 	}
 }
 
+// A Nexus started by the system service has no TERM. Without it zsh cannot
+// move the cursor, so typed text shows up duplicated, shifted or cut.
+func TestPrepareInteractiveCommandSetsTerminalWhenMissing(t *testing.T) {
+	for name, env := range map[string][]string{
+		"absent": {"PATH=/bin"},
+		"empty":  {"TERM=", "PATH=/bin"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := testEchoCommand("ok")
+			cmd.Env = env
+
+			prepareInteractiveCommand(cmd)
+
+			var terms []string
+			for _, entry := range cmd.Env {
+				if strings.HasPrefix(entry, "TERM=") {
+					terms = append(terms, entry)
+				}
+			}
+			if len(terms) != 1 || terms[0] != "TERM=xterm-256color" {
+				t.Fatalf("TERM entries = %q, want one xterm-256color", terms)
+			}
+		})
+	}
+}
+
 func TestTerminalBackendStdin(t *testing.T) {
 	backend := NewBackend()
 	cmd := testCatCommand()
@@ -100,14 +127,52 @@ func TestTerminalBackendStdin(t *testing.T) {
 		t.Fatalf("failed to write to backend: %v", err)
 	}
 
-	buf := make([]byte, 1024)
-	n, err := backend.Read(buf)
-	if err != nil && err != io.EOF {
-		t.Fatalf("failed to read from backend: %v", err)
+	// A terminal may deliver the echo in pieces, so one read is not enough.
+	readBackendUntil(t, backend, "streaming test line", 5*time.Second)
+}
+
+func TestTerminalBackendReportsOSPTYMechanism(t *testing.T) {
+	if got := BackendMechanism(); !strings.Contains(got, "ospty") {
+		t.Fatalf("BackendMechanism() = %q, want ospty", got)
+	}
+	backend := NewBackend()
+	if got := backend.Mechanism(); !strings.Contains(got, "ospty") {
+		t.Fatalf("backend.Mechanism() = %q, want ospty", got)
+	}
+}
+
+func TestTerminalBackendMissingExecutableFailsWithoutPipeFallback(t *testing.T) {
+	backend := NewBackend()
+	cmd := exec.Command("/nonexistent-nexus-ospty-binary-check")
+	if err := backend.Start(cmd, 24, 80); err == nil {
+		_ = backend.Close()
+		t.Fatal("expected Start to fail for missing executable")
+	}
+	if backend.PID() != 0 {
+		t.Fatalf("expected PID 0 after failed Start, got %d", backend.PID())
+	}
+}
+
+func TestTerminalBackendWaitPropagatesNonZeroExitAndSupportsCancel(t *testing.T) {
+	backend := NewBackend()
+	cmd := exec.Command("/bin/sh", "-c", "exit 7")
+	if err := backend.Start(cmd, 24, 80); err != nil {
+		t.Fatalf("Start failed: %v", err)
+	}
+	defer backend.Close()
+	if err := backend.Wait(); err == nil {
+		t.Fatal("expected non-zero exit code error from Wait")
 	}
 
-	out := string(buf[:n])
-	if !strings.Contains(out, "streaming test line") {
-		t.Errorf("expected echo of input, got %q", out)
+	sleepBackend := NewBackend()
+	sleepCmd := exec.Command("/bin/sh", "-c", "sleep 30")
+	if err := sleepBackend.Start(sleepCmd, 24, 80); err != nil {
+		t.Fatalf("Start sleep failed: %v", err)
+	}
+	defer sleepBackend.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := sleepBackend.WaitContext(ctx); err != context.DeadlineExceeded {
+		t.Fatalf("WaitContext = %v, want DeadlineExceeded", err)
 	}
 }

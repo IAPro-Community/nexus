@@ -6,239 +6,138 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
+	sdkcoordination "github.com/IAPro-Community/IAPro-SDK/coordination"
 	"github.com/IAPro-Community/nexus/internal/control/ids"
 )
 
 // CoordinationOperation is a closed set of requests an executing Agent may
 // submit to the Mission. Agents never spawn providers or mutate the Flow
 // directly; MissionRunner remains the execution authority.
-type CoordinationOperation string
+type CoordinationOperation = sdkcoordination.CoordinationOperation
 
 const (
-	CoordinationNeedInfo        CoordinationOperation = "NEED_INFO"
-	CoordinationDelegate        CoordinationOperation = "DELEGATE"
-	CoordinationArtifactRequest CoordinationOperation = "ARTIFACT_REQUEST"
-	CoordinationReviewRequest   CoordinationOperation = "REVIEW_REQUEST"
+	CoordinationNeedInfo        = sdkcoordination.CoordinationNeedInfo
+	CoordinationDelegate        = sdkcoordination.CoordinationDelegate
+	CoordinationArtifactRequest = sdkcoordination.CoordinationArtifactRequest
+	CoordinationReviewRequest   = sdkcoordination.CoordinationReviewRequest
 )
 
 // CoordinationStatus is the durable lifecycle of a coordination request.
-type CoordinationStatus string
+type CoordinationStatus = sdkcoordination.CoordinationStatus
 
 const (
-	CoordinationPending  CoordinationStatus = "PENDING"
-	CoordinationResolved CoordinationStatus = "RESOLVED"
-	CoordinationRejected CoordinationStatus = "REJECTED"
-	CoordinationFailed   CoordinationStatus = "FAILED"
-	CoordinationCanceled CoordinationStatus = "CANCELED"
+	CoordinationPending  = sdkcoordination.CoordinationPending
+	CoordinationResolved = sdkcoordination.CoordinationResolved
+	CoordinationRejected = sdkcoordination.CoordinationRejected
+	CoordinationFailed   = sdkcoordination.CoordinationFailed
+	CoordinationCanceled = sdkcoordination.CoordinationCanceled
 
 	// These are safety ceilings, not a competing delegation policy. The
 	// canonical planner still decides whether delegation is useful; the runner
 	// merely prevents provider output from exploding into unbounded child work.
-	maxCoordinationRequestsPerTurn    = 3
-	maxCoordinationRequestsPerMission = 12
+	maxCoordinationRequestsPerTurn    = sdkcoordination.MaxRequestsPerTurn
+	maxCoordinationRequestsPerMission = sdkcoordination.MaxRequestsPerRun
 	maxCoordinationSubjectBytes       = 1024
-	maxCoordinationObjectiveBytes     = 8192
-	maxCoordinationPreferenceBytes    = 256
 	maxCoordinationListItems          = 16
-	maxCoordinationListItemBytes      = 1024
 )
 
 // CoordinationRequest is a Mission-owned request raised by an executing Agent.
 // It is intentionally provider-neutral: source/target are Agent/task concepts,
 // while provider/profile/model selection stays with ResourceScheduler.
-type CoordinationRequest struct {
-	ID                   string                `json:"id"`
-	RunID                string                `json:"run_id"`
-	SourcePackageID      string                `json:"source_package_id"`
-	SourceAgentID        string                `json:"source_agent_id,omitempty"`
-	Operation            CoordinationOperation `json:"operation"`
-	Subject              string                `json:"subject"`
-	Objective            string                `json:"objective,omitempty"`
-	PreferredRole        string                `json:"preferred_role,omitempty"`
-	PreferredProvider    string                `json:"preferred_provider,omitempty"`
-	RequiredCapabilities []string              `json:"required_capabilities,omitempty"`
-	ArtifactRefs         []string              `json:"artifact_refs,omitempty"`
-	Status               CoordinationStatus    `json:"status"`
-	ChildPackageID       string                `json:"child_package_id,omitempty"`
-	MaterializedAt       *time.Time            `json:"materialized_at,omitempty"`
-	CreatedAt            time.Time             `json:"created_at"`
-	ResolvedAt           *time.Time            `json:"resolved_at,omitempty"`
-	ResultReceiptID      string                `json:"result_receipt_id,omitempty"`
-	ResolutionSummary    string                `json:"resolution_summary,omitempty"`
-}
-
-func validateCoordinationString(name, value string, maxBytes int) error {
-	if len(strings.TrimSpace(value)) > maxBytes {
-		return fmt.Errorf("coordination %s exceeds %d bytes", name, maxBytes)
-	}
-	return nil
-}
-
-func validateCoordinationList(name string, values []string) error {
-	if len(values) > maxCoordinationListItems {
-		return fmt.Errorf("coordination %s exceeds %d items", name, maxCoordinationListItems)
-	}
-	for _, value := range values {
-		if len(strings.TrimSpace(value)) > maxCoordinationListItemBytes {
-			return fmt.Errorf("coordination %s item exceeds %d bytes", name, maxCoordinationListItemBytes)
-		}
-	}
-	return nil
-}
+// CoordinationRequest is the shared envelope. Nexus retains durable storage,
+// authorization, lineage and MissionRunner materialization.
+type CoordinationRequest = sdkcoordination.CoordinationRequest
 
 // ValidateCoordinationRequest enforces the architectural boundary before a
-// request can become durable Mission state.
+// request can become durable Mission state. It delegates envelope and
+// placeholder validation directly to IAPro-SDK/coordination.
 func ValidateCoordinationRequest(req CoordinationRequest) error {
-	if strings.TrimSpace(req.ID) == "" {
-		return fmt.Errorf("coordination request id is required")
-	}
-	if strings.TrimSpace(req.RunID) == "" {
-		return fmt.Errorf("coordination run_id is required")
-	}
-	if strings.TrimSpace(req.SourcePackageID) == "" {
-		return fmt.Errorf("coordination source_package_id is required")
-	}
-	switch req.Operation {
-	case CoordinationNeedInfo, CoordinationDelegate, CoordinationArtifactRequest, CoordinationReviewRequest:
-	default:
-		return fmt.Errorf("unsupported coordination operation %q", req.Operation)
-	}
-	if strings.TrimSpace(req.Subject) == "" {
-		return fmt.Errorf("coordination subject is required")
-	}
-	if req.Operation == CoordinationDelegate && strings.TrimSpace(req.Objective) == "" {
-		return fmt.Errorf("DELEGATE coordination requires objective")
-	}
-	for name, value := range map[string]string{
-		"subject":            req.Subject,
-		"objective":          req.Objective,
-		"preferred_role":     req.PreferredRole,
-		"preferred_provider": req.PreferredProvider,
-	} {
-		limit := maxCoordinationPreferenceBytes
-		switch name {
-		case "subject":
-			limit = maxCoordinationSubjectBytes
-		case "objective":
-			limit = maxCoordinationObjectiveBytes
-		}
-		if err := validateCoordinationString(name, value, limit); err != nil {
-			return err
-		}
-	}
-	if err := validateCoordinationList("required_capabilities", req.RequiredCapabilities); err != nil {
-		return err
-	}
-	if err := validateCoordinationList("artifact_refs", req.ArtifactRefs); err != nil {
-		return err
-	}
-	switch req.Status {
-	case CoordinationPending, CoordinationResolved, CoordinationRejected, CoordinationFailed, CoordinationCanceled:
-	default:
-		return fmt.Errorf("unsupported coordination status %q", req.Status)
-	}
-	return nil
-}
-
-func coordinationSemanticallyEqual(left, right CoordinationRequest) bool {
-	return left.RunID == right.RunID &&
-		left.SourcePackageID == right.SourcePackageID &&
-		left.SourceAgentID == right.SourceAgentID &&
-		left.Operation == right.Operation &&
-		left.Subject == right.Subject &&
-		left.Objective == right.Objective &&
-		left.PreferredRole == right.PreferredRole &&
-		left.PreferredProvider == right.PreferredProvider &&
-		slices.Equal(left.RequiredCapabilities, right.RequiredCapabilities) &&
-		slices.Equal(left.ArtifactRefs, right.ArtifactRefs)
+	return sdkcoordination.ValidateConcreteRequest(req)
 }
 
 func cloneCoordinationRequest(in CoordinationRequest) CoordinationRequest {
-	out := in
-	out.RequiredCapabilities = append([]string(nil), in.RequiredCapabilities...)
-	out.ArtifactRefs = append([]string(nil), in.ArtifactRefs...)
-	return out
-}
-
-// SubmitCoordinationRequest durably appends a validated request to the owning
-// MissionRun. Replaying the same request ID is idempotent only when the
-// semantic request is unchanged.
-func coordinationRequestID(req CoordinationRequest) string {
-	payload, _ := json.Marshal(struct {
-		RunID                string                `json:"run_id"`
-		SourcePackageID      string                `json:"source_package_id"`
-		SourceAgentID        string                `json:"source_agent_id,omitempty"`
-		Operation            CoordinationOperation `json:"operation"`
-		Subject              string                `json:"subject"`
-		Objective            string                `json:"objective,omitempty"`
-		PreferredRole        string                `json:"preferred_role,omitempty"`
-		PreferredProvider    string                `json:"preferred_provider,omitempty"`
-		RequiredCapabilities []string              `json:"required_capabilities,omitempty"`
-		ArtifactRefs         []string              `json:"artifact_refs,omitempty"`
-	}{
-		RunID: req.RunID, SourcePackageID: req.SourcePackageID, SourceAgentID: req.SourceAgentID,
-		Operation: req.Operation, Subject: strings.TrimSpace(req.Subject), Objective: strings.TrimSpace(req.Objective),
-		PreferredRole: strings.TrimSpace(req.PreferredRole), PreferredProvider: strings.TrimSpace(req.PreferredProvider),
-		RequiredCapabilities: req.RequiredCapabilities, ArtifactRefs: req.ArtifactRefs,
-	})
-	sum := sha256.Sum256(payload)
-	return "coordreq_" + hex.EncodeToString(sum[:8])
+	return sdkcoordination.CloneRequest(in)
 }
 
 func appendCoordinationRequestInRun(run *MissionRun, req CoordinationRequest) (*CoordinationRequest, error) {
-	if run == nil {
-		return nil, fmt.Errorf("mission run is required")
+	return admitCoordination(run, req, 0)
+}
+
+// admitCoordination runs under the mission lease. Legacy clients use opaque
+// request IDs, while the SDK uses a content-derived ID for replay matching.
+// Translate only the matching key in a copy and retain the durable ID.
+func admitCoordination(run *MissionRun, req CoordinationRequest, turnCount int) (*CoordinationRequest, error) {
+	if err := requireLocalExecutionOwner(run); err != nil {
+		return nil, err
+	}
+	source := packageByID(run, req.SourcePackageID)
+	if source == nil {
+		return nil, fmt.Errorf("coordination source package %q does not belong to mission run %s", req.SourcePackageID, run.ID)
+	}
+	if req.Status != "" && req.Status != CoordinationPending {
+		return nil, sdkcoordination.ErrCoordinationDenied
 	}
 	if req.RunID == "" {
 		req.RunID = run.ID
 	}
-	if req.RunID != run.ID {
-		return nil, fmt.Errorf("coordination request run_id %q does not match owning run %q", req.RunID, run.ID)
+	agent := source.AssignedAgent
+	if agent == "" {
+		agent = run.LeadAgentID
+	}
+	if agent == "" {
+		agent = source.PackageID
 	}
 	if req.SourceAgentID == "" {
-		if source := packageByID(run, req.SourcePackageID); source != nil {
-			req.SourceAgentID = source.AssignedAgent
-		}
+		req.SourceAgentID = agent
 	}
-	if req.Status == "" {
-		req.Status = CoordinationPending
-	}
-	if req.CreatedAt.IsZero() {
-		req.CreatedAt = time.Now().UTC()
-	}
+	req.Status = CoordinationPending
+	derived := sdkcoordination.RequestID(req)
 	if req.ID == "" {
-		req.ID = coordinationRequestID(req)
+		req.ID = derived
 	}
 	if err := ValidateCoordinationRequest(req); err != nil {
 		return nil, err
 	}
-	if isTerminalRunState(run.State) {
-		return nil, fmt.Errorf("mission run %s is terminal and cannot accept coordination", run.ID)
-	}
-	if packageIndex(run, req.SourcePackageID) < 0 {
-		return nil, fmt.Errorf("coordination source package %q does not belong to mission run %s", req.SourcePackageID, run.ID)
-	}
-	for i := range run.CoordinationRequests {
-		existing := &run.CoordinationRequests[i]
-		if existing.ID != req.ID {
-			continue
+	durableID := req.ID
+	req.ID = derived
+	existing := append([]CoordinationRequest(nil), run.CoordinationRequests...)
+	for i := range existing {
+		if existing[i].ID == durableID {
+			existing[i].ID = derived
+		} else {
+			// Count every request against the run limit without conflating distinct client IDs.
+			existing[i].ID = ""
 		}
-		if coordinationSemanticallyEqual(*existing, req) {
-			copy := cloneCoordinationRequest(*existing)
-			return &copy, nil
+	}
+	var ancestors []string
+	seen := map[string]bool{source.PackageID: true}
+	for parent := source.ParentPackageID; parent != ""; {
+		pkg := packageByID(run, parent)
+		if pkg == nil || seen[parent] {
+			return nil, sdkcoordination.ErrCoordinationDenied
 		}
-		return nil, fmt.Errorf("coordination request id %q already exists with different semantics", req.ID)
+		seen[parent] = true
+		ancestors = append(ancestors, parent)
+		parent = pkg.ParentPackageID
 	}
-	if len(run.CoordinationRequests) >= maxCoordinationRequestsPerMission {
-		return nil, fmt.Errorf("mission coordination limit reached: %d requests", maxCoordinationRequestsPerMission)
+	now := time.Now().UTC()
+	saved, replay, err := sdkcoordination.Admit(sdkcoordination.Admission{
+		OwnerID: run.ProjectID, RunID: run.ID, SourceTaskID: source.PackageID, SourceAgent: agent,
+		TurnID: fmt.Sprintf("%s:%d", source.PackageID, source.Attempt), Authorized: true,
+		RunTerminal: isTerminalRunState(run.State), Depth: len(ancestors), MaxDepth: maxCoordinationRequestsPerMission,
+		Ancestors: ancestors, TargetTaskID: coordinationPackageID(durableID), Existing: existing, TurnCount: turnCount,
+	}, req, now)
+	if err != nil {
+		return nil, err
 	}
-	run.CoordinationRequests = append(run.CoordinationRequests, cloneCoordinationRequest(req))
-	run.UpdatedAt = time.Now().UTC()
-	saved := cloneCoordinationRequest(req)
+	saved.ID = durableID
+	if !replay {
+		run.CoordinationRequests = append(run.CoordinationRequests, cloneCoordinationRequest(saved))
+		run.UpdatedAt = now
+	}
 	return &saved, nil
 }
 
@@ -252,6 +151,13 @@ func (r *MissionRunner) SubmitCoordinationRequest(ctx context.Context, runID str
 	runID = strings.TrimSpace(runID)
 	if runID == "" {
 		return nil, fmt.Errorf("coordination run id is required")
+	}
+	current, err := r.repo.GetRun(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	if err := requireLocalExecutionOwner(current); err != nil {
+		return nil, err
 	}
 	run, err := r.repo.AcquireLease(ctx, runID, r.owner, r.leaseTTL)
 	if err != nil {
@@ -279,6 +185,19 @@ func (r *MissionRunner) ResolveCoordinationRequest(ctx context.Context, runID, r
 	if status != CoordinationResolved && status != CoordinationRejected && status != CoordinationFailed && status != CoordinationCanceled {
 		return nil, fmt.Errorf("coordination resolution status %q is not terminal", status)
 	}
+	if r == nil || r.repo == nil {
+		return nil, fmt.Errorf("mission runner repository is unavailable")
+	}
+	runID = strings.TrimSpace(runID)
+	current, err := r.repo.GetRun(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	// Owner is checked before the lease so a MAESTRO-owned run is never even
+	// transiently supervised by the local runner.
+	if err := requireLocalExecutionOwner(current); err != nil {
+		return nil, err
+	}
 	run, err := r.repo.AcquireLease(ctx, runID, r.owner, r.leaseTTL)
 	if err != nil {
 		return nil, err
@@ -291,18 +210,15 @@ func (r *MissionRunner) ResolveCoordinationRequest(ctx context.Context, runID, r
 		if req.ID != requestID {
 			continue
 		}
-		if req.Status != CoordinationPending {
-			if req.Status == status && req.ResolutionSummary == summary && req.ResultReceiptID == receiptID {
-				copy := cloneCoordinationRequest(*req)
-				return &copy, nil
-			}
-			return nil, fmt.Errorf("coordination request %q is already %s", requestID, req.Status)
-		}
 		now := time.Now().UTC()
-		req.Status = status
-		req.ResolvedAt = &now
-		req.ResolutionSummary = summary
-		req.ResultReceiptID = receiptID
+		resolved, err := sdkcoordination.Resolve(*req, status, summary, receiptID, requireLocalExecutionOwner(run) == nil, now)
+		if err != nil {
+			return nil, err
+		}
+		if req.Status != CoordinationPending {
+			return &resolved, nil
+		}
+		*req = resolved
 		run.UpdatedAt = now
 		if err := r.saveRun(ctx, run); err != nil {
 			return nil, err
@@ -469,7 +385,17 @@ func (r *MissionRunner) MaterializeCoordinationWork(ctx context.Context, runID, 
 	if r == nil || r.repo == nil {
 		return nil, fmt.Errorf("mission runner repository is unavailable")
 	}
-	run, err := r.repo.AcquireLease(ctx, strings.TrimSpace(runID), r.owner, r.leaseTTL)
+	runID = strings.TrimSpace(runID)
+	current, err := r.repo.GetRun(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	// Owner is checked before the lease so a MAESTRO-owned run is never even
+	// transiently supervised by the local runner.
+	if err := requireLocalExecutionOwner(current); err != nil {
+		return nil, err
+	}
+	run, err := r.repo.AcquireLease(ctx, runID, r.owner, r.leaseTTL)
 	if err != nil {
 		return nil, err
 	}
@@ -534,14 +460,14 @@ func (r *MissionRunner) acceptExecutionCoordination(run *MissionRun, sourcePacka
 		return fmt.Errorf("coordination source package %q not found", sourcePackageID)
 	}
 	childIDs := make([]string, 0, len(requests))
-	for _, incoming := range requests {
+	for index, incoming := range requests {
 		incoming.RunID = run.ID
 		incoming.SourcePackageID = source.PackageID
 		if strings.TrimSpace(incoming.SourceAgentID) == "" {
 			incoming.SourceAgentID = source.AssignedAgent
 		}
 		incoming.Status = CoordinationPending
-		saved, err := appendCoordinationRequestInRun(run, incoming)
+		saved, err := admitCoordination(run, incoming, index)
 		if err != nil {
 			return err
 		}
@@ -591,19 +517,18 @@ func reconcileCoordinationRequests(run *MissionRun) {
 		if child == nil || child.WorkReceipt == nil {
 			continue
 		}
-		now := time.Now().UTC()
-		req.ResolvedAt = &now
-		req.ResultReceiptID = child.WorkReceipt.ID
-		req.ResolutionSummary = child.WorkReceipt.Summary
+		var status CoordinationStatus
 		switch child.WorkReceipt.Status {
 		case "VERIFIED":
-			req.Status = CoordinationResolved
+			status = CoordinationResolved
 		case "FAILED":
-			req.Status = CoordinationFailed
+			status = CoordinationFailed
 		default:
-			req.ResolvedAt = nil
-			req.ResultReceiptID = ""
-			req.ResolutionSummary = ""
+			continue
+		}
+		resolved, err := sdkcoordination.Resolve(*req, status, boundedCoordinationSummary(child.WorkReceipt.Summary), child.WorkReceipt.ID, requireLocalExecutionOwner(run) == nil, time.Now())
+		if err == nil {
+			*req = resolved
 		}
 	}
 }

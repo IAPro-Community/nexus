@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/quota"
 )
 
 // TestMain keeps unit tests hermetic: the real Codex app-server must never be
@@ -22,10 +23,36 @@ func TestMain(m *testing.M) {
 		runFakeAppServer(mode)
 		return
 	}
+	// Tests that set AI_REAL_HOME must not inherit a higher-priority host home
+	// from the launching Nexus profile. Individual tests can set it explicitly.
+	if err := os.Unsetenv("NEXUS_REAL_HOME"); err != nil {
+		os.Exit(1)
+	}
 	appServerCommand = func(ctx context.Context, codexHome string) (*exec.Cmd, error) {
 		return nil, errors.New("app-server disabled in tests")
 	}
 	os.Exit(m.Run())
+}
+
+func TestWindowKindFromMinutesUsesObservedDuration(t *testing.T) {
+	tests := []struct {
+		minutes int
+		want    string
+	}{
+		{300, "5h"},
+		{10080, "weekly"},
+		{1440, "daily"},
+		{43200, "monthly"},
+		{90, "window_90m"},
+		{0, "unknown"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.want, func(t *testing.T) {
+			if got := windowKindFromMinutes(tt.minutes); got != tt.want {
+				t.Fatalf("windowKindFromMinutes(%d) = %q, want %q", tt.minutes, got, tt.want)
+			}
+		})
+	}
 }
 
 // fakeAppServer routes the probe to this test binary running in helper mode.
@@ -107,6 +134,39 @@ func TestAppServerReturnsOfficialLiveQuota(t *testing.T) {
 	}
 }
 
+// TestAppServerMissingWindowDurationIsIneligible proves the official read does
+// not inherit the SDK's primary/secondary fallback labels. Without
+// windowDurationMins the window is duration-unknown and cannot authorize
+// automatic selection, exactly like a rollout without window_minutes.
+func TestAppServerMissingWindowDurationIsIneligible(t *testing.T) {
+	dataDir := codexTestEnv(t)
+	p := gmailProfile(t, dataDir)
+	fakeAppServer(t, "missing-duration")
+
+	snap, ok := New().fetchUsageFromAppServer(context.Background(), p)
+	if !ok {
+		t.Fatal("expected official snapshot")
+	}
+	if len(snap.Windows) != 2 {
+		t.Fatalf("windows=%#v want primary and secondary", snap.Windows)
+	}
+	if snap.Windows[0].Kind != "unknown" {
+		t.Fatalf("official window without duration kept fallback kind %q", snap.Windows[0].Kind)
+	}
+	if snap.Windows[1].Kind != "weekly" {
+		t.Fatalf("explicit weekly duration was lost: %q", snap.Windows[1].Kind)
+	}
+	view := quota.BuildQuotaView(snap, fakeAccountID, "Plus")
+	eligibility := quota.EvaluateEligibility(quota.EligibilityInput{
+		View:          view,
+		Authenticated: true,
+		Health:        string(model.HealthHealthy),
+	})
+	if eligibility.Eligible {
+		t.Fatalf("duration-unknown official window must not be eligible: %+v", eligibility)
+	}
+}
+
 func TestAppServerSkipsNotificationsAndOutOfOrderIDs(t *testing.T) {
 	dataDir := codexTestEnv(t)
 	p := gmailProfile(t, dataDir)
@@ -162,7 +222,7 @@ func TestAppServerRejectsForeignCodexHome(t *testing.T) {
 }
 
 func TestAppServerHandlesRPCErrorAndGarbage(t *testing.T) {
-	for _, mode := range []string{"rpc-error", "garbage", "empty-result", "no-primary"} {
+	for _, mode := range []string{"rpc-error", "garbage", "empty-result", "no-primary", "server-request"} {
 		t.Run(mode, func(t *testing.T) {
 			dataDir := codexTestEnv(t)
 			p := gmailProfile(t, dataDir)
@@ -376,6 +436,57 @@ func TestAppServerWinsOverRollout(t *testing.T) {
 	}
 }
 
+func TestAppServerReadsQuotaWhileTUILockIsHeld(t *testing.T) {
+	dataDir := codexTestEnv(t)
+	p := gmailProfile(t, dataDir)
+	fakeAppServer(t, "ok")
+
+	home := filepath.Join(dataDir, "profiles", "codex", "kivergmail", "home")
+	lease, err := AcquireTUILease(home)
+	if err != nil {
+		t.Fatalf("AcquireTUILease: %v", err)
+	}
+	defer func() { _ = lease.Release() }()
+
+	if !IsTUILocked(home) {
+		t.Fatal("expected IsTUILocked=true while TUI lease is active")
+	}
+
+	snap := New().GetUsage(context.Background(), p)
+	if snap.Source != model.SourceOfficialAPI {
+		t.Fatalf("source=%s want OFFICIAL_API even when TUI holds nexus-tui.lock", snap.Source)
+	}
+	if snap.Status != model.UsageLive {
+		t.Fatalf("status=%s want LIVE", snap.Status)
+	}
+
+	leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(home), ".quota-probe-*"))
+	if len(leftovers) != 0 {
+		t.Fatalf("ephemeral probe dirs leaked: %v", leftovers)
+	}
+}
+
+func TestAppServerMapsInvalidJWTToAuthRequired(t *testing.T) {
+	dataDir := codexTestEnv(t)
+	p := gmailProfile(t, dataDir)
+	fakeAppServer(t, "auth-401")
+
+	home := filepath.Join(dataDir, "profiles", "codex", "kivergmail", "home")
+	now := time.Now()
+	writeRollout(t, filepath.Join(home, "sessions", "rollout-stale.jsonl"), 10, 10, now.Add(time.Hour).Unix(), now, "")
+
+	snap := New().GetUsage(context.Background(), p)
+	if snap.Source != model.SourceOfficialAPI {
+		t.Fatalf("source=%s want OFFICIAL_API (must not fall back to stale rollout on 401)", snap.Source)
+	}
+	if snap.Status != model.UsageError {
+		t.Fatalf("status=%s want ERROR", snap.Status)
+	}
+	if snap.DiagnosticCode != "AUTH_REQUIRED" {
+		t.Fatalf("DiagnosticCode=%q want AUTH_REQUIRED", snap.DiagnosticCode)
+	}
+}
+
 // --- fake server ---
 
 func runFakeAppServer(mode string) {
@@ -408,14 +519,20 @@ func runFakeAppServer(mode string) {
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for sc.Scan() {
 		var req struct {
-			ID     *int64 `json:"id"`
-			Method string `json:"method"`
+			ID     *int64         `json:"id"`
+			Method string         `json:"method"`
+			Params map[string]any `json:"params"`
 		}
 		if json.Unmarshal(sc.Bytes(), &req) != nil {
 			continue
 		}
 		switch req.Method {
 		case "initialize":
+			if mode == "server-request" {
+				// The quota-only client must reject requests that could invoke
+				// provider-side operations such as workspace mutations.
+				emit(map[string]any{"id": 99, "method": "workspace/applyPatch", "params": map[string]any{}})
+			}
 			if mode == "garbage" {
 				out.WriteString("this is not json\n")
 				out.Flush()
@@ -430,10 +547,29 @@ func runFakeAppServer(mode string) {
 			emit(map[string]any{"id": req.ID, "result": initResult})
 		case "initialized":
 			// no response by contract
+		case "account/rateLimitResetCredit/consume":
+			if mode == "reset-credit" && req.Params["creditId"] == "earlier" && req.Params["idempotencyKey"] == "attempt-1" {
+				emit(map[string]any{"id": req.ID, "result": map[string]string{"outcome": "reset"}})
+			}
+			return
 		case appServerRateLimitsMethod:
 			switch mode {
+			case "reset-credit":
+				if req.Params["excludeResetCreditDetails"] != false {
+					return
+				}
+				payload := rateLimitsPayload(fakeAccountID, 94, 33, true, nil)
+				now := time.Now().Unix()
+				payload["rateLimitResetCredits"] = map[string]any{"availableCount": 2, "credits": []map[string]any{
+					{"id": "later", "grantedAt": now - 500, "expiresAt": now + 8000, "status": "available", "resetType": "codexRateLimits"},
+					{"id": "earlier", "grantedAt": now - 500, "expiresAt": now + 1800, "status": "available", "resetType": "codexRateLimits"},
+				}}
+				emit(map[string]any{"id": req.ID, "result": payload})
+				continue
 			case "rpc-error":
 				emit(map[string]any{"id": req.ID, "error": map[string]any{"code": -32601, "message": "method not found"}})
+			case "auth-401":
+				emit(map[string]any{"id": req.ID, "error": map[string]any{"code": -32603, "message": "failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: 401 Unauthorized (invalid_jwt)"}})
 			case "empty-result":
 				emit(map[string]any{"id": req.ID})
 			case "noisy":
@@ -467,6 +603,11 @@ func runFakeAppServer(mode string) {
 				} else {
 					emit(map[string]any{"id": req.ID, "result": rateLimitsPayload(fakeAccountID, 100, 44, true, nil)})
 				}
+			case "missing-duration":
+				payload := rateLimitsPayload(fakeAccountID, 10, 44, false, nil)
+				bucket := payload["rateLimits"].(map[string]any)
+				delete(bucket["primary"].(map[string]any), "windowDurationMins")
+				emit(map[string]any{"id": req.ID, "result": payload})
 			default:
 				emit(map[string]any{"id": req.ID, "result": rateLimitsPayload(fakeAccountID, 100, 44, true, nil)})
 			}
@@ -507,4 +648,24 @@ func rateLimitsPayload(accountID string, used5h, usedWeekly float64, withBucket 
 		payload["ordinaryUsageAllowed"] = *ordinaryAllowed
 	}
 	return payload
+}
+
+func TestCodexQuotaAppServerDoesNotInheritUnrelatedHostAPIKey(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "host-key-must-not-leak")
+	t.Setenv("CODEX_HOME", "/different-host-account")
+	home := filepath.Join(t.TempDir(), "isolated-codex-home")
+	env := appServerEnv("/usr/bin/codex", home)
+	var hasCodexHome bool
+	for _, entry := range env {
+		if entry == "OPENAI_API_KEY=host-key-must-not-leak" ||
+			entry == "OPENAI_API_KEY=" {
+			t.Fatalf("host API key must not be present in subscription quota probe environment")
+		}
+		if entry == "CODEX_HOME="+home {
+			hasCodexHome = true
+		}
+	}
+	if !hasCodexHome {
+		t.Fatal("quota probe must remain bound to the isolated profile")
+	}
 }

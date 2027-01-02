@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Check, ChevronDown, Gauge, ShieldAlert } from 'lucide-react';
+import { Check, ChevronDown, Gauge } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Badge, DropdownMenu } from '../../design-system';
 import type { ProviderAccount } from '../../types';
 import {
@@ -16,6 +17,7 @@ export const IntelligenceProviderCombo: React.FC<{
   model?: string;
   onChange: (next: { provider: string; profile: string; model?: string }) => void;
 }> = ({ accounts, provider, profile, model, onChange }) => {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const selectedKey = provider && profile ? `${provider}:${profile}` : '';
   const selected = accounts.find((account) => accountKey(account) === selectedKey);
@@ -23,12 +25,17 @@ export const IntelligenceProviderCombo: React.FC<{
 
   const summary = selected
     ? `${selected.display_name || selected.provider} · ${selected.profile}`
-    : 'Selecionar provedor e perfil…';
+    : t('settings.intelligence.choose');
   const remaining = selected ? quotaLabel(selected) : null;
+
+  const left = (value: string | null) =>
+    value == null
+      ? t('settings.intelligence.quotaUnknown')
+      : t('settings.intelligence.quotaLeft', { value });
 
   return (
     <div className="nx-intel-combo">
-      <span className="nx-intel-combo__label">Provedor e perfil</span>
+      <span className="nx-intel-combo__label">{t('settings.intelligence.account')}</span>
       <DropdownMenu.Root open={open} onOpenChange={setOpen}>
         <DropdownMenu.Trigger asChild>
           <button type="button" className="nx-intel-combo__trigger" aria-expanded={open}>
@@ -36,20 +43,18 @@ export const IntelligenceProviderCombo: React.FC<{
               <strong>{summary}</strong>
               {selected && (
                 <small>
-                  {remaining == null ? 'quota desconhecida' : `${remaining} restante`}
+                  {left(remaining)}
                   {selected.quota_view?.plan ? ` · ${selected.quota_view.plan}` : ''}
                 </small>
               )}
             </span>
-            <ChevronDown size={16} />
+            <ChevronDown size={16} aria-hidden="true" />
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content className="nx-intel-combo__menu" align="start" sideOffset={4}>
             {accounts.length === 0 && (
-              <p className="nx-intel-combo__empty">
-                Nenhum provedor descoberto. Autentique um CLI em Usage.
-              </p>
+              <p className="nx-intel-combo__empty">{t('settings.intelligence.noAccounts')}</p>
             )}
             {accounts.map((account) => {
               const key = accountKey(account);
@@ -70,32 +75,23 @@ export const IntelligenceProviderCombo: React.FC<{
                     data-active={active ? 'true' : 'false'}
                   >
                     <span className="nx-intel-combo__option-title">
-                      {active ? <Check size={14} /> : <Gauge size={14} />}
+                      {active ? (
+                        <Check size={14} aria-hidden="true" />
+                      ) : (
+                        <Gauge size={14} aria-hidden="true" />
+                      )}
                       <strong>{account.display_name || account.provider}</strong>
                       <Badge>{account.profile}</Badge>
-                      <Badge
-                        tone={
-                          account.health === 'healthy'
-                            ? 'success'
-                            : account.health === 'degraded'
-                              ? 'warning'
-                              : 'default'
-                        }
-                      >
-                        {account.health || 'unknown'}
-                      </Badge>
                       {account.rate_limited && (
-                        <Badge tone="danger">
-                          <ShieldAlert size={11} /> rate limit
-                        </Badge>
+                        <Badge tone="warning">{t('settings.intelligence.limited')}</Badge>
                       )}
-                      <Badge tone={capable ? 'success' : 'warning'}>
-                        {capable ? 'headless' : 'sem headless'}
-                      </Badge>
+                      {!capable && (
+                        <Badge tone="warning">{t('settings.intelligence.cannotRun')}</Badge>
+                      )}
                     </span>
                     <small>
-                      {pct == null ? 'Quota desconhecida' : `${pct} restante`}
-                      {account.authenticated ? '' : ' · precisa autenticar'}
+                      {left(pct)}
+                      {account.authenticated ? '' : ` · ${t('settings.intelligence.signIn')}`}
                       {account.quota_view?.account ? ` · ${account.quota_view.account}` : ''}
                     </small>
                   </button>
@@ -106,8 +102,12 @@ export const IntelligenceProviderCombo: React.FC<{
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
       {models.length > 0 && (
-        <div className="nx-intel-combo__models" role="group" aria-label="Modelos do perfil">
-          <span>Modelos</span>
+        <div
+          className="nx-intel-combo__models"
+          role="group"
+          aria-label={t('settings.intelligence.models')}
+        >
+          <span>{t('settings.intelligence.models')}</span>
           <div>
             {models.map((choice) => {
               const active = (model || '') === choice.id;

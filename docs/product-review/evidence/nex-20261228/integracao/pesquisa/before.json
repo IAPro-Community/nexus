@@ -1,0 +1,39 @@
+{
+  "baseline": true,
+  "researchAPI": "fixture",
+  "chunkName": "chunks/NexSourceSearch-YPB5FAV7.js",
+  "events": [],
+  "blocked": [],
+  "shots": [
+    {
+      "file": "before-320.png",
+      "width": 320,
+      "height": 568,
+      "contentWidth": 274,
+      "scroll": 274,
+      "controls": [
+        44
+      ]
+    },
+    {
+      "file": "before-768.png",
+      "width": 768,
+      "height": 1024,
+      "contentWidth": 378,
+      "scroll": 378,
+      "controls": [
+        44
+      ]
+    },
+    {
+      "file": "before-1440.png",
+      "width": 1440,
+      "height": 900,
+      "contentWidth": 378,
+      "scroll": 378,
+      "controls": [
+        28
+      ]
+    }
+  ]
+}

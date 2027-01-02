@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -119,6 +120,149 @@ func TestBuildMissionTeamFlowCreatesOrderedRoleBasedPipeline(t *testing.T) {
 	roundTrip := WorkPlanFromFlow(*flow)
 	if !reflect.DeepEqual(roundTrip.Phases[1].Packages[0].HandoffJSON, flow.Steps[1].HandoffJSON) {
 		t.Fatal("handoff was lost across WorkPlan/Flow projection")
+	}
+}
+
+func TestMissionTeamReviewReceivesBoundedAgentDiffScope(t *testing.T) {
+	selection := MissionTeamSelection{Version: MissionTeamVersion, Strategy: IntentPlan, Preset: PresetFeatureDelivery, ReviewRequired: true}
+	flow := &FlowDefinition{ID: "flow", ProjectID: "project", StructuredFacts: map[string]string{}}
+	streams := []DelegatedWorkstream{
+		{ID: "backend", Goal: "backend", PreferredRoles: []string{"backend-engineer"}, OwnedPaths: []string{"internal/**"}},
+		{ID: "frontend", Goal: "frontend", PreferredRoles: []string{"frontend-engineer"}, OwnedPaths: []string{"web/src/**"}},
+		{ID: "qa", Goal: "qa", PreferredRoles: []string{"qa-engineer"}},
+	}
+	if err := BuildMissionTeamFlow(flow, selection, "feature", []string{"true"}, nil, streams); err != nil {
+		t.Fatal(err)
+	}
+
+	implementationSteps := []FlowStep{}
+	var review *FlowStep
+	for index := range flow.Steps {
+		switch flow.Steps[index].PhaseType {
+		case string(PhaseImplementation):
+			implementationSteps = append(implementationSteps, flow.Steps[index])
+		case string(PhaseReview):
+			step := flow.Steps[index]
+			review = &step
+		}
+	}
+	if review == nil {
+		t.Fatal("review step is missing from the mission team pipeline")
+	}
+	if len(implementationSteps) != 2 {
+		t.Fatalf("implementation steps = %d, want 2 without duplicated execution", len(implementationSteps))
+	}
+	if !review.ReviewRequired || review.Role != "reviewer" {
+		t.Fatalf("review gate lost its independent role: %+v", review)
+	}
+	if len(review.RelevantPaths) != 0 {
+		t.Fatalf("review must not own the implementation paths: %v", review.RelevantPaths)
+	}
+
+	var handoff PhaseHandoff
+	if err := json.Unmarshal([]byte(review.HandoffJSON), &handoff); err != nil {
+		t.Fatalf("review handoff is not structured: %v", err)
+	}
+	if !slices.Equal(handoff.ChangedArtifacts, []string{"internal/**", "web/src/**"}) {
+		t.Fatalf("review diff scope = %v, want the agent owned paths", handoff.ChangedArtifacts)
+	}
+	if len(handoff.ReviewedStepIDs) != len(implementationSteps) {
+		t.Fatalf("reviewed steps = %v, want the %d implementation steps", handoff.ReviewedStepIDs, len(implementationSteps))
+	}
+	for _, stepID := range handoff.ReviewedStepIDs {
+		if stepID == review.ID {
+			t.Fatal("review must not reference itself as reviewed step")
+		}
+		if !slices.Contains(review.Dependencies, stepID) {
+			t.Fatalf("review must depend on the reviewed step %q, deps=%v", stepID, review.Dependencies)
+		}
+	}
+}
+
+func TestBuildConsultationStepBindsMaestroContextAndPreventsRecursion(t *testing.T) {
+	flow := &FlowDefinition{ID: "flow", ProjectID: "project", StructuredFacts: map[string]string{}}
+	step, err := BuildConsultationStep(flow, ConsultationRequest{
+		RequestID:        "consult-1",
+		RequesterAgentID: "agent-maestro",
+		TargetAgentID:    "agent-reviewer",
+		MaestroRuntimeID: "runtime-maestro",
+		Scope:            []string{"internal/nexus/**"},
+		Context:          []string{"Maestro approved diff and acceptance criteria"},
+		SkillIDs:         []string{"review"},
+		DiffRevision:     "abc1234",
+		TimeoutSeconds:   60,
+		Hop:              1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if step.AgentID != "agent-reviewer" || step.Role != "reviewer" {
+		t.Fatalf("consultation must target explicit reviewer identity: %+v", step)
+	}
+	if step.AssignmentStrategy != FlowAssignmentExisting {
+		t.Fatalf("consultation must not auto-delegate: %+v", step)
+	}
+	if !slices.Equal(step.RelevantPaths, []string{"internal/nexus/**"}) {
+		t.Fatalf("consultation scope = %v", step.RelevantPaths)
+	}
+	if !slices.Equal(step.SkillIDs, []string{"review"}) {
+		t.Fatalf("consultation skills = %v", step.SkillIDs)
+	}
+	var handoff PhaseHandoff
+	if err := json.Unmarshal([]byte(step.HandoffJSON), &handoff); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(handoff.RelevantDecisions, "maestro_runtime_id=runtime-maestro") {
+		t.Fatalf("consultation lost Maestro runtime ownership: %+v", handoff)
+	}
+	if !slices.Contains(handoff.RelevantDecisions, "diff_revision=abc1234") {
+		t.Fatalf("consultation lost diff linkage: %+v", handoff)
+	}
+	if !slices.Contains(handoff.Evidence, "diff:abc1234") {
+		t.Fatalf("consultation evidence lost diff linkage: %+v", handoff)
+	}
+	var requirements TaskRequirements
+	if err := json.Unmarshal([]byte(step.TaskRequirements), &requirements); err != nil {
+		t.Fatal(err)
+	}
+	if requirements.Role != "reviewer" || !slices.Contains(requirements.RequiredCapabilities, "read_only_review") {
+		t.Fatalf("consultation must remain read-only: %+v", requirements)
+	}
+	for _, constraint := range requirements.Constraints {
+		if constraint == "no write actions" || constraint == "no external actions" || constraint == "no nested consultation" {
+			return
+		}
+	}
+	t.Fatalf("consultation constraints missing recursion/write/external guards: %+v", requirements.Constraints)
+}
+
+func TestBuildConsultationStepRejectsUnboundedOrUnauthorizedRequests(t *testing.T) {
+	base := ConsultationRequest{
+		RequestID: "consult-1", RequesterAgentID: "agent-maestro", TargetAgentID: "agent-reviewer",
+		MaestroRuntimeID: "runtime-maestro", Scope: []string{"internal/**"}, Context: []string{"context"},
+		DiffRevision: "abc1234", TimeoutSeconds: 60, Hop: 1,
+	}
+	cases := []struct {
+		name   string
+		mutate func(*ConsultationRequest)
+	}{
+		{name: "same agent", mutate: func(req *ConsultationRequest) { req.TargetAgentID = req.RequesterAgentID }},
+		{name: "missing scope", mutate: func(req *ConsultationRequest) { req.Scope = nil }},
+		{name: "missing context", mutate: func(req *ConsultationRequest) { req.Context = nil }},
+		{name: "missing diff", mutate: func(req *ConsultationRequest) { req.DiffRevision = "" }},
+		{name: "recursive hop", mutate: func(req *ConsultationRequest) { req.Hop = 2 }},
+		{name: "timeout", mutate: func(req *ConsultationRequest) { req.TimeoutSeconds = maxConsultationTimeoutSeconds + 1 }},
+		{name: "write", mutate: func(req *ConsultationRequest) { req.AllowWrite = true }},
+		{name: "external action", mutate: func(req *ConsultationRequest) { req.AllowExternalActions = true }},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			request := base
+			test.mutate(&request)
+			if _, err := BuildConsultationStep(&FlowDefinition{}, request); err == nil {
+				t.Fatalf("expected rejected consultation request: %+v", request)
+			}
+		})
 	}
 }
 

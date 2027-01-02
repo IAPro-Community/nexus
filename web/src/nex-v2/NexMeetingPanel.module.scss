@@ -1,0 +1,6 @@
+.panel button:disabled {
+  cursor: not-allowed;
+  background: var(--nx-surface);
+  color: var(--nx-muted);
+  border-color: var(--nx-border);
+}

@@ -1,0 +1,74 @@
+.card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface);
+}
+
+.title {
+  margin: 0;
+  padding: var(--nx-space-4);
+  font-size: var(--nx-font-size-md);
+  overflow-wrap: anywhere;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  gap: var(--nx-space-2) var(--nx-space-4);
+  align-items: center;
+  padding: var(--nx-space-3) var(--nx-space-4);
+  border-top: 1px solid var(--nx-border);
+  font-size: var(--nx-font-size-sm);
+
+  button {
+    min-height: max(var(--nx-touch-min), 30px);
+  }
+}
+
+.identity {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.branch,
+.path {
+  font-family: var(--nx-font-mono);
+  overflow-wrap: anywhere;
+}
+
+.path {
+  color: var(--nx-muted);
+  font-size: var(--nx-font-size-xs);
+}
+
+.state {
+  display: grid;
+  justify-items: start;
+  color: var(--nx-muted);
+
+  strong {
+    color: var(--nx-text);
+  }
+
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 640px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .state {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}

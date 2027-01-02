@@ -1,0 +1,7 @@
+Source d204770f5e10c4c727ae9a79ec54f44ae5b84abb
+GNOME Shell 50.1
+desktop com.iapro.nexus.desktop
+hud com.iapro.nexus.hud
+fe44dfc411004ab3065c35cd4b87f540c3d5299f5c75fdaad4f89f13a902f286  nexus-desktop
+f116f47cbb64a21061f5a062523eb202d7580ccd6ebcb26ffc8c0d30e7b981b6  nexus-hud
+PASS GNOME headless Wayland launcher identities

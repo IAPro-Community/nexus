@@ -1,0 +1,29 @@
+.section {
+  display: grid;
+  gap: var(--nx-space-3);
+  padding: var(--nx-space-4) var(--nx-space-5);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface);
+  font-size: var(--nx-font-size-sm);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--nx-font-size-md);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-space-2) var(--nx-space-4);
+}
+
+.copy {
+  flex: 1 1 260px;
+  min-width: 0;
+  color: var(--nx-muted);
+  overflow-wrap: anywhere;
+}

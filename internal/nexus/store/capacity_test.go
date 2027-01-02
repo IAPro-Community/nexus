@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -15,8 +17,8 @@ func TestCapacityMigrationApplied(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SchemaVersion() = %v", err)
 	}
-	if v < 21 {
-		t.Fatalf("schema version = %d, want >= 21 (capacity monitor)", v)
+	if v < 42 {
+		t.Fatalf("schema version = %d, want >= 42 (notification categories)", v)
 	}
 	for _, table := range []string{
 		"capacity_observations", "capacity_states", "capacity_monitor_lease",
@@ -44,11 +46,17 @@ func TestCapacityPreferencesDefaultsAndRoundTrip(t *testing.T) {
 		t.Fatalf("default thresholds = %.1f/%.1f, want %.1f/%.1f",
 			got.WarningThreshold, got.CriticalThreshold, want.WarningThreshold, want.CriticalThreshold)
 	}
+	if !got.NotifyActionRequired || !got.NotifyAuthPermission || !got.NotifyCriticalFailure || !got.NotifyQuotaExhausted ||
+		!got.NotifyQuotaLow || !got.NotifyCompletionRecovery || got.NotifyRuntimeConnection {
+		t.Fatalf("unexpected notification category defaults: %+v", got)
+	}
 
 	custom := want
 	custom.BackgroundEnabled = true
 	custom.WarningThreshold = 30
 	custom.QuietHoursEnabled = true
+	custom.NotifyActionRequired = false
+	custom.NotifyQuotaLow = true
 	if err := s.PutCapacityPreferences(custom); err != nil {
 		t.Fatalf("PutCapacityPreferences() = %v", err)
 	}
@@ -56,8 +64,136 @@ func TestCapacityPreferencesDefaultsAndRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCapacityPreferences() after put = %v", err)
 	}
-	if !got.BackgroundEnabled || got.WarningThreshold != 30 || !got.QuietHoursEnabled {
+	if !got.BackgroundEnabled || got.WarningThreshold != 30 || !got.QuietHoursEnabled ||
+		got.NotifyActionRequired || !got.NotifyQuotaLow {
 		t.Fatalf("round-trip prefs mismatch: %+v", got)
+	}
+}
+
+func TestNotificationCategoryMigrationPreservesExistingNativeOptOut(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy-capacity.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyPrefs := DefaultCapacityPreferences()
+	if err := s.PutCapacityPreferences(legacyPrefs); err != nil {
+		_ = s.Close()
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`UPDATE capacity_preferences SET native_notifications_enabled=0 WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	columns := []string{
+		"notify_runtime_connection", "notify_completion_recovery", "notify_quota_low",
+		"notify_quota_exhausted", "notify_critical_failure", "notify_auth_permission", "notify_action_required",
+	}
+	for _, column := range columns {
+		if _, err := s.db.Exec(`ALTER TABLE capacity_preferences DROP COLUMN ` + column); err != nil {
+			_ = s.Close()
+			t.Fatalf("drop migration column %s: %v", column, err)
+		}
+	}
+	if _, err := s.db.Exec(`DELETE FROM schema_migrations WHERE version=42`); err != nil {
+		_ = s.Close()
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	migrated, err := Open(path)
+	if err != nil {
+		t.Fatalf("reopen legacy database: %v", err)
+	}
+	defer migrated.Close()
+	prefs, err := migrated.GetCapacityPreferences()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prefs.NotifyActionRequired || prefs.NotifyAuthPermission || prefs.NotifyCriticalFailure || prefs.NotifyQuotaExhausted {
+		t.Fatalf("legacy native-notification opt-out was not preserved: %+v", prefs)
+	}
+	if prefs.NotifyQuotaLow || prefs.NotifyCompletionRecovery || prefs.NotifyRuntimeConnection {
+		t.Fatalf("routine notification categories should default off: %+v", prefs)
+	}
+}
+
+func TestNotificationCategoryPatchCreatesDefaultPreferencesRow(t *testing.T) {
+	s := openTestStore(t)
+	enabled := true
+	prefs, err := s.PatchNotificationCategories(NotificationCategoryPatch{QuotaLow: &enabled})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !prefs.NotifyQuotaLow || !prefs.NotifyActionRequired || !prefs.NotifyQuotaExhausted ||
+		!prefs.NotifyCompletionRecovery || prefs.WarningThreshold != 20 || prefs.BackgroundEnabled {
+		t.Fatalf("category patch did not preserve safe defaults: %+v", prefs)
+	}
+}
+
+func TestNotificationCategoryPatchUsesCompiledDefaultsForLegacySchema(t *testing.T) {
+	s := openTestStore(t)
+	var ddl string
+	if err := s.db.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='capacity_preferences'`).Scan(&ddl); err != nil {
+		t.Fatal(err)
+	}
+	legacyDDL := strings.Replace(
+		ddl,
+		"notify_completion_recovery INTEGER NOT NULL DEFAULT 1",
+		"notify_completion_recovery INTEGER NOT NULL DEFAULT 0",
+		1,
+	)
+	if !strings.Contains(legacyDDL, "notify_completion_recovery INTEGER NOT NULL DEFAULT 0") {
+		t.Fatal("could not construct the legacy false SQL default")
+	}
+	if _, err := s.db.Exec(`DROP TABLE capacity_preferences`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(legacyDDL); err != nil {
+		t.Fatal(err)
+	}
+	quotaLow := true
+	prefs, err := s.PatchNotificationCategories(NotificationCategoryPatch{QuotaLow: &quotaLow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !prefs.NotifyCompletionRecovery || !prefs.NotifyActionRequired || !prefs.NotifyQuotaLow {
+		t.Fatalf("legacy SQL defaults overrode compiled defaults: %+v", prefs)
+	}
+}
+
+func TestCompletionDefaultMigrationPreservesSavedOptOut(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "saved-completion-choice.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs := DefaultCapacityPreferences()
+	prefs.NotifyCompletionRecovery = false
+	if err := s.PutCapacityPreferences(prefs); err != nil {
+		_ = s.Close()
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`DELETE FROM schema_migrations WHERE version=65`); err != nil {
+		_ = s.Close()
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	migrated, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer migrated.Close()
+	got, err := migrated.GetCapacityPreferences()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.NotifyCompletionRecovery {
+		t.Fatal("migration overwrote a saved notification opt-out")
 	}
 }
 
@@ -65,10 +201,11 @@ func TestCapacityObservationUpsertAndList(t *testing.T) {
 	s := openTestStore(t)
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	rem := 42.5
+	reset := now.Add(time.Hour)
 	rec := ObservationRecord{
 		Provider: "codex", Profile: "kiver", QuotaGroup: "claude_gpt", WindowKind: "5h",
 		Status: "LIVE", Source: "OFFICIAL_API",
-		RemainingPercent: &rem, FetchedAt: now, ResetDescription: "resets 01:00",
+		RemainingPercent: &rem, FetchedAt: now, ResetDescription: "resets 01:00", ResetAt: &reset,
 	}
 	if err := s.UpsertCapacityObservation(rec); err != nil {
 		t.Fatalf("UpsertCapacityObservation() = %v", err)
@@ -90,6 +227,9 @@ func TestCapacityObservationUpsertAndList(t *testing.T) {
 	got := all[0]
 	if got.Status != "RATE_LIMITED" || got.RemainingPercent == nil || *got.RemainingPercent != 10.0 {
 		t.Fatalf("observation not overwritten: %+v", got)
+	}
+	if got.ResetAt == nil || !got.ResetAt.Equal(reset) {
+		t.Fatalf("reset timestamp was not persisted: %+v", got)
 	}
 	if got.FetchedAt.Unix() != now.Unix() {
 		t.Fatalf("fetched_at = %v, want %v", got.FetchedAt, now)

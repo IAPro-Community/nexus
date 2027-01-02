@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=IAPro Nexus
+Comment=IAPro Nexus Workspace OS
+Exec=/usr/local/bin/nexus-desktop
+Icon=iapro-nexus
+Terminal=false
+Categories=Development;
+StartupWMClass=com.iapro.nexus.desktop

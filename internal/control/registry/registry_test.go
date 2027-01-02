@@ -170,6 +170,31 @@ func TestCleanupStale(t *testing.T) {
 	}
 }
 
+func TestCleanupStaleUsesHostPIDWhenChildSurvives(t *testing.T) {
+	tmpDir := t.TempDir()
+	reg := NewRegistry(filepath.Join(tmpDir, "runtimes.json"))
+
+	if err := reg.Register(RuntimeSession{
+		RuntimeID: "rt-host-dead-child-alive",
+		PID:       os.Getpid(),
+		HostPID:   99999999,
+		State:     StateRunning,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	cleaned, err := reg.CleanupStale()
+	if err != nil {
+		t.Fatalf("cleanup failed: %v", err)
+	}
+	if cleaned != 1 {
+		t.Fatalf("expected host-dead runtime to be cleaned, got %d", cleaned)
+	}
+	if s, ok := reg.Get("rt-host-dead-child-alive"); !ok || s.State != StateStale {
+		t.Fatalf("expected STALE runtime, got %+v (found=%v)", s, ok)
+	}
+}
+
 func TestPurgeInactive(t *testing.T) {
 	tmpDir := t.TempDir()
 	dbPath := filepath.Join(tmpDir, "runtimes.json")
@@ -197,6 +222,59 @@ func TestPurgeInactive(t *testing.T) {
 
 	if len(reg.List()) != 0 {
 		t.Errorf("expected 0 sessions remaining, got %d", len(reg.List()))
+	}
+}
+
+func TestPurgeInactiveKeepsRecordWhileSessionHostIsAlive(t *testing.T) {
+	tmpDir := t.TempDir()
+	reg := NewRegistry(filepath.Join(tmpDir, "runtimes.json"))
+
+	if err := reg.Register(RuntimeSession{
+		RuntimeID: "rt-inactive-live-host",
+		PID:       99999999,
+		HostPID:   os.Getpid(),
+		State:     StateStopped,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	purged, err := reg.PurgeInactive()
+	if err != nil {
+		t.Fatalf("purge failed: %v", err)
+	}
+	if purged != 0 {
+		t.Fatalf("live SessionHost must protect the record from purge, got %d purged", purged)
+	}
+	if _, ok := reg.Get("rt-inactive-live-host"); !ok {
+		t.Fatal("inactive runtime with a live SessionHost was purged")
+	}
+}
+
+func TestPurgeInactiveKeepsInactiveRecordWhileProviderIsAlive(t *testing.T) {
+	tmpDir := t.TempDir()
+	reg := NewRegistry(filepath.Join(tmpDir, "runtimes.json"))
+
+	for _, state := range []RuntimeState{StateStale, StateFailed, StateStopped} {
+		runtimeID := "rt-inactive-dead-host-" + strings.ToLower(string(state))
+		if err := reg.Register(RuntimeSession{
+			RuntimeID: runtimeID,
+			PID:       os.Getpid(),
+			HostPID:   99999999,
+			State:     state,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	purged, err := reg.PurgeInactive()
+	if err != nil {
+		t.Fatalf("purge failed: %v", err)
+	}
+	if purged != 0 {
+		t.Fatalf("inactive records must remain while their provider processes are alive, got %d purged", purged)
+	}
+	if len(reg.List()) != 3 {
+		t.Fatalf("expected all live provider records to remain available for reconciliation, got %+v", reg.List())
 	}
 }
 
@@ -349,6 +427,26 @@ func TestRuntimeSessionModelPersistence(t *testing.T) {
 	}
 }
 
+func TestRuntimeSessionProviderLiveUsesProviderGeneration(t *testing.T) {
+	session := RuntimeSession{
+		PID:                os.Getpid(),
+		ProviderGeneration: time.Now().UnixNano(),
+	}
+	if !session.ProviderLive() {
+		t.Fatal("provider generation must be checked against provider PID")
+	}
+}
+
+func TestRuntimeSessionProviderLiveRejectsDeadProvider(t *testing.T) {
+	session := RuntimeSession{
+		PID:                1 << 30,
+		ProviderGeneration: time.Now().UnixNano(),
+	}
+	if session.ProviderLive() {
+		t.Fatal("dead provider PID must not look live")
+	}
+}
+
 func TestRuntimeSessionHostLive(t *testing.T) {
 	live := RuntimeSession{Transport: "mock", PID: 0, State: StateRunning}
 	if !live.HostLive() {
@@ -365,9 +463,9 @@ func TestRuntimeSessionHostLive(t *testing.T) {
 		t.Fatal("stale PID after reboot/service restart must not look live")
 	}
 
-	self := RuntimeSession{State: StateRunning, PID: os.Getpid()}
-	if !self.HostLive() {
-		t.Fatal("current process must count as live")
+	legacyProviderOnly := RuntimeSession{State: StateRunning, PID: os.Getpid()}
+	if legacyProviderOnly.HostLive() {
+		t.Fatal("provider PID alone must not count as a live SessionHost")
 	}
 }
 

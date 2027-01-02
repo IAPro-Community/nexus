@@ -1,16 +1,17 @@
 package nexus
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/IAPro-Community/nexus/internal/executil"
 	"github.com/IAPro-Community/nexus/internal/nexus/contextsnapshot"
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
@@ -48,7 +49,9 @@ type ContextReadiness struct {
 }
 
 func gitContextValue(root string, args ...string) string {
-	out, err := exec.Command("git", append([]string{"-C", root}, args...)...).Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := executil.GitCommandContext(ctx, "git", append([]string{"-C", root}, args...)...).Output()
 	if err != nil {
 		return ""
 	}

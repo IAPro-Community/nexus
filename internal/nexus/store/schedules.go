@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"time"
@@ -75,7 +76,7 @@ func (s *Store) ListMissionSchedules(projectID string) ([]MissionSchedule, error
 		return nil, err
 	}
 	defer rows.Close()
-	var out []MissionSchedule
+	out := make([]MissionSchedule, 0)
 	for rows.Next() {
 		item, err := scanMissionSchedule(rows)
 		if err != nil {
@@ -124,6 +125,27 @@ func (s *Store) UpdateMissionScheduleStatus(id, status string) error {
 	return nil
 }
 
+// CancelPendingMissionSchedule competes with ClaimMissionSchedule in one
+// statement. A retry can confirm a cancellation but cannot cancel a live run.
+func (s *Store) CancelPendingMissionSchedule(ctx context.Context, id string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE mission_schedules
+		SET status=?, updated_at=CASE WHEN status=? THEN ? ELSE updated_at END
+		WHERE id=? AND status IN (?,?) AND run_id IS NULL`,
+		ScheduleCanceled, SchedulePending, time.Now().UTC().Format(time.RFC3339Nano),
+		id, SchedulePending, ScheduleCanceled)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("mission schedule is no longer pending")
+	}
+	return nil
+}
+
 // ClaimMissionSchedule atomically transitions a pending schedule to running.
 // The conditional update is the concurrency boundary: only one scheduler
 // worker can observe a successful claim for a given schedule.
@@ -137,10 +159,45 @@ func (s *Store) ClaimMissionSchedule(id string) (bool, error) {
 	return n == 1, err
 }
 
+// ReleaseMissionScheduleClaim returns an unbound claim to the pending queue.
+// A scheduler that loses feature admission must not turn durable user work
+// into a permanent failure. A concurrent cancel or bind wins the same row.
+func (s *Store) ReleaseMissionScheduleClaim(id string) (bool, error) {
+	res, err := s.db.Exec(`UPDATE mission_schedules
+		SET status=?, attempt_count=CASE WHEN attempt_count > 0 THEN attempt_count - 1 ELSE 0 END,
+		    last_attempt_at=NULL, last_error='', updated_at=?
+		WHERE id=? AND status=? AND run_id IS NULL`,
+		SchedulePending, time.Now().UTC().Format(time.RFC3339Nano), id, ScheduleRunning)
+	if err != nil {
+		return false, err
+	}
+	rows, err := res.RowsAffected()
+	return rows == 1, err
+}
+
+// FailStaleUnboundMissionScheduleClaims closes claims abandoned before a run
+// was bound. It intentionally fails instead of requeueing: a process may have
+// persisted the run and crashed before writing its run_id to the schedule.
+func (s *Store) FailStaleUnboundMissionScheduleClaims(cutoff time.Time) (int64, error) {
+	stamp := time.Now().UTC().Format(time.RFC3339Nano)
+	res, err := s.db.Exec(`UPDATE mission_schedules SET status=?,
+		last_error='Scheduler claim expired before a run could be bound; inspect Mission runs and reschedule if needed', updated_at=?
+		WHERE status=? AND run_id IS NULL AND
+			((last_attempt_at IS NOT NULL AND last_attempt_at < ?) OR
+			 (last_attempt_at IS NULL AND updated_at < ?))`,
+		ScheduleFailed, stamp, ScheduleRunning, cutoff.UTC().Format(time.RFC3339Nano), cutoff.UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // FailMissionSchedule records the durable reason an admitted schedule could not
 // start or its bound Mission terminated unsuccessfully.
 func (s *Store) FailMissionSchedule(id, reason string) error {
-	res, err := s.db.Exec(`UPDATE mission_schedules SET status=?,last_error=?,updated_at=? WHERE id=?`, ScheduleFailed, reason, time.Now().UTC().Format(time.RFC3339Nano), id)
+	// Dependency checks can finish after the user has canceled a pending item.
+	res, err := s.db.Exec(`UPDATE mission_schedules SET status=?,last_error=?,updated_at=?
+		WHERE id=? AND status IN (?,?)`, ScheduleFailed, reason, time.Now().UTC().Format(time.RFC3339Nano), id, SchedulePending, ScheduleRunning)
 	if err != nil {
 		return err
 	}

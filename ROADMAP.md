@@ -1,5 +1,15 @@
 # Roadmap IAPro Nexus
 
+> **Nova trilha de adoção (27/10/2026):** consulte o
+> [Plano de adoção e execução](docs/strategy/NEXUS_ADOPTION_EXECUTION_PLAN_2026.md)
+> para marcos, metas, dependências e issues #76–#93.
+>
+> Este documento preserva o histórico de fechamento da v1. Homologação e
+> plataformas seguem [release status](docs/release-status.md) e
+> [platform support](docs/operations/platform-support.md). A classificação
+> histórica Linux-only não autoriza publicação de Windows/macOS sem certificação
+> nem dispensa gates de plataformas anunciadas.
+
 Este roadmap descreve a campanha de fechamento do Nexus 1.0. Não é promessa de prazo.
 O contrato técnico detalhado está em
 [`DEV/SPECS/NEXUS_1_0_CLOSURE.md`](DEV/SPECS/NEXUS_1_0_CLOSURE.md).
@@ -65,14 +75,32 @@ routing/memory reliability, Surface Isolation, Flow recovery e os gates Linux/br
    - Nexus continua funcional sem Maestro;
    - nenhuma duplicação de método/skills no Core.
 
-10. **Commercial + v1 release certification**
-    - entitlement capability gates server-side;
+10. **Community + v1 release certification**
+    - manter Community funcional sem limitação artificial de Agents, Composer, Flow ou Missions;
+    - licenciamento open source somente após autorização dos titulares e auditoria de terceiros/segredos;
+    - mecanismos de entitlement existentes não devem bloquear o núcleo Community;
     - Linux amd64 same-SHA;
     - install/upgrade/uninstall/update;
     - signed artifacts;
     - dogfooding e soak;
     - BLOCKER=0 / HIGH=0.
-    - Windows/macOS native certification moves to post-v1 platform expansion.
+    - A certificação nativa de cada plataforma anunciada deve passar no SHA final, conforme a matriz vigente em `docs/operations/platform-support.md`; nunca interpretar esta lista histórica como dispensa de gates.
+
+## Trilha paralela — abertura comunitária e sustentabilidade
+
+A intenção de produto é **Apache-2.0**, não aplicada ainda. O
+arquivo `LICENSE` mantém **PolyForm Strict 1.0.0** até confirmação de
+titularidade, segurança do histórico, licenças de dependências/assets e
+parecer jurídico. Não classificar uma alteração só documental como
+relicenciamento ou autorização de forks modificados.
+
+- Preparar governança, documentação de contribuições, política de marca e
+  guias de colaboração/upstream (documentação preparada);
+- Fechar [matriz legal e security gate](docs/legal/OPEN_SOURCE_TRANSITION.md);
+- Atualizar licença, avisos, READMEs e testes no commit de abertura;
+- Liberar PRs de código de terceiros sob termos válidos e validação DCO;
+- Ativar patrocínios e, depois da adoção, avaliar suporte/managed service.
+  Nenhum paywall deve ser requisito do Core Community.
 
 ## Fora do Nexus 1.0 salvo blocker
 
@@ -93,5 +121,6 @@ routing/memory reliability, Surface Isolation, Flow recovery e os gates Linux/br
 
 Somente declarar `NEXUS_1_0_CANDIDATE = GO` quando o candidato final tiver todos
 os gates requeridos verdes no mesmo SHA e evidência nativa das plataformas declaradas.
-Para a v1, a plataforma declarada é Linux amd64; Windows/macOS só entram na regra
-quando forem explicitamente promovidos de DEFERRED para suportados.
+A lista de plataformas e a política de certificação vigentes são definidas em
+`docs/operations/platform-support.md`; o registro histórico deste roadmap não
+substitui essa matriz. Nenhuma plataforma pode ser anunciada sem prova exact-SHA.

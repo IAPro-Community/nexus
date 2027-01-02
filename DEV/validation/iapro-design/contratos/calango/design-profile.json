@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "product": {
+    "name": "calango",
+    "kind": "tooling"
+  },
+  "designSystem": {
+    "provider": "@calango/ui",
+    "metadataSource": "design.md"
+  },
+  "design": {
+    "creativity": "low",
+    "personality": [
+      "clear",
+      "productive"
+    ]
+  },
+  "responsive": {
+    "viewports": [
+      320,
+      390,
+      768,
+      1024,
+      1280,
+      1440
+    ]
+  },
+  "accessibility": {
+    "standard": "WCAG-AA"
+  },
+  "policy": {
+    "defaultPosture": "preserve",
+    "unsolicitedRedesign": "forbidden"
+  }
+}

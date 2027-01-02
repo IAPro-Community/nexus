@@ -1,0 +1,34 @@
+{
+  "project_id": "prj_06GQ16QRME631MTRH1B6PN12PW",
+  "composer_session_id": "cmp_06GQ16R8RA7Q7NYSXQNM4MYE4W",
+  "initial_blocking_questions": 1,
+  "resolved_blocking_questions": 1,
+  "plan_id": "plan_06GQ16RPXY5DHHKPC1SZT407R4",
+  "revision": 1,
+  "preview_ready": false,
+  "step_count": 5,
+  "blockers": [
+    "Planning: no provider accounts discovered",
+    "Implementation: no provider accounts discovered",
+    "Implementation: no provider accounts discovered",
+    "Review: no provider accounts discovered",
+    "Verification: no provider accounts discovered"
+  ],
+  "context_manifest": {
+    "fingerprint": "f0e293cf4e220096f7b6c6e0587c04d9da0092ead51bb35477434ff7eecd8a6a",
+    "budget": {
+      "max_estimated_tokens": 8000,
+      "used_estimated_tokens": 19,
+      "kept_items": 2,
+      "referenced_items": 4,
+      "dropped_items": 0
+    },
+    "item_count": 6
+  },
+  "skill_catalog_count": 69,
+  "console_errors": [],
+  "page_errors": [],
+  "request_failures": [
+    "HEAD http://127.0.0.1:33809/wails/custom.js → net::ERR_ABORTED"
+  ]
+}

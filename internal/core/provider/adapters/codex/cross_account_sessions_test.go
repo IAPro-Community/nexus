@@ -23,6 +23,7 @@ func TestAdoptSessionFromSiblingProfile(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfg)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfg)
 	t.Setenv("HOME", host)
+	t.Setenv("NEXUS_REAL_HOME", host)
 	t.Setenv("AI_REAL_HOME", host)
 
 	sessionID := "01a0sibling-1111-2222-3333-444444444444"
@@ -72,6 +73,7 @@ func TestPrepareSeedsSiblingSessionsForPicker(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfg)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfg)
 	t.Setenv("HOME", host)
+	t.Setenv("NEXUS_REAL_HOME", host)
 	t.Setenv("AI_REAL_HOME", host)
 
 	sessionID := "01a0seeded-aaaa-bbbb-cccc-ddddeeeeffff"
@@ -86,6 +88,9 @@ func TestPrepareSeedsSiblingSessionsForPicker(t *testing.T) {
 	now := time.Now().UTC()
 	writeRollout(t, filepath.Join(omegaSess, "rollout-2026-09-12T11-00-00-"+sessionID+".jsonl"), 5, 15, now.Add(time.Hour).Unix(), now, "")
 
+	previousBudget := crossAccountSeedBudget
+	crossAccountSeedBudget = 5 * time.Second
+	t.Cleanup(func() { crossAccountSeedBudget = previousBudget })
 	if err := New().Prepare(context.Background(), model.Profile{Provider: "codex", Name: "gmail"}); err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +117,7 @@ func TestPrepareWithManyRolloutsStaysUnderBudget(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfg)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfg)
 	t.Setenv("HOME", host)
+	t.Setenv("NEXUS_REAL_HOME", host)
 	t.Setenv("AI_REAL_HOME", host)
 
 	omegaHome := filepath.Join(data, "profiles", "codex", "omega", "home")
@@ -122,7 +128,7 @@ func TestPrepareWithManyRolloutsStaysUnderBudget(t *testing.T) {
 	}
 	writeAuth(t, filepath.Join(omegaHome, "auth.json"), "acct-omega", "omega@example.com")
 	writeAuth(t, filepath.Join(gmailHome, "auth.json"), "acct-gmail", "gmail@example.com")
-	// Destination already has local sessions: Prepare must skip the sibling walk.
+	// Destination already has local sessions: the sibling walk stays bounded.
 	localSess := filepath.Join(gmailHome, "sessions", "2026", "09", "12")
 	if err := os.MkdirAll(localSess, 0700); err != nil {
 		t.Fatal(err)
@@ -134,12 +140,16 @@ func TestPrepareWithManyRolloutsStaysUnderBudget(t *testing.T) {
 		writeRollout(t, filepath.Join(omegaSess, fmt.Sprintf("rollout-2026-09-12T11-%02d-00-%s.jsonl", i%60, id)), 5, 15, now.Add(time.Hour).Unix(), now, "")
 	}
 
-	start := time.Now()
+	// An expired budget proves the bound on any machine; a stopwatch does not.
+	oldBudget := crossAccountSeedBudget
+	crossAccountSeedBudget = -time.Second
+	t.Cleanup(func() { crossAccountSeedBudget = oldBudget })
 	if err := New().Prepare(context.Background(), model.Profile{Provider: "codex", Name: "gmail"}); err != nil {
 		t.Fatal(err)
 	}
-	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Fatalf("Prepare took %s with hundreds of sibling rollouts; launch seed must stay under 500ms", elapsed)
+	rollouts, err := filepath.Glob(filepath.Join(localSess, "rollout-*.jsonl"))
+	if err != nil || len(rollouts) != 1 {
+		t.Fatalf("an expired budget must import nothing: %d rollouts, err=%v", len(rollouts), err)
 	}
 }
 
@@ -154,6 +164,7 @@ func TestPrepareEmptyDestWithManyRolloutsRespectsBudget(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfg)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfg)
 	t.Setenv("HOME", host)
+	t.Setenv("NEXUS_REAL_HOME", host)
 	t.Setenv("AI_REAL_HOME", host)
 
 	omegaHome := filepath.Join(data, "profiles", "codex", "omega", "home")
@@ -173,13 +184,40 @@ func TestPrepareEmptyDestWithManyRolloutsRespectsBudget(t *testing.T) {
 		writeRollout(t, filepath.Join(omegaSess, fmt.Sprintf("rollout-2026-09-12T12-%02d-00-%s.jsonl", i%60, id)), 5, 15, now.Add(time.Hour).Unix(), now, "")
 	}
 
+	// Deterministic budget enforcement: an already-expired budget must stop
+	// the seed walk before importing anything, on any machine speed. A
+	// wall-clock budget (e.g. 200ms) cannot be asserted portably: fast
+	// disks import all 500 fixtures before it expires (false failure),
+	// while loaded CI may stop after a handful (vacuous pass).
+	oldBudget := crossAccountSeedBudget
+	crossAccountSeedBudget = -time.Second
+	t.Cleanup(func() { crossAccountSeedBudget = oldBudget })
+
 	start := time.Now()
 	if err := New().Prepare(context.Background(), model.Profile{Provider: "codex", Name: "gmail"}); err != nil {
 		t.Fatal(err)
 	}
-	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Fatalf("Prepare took %s seeding empty dest from 500 rollouts; budget must keep launch under 500ms", elapsed)
+	elapsed := time.Since(start)
+	imported := 0
+	destRoot := filepath.Join(gmailHome, "sessions")
+	if err := filepath.WalkDir(destRoot, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		if strings.HasPrefix(entry.Name(), "rollout-") && strings.HasSuffix(entry.Name(), ".jsonl") {
+			imported++
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
+	if imported != 0 {
+		t.Fatalf("expired seed budget must import nothing, imported %d (elapsed %s)", imported, elapsed)
+	}
+	t.Logf("expired seed budget stopped the walk: imported %d of 500 sibling rollouts (elapsed %s)", imported, elapsed)
 }
 
 func TestForeignAccountRolloutIgnoredForQuota(t *testing.T) {
@@ -193,6 +231,7 @@ func TestForeignAccountRolloutIgnoredForQuota(t *testing.T) {
 	t.Setenv("AI_MANAGER_CONFIG_DIR", cfg)
 	t.Setenv("AI_CLI_CONFIG_DIR", cfg)
 	t.Setenv("HOME", host)
+	t.Setenv("NEXUS_REAL_HOME", host)
 	t.Setenv("AI_REAL_HOME", host)
 	t.Setenv("NEXUS_CODEX_APP_SERVER", "0")
 

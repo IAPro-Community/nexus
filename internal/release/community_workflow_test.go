@@ -32,8 +32,12 @@ func TestForkPullRequestsNeverReachPrivilegedRunners(t *testing.T) {
 			t.Fatal("self-hosted CI must not be triggered by untrusted PRs")
 		}
 	}
-	if !strings.Contains(privileged, "runs-on: [self-hosted,") {
-		t.Fatal("expected the separate privileged CI workflow to remain present")
+	// The privileged pipeline may run on a self-hosted or a GitHub-hosted
+	// runner, but it must stay unreachable from untrusted pull requests and
+	// must keep read-only repository permissions. The runner substrate is
+	// infrastructure; the separation from fork code is the security property.
+	if !strings.Contains(privileged, "permissions:\n  contents: read") {
+		t.Fatal("privileged CI must keep read-only contents permission")
 	}
 
 	sawPullRequest, sawReadOnly, sawHosted := false, false, false

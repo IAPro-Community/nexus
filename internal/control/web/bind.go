@@ -3,6 +3,9 @@ package web
 import (
 	"fmt"
 	"net"
+	"strings"
+
+	"github.com/IAPro-Community/nexus/internal/control/originpolicy"
 )
 
 // cgnatRange is the CGNAT shared-address range 100.64.0.0/10 (RFC 6598).
@@ -12,10 +15,60 @@ var cgnatRange = net.IPNet{
 	Mask: net.CIDRMask(10, 32),
 }
 
+// ValidateManagerLAN requires an explicit private-network allowlist and also
+// verifies that the listener itself belongs to one of those networks. The
+// no-password manager mode must never bind a public or wildcard address.
+func ValidateManagerLAN(host string, cidrValues []string) ([]*net.IPNet, error) {
+	bindIP := net.ParseIP(strings.TrimSpace(host))
+	if bindIP == nil || bindIP.IsUnspecified() || bindIP.IsMulticast() {
+		return nil, fmt.Errorf("manager internal mode requires an explicit unicast IP address")
+	}
+	if !isManagerLANIP(bindIP) {
+		return nil, fmt.Errorf("manager internal mode can only bind to a private, loopback, or link-local address")
+	}
+	if len(cidrValues) == 0 {
+		return nil, fmt.Errorf("manager internal mode requires at least one --manager-allow-cidr private network")
+	}
+
+	networks := make([]*net.IPNet, 0, len(cidrValues))
+	bindAllowed := false
+	for _, value := range cidrValues {
+		_, network, err := net.ParseCIDR(strings.TrimSpace(value))
+		if err != nil {
+			return nil, fmt.Errorf("invalid manager allow CIDR %q: %w", value, err)
+		}
+		first := network.IP
+		last := lastIP(network)
+		if !isManagerLANIP(first) || !isManagerLANIP(last) {
+			return nil, fmt.Errorf("manager allow CIDR %q must stay entirely within a private, loopback, or link-local range", value)
+		}
+		networks = append(networks, network)
+		if network.Contains(bindIP) {
+			bindAllowed = true
+		}
+	}
+	if !bindAllowed {
+		return nil, fmt.Errorf("manager listener %s is outside the configured manager allow CIDRs", bindIP)
+	}
+	return networks, nil
+}
+
+func isManagerLANIP(ip net.IP) bool {
+	return ip != nil && !ip.IsUnspecified() && !ip.IsMulticast() && (ip.IsLoopback() || isPrivateIP(ip))
+}
+
+func lastIP(network *net.IPNet) net.IP {
+	last := append(net.IP(nil), network.IP.Mask(network.Mask)...)
+	for index := range last {
+		last[index] |= ^network.Mask[index]
+	}
+	return last
+}
+
 // ValidateBind enforces the loopback-default binding policy.
 //
 //   - loopback addresses: always allowed
-//   - nexus.dev: always allowed (local development hostname)
+//   - nexus.localhost: always allowed (RFC 6761 loopback hostname)
 //   - unspecified addresses (0.0.0.0, ::): always refused (A8 security requirement)
 //   - private / CGNAT / link-local addresses: allowed only with an explicit
 //     --remote opt-in (strong auth + Origin policy remain enforced)
@@ -49,6 +102,14 @@ func ValidateBind(host string, remote bool) error {
 // hostFilesystemEnabled keeps host-wide filesystem actions local to the
 // machine running Nexus. Remote mode remains available for agent operations,
 // but must not become a remote file browser or arbitrary directory creator.
+// remoteExposureActive reports whether this process is reachable beyond the
+// machine: an active Quick Tunnel or a configured remote origin. Local bind is
+// not enough to treat the API as local.
+func remoteOriginConfigured() bool {
+	origin, _ := originpolicy.RemoteOrigin()
+	return origin != ""
+}
+
 func hostFilesystemEnabled(host string) bool {
 	if host == "" || host == "localhost" || host == nexusHostname {
 		return true

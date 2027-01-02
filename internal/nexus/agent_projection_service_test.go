@@ -222,9 +222,8 @@ func TestCustomVPNWorkspaceProjectionLifecycle(t *testing.T) {
 	}
 	// This fixture proves read-only enforcement through OpenCode's effective
 	// permission introspection before the canary run. No mutation tool is
-	// invoked, so fabricating an "edit" tool attribution would be dishonest:
-	// the probe must not invent an event that never happened (same contract as
-	// the release branch).
+	// exposed in that path, so Tool must remain empty rather than fabricating
+	// an "edit" event that never occurred.
 	if enforcement.Tool != "" {
 		t.Fatalf("permission-introspection proof must not fabricate a write tool: %#v", enforcement)
 	}

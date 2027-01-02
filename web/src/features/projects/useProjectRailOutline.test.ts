@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttentionItem, ProjectAgentSummary } from '../../types';
 import { groupAttentionByProject, summariesByProjectId } from './useProjectRailOutline';
-import { formatOpenedAgo } from './projectRailRelativeTime';
+import { formatOpenedAgo } from '../../shared/relativeTime';
 
 function makeItem(overrides: Partial<AttentionItem> = {}): AttentionItem {
   return {

@@ -1,0 +1,136 @@
+{
+  "maestro": "intercepted local fixture",
+  "proposals": 3,
+  "decisions": 3,
+  "confirmedCancellationRequests": 1,
+  "observedCancellations": 0,
+  "draftPreserved": true,
+  "checks": [
+    {
+      "stage": "before",
+      "width": 320,
+      "height": 568,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "before",
+      "width": 768,
+      "height": 1024,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "before",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "select",
+      "width": 320,
+      "height": 568,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "select",
+      "width": 768,
+      "height": 1024,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "select",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "read",
+      "width": 320,
+      "height": 568,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "read",
+      "width": 768,
+      "height": 1024,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "read",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "review",
+      "width": 320,
+      "height": 568,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "review",
+      "width": 768,
+      "height": 1024,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "review",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "pending",
+      "width": 320,
+      "height": 568,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "pending",
+      "width": 768,
+      "height": 1024,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "pending",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "after",
+      "width": 320,
+      "height": 568,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "after",
+      "width": 768,
+      "height": 1024,
+      "overflow": 0,
+      "visible": true
+    },
+    {
+      "stage": "after",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0,
+      "visible": true
+    }
+  ]
+}

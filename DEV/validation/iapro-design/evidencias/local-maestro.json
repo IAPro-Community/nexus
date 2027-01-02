@@ -1,0 +1,158 @@
+[
+  {
+    "name": "maestro",
+    "width": 390,
+    "height": 844,
+    "errors": [],
+    "screens": [
+      {
+        "image": "maestro-390-entrada.png",
+        "scrollWidth": 390,
+        "title": "Orquestração de agentes com contexto, skills e evidência | Orquestrador Maestro",
+        "outside": [
+          "<a class=\"skipToContent_TT26\" href=\"#__docusaurus_skipToContent_fallback\">Pular para "
+        ],
+        "problems": []
+      },
+      {
+        "image": "maestro-390-acao.png",
+        "scrollWidth": 390,
+        "title": "Simulador do roteador | Orquestrador Maestro",
+        "outside": [
+          "<a class=\"skipToContent_TT26\" href=\"#__docusaurus_skipToContent_fallback\">Pular para "
+        ],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "maestro",
+    "width": 768,
+    "height": 1024,
+    "errors": [],
+    "screens": [
+      {
+        "image": "maestro-768-entrada.png",
+        "scrollWidth": 768,
+        "title": "Orquestração de agentes com contexto, skills e evidência | Orquestrador Maestro",
+        "outside": [
+          "<a class=\"skipToContent_TT26\" href=\"#__docusaurus_skipToContent_fallback\">Pular para "
+        ],
+        "problems": []
+      },
+      {
+        "image": "maestro-768-acao.png",
+        "scrollWidth": 768,
+        "title": "Simulador do roteador | Orquestrador Maestro",
+        "outside": [
+          "<a class=\"skipToContent_TT26\" href=\"#__docusaurus_skipToContent_fallback\">Pular para "
+        ],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "maestro",
+    "width": 1440,
+    "height": 900,
+    "errors": [],
+    "screens": [
+      {
+        "image": "maestro-1440-entrada.png",
+        "scrollWidth": 1440,
+        "title": "Orquestração de agentes com contexto, skills e evidência | Orquestrador Maestro",
+        "outside": [
+          "<a class=\"skipToContent_TT26\" href=\"#__docusaurus_skipToContent_fallback\">Pular para "
+        ],
+        "problems": []
+      },
+      {
+        "image": "maestro-1440-acao.png",
+        "scrollWidth": 1440,
+        "title": "Simulador do roteador | Orquestrador Maestro",
+        "outside": [
+          "<a class=\"skipToContent_TT26\" href=\"#__docusaurus_skipToContent_fallback\">Pular para "
+        ],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "maestro",
+    "width": 320,
+    "height": 568,
+    "errors": [],
+    "screens": [
+      {
+        "image": "maestro-320-entrada.png",
+        "scrollWidth": 320,
+        "title": "Orquestração de agentes com contexto, skills e evidência | Orquestrador Maestro",
+        "outside": [
+          "<a class=\"skipToContent_TT26\" href=\"#__docusaurus_skipToContent_fallback\">Pular para "
+        ],
+        "problems": []
+      },
+      {
+        "image": "maestro-320-acao.png",
+        "scrollWidth": 320,
+        "title": "Simulador do roteador | Orquestrador Maestro",
+        "outside": [
+          "<a class=\"skipToContent_TT26\" href=\"#__docusaurus_skipToContent_fallback\">Pular para "
+        ],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "maestro",
+    "width": 1024,
+    "height": 768,
+    "errors": [],
+    "screens": [
+      {
+        "image": "maestro-1024-entrada.png",
+        "scrollWidth": 1024,
+        "title": "Orquestração de agentes com contexto, skills e evidência | Orquestrador Maestro",
+        "outside": [
+          "<a class=\"skipToContent_TT26\" href=\"#__docusaurus_skipToContent_fallback\">Pular para "
+        ],
+        "problems": []
+      },
+      {
+        "image": "maestro-1024-acao.png",
+        "scrollWidth": 1024,
+        "title": "Simulador do roteador | Orquestrador Maestro",
+        "outside": [
+          "<a class=\"skipToContent_TT26\" href=\"#__docusaurus_skipToContent_fallback\">Pular para "
+        ],
+        "problems": []
+      }
+    ]
+  },
+  {
+    "name": "maestro",
+    "width": 1280,
+    "height": 800,
+    "errors": [],
+    "screens": [
+      {
+        "image": "maestro-1280-entrada.png",
+        "scrollWidth": 1280,
+        "title": "Orquestração de agentes com contexto, skills e evidência | Orquestrador Maestro",
+        "outside": [
+          "<a class=\"skipToContent_TT26\" href=\"#__docusaurus_skipToContent_fallback\">Pular para "
+        ],
+        "problems": []
+      },
+      {
+        "image": "maestro-1280-acao.png",
+        "scrollWidth": 1280,
+        "title": "Simulador do roteador | Orquestrador Maestro",
+        "outside": [
+          "<a class=\"skipToContent_TT26\" href=\"#__docusaurus_skipToContent_fallback\">Pular para "
+        ],
+        "problems": []
+      }
+    ]
+  }
+]

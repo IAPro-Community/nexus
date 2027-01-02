@@ -1,0 +1,84 @@
+.note {
+  margin: 0;
+  font-size: var(--nx-font-size-xs);
+  color: var(--nx-muted);
+}
+
+.specificationInput {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--nx-border);
+  border-radius: 0.375rem;
+  background: var(--nx-surface);
+  color: var(--nx-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--nx-border);
+  border-radius: 0.375rem;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  overflow-wrap: anywhere;
+}
+
+.comparison {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.specification {
+  max-height: 8rem;
+  overflow: auto;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tableScroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--nx-font-size-xs);
+
+  th,
+  td {
+    padding: 0.5rem;
+    border-bottom: 1px solid var(--nx-border);
+    text-align: start;
+    vertical-align: top;
+  }
+}
+
+.folder {
+  display: block;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  color: var(--nx-muted);
+}
+
+.account {
+  display: block;
+  font-weight: 400;
+  color: var(--nx-muted);
+}

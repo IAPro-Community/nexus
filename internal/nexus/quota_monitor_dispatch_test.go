@@ -1,14 +1,32 @@
 package nexus
 
 import (
+	"math"
 	"testing"
 	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/events"
 	"github.com/IAPro-Community/nexus/internal/control/notify"
+	"github.com/IAPro-Community/nexus/internal/control/registry"
+	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/nexus/capacitymonitor"
 )
+
+func TestActiveRuntimeIDsIncludesDetachedAndRejectsOtherIdentity(t *testing.T) {
+	scope := model.AccountScope{ProviderID: "codex", ProfileID: "work", AccountID: "one", IdentityVersion: "1"}
+	other := scope
+	other.AccountID = "two"
+	sessions := []registry.RuntimeSession{
+		{RuntimeID: "running", ProviderID: "codex", ProfileID: "work", AccountScope: scope, State: registry.StateRunning},
+		{RuntimeID: "detached", ProviderID: "codex", ProfileID: "work", AccountScope: scope, State: registry.StateDetached},
+		{RuntimeID: "other", ProviderID: "codex", ProfileID: "work", AccountScope: other, State: registry.StateRunning},
+	}
+	ids := activeRuntimeIDs(sessions, "codex", "work", scope)
+	if len(ids) != 2 || ids[0] != "running" || ids[1] != "detached" {
+		t.Fatalf("unexpected active runtimes: %v", ids)
+	}
+}
 
 func lowQuotaAccount() ProviderAccount {
 	return ProviderAccount{
@@ -106,5 +124,24 @@ func TestDispatchGateOwnSequenceKept(t *testing.T) {
 	}
 	if len(rec.Payloads) != 2 || len(bus.GetHistory("", 10)) != 2 {
 		t.Fatalf("expected 2 native + 2 bus announcements, got %d/%d", len(rec.Payloads), len(bus.GetHistory("", 10)))
+	}
+}
+
+func TestQuotaMonitorDoesNotAlertOnExpiredOrInvalidWindow(t *testing.T) {
+	now := time.Now()
+	expired := now.Add(-time.Minute)
+	for _, window := range []quota.Window{
+		{Kind: "5h", Remaining: 0, ResetTime: &expired},
+		{Kind: "5h", Remaining: -1},
+		{Kind: "5h", Remaining: 101},
+		{Kind: "5h", Remaining: math.NaN()},
+	} {
+		acc := lowQuotaAccount()
+		acc.QuotaTotal = 0
+		acc.QuotaView.ModelGroups[0].Windows = []quota.Window{window}
+		m := NewQuotaDropMonitor(&notify.Recorder{}, events.NewBus(10), 0.30, 0.05)
+		if action := m.CheckAccount(acc); action != nil {
+			t.Fatalf("invalid or expired window produced alert: %+v", action)
+		}
 	}
 }

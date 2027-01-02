@@ -1,0 +1,15 @@
+# Template de configuração Cloudflare Worker para o registry do Nexus Remote Connect.
+# Copie para wrangler.toml fora do controle de versão ou injete via CI/secrets.
+name = "nexus-remote-registry"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+
+account_id = "REPLACE_WITH_CLOUDFLARE_ACCOUNT_ID"
+
+[[kv_namespaces]]
+binding = "DEVICES"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[vars]
+PRODUCT_ID = "nexus"
+ALLOWED_ORIGINS = "https://connect.example.invalid"

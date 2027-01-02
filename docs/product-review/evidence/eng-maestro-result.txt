@@ -1,0 +1,11 @@
+=== RUN   TestReviewMaestroProjectionLength
+tarefas=1 atribuicoes=1 len(planTasks)=92 condicao_linha_106=true
+tarefas=2 atribuicoes=2 len(planTasks)=173 condicao_linha_106=true
+tarefas=8 atribuicoes=8 len(planTasks)=659 condicao_linha_106=true
+--- PASS: TestReviewMaestroProjectionLength (0.00s)
+=== RUN   TestReviewMaestroHandler
+cliente web status=400 corpo={"error":"artifact_id, plan_id and assignments are required","code":"INVALID_REQUEST"}
+tags Go status=409 corpo={"error":"every plan task requires exactly one explicit assignment","code":"CONFLICT"}
+--- PASS: TestReviewMaestroHandler (0.19s)
+PASS
+ok  	github.com/IAPro-Community/nexus/internal/control/web	0.228s

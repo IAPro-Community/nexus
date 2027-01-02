@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -164,6 +166,121 @@ func (s *Store) ListComposerSessions(projectID string) ([]ComposerSession, error
 		out = append(out, item)
 	}
 	return out, rows.Err()
+}
+
+// ErrComposerDeleteProtected retains the provenance of plans and deliveries
+// already derived from a Composer session.
+var ErrComposerDeleteProtected = fmt.Errorf("elaboração vinculada a um Flow ou entrega; exclua apenas planejamentos sem dependências")
+
+// DeleteComposerSessionExpected deletes one unreferenced elaboration and its
+// turns, revisions, skill proposals, attachments, artifact variants and drafts.
+// The checks and delete share one SQLite transaction; no unrelated project is
+// affected. A linked WorkPlan must be deleted safely first.
+func (s *Store) DeleteComposerSessionExpected(id string, expectedRevision int) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var revision int
+	if err := tx.QueryRow(`SELECT revision FROM composer_sessions WHERE id=?`, id).Scan(&revision); err != nil {
+		return err
+	}
+	if expectedRevision > 0 && revision != expectedRevision {
+		return ErrPlanRevisionConflict
+	}
+	artifacts := map[string]struct{}{}
+	rows, err := tx.Query(`SELECT id FROM prompt_artifacts WHERE session_id=?`, id)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var artifactID string
+		if err := rows.Scan(&artifactID); err != nil {
+			rows.Close()
+			return err
+		}
+		artifacts[artifactID] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	// Any existing delivery receipt means this planning record was used outside
+	// the current drafting surface. Keep its history rather than deleting proof.
+	var delivered int
+	if err := tx.QueryRow(`SELECT EXISTS(
+		SELECT 1 FROM composer_destination_receipts r
+		JOIN prompt_artifacts a ON a.id=r.artifact_id
+		WHERE a.session_id=?
+	)`, id).Scan(&delivered); err != nil {
+		return err
+	}
+	if delivered != 0 {
+		return ErrComposerDeleteProtected
+	}
+
+	// Cross-project plans can retain imported artifact lineage as well.
+	plans, err := tx.Query(`SELECT facts_json FROM work_plans`)
+	if err != nil {
+		return err
+	}
+	for plans.Next() {
+		var raw string
+		if err := plans.Scan(&raw); err != nil {
+			plans.Close()
+			return err
+		}
+		var facts map[string]string
+		if err := json.Unmarshal([]byte(raw), &facts); err != nil {
+			plans.Close()
+			return fmt.Errorf("cannot verify WorkPlan lineage before Composer deletion: %w", err)
+		}
+		if facts["nexus.source_composer_session_id"] == id {
+			plans.Close()
+			return ErrComposerDeleteProtected
+		}
+		if _, linked := artifacts[facts["nexus.source_artifact_id"]]; linked {
+			plans.Close()
+			return ErrComposerDeleteProtected
+		}
+		// Imported/cloned plans may carry only the versioned Composer handoff,
+		// without older flattened nexus.source_artifact_id fields.
+		if raw := strings.TrimSpace(facts["composer.handoff.v1"]); raw != "" {
+			var handoff struct {
+				SessionID  string `json:"session_id"`
+				ArtifactID string `json:"artifact_id"`
+			}
+			if err := json.Unmarshal([]byte(raw), &handoff); err != nil {
+				plans.Close()
+				return fmt.Errorf("cannot verify imported Composer handoff before deletion: %w", err)
+			}
+			if handoff.SessionID == id {
+				plans.Close()
+				return ErrComposerDeleteProtected
+			}
+			if _, linked := artifacts[handoff.ArtifactID]; linked {
+				plans.Close()
+				return ErrComposerDeleteProtected
+			}
+		}
+	}
+	if err := plans.Err(); err != nil {
+		plans.Close()
+		return err
+	}
+	plans.Close()
+	res, err := tx.Exec(`DELETE FROM composer_sessions WHERE id=? AND revision=?`, id, revision)
+	if err != nil {
+		return err
+	}
+	if count, err := res.RowsAffected(); err != nil {
+		return err
+	} else if count != 1 {
+		return ErrPlanRevisionConflict
+	}
+	return tx.Commit()
 }
 
 func (s *Store) UpdateComposerSession(in ComposerSession) error {
@@ -354,10 +471,51 @@ func (s *Store) CreatePromptArtifact(in PromptArtifact) (*PromptArtifact, error)
 		return nil, err
 	}
 	defer tx.Rollback()
+
+	// Idempotency: if an artifact with this exact content hash already exists for this session,
+	// return the existing artifact instead of violating UNIQUE(session_id, content_hash).
+	var existing PromptArtifact
+	var created string
+	err = tx.QueryRow(`SELECT id,session_id,version,content,content_hash,context_json,skill_ids_json,created_at FROM prompt_artifacts WHERE session_id=? AND content_hash=?`, in.SessionID, in.Hash).
+		Scan(&existing.ID, &existing.SessionID, &existing.Version, &existing.Content, &existing.Hash, &existing.ContextJSON, &existing.SkillIDsJSON, &created)
+	if err == nil {
+		existing.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
+		updated := false
+		if in.ContextJSON != "" && in.ContextJSON != "{}" && in.ContextJSON != existing.ContextJSON {
+			existing.ContextJSON = in.ContextJSON
+			updated = true
+		}
+		if in.SkillIDsJSON != "" && in.SkillIDsJSON != "[]" && in.SkillIDsJSON != existing.SkillIDsJSON {
+			existing.SkillIDsJSON = in.SkillIDsJSON
+			updated = true
+		}
+		if updated {
+			if _, err := tx.Exec(`UPDATE prompt_artifacts SET context_json=?, skill_ids_json=? WHERE id=?`, existing.ContextJSON, existing.SkillIDsJSON, existing.ID); err != nil {
+				return nil, err
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return &existing, nil
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+
 	if err := tx.QueryRow(`SELECT COALESCE(MAX(version),0)+1 FROM prompt_artifacts WHERE session_id=?`, in.SessionID).Scan(&in.Version); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(`INSERT INTO prompt_artifacts(id,session_id,version,content,content_hash,context_json,skill_ids_json,created_at) VALUES(?,?,?,?,?,?,?,?)`, in.ID, in.SessionID, in.Version, in.Content, in.Hash, in.ContextJSON, in.SkillIDsJSON, in.CreatedAt.Format(time.RFC3339Nano)); err != nil {
+		if strings.Contains(err.Error(), "prompt_artifacts.session_id, prompt_artifacts.content_hash") {
+			_ = tx.Rollback()
+			var existing PromptArtifact
+			var created string
+			if getErr := s.db.QueryRow(`SELECT id,session_id,version,content,content_hash,context_json,skill_ids_json,created_at FROM prompt_artifacts WHERE session_id=? AND content_hash=?`, in.SessionID, in.Hash).
+				Scan(&existing.ID, &existing.SessionID, &existing.Version, &existing.Content, &existing.Hash, &existing.ContextJSON, &existing.SkillIDsJSON, &created); getErr == nil {
+				existing.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
+				return &existing, nil
+			}
+		}
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

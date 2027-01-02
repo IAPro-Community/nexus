@@ -3,20 +3,19 @@
 ## Objetivo
 
 Nexus Voice adiciona entrada por voz sem acoplar terminal, agentes ou navegação a um fornecedor
-de speech-to-text. A entrega integrada ao candidato `v1.0.0-beta.3` usa APIs
+de speech-to-text. A implementação introduzida na beta.3 continua no source candidato da linha v1 e contempla APIs
 remotas: **Groq / `whisper-large-v3-turbo`** como primeira opção e
 **Cloudflare Workers AI / Whisper** como fallback configurável. xAI/Grok não é
 provider padrão.
 
-A feature faz parte do escopo funcional concluído da V1 beta.3; certificação física de microfone continua
-separada por plataforma.
+A presença no código não substitui certificação física de microfone, permissão do SO e providers STT reais no mesmo SHA em cada plataforma.
 
 ## Fluxos suportados
 
 ### Terminal Voice Input
 
 O microfone do terminal não procura um campo HTML dentro de Codex, Claude, Gemini, Antigravity
-ou outra TUI. Depois da transcrição, o Nexus envia o texto pelo mesmo WebSocket de input da
+ou outra TUI. No computador, depois da transcrição, o Nexus envia o texto pelo mesmo WebSocket de input da
 sessão PTY ativa:
 
 ```text
@@ -25,6 +24,19 @@ microfone -> STT -> transcript -> terminal WebSocket -> PTY stdin -> processo/TU
 
 A transcrição **não inclui Enter automaticamente**. Isso permite revisar ou complementar o texto
 e evita transformar um erro de STT em execução de shell. O terminal exige lease `CONTROL`.
+
+No [terminal do celular](remote-access.md), ative o recurso opcional de voz,
+habilite a entrada no terminal e configure um provedor. Acesse por HTTPS, toque em
+**Digitar** e no microfone, permita a captura e toque em **Parar e transcrever**.
+Ao alcançar o limite de duração, a gravação também segue para transcrição.
+O resultado abre no rascunho **Texto**, guardado localmente por agente. Só
+**Inserir** ou **Enviar** encaminha o texto ao programa. O ditado pelo teclado do
+aparelho também pode ser usado no editor e segue as configurações do sistema.
+
+Cancelar durante a gravação descarta a captura. Durante a transcrição, cancelar
+interrompe a espera e descarta respostas tardias. O áudio já transmitido pode ter
+chegado ao provedor. Perder o controle da sessão ou mudar de terminal invalida a
+tentativa em andamento.
 
 ### Nexus Voice Control
 
@@ -50,6 +62,25 @@ A configuração fica em **Settings > Accessibility > Voz & Acessibilidade**.
 
 O backend impõe limite de upload de 25 MiB e duração configurável de 5 a 120 segundos.
 
+## Transcrição neste computador
+
+Os pacotes Linux (`.deb` e `.rpm`) trazem o `nexus-whisper`, compilado do
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) num commit fixo por
+`scripts/build-whisper.sh`. O modelo não vem no pacote: em **Configurações >
+Voz**, no próprio computador, a pessoa confirma o download do `ggml-small.bin`
+(488 MB, revisão e SHA-256 fixos).
+
+- Com o modelo instalado, o áudio não é enviado a nenhum serviço, nem quando a
+  transcrição local falha. Remover o modelo volta aos serviços configurados.
+- O programa não abre porta de rede: conversa com o Nexus por um socket numa
+  pasta que só a própria conta do computador acessa. Inicia quando há ditado,
+  usa cerca de 750 MB de memória e encerra após cinco minutos sem uso.
+- Anexo de áudio no Chat é guardado como foi enviado; a cópia em WAV serve só
+  para a transcrição. Acima de cerca de 13 minutos ele não é transcrito aqui.
+- Precisa de processador x86-64 com AVX2.
+- Medido em português do Brasil (FLEURS, 30 amostras de fala lida): 6,9% das
+  palavras erradas. Não representa ruído nem termos de programação.
+
 ## Segurança e privacidade
 
 - voz vem desligada por padrão;
@@ -69,14 +100,14 @@ dependência de binário Whisper local.
 | Superfície | Estratégia |
 | --- | --- |
 | Browser | APIs Web de captura; permissão do browser |
-| Linux Desktop | Wails/WebKitGTK tenta Web capture; se a permissão do Wails v2 falhar, usa fallback nativo `pw-record` (PipeWire) ou `arecord` (ALSA), gerando WAV mono/16 kHz |
+| Linux Desktop | Wails/WebKitGTK tenta Web capture; se o recurso estiver indisponível, pode usar fallback nativo `pw-record` (PipeWire) ou `arecord` (ALSA), gerando WAV mono/16 kHz |
 | Windows Desktop | Wails/WebView2 usa a permissão nativa do WebView2; nenhuma API key fica no WebView |
 | macOS Desktop | Wails/WKWebView + `NSMicrophoneUsageDescription` em `Info.plist` e `Info.dev.plist` |
 
 Se `getUserMedia` ou `MediaRecorder` não estiver disponível, o Desktop consulta a capability
 `nativeVoiceCapture`. No Linux ela só é anunciada quando `pw-record` ou `arecord` existe no
-PATH. Se nenhuma rota real de captura estiver disponível, a interface desabilita o botão e informa
-indisponibilidade em vez de simular funcionamento.
+PATH. Uma recusa de permissão no navegador encerra a tentativa. Se não houver
+captura compatível, a interface informa a indisponibilidade ao tocar no botão.
 
 A compilação cross-platform não substitui homologação nativa de microfone: Windows e macOS
 precisam passar a campanha same-SHA da linha v1 beta em runners nativos antes de serem anunciados

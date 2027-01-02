@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	DefaultLowQuotaThreshold = 0.30 // 30% remaining
+	DefaultLowQuotaThreshold = float64(quota.NearLimitPercent) / 100
 	DefaultQuotaStepDelta    = 0.05 // 5% minimum drop to trigger consecutive notification
 )
 
@@ -31,6 +31,7 @@ type QuotaNotificationAction struct {
 	Profile                 string             `json:"profile"`
 	DisplayName             string             `json:"display_name"`
 	Kind                    string             `json:"kind"` // "QUOTA_LOW" | "QUOTA_EXHAUSTED"
+	EpisodeKey              string             `json:"episode_key,omitempty"`
 	RemainingPercent        float64            `json:"remaining_percent"`
 	Group                   string             `json:"group,omitempty"`
 	Window                  string             `json:"window,omitempty"`
@@ -52,8 +53,10 @@ type QuotaNotificationAction struct {
 type AccountQuotaState struct {
 	LastNotifiedRatio float64
 	Exhausted         bool
-	LastChecked       time.Time
-	ResetCycle        string
+	// Blocked means the provider refused the account, whatever its numbers.
+	Blocked     bool `json:",omitempty"`
+	LastChecked time.Time
+	ResetCycle  string
 }
 
 // QuotaDropMonitor tracks quota decaimento and emits step-down alerts down to 0%,
@@ -177,11 +180,18 @@ func (m *QuotaDropMonitor) CheckAccountWithPool(acc ProviderAccount, pool []Prov
 		displayName = fmt.Sprintf("%s (%s)", acc.Provider, acc.Profile)
 	}
 
+	// Before the windows, because a warning about one of them ends the reading.
+	if !acc.RateLimited {
+		m.forgetBlock(acc)
+	}
+	measured, exhausted := false, false
 	for _, group := range acc.QuotaView.ModelGroups {
 		for _, window := range group.Windows {
 			if window.Kind == "unknown" || window.Kind == "" {
 				continue
 			}
+			measured = true
+			exhausted = exhausted || window.Remaining <= 0.1
 			if action := m.checkWindow(acc, group.Key, window, displayName, pool); action != nil {
 				return action
 			}
@@ -189,12 +199,30 @@ func (m *QuotaDropMonitor) CheckAccountWithPool(acc ProviderAccount, pool []Prov
 	}
 	// Preserve compatibility with callers that only provide the aggregate
 	// account fields, while all real QuotaView windows use independent keys.
-	if acc.QuotaTotal > 0 {
+	// With windows, it only serves a provider block that no window explains.
+	if acc.QuotaTotal > 0 && (!measured || (acc.RateLimited && !exhausted)) {
 		remaining := acc.QuotaRemaining / acc.QuotaTotal
-		window := quotaWindow{kind: "account", group: "account", remaining: remaining}
+		window := quotaWindow{kind: accountWindow, group: accountWindow, remaining: remaining}
 		return m.checkWindow(acc, window.group, window.toWindow(), displayName, pool)
 	}
 	return nil
+}
+
+// forgetBlock lets the next provider block warn again once this one has ended. The
+// number already warned about is kept, when the account has one.
+func (m *QuotaDropMonitor) forgetBlock(acc ProviderAccount) {
+	key := fmt.Sprintf("%s:%s:%s", accountKey(acc), accountWindow, accountWindow)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := m.states[key]
+	if st == nil || !st.Blocked || (acc.QuotaTotal > 0 && acc.QuotaRemaining <= 0) {
+		return
+	}
+	st.Exhausted, st.Blocked, st.LastNotifiedRatio = false, false, 1
+	if acc.QuotaTotal > 0 {
+		st.LastNotifiedRatio = acc.QuotaRemaining / acc.QuotaTotal
+	}
+	m.persistLocked()
 }
 
 func isTrustworthyQuotaStatus(status string) bool {
@@ -206,6 +234,9 @@ func isTrustworthyQuotaStatus(status string) bool {
 	}
 }
 
+// accountWindow names the reading of the account as a whole.
+const accountWindow = "account"
+
 type quotaWindow struct {
 	kind, group string
 	remaining   float64
@@ -216,13 +247,12 @@ func (w quotaWindow) toWindow() quota.Window {
 }
 
 func (m *QuotaDropMonitor) checkWindow(acc ProviderAccount, group string, window quota.Window, displayName string, pool []ProviderAccount) *QuotaNotificationAction {
+	if (window.ResetTime != nil && !window.ResetTime.After(time.Now())) ||
+		math.IsNaN(window.Remaining) || math.IsInf(window.Remaining, 0) ||
+		window.Remaining < 0 || window.Remaining > 100 {
+		return nil
+	}
 	ratio := window.Remaining / 100
-	if ratio < 0 {
-		ratio = 0
-	}
-	if ratio > 1 {
-		ratio = 1
-	}
 	// ResetDesc is display text and commonly changes on every refresh (for
 	// example, a countdown from "2h 00m" to "1h 59m"). It must not be part of
 	// the state identity, otherwise the same low-quota condition bypasses the
@@ -236,7 +266,9 @@ func (m *QuotaDropMonitor) checkWindow(acc ProviderAccount, group string, window
 		m.states[key] = st
 	}
 	st.LastChecked = now
-	if ratio > m.lowThreshold || ratio >= st.LastNotifiedRatio+0.15 {
+	// A blocked account is not an empty window: its windows keep their numbers.
+	blocked := acc.RateLimited && group == accountWindow
+	if !blocked && (ratio > m.lowThreshold || ratio >= st.LastNotifiedRatio+0.15) {
 		st.Exhausted = false
 		st.LastNotifiedRatio = ratio
 		m.persistLocked()
@@ -245,8 +277,13 @@ func (m *QuotaDropMonitor) checkWindow(acc ProviderAccount, group string, window
 	}
 	resetDesc := window.ResetDesc
 	pct := math.Round(ratio * 100)
-	if ratio <= 0.001 || acc.RateLimited {
+	if ratio <= 0.001 || blocked {
+		newlyBlocked := blocked && !st.Blocked
+		st.Blocked = st.Blocked || blocked
 		if st.Exhausted {
+			if newlyBlocked {
+				m.persistLocked()
+			}
 			m.mu.Unlock()
 			return nil
 		}
@@ -255,6 +292,7 @@ func (m *QuotaDropMonitor) checkWindow(acc ProviderAccount, group string, window
 		m.persistLocked()
 		m.mu.Unlock()
 		action := &QuotaNotificationAction{Provider: acc.Provider, Profile: acc.Profile, AccountScope: acc.Scope, DisplayName: displayName, Group: group, Window: window.Kind, DataStatus: acc.QuotaView.Status, DataAge: quota.FormatFreshness(acc.QuotaView.FetchedAt), Kind: string(events.EventQuotaExhausted), RemainingPercent: 0, ResetDesc: resetDesc, Title: fmt.Sprintf("Nexus · Quota Esgotada: %s", displayName), DeliveredAt: now}
+		action.EpisodeKey = quotaNotificationEpisodeKey(acc, group, window, action.Kind, action.RemainingPercent, now)
 		if alt := findBestAlternative(acc, pool); alt != nil {
 			action.RecommendedProvider = alt.Account.Provider
 			action.RecommendedProfile = alt.Account.Profile
@@ -265,6 +303,9 @@ func (m *QuotaDropMonitor) checkWindow(acc ProviderAccount, group string, window
 		}
 		action.AffectedRuntimeID = findActiveRuntime(acc.Provider, acc.Profile, acc.Scope)
 		action.Body = fmt.Sprintf("A quota de %s (%s · %s) atingiu 0%%.", displayName, group, window.Kind)
+		if blocked && ratio > 0.001 {
+			action.Body = fmt.Sprintf("O provedor bloqueou %s por limite de uso.", displayName)
+		}
 		if action.RecommendedDisplayName != "" {
 			action.Body += fmt.Sprintf(" Recomendado continuar com %s.", action.RecommendedDisplayName)
 		}
@@ -284,6 +325,7 @@ func (m *QuotaDropMonitor) checkWindow(acc ProviderAccount, group string, window
 			m.persistLocked()
 			m.mu.Unlock()
 			action := &QuotaNotificationAction{Provider: acc.Provider, Profile: acc.Profile, AccountScope: acc.Scope, DisplayName: displayName, Group: group, Window: window.Kind, DataStatus: acc.QuotaView.Status, DataAge: quota.FormatFreshness(acc.QuotaView.FetchedAt), Kind: string(events.EventQuotaLow), RemainingPercent: pct, ResetDesc: resetDesc, Title: fmt.Sprintf("Nexus · Quota Baixa: %s", displayName), DeliveredAt: now}
+			action.EpisodeKey = quotaNotificationEpisodeKey(acc, group, window, action.Kind, action.RemainingPercent, now)
 			action.Body = fmt.Sprintf("A quota de %s (%s · %s) caiu para %.0f%%.", displayName, group, window.Kind, pct)
 			m.dispatch(action)
 			return action
@@ -291,6 +333,15 @@ func (m *QuotaDropMonitor) checkWindow(acc ProviderAccount, group string, window
 	}
 	m.mu.Unlock()
 	return nil
+}
+
+func quotaNotificationEpisodeKey(acc ProviderAccount, group string, window quota.Window, kind string, remaining float64, now time.Time) string {
+	resetCycle := now.UTC().Format(time.RFC3339Nano)
+	if window.ResetTime != nil {
+		resetCycle = window.ResetTime.UTC().Format(time.RFC3339Nano)
+	}
+	return fmt.Sprintf("quota:%s:%s:%s:%s:%s:%s:%.0f", acc.Provider, acc.Profile,
+		group, window.Kind, kind, resetCycle, remaining)
 }
 
 // CheckAccounts processes a slice of accounts and returns all triggered actions.
@@ -337,11 +388,21 @@ func (m *QuotaDropMonitor) dispatch(action *QuotaNotificationAction) {
 		return
 	}
 	if m.notifier != nil {
-		tag := fmt.Sprintf("quota:%s:%s:%s", action.Provider, action.Profile, action.Kind)
+		category := notify.CategoryQuotaLow
+		if action.Kind == string(events.EventQuotaExhausted) {
+			category = notify.CategoryQuotaExhausted
+		}
+		episode := action.EpisodeKey
+		if episode == "" {
+			episode = fmt.Sprintf("quota:%s:%s:%s:%s:%s:%.0f", action.Provider, action.Profile,
+				action.Group, action.Window, action.Kind, action.RemainingPercent)
+		}
 		if err := m.notifier.Notify(notify.Payload{
-			Title: action.Title,
-			Body:  action.Body,
-			Tag:   tag,
+			Title:      action.Title,
+			Body:       action.Body,
+			Tag:        episode,
+			Category:   category,
+			EpisodeKey: episode,
 		}); err != nil {
 			log.Printf("nexus quota native notification unavailable: %v", err)
 			m.mu.Lock()
@@ -443,4 +504,21 @@ func findActiveRuntime(provider, profile string, scope model.AccountScope) strin
 		}
 	}
 	return latestID
+}
+
+func activeRuntimeIDs(sessions []registry.RuntimeSession, provider, profile string, scope model.AccountScope) []string {
+	var ids []string
+	for _, session := range sessions {
+		if !strings.EqualFold(session.ProviderID, provider) || !strings.EqualFold(session.ProfileID, profile) {
+			continue
+		}
+		if scope.Verifiable() && session.AccountScope != scope {
+			continue
+		}
+		switch session.State {
+		case registry.StateRunning, registry.StateWaiting, registry.StateStarting, registry.StateDetached:
+			ids = append(ids, session.RuntimeID)
+		}
+	}
+	return ids
 }

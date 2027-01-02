@@ -3,11 +3,12 @@ package nexus
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/IAPro-Community/nexus/internal/core/classifier"
+	sdkrouting "github.com/IAPro-Community/IAPro-SDK/routing"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	nexusskills "github.com/IAPro-Community/nexus/internal/nexus/skills"
@@ -84,17 +85,17 @@ type RuntimeRoutingDecision struct {
 
 // RoutingSwitchReason is the real typed cause for a resource switch.
 // Empty means no switch (selected == requested and no failover).
-type RoutingSwitchReason string
+type RoutingSwitchReason = sdkrouting.RoutingSwitchReason
 
 const (
-	SwitchReasonNone                 RoutingSwitchReason = ""
-	SwitchReasonPreferredUnavailable RoutingSwitchReason = "preferred_unavailable"
-	SwitchReasonQuotaExhausted       RoutingSwitchReason = "quota_exhausted"
-	SwitchReasonRateLimited          RoutingSwitchReason = "rate_limited"
-	SwitchReasonCooldown             RoutingSwitchReason = "cooldown"
-	SwitchReasonUnauthenticated      RoutingSwitchReason = "unauthenticated"
-	SwitchReasonUnhealthy            RoutingSwitchReason = "unhealthy"
-	SwitchReasonModelIncapable       RoutingSwitchReason = "model_incapable"
+	SwitchReasonNone                 = sdkrouting.SwitchReasonNone
+	SwitchReasonPreferredUnavailable = sdkrouting.SwitchReasonPreferredUnavailable
+	SwitchReasonQuotaExhausted       = sdkrouting.SwitchReasonQuotaExhausted
+	SwitchReasonRateLimited          = sdkrouting.SwitchReasonRateLimited
+	SwitchReasonCooldown             = sdkrouting.SwitchReasonCooldown
+	SwitchReasonUnauthenticated      = sdkrouting.SwitchReasonUnauthenticated
+	SwitchReasonUnhealthy            = sdkrouting.SwitchReasonUnhealthy
+	SwitchReasonModelIncapable       = sdkrouting.SwitchReasonModelIncapable
 )
 
 // DeriveRoutingSwitchReason maps a human reason + failure evidence to the
@@ -103,59 +104,7 @@ const (
 // text for quota/rate-limit — provider guardrails enforce this). Unknown
 // prose falls back to preferred_unavailable only when a fallback happened.
 func DeriveRoutingSwitchReason(fallback bool, reason string, failureKind model.FailureKind, failureMessage string) RoutingSwitchReason {
-	if !fallback {
-		return SwitchReasonNone
-	}
-	// Typed failure evidence first — never report everything as rate limit.
-	switch failureKind {
-	case model.FailureQuota:
-		return SwitchReasonQuotaExhausted
-	case model.FailureRateLimit:
-		if mentionsCooldown(reason + " " + failureMessage) {
-			return SwitchReasonCooldown
-		}
-		return SwitchReasonRateLimited
-	case model.FailureAuth:
-		return SwitchReasonUnauthenticated
-	case model.FailureNetwork, model.FailureProvider:
-		return SwitchReasonUnhealthy
-	}
-	prose := reason + " " + failureMessage
-	switch classifier.Classify(nil, prose).Kind {
-	case model.FailureQuota:
-		return SwitchReasonQuotaExhausted
-	case model.FailureRateLimit:
-		if mentionsCooldown(prose) {
-			return SwitchReasonCooldown
-		}
-		return SwitchReasonRateLimited
-	case model.FailureAuth:
-		return SwitchReasonUnauthenticated
-	case model.FailureNetwork, model.FailureProvider:
-		return SwitchReasonUnhealthy
-	}
-	lower := strings.ToLower(prose)
-	switch {
-	case mentionsCooldown(prose):
-		return SwitchReasonCooldown
-	case strings.Contains(lower, "incapable") || (strings.Contains(lower, "model") && strings.Contains(lower, "fallback")):
-		return SwitchReasonModelIncapable
-	case strings.Contains(lower, "unhealthy") || (strings.Contains(lower, "unavailable") && !strings.Contains(lower, "preferred")) || strings.Contains(lower, "health"):
-		return SwitchReasonUnhealthy
-	case strings.Contains(lower, "preferred"):
-		return SwitchReasonPreferredUnavailable
-	case strings.Contains(lower, "model"):
-		return SwitchReasonModelIncapable
-	default:
-		return SwitchReasonPreferredUnavailable
-	}
-}
-
-// mentionsCooldown is the only inline failure-text match allowed here:
-// "cooldown" is not a quota/rate-limit substring, so the provider substring
-// guardrail does not apply to it.
-func mentionsCooldown(prose string) bool {
-	return strings.Contains(strings.ToLower(prose), "cooldown")
+	return sdkrouting.DeriveRoutingSwitchReason(fallback, reason, failureKind, failureMessage)
 }
 
 type ExecutionRoutingDecision = RuntimeRoutingDecision
@@ -221,6 +170,19 @@ func ResolveRuntimeRouting(req TaskRequirements, policy RuntimeAffinityPolicy, a
 	if len(filtered) == 0 {
 		return decision, fmt.Errorf("%w: no eligible provider profile", ErrBlockedResource)
 	}
+	if policy.Model.Value != "" && (policy.Model.Mode == AffinityPin || policy.Model.Mode == AffinityPrefer) {
+		supporting := make([]ProviderAccount, 0, len(filtered))
+		for _, acct := range filtered {
+			if accountSupportsModel(acct, policy.Model.Value, models) {
+				supporting = append(supporting, acct)
+			}
+		}
+		if len(supporting) > 0 {
+			filtered = supporting
+		} else if policy.Model.Mode == AffinityPin {
+			return decision, fmt.Errorf("%w: no eligible account supports pinned model %q", ErrBlockedResource, policy.Model.Value)
+		}
+	}
 	sort.SliceStable(filtered, func(i, j int) bool {
 		if filtered[i].Available != filtered[j].Available {
 			return filtered[i].Available
@@ -231,6 +193,13 @@ func ResolveRuntimeRouting(req TaskRequirements, policy RuntimeAffinityPolicy, a
 		return filtered[i].Provider+":"+filtered[i].Profile < filtered[j].Provider+":"+filtered[j].Profile
 	})
 	chosenAccount := filtered[0]
+	if shared, comparable := rankRuntimeAccounts(filtered, policy.Model.Value, decision.CreatedAt); comparable {
+		if shared == chosenAccount.Profile {
+			slog.Debug("runtime account agrees with SDK", "policy", "runtime")
+		} else {
+			slog.Debug("runtime account differs from SDK", "policy", "runtime")
+		}
+	}
 
 	modelPool, modelFallback, modelReason, err := resolveTaskModelPool(req, policy.Model, chosenAccount, models)
 	if err != nil {
@@ -409,7 +378,45 @@ func containsModel(models []ModelCandidate, value string) bool {
 	return false
 }
 
+func accountSupportsModel(acct ProviderAccount, want string, models []ModelCandidate) bool {
+	for _, candidate := range models {
+		if strings.EqualFold(candidate.Provider, acct.Provider) &&
+			strings.EqualFold(candidate.Profile, acct.Profile) &&
+			strings.EqualFold(candidate.Model, want) &&
+			candidate.Healthy && candidate.Authenticated && candidate.QuotaAvailable {
+			return true
+		}
+	}
+	return false
+}
+
 func affinitySummary(policy RuntimeAffinityPolicy) string {
 	parts := []string{string(policy.Provider.Mode), string(policy.Profile.Mode), string(policy.Model.Mode)}
 	return strings.Join(parts, "/")
+}
+
+// Only compare homogeneous pools carrying real quota views. Host affinity
+// and model capability filtering precede ranking, including pinned models.
+func rankRuntimeAccounts(accounts []ProviderAccount, target string, now time.Time) (string, bool) {
+	if len(accounts) == 0 {
+		return "", false
+	}
+	provider := accounts[0].Provider
+	candidates := make([]sdkrouting.SelectionCandidate, 0, len(accounts))
+	for _, account := range accounts {
+		if account.Provider != provider || account.QuotaView == nil {
+			return "", false
+		}
+		view := quota.RoutingView(*account.QuotaView)
+		candidates = append(candidates, sdkrouting.SelectionCandidate{
+			ProviderID: provider, ProfileID: account.Profile, Scope: account.Scope, View: &view,
+			Authenticated: account.Authenticated, Health: account.Health, Disabled: account.MonitoringOnly,
+			InCooldown: account.RateLimited || account.CooldownUntil != nil && now.Before(*account.CooldownUntil), IsDefault: account.IsDefault,
+		})
+	}
+	result := sdkrouting.RankAndSelect(sdkrouting.SelectionRequest{ProviderID: provider, TargetModel: target, Now: now}, candidates)
+	if result.Selected == nil {
+		return "", true
+	}
+	return result.Selected.ProfileID, true
 }

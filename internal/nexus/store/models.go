@@ -42,6 +42,7 @@ const (
 	AgentStopping    = "STOPPING"
 	AgentFailed      = "FAILED"
 	AgentStale       = "STALE"
+	AgentCompleted   = "COMPLETED"
 )
 
 // Project is the root of the Nexus domain (§14-15). Identity is a stable
@@ -81,6 +82,21 @@ type Agent struct {
 	CreatedAt         time.Time  `json:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at"`
 	LastStartedAt     *time.Time `json:"last_started_at,omitempty"`
+}
+
+// AgentGroup is a durable, project-scoped grouping for persistent Agents.
+// AgentIDs are ordered explicitly and preserve the underlying Agent identities.
+type AgentGroup struct {
+	ID        string    `json:"id"`
+	ProjectID string    `json:"project_id"`
+	Name      string    `json:"name"`
+	Task      string    `json:"task"`
+	Worktree  string    `json:"worktree"`
+	Feature   string    `json:"feature"`
+	Position  int       `json:"position"`
+	AgentIDs  []string  `json:"agent_ids"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // AgentRevision is an immutable, revisioned agent configuration (§23).

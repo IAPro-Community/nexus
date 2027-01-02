@@ -10,6 +10,46 @@ import (
 	"github.com/IAPro-Community/nexus/internal/nexus/store"
 )
 
+func TestNormalizeDelegationModeFailsClosed(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		mode DelegationMode
+		want DelegationMode
+	}{
+		{name: "empty", mode: "", want: DelegationOff},
+		{name: "invalid", mode: "surprise", want: DelegationOff},
+		{name: "off", mode: DelegationOff, want: DelegationOff},
+		{name: "ask", mode: "ask", want: DelegationAsk},
+		{name: "auto", mode: "auto", want: DelegationAuto},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := NormalizeDelegationMode(test.mode); got != test.want {
+				t.Fatalf("NormalizeDelegationMode(%q)=%q want %q", test.mode, got, test.want)
+			}
+		})
+	}
+}
+
+func TestNormalizeInteractiveDelegationModeFailsClosed(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		mode DelegationMode
+		want DelegationMode
+	}{
+		{name: "empty", mode: "", want: DelegationOff},
+		{name: "invalid", mode: "surprise", want: DelegationOff},
+		{name: "off", mode: DelegationOff, want: DelegationOff},
+		{name: "ask", mode: "ask", want: DelegationAsk},
+		{name: "auto", mode: "auto", want: DelegationAuto},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := NormalizeInteractiveDelegationMode(test.mode); got != test.want {
+				t.Fatalf("NormalizeInteractiveDelegationMode(%q)=%q want %q", test.mode, got, test.want)
+			}
+		})
+	}
+}
+
 func TestDecideDelegationKeepsAtomicWorkWithLead(t *testing.T) {
 	decision := DecideDelegation("Troque o texto Login para Entrar.", DelegationAuto)
 	if decision.Delegate || len(decision.Workstreams) != 0 {
@@ -90,7 +130,7 @@ func TestInteractiveLeadAutomaticallyDelegatesSpecializedWorkUnits(t *testing.T)
 		t.Fatal(err)
 	}
 	proposal, err := n.DecomposePromptIntoFlowProposal(context.Background(), FlowDecompositionRequest{
-		ProjectID: project.ID, Goal: "Implemente cadastro com backend API, frontend React e testes E2E",
+		ProjectID: project.ID, Goal: "Implemente cadastro com backend API, frontend React e testes E2E", DelegationMode: DelegationAuto,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +153,7 @@ func TestInteractiveLeadAutomaticallyDelegatesSpecializedWorkUnits(t *testing.T)
 	}
 }
 
-func TestCreateMissionAgentPersistsRichAgentSpecWithoutRuntimeAffinity(t *testing.T) {
+func TestCreateMissionAgentPersistsMissionScopedSpecialistWithoutRuntimeAffinity(t *testing.T) {
 	n := openTestNexus(t)
 	st, err := n.OpenProject()
 	if err != nil {
@@ -129,8 +169,21 @@ func TestCreateMissionAgentPersistsRichAgentSpecWithoutRuntimeAffinity(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if agent.CurrentRevisionID == "" || agent.Role != "backend-engineer" {
-		t.Fatalf("rich persistent Agent was not created: %+v", agent)
+	if agent.CurrentRevisionID == "" || agent.Role != "backend-engineer" || agent.IdentityKind != string(runner.ExecutionIdentityEphemeralWorker) {
+		t.Fatalf("mission-scoped specialist identity was not created: %+v", agent)
+	}
+	visibleAgents, err := st.ListAgents(project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, visible := range visibleAgents {
+		if visible.ID == agent.ID {
+			t.Fatal("mission-scoped specialist must not appear as a persistent user Agent")
+		}
+	}
+	storedAgent, err := st.GetAgent(agent.ID, project.ID)
+	if err != nil || storedAgent.ID != agent.ID {
+		t.Fatalf("mission-scoped Agent identity must remain addressable during its Mission: agent=%+v err=%v", storedAgent, err)
 	}
 	revision, err := st.GetRevision(agent.CurrentRevisionID)
 	if err != nil {

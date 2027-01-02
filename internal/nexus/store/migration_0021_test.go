@@ -58,10 +58,8 @@ func TestMerged0021AppliesTwice(t *testing.T) {
 	}
 	defer raw.Close()
 	for i := 0; i < 2; i++ {
-		for _, stmt := range splitSQLStatements(string(body)) {
-			if _, err := raw.Exec(stmt); err != nil {
-				t.Fatalf("apply #%d failed: %v\nstmt: %.120s", i+1, err, stmt)
-			}
+		if _, err := raw.Exec(string(body)); err != nil {
+			t.Fatalf("apply #%d failed: %v", i+1, err)
 		}
 	}
 }

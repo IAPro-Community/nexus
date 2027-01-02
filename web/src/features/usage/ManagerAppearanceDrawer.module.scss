@@ -1,0 +1,9 @@
+.body {
+  display: grid;
+  gap: var(--nx-space-5);
+
+  h3 {
+    margin: 0 0 var(--nx-space-2);
+    font-size: var(--nx-font-size-sm);
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "passes": 32,
+  "incomplete": 1,
+  "issues": [
+    [
+      "landmark-one-main",
+      "moderate",
+      1,
+      [
+        "html"
+      ],
+      "Fix all of the following:\n  Document does not have a main landmark"
+    ],
+    [
+      "region",
+      "moderate",
+      8,
+      [
+        ".brand_36e01e"
+      ],
+      "Fix any of the following:\n  Some page content is not contained by landmarks"
+    ]
+  ]
+}

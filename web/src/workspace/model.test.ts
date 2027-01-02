@@ -3,6 +3,7 @@ import {
   clampRatio,
   closeSurface,
   createWorkspace,
+  deduplicateWorkspaceSurfaces,
   ensureSurface,
   findStackContaining,
   listSurfaces,
@@ -26,6 +27,41 @@ describe('workspace model', () => {
     const stack = findStackContaining(ws.root, 'terminal:a');
     expect(stack?.tabs.map((tab) => tab.id)).toEqual(['home', 'terminal:a']);
     expect(stack?.activeId).toBe('terminal:a');
+  });
+
+  const shellSlot = (slotId: string, runtimeId: string): WorkspaceSurface => ({
+    ...surface(`shell-slot:${slotId}`),
+    logicalKey: `shell-slot:${slotId}`,
+    type: 'project-shell',
+    data: { projectId: 'p1', runtimeId, slotId },
+  });
+
+  it('focuses the open Project Shell when a link reaches its runtime with a new slot', () => {
+    let ws = createWorkspace(surface('home'));
+    ws = openSurface(ws, shellSlot('saved', 'rt_1'));
+    ws = setActiveSurface(ws, 'home');
+    ws = openSurface(ws, shellSlot('from-link', 'rt_1'));
+    ws = ensureSurface(ws, shellSlot('from-attention', 'rt_1'));
+    const stack = findStackContaining(ws.root, 'shell-slot:saved');
+    expect(stack?.tabs.map((tab) => tab.id)).toEqual(['home', 'shell-slot:saved']);
+    expect(stack?.activeId).toBe('shell-slot:saved');
+  });
+
+  it('keeps Project Shells with different runtimes apart', () => {
+    let ws = createWorkspace(surface('home'));
+    ws = openSurface(ws, shellSlot('one', 'rt_1'));
+    ws = openSurface(ws, shellSlot('two', 'rt_2'));
+    expect(listSurfaces(ws.root)).toHaveLength(3);
+  });
+
+  it('repairs a saved layout that shows one Project Shell runtime twice', () => {
+    const ws = createWorkspace(surface('home'));
+    if (ws.root.kind !== 'stack') throw new Error('expected a stack');
+    ws.root.tabs.push(shellSlot('saved', 'rt_1'), shellSlot('copy', 'rt_1'));
+    expect(listSurfaces(deduplicateWorkspaceSurfaces(ws).root).map((tab) => tab.id)).toEqual([
+      'home',
+      'shell-slot:saved',
+    ]);
   });
 
   it('removes duplicate logical tabs before activating a surface', () => {
@@ -173,6 +209,51 @@ describe('workspace model', () => {
     const before = stack?.activeId;
     ws = ensureSurface(ws, { ...surface('terminals'), type: 'terminals', closable: false });
     expect(findStackContaining(ws.root, 'overview')?.activeId).toBe(before);
+  });
+
+  it('preserves workspace identity when an existing pinned surface is ensured', () => {
+    const ws = createWorkspace({ ...surface('terminals'), type: 'terminals', closable: false });
+
+    expect(ensureSurface(ws, { ...surface('terminals'), type: 'terminals', closable: false })).toBe(
+      ws,
+    );
+    expect(deduplicateWorkspaceSurfaces(ws)).toBe(ws);
+  });
+
+  it('repairs duplicate logical surfaces while keeping unchanged branches stable', () => {
+    const first = {
+      ...surface('overview-1'),
+      logicalKey: 'project:p1:overview',
+    };
+    const duplicate = {
+      ...surface('overview-2'),
+      logicalKey: 'project:p1:overview',
+    };
+    const untouched = { ...surface('settings'), logicalKey: 'project:p1:settings' };
+    const ws = createWorkspace(first);
+    const second = createWorkspace(untouched).root;
+    if (ws.root.kind !== 'stack') throw new Error('Expected a stack workspace fixture');
+    const damaged = {
+      ...ws,
+      root: {
+        kind: 'split' as const,
+        id: 'split-1',
+        direction: 'horizontal' as const,
+        ratio: 0.5,
+        first: { ...ws.root, tabs: [...ws.root.tabs, duplicate] },
+        second,
+      },
+    };
+
+    const repaired = deduplicateWorkspaceSurfaces(damaged);
+
+    expect(
+      listSurfaces(repaired.root).filter((tab) => tab.logicalKey === first.logicalKey),
+    ).toHaveLength(1);
+    expect(repaired.root.kind).toBe('split');
+    if (repaired.root.kind === 'split') {
+      expect(repaired.root.second).toBe(second);
+    }
   });
 
   it('pins an existing Composer tab without stealing focus', () => {

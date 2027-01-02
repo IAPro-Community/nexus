@@ -2,6 +2,8 @@ package handoff
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/control/driver"
 	"github.com/IAPro-Community/nexus/internal/control/launcher"
@@ -41,6 +43,64 @@ func NewService(deps Dependencies) *Service {
 		deps.Launcher = launcher.Default()
 	}
 	return &Service{registry: deps.Registry, drivers: deps.Drivers, launcher: deps.Launcher}
+}
+
+// ReconcileContinuity applies the durable Registry decision and repairs the
+// idempotent lineage file when a live successor is found. It never launches a
+// process or attaches an interactive client.
+func (s *Service) ReconcileContinuity(runtimeID string) (registry.ContinuityRecovery, error) {
+	recovery, err := s.registry.ReconcileContinuity(runtimeID)
+	if err != nil || recovery.Successor == nil || recovery.Operation.LineageID == "" {
+		return recovery, err
+	}
+	source, sourceErr := s.registry.GetAuthoritative(runtimeID)
+	if sourceErr != nil {
+		return recovery, fmt.Errorf("reconciled successor but cannot read source lineage identity: %w", sourceErr)
+	}
+	lineageType := "ACCOUNT_HANDOFF"
+	switch recovery.Operation.Kind {
+	case "context":
+		lineageType = "CONTEXT_HANDOFF"
+	case "rollback":
+		lineageType = "ROLLBACK"
+	}
+	createdAt := recovery.Operation.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now()
+	}
+	if err := RecordLineage(LineageRecord{
+		LineageID:               recovery.Operation.LineageID,
+		SourceRuntimeID:         source.RuntimeID,
+		SourceProviderSessionID: source.ProviderSessionID,
+		TargetRuntimeID:         recovery.Successor.RuntimeID,
+		TargetProviderSessionID: recovery.Successor.ProviderSessionID,
+		Type:                    lineageType,
+		CreatedAt:               createdAt,
+		CheckpointID:            recovery.Operation.CheckpointID,
+	}); err != nil {
+		return recovery, fmt.Errorf("reconciled live successor but could not persist handoff lineage: %w", err)
+	}
+	return recovery, nil
+}
+
+// ReconcilePendingContinuities is the startup entry point. Its registry pass
+// is read-only with respect to processes; it only adopts live registered
+// successors or clears provably pre-launch abandoned operations.
+func (s *Service) ReconcilePendingContinuities() ([]registry.ContinuityRecovery, error) {
+	recoveries, err := s.registry.ReconcilePendingContinuities()
+	if err != nil {
+		return recoveries, err
+	}
+	for i := range recoveries {
+		recovery := recoveries[i]
+		if recovery.Successor == nil || recovery.Operation.LineageID == "" {
+			continue
+		}
+		if _, err := s.ReconcileContinuity(recovery.Operation.SourceRuntimeID); err != nil {
+			return recoveries, err
+		}
+	}
+	return recoveries, nil
 }
 
 func defaultService() *Service {

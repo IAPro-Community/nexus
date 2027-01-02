@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"sort"
 
 	"github.com/IAPro-Community/nexus/internal/core/cooldown"
+	"github.com/IAPro-Community/nexus/internal/core/extensions"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/profilepolicy"
 	"github.com/IAPro-Community/nexus/internal/core/scheduler"
 )
 
@@ -22,12 +22,14 @@ var (
 	ErrFallbackUnknownQuota    = errors.New("fallback unknown quota")
 	ErrFallbackNetwork         = errors.New("fallback network failure")
 	ErrFallbackNoCandidates    = errors.New("fallback has no candidate profiles")
+	ErrFallbackUnsafeReplay    = errors.New("automatic retry refused because provider execution outcome is ambiguous")
 )
 
 // Executor manages execution with automatic failover between accounts on rate-limit/quota errors.
 type Executor struct {
-	selector *scheduler.Selector
-	cooldown *cooldown.Tracker
+	OnQuotaBlocked func(context.Context, model.AccountScope) bool
+	selector       *scheduler.Selector
+	cooldown       *cooldown.Tracker
 }
 
 // NewExecutor creates a new Fallback Executor.
@@ -41,11 +43,10 @@ func NewExecutor(s *scheduler.Selector, cd *cooldown.Tracker) *Executor {
 	}
 }
 
-// RunWithFallback executes runFn with automatic failover if rate-limited.
-// Bound: at most one attempt per distinct provider candidate (derived from
-// attempted/excluded), so A↔B and A→B→C→A ping-pong are impossible. Only
-// RateLimit/Quota failures trigger failover; Auth/Network/Unknown/Provider/
-// Command/User causes are returned immediately with their typed cause preserved.
+// RunWithFallback retains the historical call shape but does not replay a
+// provider operation after dispatch. Quota/rate-limit output does not prove
+// the provider produced no output or external effects. Initial account
+// selection still uses the selector's quota and identity evidence.
 func (e *Executor) RunWithFallback(
 	ctx context.Context,
 	provider string,
@@ -56,6 +57,66 @@ func (e *Executor) RunWithFallback(
 	allowFallback bool,
 	runFn func(p model.Profile) (model.Failure, error),
 ) error {
+	return e.RunWithFallbackStrategy(ctx, provider, workspace, initialProfile, candidates, accounts, allowFallback, false, runFn)
+}
+
+// RunWithFallbackStrategy optionally balances initial account selection.
+// allowFallback is retained for compatibility: opted-in callers get a typed
+// unsafe-replay error after a quota/rate-limit result, never a second dispatch.
+func (e *Executor) RunWithFallbackStrategy(
+	ctx context.Context,
+	provider string,
+	workspace string,
+	initialProfile string,
+	candidates []model.Profile,
+	accounts map[string]model.AccountInfo,
+	allowFallback bool,
+	balanced bool,
+	runFn func(p model.Profile) (model.Failure, error),
+	requirements ...scheduler.SelectionRequirements,
+) error {
+	if runFn == nil {
+		return errors.New("fallback execution callback is required")
+	}
+	return e.RunWithFallbackStrategyContext(
+		ctx,
+		provider,
+		workspace,
+		initialProfile,
+		candidates,
+		accounts,
+		allowFallback,
+		balanced,
+		func(_ context.Context, profile model.Profile) (model.Failure, error) {
+			return runFn(profile)
+		},
+		requirements...,
+	)
+}
+
+// RunWithFallbackStrategyContext is the context-aware direct execution path.
+// It binds the exact reservation to the callback so a runtime can install
+// verified containment for its provider child. This layer starts no process
+// itself and therefore never marks an arbitrary callback opaque without a
+// containment token.
+func (e *Executor) RunWithFallbackStrategyContext(
+	ctx context.Context,
+	provider string,
+	workspace string,
+	initialProfile string,
+	candidates []model.Profile,
+	accounts map[string]model.AccountInfo,
+	allowFallback bool,
+	balanced bool,
+	runFn func(context.Context, model.Profile) (model.Failure, error),
+	requirements ...scheduler.SelectionRequirements,
+) error {
+	if runFn == nil {
+		return errors.New("fallback execution callback is required")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	pool := make([]model.Profile, 0, len(candidates))
 	seen := make(map[string]bool)
 	for _, p := range candidates {
@@ -71,14 +132,9 @@ func (e *Executor) RunWithFallback(
 	if len(pool) == 0 {
 		return fmt.Errorf("%w for provider %s", ErrFallbackNoCandidates, provider)
 	}
-	maxAttempts := len(pool)
-
-	attempted := make(map[string]bool, len(pool))
-	attemptOrder := make([]string, 0, len(pool))
-
 	currentProfileName := initialProfile
 	if currentProfileName == "" {
-		res, err := e.selector.SelectBestProfile(ctx, provider, workspace, candidates, accounts, nil)
+		res, err := e.selectProfile(ctx, provider, workspace, candidates, accounts, nil, balanced, requirements...)
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrFallbackExhausted, err)
 		}
@@ -88,91 +144,78 @@ func (e *Executor) RunWithFallback(
 		currentProfileName = res.SelectedProfile.Name
 	}
 
-	var lastFailure model.Failure
-	var lastErr error
-
-	for len(attempted) < maxAttempts {
-		if attempted[currentProfileName] {
-			return fmt.Errorf("%w: %s cycle %v last cause %q: %w",
-				ErrFallbackExhausted, provider, attemptOrder, lastFailure.Message, causeForKind(lastFailure.Kind))
+	var currentProfile model.Profile
+	found := false
+	for _, p := range pool {
+		if p.Name == currentProfileName {
+			currentProfile = p
+			found = true
+			break
 		}
-		attempted[currentProfileName] = true
-		attemptOrder = append(attemptOrder, currentProfileName)
-
-		var currentProfile model.Profile
-		found := false
-		for _, p := range pool {
-			if p.Name == currentProfileName {
-				currentProfile = p
-				found = true
-				break
-			}
+	}
+	if !found {
+		return fmt.Errorf("profile %s:%s does not exist", provider, currentProfileName)
+	}
+	if currentProfile.MonitoringOnly {
+		return profilepolicy.ErrMonitoringOnly
+	}
+	if err := profilepolicy.CheckExecution(provider, currentProfile.Name); err != nil {
+		return err
+	}
+	// The runtime decides whether it can install a containment primitive. Keep
+	// this admission traceable until then so a preparation or resolution error
+	// cannot leave an opaque reservation without a supervisor token. Without a
+	// containment primitive the reservation is attributable to this process:
+	// Release frees it when every recorded provider identity is proven dead and
+	// reconciliation frees it when the owner dies. An opaque reservation would
+	// never release, because no primitive owns the subtree and nothing could
+	// ever prove its descendants empty — every direct run would fence the
+	// profile permanently.
+	// Same-generation executions may run concurrently. The durable reservation
+	// fences account-generation changes and monitoring activation, while the
+	// provider remains responsible for its own quota and concurrency limits.
+	extensions.Prepare(ctx, provider, currentProfile.Name)
+	admission, err := profilepolicy.AdmitExecution(provider, currentProfile.Name)
+	if err != nil {
+		return err
+	}
+	failure, err := runFn(profilepolicy.WithAdmission(ctx, admission), currentProfile)
+	releaseErr := admission.Release()
+	pending, pendingErr := admission.Pending()
+	if releaseErr != nil {
+		err = errors.Join(err, fmt.Errorf("release execution reservation: %w", releaseErr))
+	}
+	if pendingErr != nil {
+		err = errors.Join(err, fmt.Errorf("verify execution reservation: %w", pendingErr))
+	} else if pending {
+		err = errors.Join(err, fmt.Errorf(
+			"execution reservation %s remains blocked: absence of the provider subtree is unproven; inspect with `nexus control admission --list --verify`, then, only when the verdict proves it empty, clear with `nexus control admission --clear %s --confirm`",
+			admission.ID(), admission.ID()))
+	}
+	if err == nil && (failure.Kind == model.FailureNone || failure.Kind == "") {
+		return nil
+	}
+	if failure.Kind == model.FailureRateLimit || failure.Kind == model.FailureQuota {
+		if failure.Kind == model.FailureQuota && e.OnQuotaBlocked != nil && currentProfile.AccountScope.Verifiable() && e.OnQuotaBlocked(ctx, currentProfile.AccountScope) {
+			// The task may have produced effects. Restore capacity without replaying it.
+			return fmt.Errorf("%w: %w", ErrFallbackUnsafeReplay, typedTerminalError(failure, err))
 		}
-		if !found {
-			return fmt.Errorf("profile %s:%s does not exist", provider, currentProfileName)
-		}
-
-		failure, err := runFn(currentProfile)
-		if err == nil && (failure.Kind == model.FailureNone || failure.Kind == "") {
-			return nil
-		}
-		lastFailure = failure
-		lastErr = err
-
-		// Non-retryable causes: preserve the typed cause, no cooldown, no fallback.
-		if failure.Kind != model.FailureRateLimit && failure.Kind != model.FailureQuota {
-			return typedTerminalError(failure, err)
-		}
-		if !allowFallback {
-			if err != nil {
-				return fmt.Errorf("%w: %w", causeForKind(failure.Kind), err)
-			}
-			return fmt.Errorf("%w: %s", causeForKind(failure.Kind), failure.Message)
-		}
-		// Single-resource bound: no alternative to try.
-		if len(pool) == 1 {
-			return fmt.Errorf("%s failed (%s) single resource exhausted: %w",
-				currentProfileName, failure.Message, causeForKind(failure.Kind))
-		}
-
-		// Record rate limit / cooldown with provider precedence.
-		currentScope := currentProfile.AccountScope
-		if currentScope.Verifiable() {
-			e.cooldown.RecordFailureForScope(currentScope, failure, failure.Message)
+		if currentProfile.AccountScope.Verifiable() {
+			e.cooldown.RecordFailureForScope(currentProfile.AccountScope, failure, failure.Message)
 		} else {
-			// Compatibility for in-memory callers that have not gone through
-			// profile.List yet. Persisted profiles always carry a scope.
 			e.cooldown.RecordFailure(provider, currentProfileName, failure, failure.Message)
 		}
-
-		// Collect already attempted profile names (sorted for determinism).
-		excluded := make([]string, 0, len(attempted))
-		for name := range attempted {
-			excluded = append(excluded, name)
+		if allowFallback {
+			return fmt.Errorf("%w: %w", ErrFallbackUnsafeReplay, typedTerminalError(failure, err))
 		}
-		sort.Strings(excluded)
-
-		// Select next best profile
-		nextRes, nextErr := e.selector.SelectBestProfile(ctx, provider, workspace, candidates, accounts, excluded)
-		if nextErr != nil {
-			return fmt.Errorf("%s failed (%s) and no fallback profiles available: %w: %w",
-				currentProfileName, failure.Message, nextErr, causeForKind(failure.Kind))
-		}
-		if nextRes == nil || nextRes.SelectedProfile == nil {
-			return fmt.Errorf("%s failed (%s) and selector returned no profile: %w",
-				currentProfileName, failure.Message, causeForKind(failure.Kind))
-		}
-		if attempted[nextRes.SelectedProfile.Name] {
-			// Anti ping-pong: selector re-offered an attempted profile.
-			return fmt.Errorf("%w: selector re-offered attempted %s cycle %v last cause %q: %w",
-				ErrFallbackExhausted, nextRes.SelectedProfile.Name, attemptOrder, failure.Message, causeForKind(failure.Kind))
-		}
-
-		fmt.Fprintf(os.Stderr, "⚠ Profile %s:%s hit %s (%s). Automatically falling back to %s...\n", provider, currentProfileName, failure.Kind, failure.Message, nextRes.SelectedProfile.Name)
-		currentProfileName = nextRes.SelectedProfile.Name
 	}
-	return fmt.Errorf("%w: %s cycle %v last cause %q err=%v: %w",
-		ErrFallbackExhausted, provider, attemptOrder, lastFailure.Message, lastErr, causeForKind(lastFailure.Kind))
+	return typedTerminalError(failure, err)
+}
+func (e *Executor) selectProfile(ctx context.Context, provider, workspace string, candidates []model.Profile, accounts map[string]model.AccountInfo, excluded []string, balanced bool, requirements ...scheduler.SelectionRequirements) (*scheduler.SelectionResult, error) {
+	if balanced {
+		return e.selector.SelectNextBalancedProfile(ctx, provider, workspace, candidates, accounts, excluded, requirements...)
+	}
+	return e.selector.SelectBestProfile(ctx, provider, workspace, candidates, accounts, excluded, requirements...)
 }
 
 func causeForKind(kind model.FailureKind) error {

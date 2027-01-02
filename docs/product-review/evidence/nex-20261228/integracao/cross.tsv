@@ -1,0 +1,7 @@
+target	component	exit	seconds	file
+windows/amd64	nexus	0	125	PE32+ executable for MS Windows 6.01 (console), x86-64, 9 sections
+windows/amd64	nexus-desktop	0	15	PE32+ executable for MS Windows 6.01 (console), x86-64, 9 sections
+windows/amd64	nexus-hud	0	6	PE32+ executable for MS Windows 6.01 (console), x86-64, 9 sections
+darwin/arm64	nexus	0	114	Mach-O 64-bit arm64 executable, flags:<|DYLDLINK|PIE>
+darwin/arm64	nexus-desktop	1	5	-
+darwin/arm64	nexus-hud	1	2	-

@@ -1,0 +1,40 @@
+.tabs {
+  display: flex;
+  gap: 2px;
+  max-width: 100%;
+  padding: 3px;
+  overflow-x: auto;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-md);
+  background: var(--nx-surface-2);
+
+  button {
+    flex: none;
+    min-height: max(var(--nx-touch-min), 32px);
+    padding: 0 var(--nx-space-3);
+    border: 0;
+    border-radius: var(--nx-radius-sm);
+    background: transparent;
+    color: var(--nx-muted);
+    font: inherit;
+    font-size: var(--nx-font-size-sm);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--nx-text);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+      outline-offset: -2px;
+    }
+
+    &[aria-selected='true'] {
+      background: var(--nx-surface);
+      box-shadow: 0 0 0 1px var(--nx-border-strong);
+      color: var(--nx-text);
+    }
+  }
+}

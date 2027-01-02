@@ -1,0 +1,8 @@
+{
+  "name": "nex-model-v2",
+  "private": true,
+  "type": "module",
+  "description": "Editable 3D source of NEX-ID-v2. Not part of the app: it only renders the sprites.",
+  "scripts": { "render": "node render.mjs" },
+  "dependencies": { "esbuild": "0.25.12", "three": "0.188.0" }
+}

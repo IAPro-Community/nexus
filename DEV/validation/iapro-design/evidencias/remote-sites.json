@@ -1,0 +1,134 @@
+[
+  {
+    "name": "demo",
+    "width": 390,
+    "height": 844,
+    "title": "Demo repository",
+    "viewport": 390,
+    "scroll": 390,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "demo",
+    "width": 768,
+    "height": 1024,
+    "title": "Demo repository",
+    "viewport": 768,
+    "scroll": 768,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "demo",
+    "width": 1440,
+    "height": 900,
+    "title": "Demo repository",
+    "viewport": 1440,
+    "scroll": 1440,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "demo",
+    "width": 320,
+    "height": 568,
+    "title": "Demo repository",
+    "viewport": 320,
+    "scroll": 320,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "demo",
+    "width": 1024,
+    "height": 768,
+    "title": "Demo repository",
+    "viewport": 1024,
+    "scroll": 1024,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "demo",
+    "width": 1280,
+    "height": 800,
+    "title": "Demo repository",
+    "viewport": 1280,
+    "scroll": 1280,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "site",
+    "width": 390,
+    "height": 844,
+    "title": "Orquestrador Maestro — o processo que rege suas ferramentas de IA",
+    "viewport": 390,
+    "scroll": 390,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "site",
+    "width": 768,
+    "height": 1024,
+    "title": "Orquestrador Maestro — o processo que rege suas ferramentas de IA",
+    "viewport": 768,
+    "scroll": 768,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "site",
+    "width": 1440,
+    "height": 900,
+    "title": "Orquestrador Maestro — o processo que rege suas ferramentas de IA",
+    "viewport": 1440,
+    "scroll": 1440,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "site",
+    "width": 320,
+    "height": 568,
+    "title": "Orquestrador Maestro — o processo que rege suas ferramentas de IA",
+    "viewport": 320,
+    "scroll": 320,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "site",
+    "width": 1024,
+    "height": 768,
+    "title": "Orquestrador Maestro — o processo que rege suas ferramentas de IA",
+    "viewport": 1024,
+    "scroll": 1024,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "site",
+    "width": 1280,
+    "height": 800,
+    "title": "Orquestrador Maestro — o processo que rege suas ferramentas de IA",
+    "viewport": 1280,
+    "scroll": 1280,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  }
+]

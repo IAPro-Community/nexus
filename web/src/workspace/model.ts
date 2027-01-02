@@ -146,11 +146,10 @@ function replaceStack(node: WorkspaceNode, stackId: string, next: WorkspaceNode)
 
 function deduplicateNode(node: WorkspaceNode, seen: Set<string>): WorkspaceNode {
   if (node.kind === 'split') {
-    return {
-      ...node,
-      first: deduplicateNode(node.first, seen),
-      second: deduplicateNode(node.second, seen),
-    };
+    const first = deduplicateNode(node.first, seen);
+    const second = deduplicateNode(node.second, seen);
+    if (first === node.first && second === node.second) return node;
+    return { ...node, first, second };
   }
 
   const tabs = node.tabs.filter((tab) => {
@@ -160,11 +159,35 @@ function deduplicateNode(node: WorkspaceNode, seen: Set<string>): WorkspaceNode 
     return true;
   });
   const active = tabs.find((tab) => tab.id === node.activeId);
+  const activeId = active?.id || tabs[0]?.id || '';
+  if (tabs.length === node.tabs.length && activeId === node.activeId) return node;
   return {
     ...node,
     tabs,
-    activeId: active?.id || tabs[0]?.id || '',
+    activeId,
   };
+}
+
+/**
+ * A Project Shell is keyed by its slot, which survives restarts. Links and
+ * attention items only know the runtime and arrive with a new slot, so the
+ * runtime decides whether that shell is already open.
+ */
+function projectShellRuntimeId(surface: WorkspaceSurface): string {
+  return surface.type === 'project-shell' ? surface.data?.runtimeId || '' : '';
+}
+
+function findOpenSurface(
+  model: WorkspaceModel,
+  surface: WorkspaceSurface,
+): WorkspaceSurface | undefined {
+  const runtimeId = projectShellRuntimeId(surface);
+  return listSurfaces(model.root).find(
+    (candidate) =>
+      isSurfaceMatch(candidate, surface.id) ||
+      surfaceLogicalKey(candidate) === surfaceLogicalKey(surface) ||
+      (runtimeId !== '' && projectShellRuntimeId(candidate) === runtimeId),
+  );
 }
 
 /**
@@ -173,6 +196,8 @@ function deduplicateNode(node: WorkspaceNode, seen: Set<string>): WorkspaceNode 
  * logicalKey, so id alone is not safe here.
  */
 function surfaceDeduplicationKey(surface: WorkspaceSurface): string {
+  const shellRuntime = projectShellRuntimeId(surface);
+  if (shellRuntime) return `shell-runtime:${shellRuntime}`;
   if (surface.logicalKey) return `logical:${surface.logicalKey}`;
 
   const data = surface.data ?? {};
@@ -185,9 +210,11 @@ function surfaceDeduplicationKey(surface: WorkspaceSurface): string {
 
 /** Remove duplicate logical tabs left by older navigation/layout versions. */
 export function deduplicateWorkspaceSurfaces(model: WorkspaceModel): WorkspaceModel {
+  const root = deduplicateNode(model.root, new Set<string>());
+  if (root === model.root) return model;
   return {
     ...model,
-    root: deduplicateNode(model.root, new Set<string>()),
+    root,
   };
 }
 
@@ -208,11 +235,7 @@ export function openSurface(
 ): WorkspaceModel {
   model = deduplicateWorkspaceSurfaces(model);
   const normalized = normalizeSurface(surface);
-  const existing = listSurfaces(model.root).find(
-    (candidate) =>
-      isSurfaceMatch(candidate, normalized.id) ||
-      surfaceLogicalKey(candidate) === surfaceLogicalKey(normalized),
-  );
+  const existing = findOpenSurface(model, normalized);
   if (existing) return setActiveSurface(model, existing.id);
   const stacks = listStacks(model.root);
   const target = (targetStackId && findStackById(model.root, targetStackId)) || stacks[0];
@@ -233,11 +256,7 @@ export function ensureSurface(
 ): WorkspaceModel {
   model = deduplicateWorkspaceSurfaces(model);
   const normalized = normalizeSurface(surface);
-  const existing = listSurfaces(model.root).find(
-    (candidate) =>
-      isSurfaceMatch(candidate, normalized.id) ||
-      surfaceLogicalKey(candidate) === surfaceLogicalKey(normalized),
-  );
+  const existing = findOpenSurface(model, normalized);
   if (existing) {
     if (normalized.closable === false && existing.closable !== false) {
       return updateSurface(model, existing.id, { closable: false });

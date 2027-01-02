@@ -1,0 +1,8 @@
+{
+  "name": "html-minifier-terser",
+  "version": "8.0.0-nexus.1",
+  "description": "Returns the HTML unchanged, in place of a minifier with no patched release",
+  "private": true,
+  "license": "MIT",
+  "main": "index.js"
+}

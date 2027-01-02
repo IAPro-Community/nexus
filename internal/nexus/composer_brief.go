@@ -170,6 +170,8 @@ type PromptUnknown struct {
 	Source           string                `json:"source,omitempty"`
 	SuggestedOptions []string              `json:"suggested_options,omitempty"`
 	DefaultChoice    string                `json:"default_choice,omitempty"`
+	Dimension        string                `json:"dimension,omitempty"`
+	PriorityScore    int                   `json:"priority_score,omitempty"`
 }
 
 type PromptReadinessCheck struct {
@@ -188,26 +190,28 @@ type PromptReadiness struct {
 
 // LivingBrief stores the structured, durable understanding assembled by Composer.
 type LivingBrief struct {
-	Goal          string             `json:"goal"`
-	SourcePrompt  string             `json:"source_prompt,omitempty"`
-	Intent        BriefIntent        `json:"intent"`
-	Context       BriefContext       `json:"context"`
-	Deliverable   BriefDeliverable   `json:"deliverable"`
-	Scope         BriefScope         `json:"scope"`
-	Environment   BriefEnvironment   `json:"environment"`
-	Constraints   BriefConstraints   `json:"constraints"`
-	Execution     BriefExecution     `json:"execution"`
-	Quality       BriefQuality       `json:"quality"`
-	Decisions     []string           `json:"decisions,omitempty"`
-	Assumptions   []PromptAssumption `json:"assumptions,omitempty"`
-	Alternatives  []string           `json:"alternatives,omitempty"`
-	Risks         []string           `json:"risks,omitempty"`
-	Unknowns      []PromptUnknown    `json:"unknowns,omitempty"`
-	OpenQuestions []string           `json:"open_questions,omitempty"`
-	Readiness     PromptReadiness    `json:"readiness"`
-	Motivation    MotivationMap      `json:"motivation,omitempty"`
-	Facts         []ComposerFact     `json:"facts,omitempty"`
-	Preview       string             `json:"preview,omitempty"`
+	Goal            string                 `json:"goal"`
+	SourcePrompt    string                 `json:"source_prompt,omitempty"`
+	Intent          BriefIntent            `json:"intent"`
+	Context         BriefContext           `json:"context"`
+	Deliverable     BriefDeliverable       `json:"deliverable"`
+	Scope           BriefScope             `json:"scope"`
+	Environment     BriefEnvironment       `json:"environment"`
+	Constraints     BriefConstraints       `json:"constraints"`
+	Execution       BriefExecution         `json:"execution"`
+	Quality         BriefQuality           `json:"quality"`
+	Decisions       []string               `json:"decisions,omitempty"`
+	Assumptions     []PromptAssumption     `json:"assumptions,omitempty"`
+	Alternatives    []string               `json:"alternatives,omitempty"`
+	Recommendations []ComposerFact         `json:"recommendations,omitempty"`
+	Risks           []string               `json:"risks,omitempty"`
+	Unknowns        []PromptUnknown        `json:"unknowns,omitempty"`
+	OpenQuestions   []string               `json:"open_questions,omitempty"`
+	Readiness       PromptReadiness        `json:"readiness"`
+	Interview       ComposerInterviewState `json:"interview"`
+	Motivation      MotivationMap          `json:"motivation,omitempty"`
+	Facts           []ComposerFact         `json:"facts,omitempty"`
+	Preview         string                 `json:"preview,omitempty"`
 }
 
 type composerUnknownBlueprint struct {
@@ -219,6 +223,10 @@ type composerUnknownBlueprint struct {
 }
 
 func newComposerBrief(goal, sourcePrompt string) LivingBrief {
+	return newComposerBriefWithInterviewMode(goal, sourcePrompt, ComposerInterviewStandard)
+}
+
+func newComposerBriefWithInterviewMode(goal, sourcePrompt string, interviewMode ComposerInterviewMode) LivingBrief {
 	body := strings.TrimSpace(sourcePrompt)
 	if body == "" {
 		body = strings.TrimSpace(goal)
@@ -235,6 +243,7 @@ func newComposerBrief(goal, sourcePrompt string) LivingBrief {
 			Objective:      objective,
 			DesiredOutcome: objective,
 		},
+		Interview: ComposerInterviewState{Mode: normalizeComposerInterviewMode(interviewMode)},
 	}
 	mergeTextIntoBrief(&brief, body, "USER")
 	brief.Motivation = deriveMotivationMap(brief)
@@ -253,6 +262,7 @@ func refreshComposerBrief(brief *LivingBrief) {
 		brief.Intent.Archetype = classifyPromptArchetype(brief.Goal + "\n" + brief.SourcePrompt)
 	}
 	brief.Unknowns = refreshComposerUnknowns(*brief)
+	refreshComposerInterview(brief)
 	brief.OpenQuestions = nil
 	for _, unknown := range brief.Unknowns {
 		if unknown.Status == PromptUnknownOpen {
@@ -374,6 +384,12 @@ func refreshComposerUnknowns(brief LivingBrief) []PromptUnknown {
 	current := map[string]PromptUnknown{}
 	order := []string{}
 	for _, item := range brief.Unknowns {
+		// Legacy sessions may carry open questions produced by the static
+		// checklist. They are not user decisions and must not be replayed.
+		if (item.Source == "ARCHETYPE" || item.Source == "REFINERY") &&
+			item.Status != PromptUnknownAnswered && item.Status != PromptUnknownConfirmed && item.Status != PromptUnknownDismissed {
+			continue
+		}
 		field := item.Field
 		if field == "" {
 			field = item.ID
@@ -389,6 +405,13 @@ func refreshComposerUnknowns(brief LivingBrief) []PromptUnknown {
 	for _, bp := range blueprints {
 		item, exists := current[bp.Field]
 		if !exists {
+			// A missing field is not by itself a reason to interrogate a
+			// non-technical user. The intelligence evaluator supplies material
+			// questions; the archetype remains a non-blocking quality checklist.
+			_, status, _ := evaluateBriefField(brief, bp.Field)
+			if status == PromptUnknownOpen {
+				continue
+			}
 			item = PromptUnknown{
 				ID: bp.ID, Field: bp.Field, Question: bp.Question,
 				Rationale: bp.Rationale, Severity: bp.Severity, Source: "ARCHETYPE",
@@ -481,7 +504,11 @@ func MergeIntelligenceUnknowns(brief *LivingBrief, items []intelligence.Ambiguit
 	}
 	for _, item := range items {
 		field := strings.TrimSpace(item.Key)
-		if field == "" {
+		if field == "" || strings.TrimSpace(item.Question) == "" {
+			continue
+		}
+		// If already evidenced in the brief, do not ask for it again.
+		if _, status, _ := evaluateBriefField(*brief, field); status == PromptUnknownConfirmed || status == PromptUnknownAnswered {
 			continue
 		}
 		severity := PromptUnknownRecommended
@@ -568,12 +595,35 @@ func applyBriefExtraction(brief *LivingBrief, ext *intelligence.BriefExtraction)
 	merge("deliverable.expected_artifacts", &brief.Deliverable.ExpectedArtifacts, ext.Deliverables)
 	merge("environment.stack", &brief.Environment.Stack, ext.Stack)
 	merge("context.existing_state", &brief.Context.ExistingState, ext.ExistingState)
+	for _, raw := range ext.RecommendedApproaches {
+		value := strings.TrimSpace(raw)
+		if value == "" || len(brief.Recommendations) >= 4 {
+			continue
+		}
+		if len(value) > 500 {
+			value = value[:500]
+		}
+		alreadyProposed := false
+		for _, recommendation := range brief.Recommendations {
+			if recommendation.Value == value {
+				alreadyProposed = true
+				break
+			}
+		}
+		if !alreadyProposed {
+			brief.Recommendations = append(brief.Recommendations, ComposerFact{
+				ID:    fmt.Sprintf("recommendation-%d", len(brief.Recommendations)+1),
+				Field: "recommendations", Value: value, SourceType: "INTELLIGENCE",
+				Confidence: "MEDIUM", Status: ComposerFactProposed,
+				Revision: 1, UpdatedAt: now,
+			})
+		}
+	}
 }
 
 func computePromptReadiness(brief LivingBrief) PromptReadiness {
 	checks := []PromptReadinessCheck{}
 	completed := 0.0
-	blockingOpen := false
 	inferredOnly := false
 	for _, bp := range archetypeUnknowns(brief.Intent.Archetype) {
 		summary, status, _ := evaluateBriefField(brief, bp.Field)
@@ -588,43 +638,98 @@ func computePromptReadiness(brief LivingBrief) PromptReadiness {
 			inferredOnly = true
 		default:
 			check.Status = "MISSING"
-			if bp.Severity == PromptUnknownBlocking {
-				blockingOpen = true
-			}
 		}
 		checks = append(checks, check)
 	}
-	total := float64(len(checks))
-	score := 0
-	if total > 0 {
-		score = int(math.Round((completed / total) * 100))
+
+	legacyScore := 0
+	if total := float64(len(checks)); total > 0 {
+		legacyScore = int(math.Round((completed / total) * 100))
 	}
+
+	blockingOpen := false
+	for _, unknown := range brief.Unknowns {
+		if unknown.Status == PromptUnknownOpen && unknown.Severity == PromptUnknownBlocking {
+			blockingOpen = true
+			break
+		}
+	}
+
+	score := legacyScore
+	target := 0.25
+	ambiguity := 1.0
+	if brief.Interview.Mode != "" {
+		ambiguity = clampComposerUnit(brief.Interview.Ambiguity)
+		target = clampComposerUnit(brief.Interview.TargetAmbiguity)
+		interviewScore := int(math.Round((1 - ambiguity) * 100))
+		if interviewScore > score {
+			score = interviewScore
+		}
+	}
+
 	state := PromptReadinessNeedsInformation
 	switch {
-	case total == 0:
+	case len(checks) == 0:
 		state = PromptReadinessReady
 	case blockingOpen:
 		state = PromptReadinessBlocked
-	case score >= 90 && !inferredOnly:
+	case !PromptIsShallow(brief) && len(brief.OpenQuestions) == 0:
+		// Missing optional checklist fields are not pending user decisions.
+		// The draft remains reviewable with explicit assumptions.
+		state = PromptReadinessReadyWithAssumption
+	case brief.Interview.Mode != "" && ambiguity <= target && !brief.Interview.ChallengePending && !inferredOnly:
 		state = PromptReadinessReady
-	case score >= 80:
+	case brief.Interview.Mode != "" && ambiguity <= target+0.10:
+		state = PromptReadinessReadyWithAssumption
+	case legacyScore >= 90 && !inferredOnly:
+		state = PromptReadinessReady
+	case legacyScore >= 80:
 		state = PromptReadinessReadyWithAssumption
 	}
+
 	summary := "Composer still needs more requirements."
 	switch state {
 	case PromptReadinessReady:
 		summary = "Prompt is ready to finalize."
 	case PromptReadinessReadyWithAssumption:
-		summary = "Prompt is usable, but some details were inferred."
+		if brief.Interview.ChallengePending {
+			summary = "Prompt is usable; one pressure-test question can still expose a hidden tradeoff."
+		} else {
+			summary = "Prompt is usable, but some details were inferred."
+		}
 	case PromptReadinessBlocked:
 		summary = "Blocking gaps remain before the final prompt is trustworthy."
 	}
 	return PromptReadiness{Score: score, State: state, Summary: summary, Checks: checks}
 }
 
+// annotateComposerInferences stops fields inferred by a model from being
+// rendered as unquestionable user requirements in the executable prompt.
+func annotateComposerInferences(brief LivingBrief, field string, values []string) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		inferred := false
+		for _, fact := range brief.Facts {
+			if fact.Field == field && fact.Value == value &&
+				fact.SourceType == "INTELLIGENCE" && fact.Status == ComposerFactInferred {
+				inferred = true
+				break
+			}
+		}
+		if inferred {
+			out = append(out, "[AI-INFERRED — verify before treating as approved scope] "+value)
+		} else {
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
 func renderCanonicalPrompt(brief LivingBrief) string {
 	var b strings.Builder
 	writePromptSection(&b, "Role", roleForArchetype(brief.Intent.Archetype))
+	writePromptSection(&b, "Evidence and authorization policy",
+		"Distinguish user-approved decisions and verified project evidence from AI-inferred details and proposed alternatives. Never treat AI proposals as an approved feature request. Verify inferred requirements against the user goal before expanding scope. Do not perform destructive operations, deployment or release actions without explicit authorization.")
 	writePromptSection(&b, "Objective", firstNonEmpty(strings.TrimSpace(brief.Intent.Objective), strings.TrimSpace(brief.Goal)))
 	writePromptList(&b, "Motivation — Problem", factsToLines(brief.Motivation.Problem))
 	writePromptList(&b, "Motivation — Impact", factsToLines(brief.Motivation.Impact))
@@ -633,33 +738,34 @@ func renderCanonicalPrompt(brief LivingBrief) string {
 	writePromptSection(&b, "Audience", brief.Context.Audience)
 	writePromptList(&b, "Context", append(append([]string(nil), brief.Context.Evidence...), brief.Context.ExistingState...))
 	writeReferencedFiles(&b, brief.Context.ReferencedFiles)
-	writePromptList(&b, "Requirements", brief.Scope.InScope)
-	writePromptList(&b, "Out of scope", brief.Scope.OutOfScope)
+	writePromptList(&b, "Requirements", annotateComposerInferences(brief, "scope.in_scope", brief.Scope.InScope))
+	writePromptList(&b, "Out of scope", annotateComposerInferences(brief, "scope.out_of_scope", brief.Scope.OutOfScope))
 	writePromptList(&b, "Decisions", brief.Decisions)
+	writePromptList(&b, "Suggested approaches (AI proposals; validate before implementing)", factsToLines(brief.Recommendations))
 	writePromptList(&b, "Assumptions", flattenAssumptionsToLines(brief.Assumptions))
-	writePromptList(&b, "Constraints — Technical", brief.Constraints.Technical)
+	writePromptList(&b, "Constraints — Technical", annotateComposerInferences(brief, "constraints.technical", brief.Constraints.Technical))
 	writePromptList(&b, "Constraints — Product", brief.Constraints.Product)
-	writePromptList(&b, "Constraints — Security", brief.Constraints.Security)
+	writePromptList(&b, "Constraints — Security", annotateComposerInferences(brief, "constraints.security", brief.Constraints.Security))
 	writePromptList(&b, "Constraints — Compliance", brief.Constraints.Compliance)
 	writePromptList(&b, "Constraints — Schedule", brief.Constraints.Schedule)
 	writePromptList(&b, "Constraints — Budget", brief.Constraints.Budget)
-	writePromptList(&b, "Environment — Stack", brief.Environment.Stack)
+	writePromptList(&b, "Environment — Stack", annotateComposerInferences(brief, "environment.stack", brief.Environment.Stack))
 	writePromptSection(&b, "Environment — Repository", brief.Environment.Repository)
 	writePromptList(&b, "Environment — Operating Systems", brief.Environment.OperatingSystems)
 	writePromptList(&b, "Environment — Infrastructure", brief.Environment.Infrastructure)
 	writePromptSection(&b, "Execution — Autonomy", brief.Execution.Autonomy)
 	writePromptList(&b, "Execution — Allowed actions", brief.Execution.AllowedActions)
-	writePromptList(&b, "Execution — Prohibited actions", brief.Execution.ProhibitedActions)
-	writePromptList(&b, "Risks", brief.Risks)
+	writePromptList(&b, "Execution — Prohibited actions", annotateComposerInferences(brief, "execution.prohibited_actions", brief.Execution.ProhibitedActions))
+	writePromptList(&b, "Risks", annotateComposerInferences(brief, "risks", brief.Risks))
 	writePromptList(&b, "Alternatives rejected", brief.Alternatives)
-	writePromptList(&b, "Acceptance Criteria", brief.Quality.AcceptanceCriteria)
-	writePromptList(&b, "Testing", brief.Quality.Testing)
-	writePromptList(&b, "Verification", brief.Quality.Verification)
+	writePromptList(&b, "Acceptance Criteria", annotateComposerInferences(brief, "quality.acceptance_criteria", brief.Quality.AcceptanceCriteria))
+	writePromptList(&b, "Testing", annotateComposerInferences(brief, "quality.testing", brief.Quality.Testing))
+	writePromptList(&b, "Verification", annotateComposerInferences(brief, "quality.verification", brief.Quality.Verification))
 	writePromptList(&b, "Review", brief.Quality.Review)
 	writePromptList(&b, "Definition of Done", brief.Quality.DefinitionOfDone)
 	writePromptSection(&b, "Deliverable — Type", brief.Deliverable.Type)
 	writePromptSection(&b, "Deliverable — Format", brief.Deliverable.Format)
-	writePromptList(&b, "Deliverables", brief.Deliverable.ExpectedArtifacts)
+	writePromptList(&b, "Deliverables", annotateComposerInferences(brief, "deliverable.expected_artifacts", brief.Deliverable.ExpectedArtifacts))
 	writePromptList(&b, "Accepted gaps", acceptedGapLines(brief))
 	return strings.TrimSpace(b.String())
 }

@@ -1,0 +1,71 @@
+.row {
+  display: flex;
+  gap: var(--nx-space-2);
+  margin: 0;
+  padding: 2px;
+  overflow-x: auto;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex: 1 0 190px;
+    align-items: center;
+    gap: var(--nx-space-2);
+    min-width: 0;
+
+    > svg {
+      flex: none;
+      color: var(--nx-muted);
+    }
+  }
+
+  button {
+    display: grid;
+    flex: 1;
+    align-content: start;
+    justify-items: start;
+    gap: var(--nx-space-2);
+    align-self: stretch;
+    min-width: 0;
+    padding: var(--nx-space-3);
+    border: 1px solid var(--nx-border-strong);
+    border-radius: var(--nx-radius-lg);
+    background: var(--nx-surface);
+    color: var(--nx-text);
+    font: inherit;
+    font-size: var(--nx-font-size-sm);
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--nx-surface-hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--nx-focus);
+      outline-offset: 1px;
+    }
+
+    &[aria-current] {
+      border-color: var(--nx-accent);
+      box-shadow: inset 0 0 0 1px var(--nx-accent);
+    }
+
+    > span:not(:last-child) {
+      color: var(--nx-muted);
+    }
+  }
+}
+
+/* A narrow pane reads the steps from top to bottom. */
+@container (max-width: 620px) {
+  .row {
+    display: grid;
+    overflow: visible;
+
+    li > svg {
+      display: none;
+    }
+  }
+}

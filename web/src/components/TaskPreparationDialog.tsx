@@ -3,6 +3,8 @@ import { Button, Dialog, Textarea } from '../design-system';
 import { useTranslation } from 'react-i18next';
 import { nexus } from '../nexus/api';
 import type { CatalogSkill, ContextReadiness } from '../types';
+import { appendDictation } from '../features/voice/appendDictation';
+import { VoiceCaptureButton } from '../features/voice/VoiceCaptureButton';
 import styles from './TaskPreparationDialog.module.scss';
 
 export interface TaskPreparationDialogProps {
@@ -163,6 +165,13 @@ export const TaskPreparationDialog: React.FC<TaskPreparationDialogProps> = ({
               onChange={setPrompt}
               placeholder={t('taskPreparation.placeholder', 'Descreva a tarefa…')}
               autoFocus
+            />
+            <VoiceCaptureButton
+              context="field"
+              showLabel
+              sessionKey={agentId}
+              disabled={busy || !open}
+              onTranscript={(said) => setPrompt((current) => appendDictation(current, said))}
             />
           </li>
           <li className={styles.step}>

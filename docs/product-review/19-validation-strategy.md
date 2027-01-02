@@ -1,0 +1,28 @@
+# 19 · Como decidir se o produto deve crescer
+
+**Protocolo proposto, ainda sem participantes ou resultados.** A [issue #93](https://github.com/IAPro-Community/nexus/issues/93) foi encerrada por consolidação na [#232](https://github.com/IAPro-Community/nexus/issues/232). Reaproveitar os três roteiros, o mínimo exploratório de cinco desenvolvedores externos e dois projetos reais já propostos. Esse tamanho serve para localizar fricções e refinar o protocolo. Não sustenta inferência estatística sobre o mercado. Nenhuma entrevista ou convite foi realizado nesta auditoria.
+
+## North Star Metric proposta para ALT-B
+
+**Número de desenvolvedores por semana que retomam uma tarefa interrompida no Nexus e aceitam o resultado com evidência, sem duplicar a execução.** Contar uma pessoa uma vez na semana do aceite, no piloto consentido. Definir tarefa e critério antes de começar. Confirmar uma interrupção natural, a modalidade real de retorno, a evidência correspondente ao estado revisado e o aceite humano. Se faltar confirmação, classificar como indeterminado. Não misturar incidentes induzidos com uso natural.
+
+Divulgar em conjunto o tamanho da coorte ativa, pessoas expostas a interrupções, incidência por tarefa e proporção de retomadas bem-sucedidas. Um aumento causado por instabilidade seria um sinal ruim. Se a necessidade principal observada for revisão sem interrupção, rever a métrica antes de escalar.
+
+## Experimentos em ordem
+
+| ID | Hipótese e método | Evidência e critério de decisão |
+|---|---|---|
+| EXP-01 | HIP-01/03/05. Recrutar usuários de uma CLI e de várias, inclusive quem abandonou ferramentas similares. Reconstruir a última interrupção, o mecanismo de retorno, o custo e quem assumiu o risco. Manter diário por uma semana de trabalho | Distinguir casos naturais, ausências e lembranças vagas. Priorizar um problema que se repita entre pessoas e tenha consequência verificável. Ampliar observação se não houve exposição |
+| EXP-02 | HIP-01. Primeiro uso com projeto seguro. Instalar ou abrir, localizar a CLI, executar uma alteração delimitada e mostrar resultado válido. Comparar com instrução nativa. Separar instalação fria, conta pronta e falha de autenticação | Registrar tempo até primeiro input e até resultado aceito, abandono e ajuda. Testar protótipo em papel com projeto, estado e próxima ação se a pessoa não souber continuar |
+| EXP-03 | HIP-01/02/03. Duas tarefas em worktrees distintos. Desconectar cliente em uma, solicitar intervenção na outra e voltar. Repetir com processo encerrado e quota desconhecida em fixture. Comparar com tmux + Git e Paradev quando compatível | Registrar ação escolhida, tempo ativo, reexplicações, duplicação e erros de projeto. Separar reanexação de retomada. Exigir compreensão do estado e ganho repetido antes de ampliar integrações |
+| EXP-04 | HIP-04. Apresentar uma entrega válida e outra com teste falho ou de revisão anterior em ordem alternada. Comparar resumo do Nexus com diff e CI. Revisor independente desconhece a ferramenta ao avaliar o resultado | Medir falsos aceites, rejeições indevidas, retrabalho e tempo de revisão. Suspender promoção se houver falso sucesso ou evidência sem correspondência |
+| EXP-05 | HIP-05. Primeiro usar protótipo sem conexão externa. Pedir que explique quem pode visualizar, controlar e revogar. Comparar urgência real com esperar pelo host | Qualquer confusão de privilégio bloqueia expansão. Só justificar piloto conectado com demanda repetida e controles verificados |
+| EXP-06 | ALT-A/B. Oferecer escolha livre na semana seguinte e registrar retorno espontâneo. Pedir ao beneficiário uma contribuição concreta, manutenção de caso de teste ou compromisso de piloto de suporte | Distinguir preferência, retorno, contribuição entregue, intenção de compra e pagamento. Não expandir custo fixo sem contrapartida sustentável |
+
+## Desenho, medições e proteção
+
+- Fixar SHA, SO, versões, permissões, modelo, orçamento e dificuldade. Alternar a ordem das ferramentas entre participantes, com tarefas equivalentes distintas. Reportar incompatibilidade separada de falha. Registrar tempo humano ativo e tempo de espera sem somar intervalos paralelos. A [METR](https://metr.org/blog/2026-02-24-uplift-update/) descreve limites de seleção e cronometragem.
+- Ativação = participantes com resultado aceito na primeira tentativa de uso / participantes que iniciaram. Sucesso por jornada = conclusões corretas / tentativas iniciadas, incluindo desistências. Retenção = ativados que voltam em tarefa distinta na semana seguinte / ativados com janela completa. Reportar frequência de dias de uso e motivo de retorno ou rejeição.
+- Comparar diferenças individuais e medianas com contagens e casos contrários. Calcular custo observado por entrega aceita incluindo tentativas falhas. Separar assinatura, consumo, suporte e estimativas. Se faltar custo ou denominador, marcar N/A. Antes do segundo piloto, registrar o ganho mínimo que compensaria instalação e manutenção a partir dos dados iniciais.
+- Suspender o cenário em caso de ação sem consentimento, exposição, escrita cruzada, cobrança indevida ou execução duplicada. Um teste técnico aprovado permite investigação de valor. Preferência repetida e benefício líquido sustentam a decisão de investir.
+- Planilha local consentida com participante pseudônimo, tarefa, ferramenta, ordem, tempos, motivo de interrupção, modalidade, aceite, retrabalho e custo. Sem logs brutos, caminhos, tokens, código ou conversas. Combinar retenção e retirada antes da sessão. A [telemetria local](../../internal/core/telemetry/telemetry.go) e os [contadores opt-in](../../internal/core/telemetry/analytics.go) não constituem uma coorte de produto nem confirmam aceite humano.

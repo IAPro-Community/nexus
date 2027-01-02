@@ -4,16 +4,25 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 
+	"github.com/IAPro-Community/nexus/internal/core/memoryrecovery"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
-const CurrentConfigVersion = 1
+const CurrentConfigVersion = 2
+
+// DefaultBindingMinRemaining is the default floor, in percent of remaining
+// quota, below which a workspace binding stops overriding capacity ranking.
+const DefaultBindingMinRemaining = 15.0
+
+// DefaultSwitchAtUsedPercent is the used quota at which automatic switching
+// moves an idle session before the account runs out.
+const DefaultSwitchAtUsedPercent = 90.0
 
 type IntelligenceMode string
 
@@ -26,13 +35,17 @@ const (
 // IntelligenceConfig stores non-secret routing metadata for Nexus Intelligence.
 // API keys are resolved at runtime from APIKeyEnv or APIKeyFile; raw secrets are never persisted here.
 type IntelligenceConfig struct {
-	Mode       IntelligenceMode `json:"mode"`
-	Provider   string           `json:"provider,omitempty"`
-	Profile    string           `json:"profile,omitempty"`
-	BaseURL    string           `json:"base_url,omitempty"`
-	Model      string           `json:"model,omitempty"`
-	APIKeyEnv  string           `json:"api_key_env,omitempty"`
-	APIKeyFile string           `json:"api_key_file,omitempty"`
+	// Additional profiles of the configured CLI provider explicitly authorized for NEX.
+	NexFallbackProfiles []string `json:"nex_fallback_profiles,omitempty"`
+	// Allows a listed fallback profile to incur a potentially paid request.
+	NexAllowPaidFallback bool             `json:"nex_allow_paid_fallback,omitempty"`
+	Mode                 IntelligenceMode `json:"mode"`
+	Provider             string           `json:"provider,omitempty"`
+	Profile              string           `json:"profile,omitempty"`
+	BaseURL              string           `json:"base_url,omitempty"`
+	Model                string           `json:"model,omitempty"`
+	APIKeyEnv            string           `json:"api_key_env,omitempty"`
+	APIKeyFile           string           `json:"api_key_file,omitempty"`
 }
 
 // IntelligenceMemory is a visible, deletable habit fact for this Nexus installation.
@@ -47,22 +60,40 @@ type IntelligenceMemory struct {
 
 // Config represents persistent application settings and user preferences.
 type Config struct {
-	ConfigVersion        int                            `json:"config_version"`
-	Defaults             map[string]string              `json:"defaults"`                      // provider -> profile
-	Priorities           map[string]map[string]int      `json:"priorities,omitempty"`          // provider -> profile -> priority
-	ProviderPriorities   map[string]int                 `json:"provider_priorities,omitempty"` // provider -> lower-is-first fallback priority
-	Disabled             map[string]map[string]bool     `json:"disabled,omitempty"`            // provider -> profile -> true
-	Labels               map[string]map[string][]string `json:"labels,omitempty"`              // provider -> profile -> tags
-	Strategy             string                         `json:"strategy"`                      // best-capacity, least-used, round-robin, sticky
-	StickyTTL            string                         `json:"sticky_ttl,omitempty"`          // e.g. "30m"
-	IsolationPreset      model.IsolationPreset          `json:"isolation_preset"`              // developer, strict, compat
-	Bindings             map[string]map[string]string   `json:"bindings,omitempty"`            // workspace -> provider -> profile
-	AutomaticFallback    bool                           `json:"automatic_fallback"`
-	MaxConcurrency       int                            `json:"max_concurrency"`
-	Language             string                         `json:"language,omitempty"`
-	Intelligence         IntelligenceConfig             `json:"intelligence,omitempty"`
-	IntelligenceMemories []IntelligenceMemory           `json:"intelligence_memories,omitempty"`
-	FlagAliases          map[string]map[string][]string `json:"flag_aliases,omitempty"` // alias -> provider -> flags
+	ConfigVersion       int                            `json:"config_version"`
+	Defaults            map[string]string              `json:"defaults"`                      // provider -> profile
+	Priorities          map[string]map[string]int      `json:"priorities,omitempty"`          // provider -> profile -> priority
+	ProviderPriorities  map[string]int                 `json:"provider_priorities,omitempty"` // provider -> lower-is-first fallback priority
+	Disabled            map[string]map[string]bool     `json:"disabled,omitempty"`            // provider -> profile -> true
+	Labels              map[string]map[string][]string `json:"labels,omitempty"`              // provider -> profile -> tags
+	Strategy            string                         `json:"strategy"`                      // best-capacity, least-used, round-robin, sticky
+	StickyTTL           string                         `json:"sticky_ttl,omitempty"`          // e.g. "30m"
+	IsolationPreset     model.IsolationPreset          `json:"isolation_preset"`              // developer, strict, compat
+	Bindings            map[string]map[string]string   `json:"bindings,omitempty"`            // workspace -> provider -> profile
+	AutomaticFallback   bool                           `json:"automatic_fallback"`
+	PreventiveSwitching bool                           `json:"preventive_switching"`
+	// BindingMinRemaining is the remaining-quota percentage a workspace-bound
+	// account must keep for the binding to outrank other accounts (0 = default 15).
+	BindingMinRemaining float64 `json:"binding_min_remaining,omitempty"`
+	SwitchAtUsedPercent float64 `json:"switch_at_used_percent,omitempty"`
+	MaxConcurrency      int     `json:"max_concurrency"`
+	// RemoteAutoConnect starts the Remote Connect tunnel together with Nexus.
+	// It publishes this computer, so it stays off until the owner opts in.
+	RemoteAutoConnect bool `json:"remote_auto_connect,omitempty"`
+	// RemoteAllowSleep lets the computer sleep while remote access is on.
+	// The zero value keeps it awake: a sleeping computer cannot be reached.
+	RemoteAllowSleep bool `json:"remote_allow_sleep,omitempty"`
+	// NamedTunnelHostname stores the non-secret hostname for a Cloudflare Named
+	// Tunnel. The token itself lives exclusively in the 0600 token store.
+	NamedTunnelHostname string `json:"named_tunnel_hostname,omitempty"`
+	// NexHistoryExchanges limits saved question/reply pairs per conversation.
+	// Zero preserves the existing default of 80 pairs.
+	NexHistoryExchanges   int                            `json:"nex_history_exchanges,omitempty"`
+	Language              string                         `json:"language,omitempty"`
+	Intelligence          IntelligenceConfig             `json:"intelligence,omitempty"`
+	IntelligenceMemories  []IntelligenceMemory           `json:"intelligence_memories,omitempty"`
+	FlagAliases           map[string]map[string][]string `json:"flag_aliases,omitempty"` // alias -> provider -> flags
+	installMemoryBaseline string                         `json:"-"`
 }
 
 var configMu sync.RWMutex
@@ -80,11 +111,51 @@ func NewDefaultConfig() Config {
 		StickyTTL:          "30m",
 		IsolationPreset:    model.IsolationDeveloper,
 		Bindings:           make(map[string]map[string]string),
-		AutomaticFallback:  true,
-		MaxConcurrency:     4,
-		Language:           "auto",
-		Intelligence:       IntelligenceConfig{Mode: IntelligenceOff},
+		// Explicit authorization owns account fallback: the v1→v2 migration
+		// already defaults historical configs to false for exactly this
+		// reason, so a fresh install must not start more permissive.
+		AutomaticFallback:   false,
+		PreventiveSwitching: false,
+		BindingMinRemaining: DefaultBindingMinRemaining,
+		MaxConcurrency:      4,
+		Language:            "auto",
+		Intelligence:        IntelligenceConfig{Mode: IntelligenceOff},
 	}
+}
+
+var profileSandboxMarkers = []string{
+	"/.local/share/nexus/profiles",
+	"/.local/share/ai-manager/profiles",
+	"/.local/share/ai-cli/profiles",
+	"/AppData/Local/nexus/profiles",
+	"/AppData/Local/ai-manager/profiles",
+	"/AppData/Local/ai-cli/profiles",
+}
+
+func isProfileSandboxXDG(xdg string) bool {
+	norm := strings.ToLower(filepath.ToSlash(xdg))
+	for _, marker := range profileSandboxMarkers {
+		lowerMarker := strings.ToLower(marker)
+		if idx := strings.Index(norm, lowerMarker); idx != -1 {
+			rest := norm[idx+len(lowerMarker):]
+			if rest == "" || strings.HasPrefix(rest, "/") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// StripProfileSandboxPath removes Nexus/ai-manager/ai-cli profile sandbox
+// suffixes from path when path resolves inside a managed profile directory.
+func StripProfileSandboxPath(path string) string {
+	norm := filepath.ToSlash(path)
+	for _, marker := range profileSandboxMarkers {
+		if idx := strings.Index(norm, marker); idx != -1 {
+			return filepath.FromSlash(norm[:idx])
+		}
+	}
+	return path
 }
 
 func getBaseHome() string {
@@ -99,31 +170,21 @@ func getBaseHome() string {
 		}
 	}
 	if v := os.Getenv("USERPROFILE"); v != "" {
+		v = StripProfileSandboxPath(v)
+		if st, err := os.Stat(v); err == nil && st.IsDir() {
+			return v
+		}
+	}
+	// HOME carries the profile sandbox path on every platform. Strip it so the
+	// base home is the real host home, matching the USERPROFILE contract.
+	if v := os.Getenv("HOME"); v != "" {
+		v = StripProfileSandboxPath(v)
 		if st, err := os.Stat(v); err == nil && st.IsDir() {
 			return v
 		}
 	}
 	if h, err := os.UserHomeDir(); err == nil && h != "" {
-		norm := filepath.ToSlash(h)
-		if idx := strings.Index(norm, "/.local/share/nexus/profiles"); idx != -1 {
-			return filepath.FromSlash(norm[:idx])
-		}
-		if idx := strings.Index(norm, "/.local/share/ai-manager/profiles"); idx != -1 {
-			return filepath.FromSlash(norm[:idx])
-		}
-		if idx := strings.Index(norm, "/.local/share/ai-cli/profiles"); idx != -1 {
-			return filepath.FromSlash(norm[:idx])
-		}
-		if idx := strings.Index(norm, "/AppData/Local/nexus/profiles"); idx != -1 {
-			return filepath.FromSlash(norm[:idx])
-		}
-		if idx := strings.Index(norm, "/AppData/Local/ai-manager/profiles"); idx != -1 {
-			return filepath.FromSlash(norm[:idx])
-		}
-		if idx := strings.Index(norm, "/AppData/Local/ai-cli/profiles"); idx != -1 {
-			return filepath.FromSlash(norm[:idx])
-		}
-		return h
+		return StripProfileSandboxPath(h)
 	}
 	if d, p := os.Getenv("HOMEDRIVE"), os.Getenv("HOMEPATH"); d != "" && p != "" {
 		full := filepath.Join(d, p)
@@ -175,7 +236,7 @@ func ConfigDir() (string, error) {
 	var candidates []string
 
 	// Check XDG_CONFIG_HOME
-	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" && !strings.Contains(filepath.ToSlash(xdg), "/profiles/") {
+	if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" && !isProfileSandboxXDG(xdg) {
 		candidates = append(candidates, filepath.Join(xdg, "nexus"), filepath.Join(xdg, "ai-cli"), filepath.Join(xdg, "ai-manager"))
 	}
 
@@ -227,7 +288,7 @@ func DataDir() (string, error) {
 	var candidates []string
 
 	// Check XDG_DATA_HOME
-	if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" && !strings.Contains(filepath.ToSlash(xdg), "/profiles/") {
+	if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" && !isProfileSandboxXDG(xdg) {
 		candidates = append(candidates, filepath.Join(xdg, "nexus"), filepath.Join(xdg, "ai-cli"), filepath.Join(xdg, "ai-manager"))
 	}
 
@@ -280,7 +341,7 @@ func StateDir() (string, error) {
 
 	var candidates []string
 
-	if xdg := os.Getenv("XDG_STATE_HOME"); xdg != "" && !strings.Contains(filepath.ToSlash(xdg), "/profiles/") {
+	if xdg := os.Getenv("XDG_STATE_HOME"); xdg != "" && !isProfileSandboxXDG(xdg) {
 		candidates = append(candidates, filepath.Join(xdg, "nexus"), filepath.Join(xdg, "ai-cli"), filepath.Join(xdg, "ai-manager"))
 	}
 
@@ -304,13 +365,32 @@ func StateDir() (string, error) {
 	return candidates[0], nil
 }
 
-// ProfileRoot returns the profile root directory.
+// ProfileRoot returns the profile root directory. It refuses anything that is
+// not one folder below the provider: callers delete what it returns.
 func ProfileRoot(provider, name string) (string, error) {
+	if !IsPathElement(provider) {
+		return "", fmt.Errorf("invalid provider %q", provider)
+	}
+	if !IsPathElement(name) {
+		return "", fmt.Errorf("invalid profile name %q", name)
+	}
 	data, err := DataDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(data, "profiles", provider, name), nil
+}
+
+// ProviderRoot returns the folder that holds every account of a provider.
+func ProviderRoot(provider string) (string, error) {
+	if !IsPathElement(provider) {
+		return "", fmt.Errorf("invalid provider %q", provider)
+	}
+	data, err := DataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(data, "profiles", provider), nil
 }
 
 // ProfileHome returns the isolated home directory for a profile.
@@ -337,6 +417,7 @@ func LoadConfig() (Config, error) {
 	data, err := os.ReadFile(configPath)
 	if err != nil {
 		if os.IsNotExist(err) {
+			cfg.installMemoryBaseline = installMemoryBaseline(cfg.IntelligenceMemories)
 			return cfg, nil
 		}
 		return cfg, err
@@ -356,7 +437,17 @@ func LoadConfig() (Config, error) {
 	}
 
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return cfg, err
+		// Callers that go on with the defaults must not loosen a stricter
+		// choice that can no longer be read.
+		cfg.IsolationPreset = model.IsolationStrict
+		return cfg, fmt.Errorf("read %s: %w", configPath, err)
+	}
+	if cfg.ConfigVersion < CurrentConfigVersion {
+		// Version 1 treated automatic account fallback as enabled by default.
+		// That historical default is not evidence of explicit authorization.
+		cfg.AutomaticFallback = false
+		cfg.PreventiveSwitching = false
+		cfg.ConfigVersion = CurrentConfigVersion
 	}
 
 	if cfg.Defaults == nil {
@@ -396,14 +487,26 @@ func LoadConfig() (Config, error) {
 		cfg.Intelligence.Mode = IntelligenceOff
 	}
 
+	cfg.installMemoryBaseline = installMemoryBaseline(cfg.IntelligenceMemories)
 	return cfg, nil
 }
 
 // SaveConfig atomically persists configuration to disk.
 func SaveConfig(cfg Config) error {
-	configMu.Lock()
-	defer configMu.Unlock()
+	dataDir, err := DataDir()
+	if err != nil {
+		return err
+	}
+	return memoryrecovery.WithLegacyWriter(dataDir, func() error {
+		configMu.Lock()
+		defer configMu.Unlock()
+		return saveConfigLocked(cfg)
+	})
+}
 
+// saveConfigLocked is called with configMu held and with the cross-process
+// memory recovery writer fence owned by the caller.
+func saveConfigLocked(cfg Config) error {
 	dir, err := ConfigDir()
 	if err != nil {
 		return err
@@ -413,17 +516,36 @@ func SaveConfig(cfg Config) error {
 	}
 
 	configPath := filepath.Join(dir, "config.json")
-	tmpPath := fmt.Sprintf("%s.tmp.%d", configPath, time.Now().UnixNano())
-
+	cfg.ConfigVersion = CurrentConfigVersion
+	if err := checkInstallMemoryBaseline(configPath, cfg); err != nil {
+		return err
+	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
 	}
 
-	if err := os.WriteFile(tmpPath, append(data, '\n'), 0600); err != nil {
+	tmp, err := os.CreateTemp(dir, ".nexus-config-*.tmp")
+	if err != nil {
 		return err
 	}
-
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(append(data, '\n')); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
 	return os.Rename(tmpPath, configPath)
 }
 
@@ -516,6 +638,9 @@ func ValidateProfileName(name string) error {
 		}
 		return fmt.Errorf("invalid character %q in profile name (allowed: a-z, A-Z, 0-9, -, _, .)", string(ch))
 	}
+	if !IsPathElement(name) {
+		return errors.New("profile name cannot be made only of dots")
+	}
 	return nil
 }
 
@@ -537,5 +662,61 @@ func (c Config) Validate() []string {
 	if c.Intelligence.Mode != IntelligenceOff && c.Intelligence.Mode != IntelligenceCLI && c.Intelligence.Mode != IntelligenceOpenAICompatible {
 		issues = append(issues, fmt.Sprintf("unknown intelligence mode %q (allowed: OFF, CLI, OPENAI_COMPATIBLE)", c.Intelligence.Mode))
 	}
+	if err := c.Intelligence.validateEndpoint(); err != nil {
+		issues = append(issues, err.Error())
+	}
 	return issues
+}
+
+// validateEndpoint closes the SSRF/credential-exfiltration vector the Voice
+// STT store already mitigated: settings are remotely writable, and the probe
+// sends the resolved api key (from api_key_file/api_key_env) as a Bearer
+// header to the configured base_url. Accepting arbitrary local paths or
+// endpoints would turn Intelligence configuration into a primitive to read
+// local files and forward them anywhere.
+//
+// Rules (fail closed):
+//   - OPENAI_COMPATIBLE requires an https base_url on a public host (loopback
+//     is allowed for explicit local development, but must not carry an
+//     api_key_file: a remote caller could point the endpoint at themselves
+//     and exfiltrate a local file's contents);
+//   - api_key_file must not be set when the mode routes to a remote endpoint;
+//     use api_key_env instead (the env var name is validated, its value never
+//     leaves the process except to the configured endpoint);
+//   - api_key_env must be a plausible POSIX env var name.
+func (i IntelligenceConfig) validateEndpoint() error {
+	if i.Mode != IntelligenceOpenAICompatible {
+		// CLI mode carries no endpoint fields.
+		return nil
+	}
+	raw := strings.TrimSpace(i.BaseURL)
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" {
+		return fmt.Errorf("intelligence base_url must be an absolute URL with a host")
+	}
+	loopback := parsed.Hostname() == "localhost" ||
+		strings.HasPrefix(parsed.Hostname(), "127.") ||
+		parsed.Hostname() == "::1"
+	if parsed.Scheme != "https" && (!loopback || parsed.Scheme != "http") {
+		return fmt.Errorf("intelligence base_url must use https (http allowed only on loopback)")
+	}
+	if strings.TrimSpace(i.APIKeyFile) != "" {
+		return fmt.Errorf("intelligence api_key_file is not allowed: api keys must come from an environment variable (api_key_env) to prevent remote callers from reading local files")
+	}
+	if envName := strings.TrimSpace(i.APIKeyEnv); envName != "" && !validEnvName(envName) {
+		return fmt.Errorf("intelligence api_key_env %q is not a valid environment variable name", envName)
+	}
+	return nil
+}
+
+func validEnvName(name string) bool {
+	for i, r := range name {
+		switch {
+		case r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z', r == '_':
+		case r >= '0' && r <= '9' && i > 0:
+		default:
+			return false
+		}
+	}
+	return len(name) > 0
 }

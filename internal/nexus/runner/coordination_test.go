@@ -59,6 +59,35 @@ func TestValidateCoordinationRequest(t *testing.T) {
 	}
 }
 
+func TestValidateCoordinationRequestRejectsTemplatePlaceholders(t *testing.T) {
+	base := CoordinationRequest{
+		ID:              "coord_1",
+		RunID:           "run_1",
+		SourcePackageID: "step_1",
+		Operation:       CoordinationNeedInfo,
+		Subject:         "specific auth endpoint behavior",
+		Objective:       "inspect the route and report its evidence",
+		Status:          CoordinationPending,
+	}
+
+	for name, mutate := range map[string]func(*CoordinationRequest){
+		"subject placeholder": func(req *CoordinationRequest) {
+			req.Subject = "concise question or exact memory key"
+		},
+		"objective placeholder": func(req *CoordinationRequest) {
+			req.Objective = "what is needed"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := base
+			mutate(&req)
+			if err := ValidateCoordinationRequest(req); err == nil {
+				t.Fatal("template placeholder must not become durable coordination work")
+			}
+		})
+	}
+}
+
 func TestMissionRunnerCoordinationLifecycleIsDurableAndIdempotent(t *testing.T) {
 	repo := NewMemoryRunRepository()
 	r := NewMissionRunner(repo, coordinationTestExecutor{})
@@ -242,7 +271,7 @@ func TestMissionRunnerMaterializesCoordinationAsDynamicWork(t *testing.T) {
 		Contract:     DefaultAutonomyContract(),
 		PackageRuns: []PackageRun{
 			{ID: "pkgrun_dep", PackageID: "dep", State: StateVerified, StartedAt: now},
-			{ID: "pkgrun_parent", PackageID: "parent", State: StateExecuting, Dependencies: []string{"dep"}, Priority: "HIGH", ResourcePolicy: "MANUAL", RelevantPaths: []string{"internal/auth"}, StartedAt: now},
+			{ID: "pkgrun_parent", PackageID: "parent", AssignedAgent: "agent_lead", State: StateExecuting, Dependencies: []string{"dep"}, Priority: "HIGH", ResourcePolicy: "MANUAL", RelevantPaths: []string{"internal/auth"}, StartedAt: now},
 		},
 		StartedAt: now,
 		UpdatedAt: now,
@@ -402,6 +431,12 @@ func TestValidateCoordinationRequestRejectsOversizedPayload(t *testing.T) {
 	if err := ValidateCoordinationRequest(req); err == nil {
 		t.Fatal("oversized coordination capability list must fail closed")
 	}
+
+	req.RequiredCapabilities = nil
+	req.RunID = strings.Repeat("r", 1025)
+	if err := ValidateCoordinationRequest(req); err == nil {
+		t.Fatal("oversized coordination identity must fail closed")
+	}
 }
 
 func TestMissionRunnerRejectsCoordinationFanOutBeforeMaterializingChildren(t *testing.T) {
@@ -492,5 +527,18 @@ func TestMissionCoordinationTotalLimitPreservesIdempotentReplay(t *testing.T) {
 	}
 	if _, err := appendCoordinationRequestInRun(run, first); err != nil {
 		t.Fatalf("idempotent replay must remain valid at the total limit: %v", err)
+	}
+}
+
+func TestSDKCoordinationRejectsSpoofedSourceAndPreResolvedRequest(t *testing.T) {
+	run := &MissionRun{ID: "r", ProjectID: "p", State: StateExecuting, PackageRuns: []PackageRun{{PackageID: "t", AssignedAgent: "agent", State: StateExecuting}}}
+	req := CoordinationRequest{SourcePackageID: "t", SourceAgentID: "forged", Operation: CoordinationNeedInfo, Subject: "check rollout"}
+	if _, err := appendCoordinationRequestInRun(run, req); err == nil {
+		t.Fatal("spoofed agent admitted")
+	}
+	req.SourceAgentID = "agent"
+	req.Status = CoordinationResolved
+	if _, err := appendCoordinationRequestInRun(run, req); err == nil {
+		t.Fatal("pre-resolved request admitted")
 	}
 }

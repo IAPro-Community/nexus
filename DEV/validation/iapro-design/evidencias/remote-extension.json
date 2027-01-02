@@ -1,0 +1,68 @@
+[
+  {
+    "name": "ext",
+    "width": 390,
+    "height": 844,
+    "title": "AIOffice",
+    "viewport": 390,
+    "scroll": 390,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "ext",
+    "width": 768,
+    "height": 1024,
+    "title": "AIOffice",
+    "viewport": 768,
+    "scroll": 768,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "ext",
+    "width": 1440,
+    "height": 900,
+    "title": "AIOffice",
+    "viewport": 1440,
+    "scroll": 1440,
+    "clips": [],
+    "errors": [],
+    "violations": []
+  },
+  {
+    "name": "ext",
+    "width": 320,
+    "height": 568,
+    "title": "AIOffice",
+    "viewport": 320,
+    "scroll": 320,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "ext",
+    "width": 1024,
+    "height": 768,
+    "title": "AIOffice",
+    "viewport": 1024,
+    "scroll": 1024,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  },
+  {
+    "name": "ext",
+    "width": 1280,
+    "height": 800,
+    "title": "AIOffice",
+    "viewport": 1280,
+    "scroll": 1280,
+    "clips": [],
+    "errors": [],
+    "violations": null
+  }
+]

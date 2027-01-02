@@ -57,8 +57,13 @@ Lotes seguintes, na linha v1 beta:
 Para evitar que a paridade dependa de máquinas self-hosted estarem ligadas, a
 frente cross-platform executa os gates obrigatórios em runners GitHub-hosted:
 
-- Windows x64: `windows-2025`;
+- Windows x64: `windows-2022`;
 - macOS arm64: `macos-15`.
 
 O certificado registra o runner utilizado. O requisito continua sendo
 execução nativa no SHA exato; cross-compilation não conta como evidência.
+
+O teste de abertura do NEX persistente verifica a janela do processo e
+compara o SHA-256 do executável com o pacote. No Windows também confere o
+perfil WebView2. O resultado `PASS_LAUNCH_ONLY` deixa pendentes a inspeção
+visual, a interação por clique e a avaliação da sombra em cada plataforma.

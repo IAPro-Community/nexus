@@ -248,6 +248,20 @@ func TestAgentLifecycle(t *testing.T) {
 	if err != nil || cur.ID != g1.ID {
 		t.Fatalf("current generation mismatch: %v %+v", err, cur)
 	}
+	if err := s.UpdateGenerationProviderSession("rt_abc", "sess-discovered-2"); err != nil {
+		t.Fatalf("update generation provider session: %v", err)
+	}
+	updatedGen, err := s.CurrentGeneration(a.ID)
+	if err != nil || updatedGen.ProviderSession != "sess-discovered-2" {
+		t.Fatalf("expected updated provider session sess-discovered-2, got %q (%v)", updatedGen.ProviderSession, err)
+	}
+	if err := s.UpdateGenerationProviderSession("rt_abc", ""); err != nil {
+		t.Fatalf("empty provider session update should be a no-op: %v", err)
+	}
+	unchangedGen, err := s.CurrentGeneration(a.ID)
+	if err != nil || unchangedGen.ProviderSession != "sess-discovered-2" {
+		t.Fatalf("empty update must not clear provider session, got %q (%v)", unchangedGen.ProviderSession, err)
+	}
 
 	// Lineage
 	if err := s.AddLineage(LineageEntry{

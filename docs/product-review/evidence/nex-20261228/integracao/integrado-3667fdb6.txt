@@ -1,0 +1,14 @@
+NEX · 28/12/2026 (29/12 UTC) · Linux GTK3 · NO_GO
+SHA de fonte: 3667fdb6da79fd190fc62802dd14aa970054028b
+SHA-256 dos artefatos verificados
+9eff6371c9fcc659dc013bc129abc2f6315dc821983d11f5b2b954e882ee86b8  nexus
+3da2d02b61566889e31fa46a23ab400f7bf091f4bd9ff249caeac7563693bb9f  nex-v2.js
+cd6c170e7147119bb683a02b11281e388b00c424f3a17ccbdd435c2a3b9e141b  nex-v2.css
+
+Go e segurança · `go test -race -count=1 -run TestNexResearch ./internal/browsercontrol ./internal/control/web` passou. O teste adicional `NEXUS_BROWSER_INTEGRATION=1 go test -race -count=1 -run TestNexResearchChromiumFixture ./internal/browsercontrol` passou em Chromium isolado. O fixture usa localhost por uma política injetada de teste; as chamadas públicas de produção continuam negando loopback. `golangci-lint run ./internal/browsercontrol ./internal/control/web` passou sem achados.
+
+Build · `make web` respeitou os limites de bundle. `go build -o nexus ./cmd/nexus` passou.
+
+Pesquisa · O E2E local usou respostas simuladas apenas na rota `/api/v1/nex/research`. Cancelou uma prévia, criou outra e autorizou uma leitura. Os seis PNGs e o relatório registram 320, 768 e 1440 px, sem overflow. O documento principal só é elegível se o evento Network.responseReceived do Chrome corresponder ao frame e loader atuais e informar endereço remoto público. O filtro nega redes privadas, locais e reservadas, conexões sem IP verificável, cache e service worker.
+
+Documentação · `make docs-verify` passou em 330 arquivos Markdown e 33 itens obrigatórios. Os testes gerais da release, a sessão completa de oito horas e a homologação nativa deste SHA ainda não passaram. O gate conjunto HUD + Site permanece bloqueado.

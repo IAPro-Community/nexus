@@ -3,24 +3,31 @@ package agy
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"log/slog"
+	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
+	sdkagy "github.com/IAPro-Community/IAPro-SDK/providers/parsers/agy"
 	"github.com/IAPro-Community/nexus/internal/core/classifier"
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/historysync"
 	"github.com/IAPro-Community/nexus/internal/core/model"
+	"github.com/IAPro-Community/nexus/internal/core/provider/authcopy"
 	"github.com/IAPro-Community/nexus/internal/core/provider/spec"
+	"github.com/IAPro-Community/nexus/internal/core/provider/versionprobe"
 	"github.com/IAPro-Community/nexus/internal/core/quota"
 	"github.com/IAPro-Community/nexus/internal/core/security"
 	"github.com/IAPro-Community/nexus/internal/runtime"
+	_ "modernc.org/sqlite"
 )
 
 var emailRegex = regexp.MustCompile(`[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}`)
@@ -50,14 +57,12 @@ func (a *Adapter) Name() string {
 
 func (a *Adapter) Capabilities() model.Capabilities {
 	return model.Capabilities{
-		Login:         true,
-		Logout:        true,
-		Usage:         true,
-		Conversations: true,
-		Resume:        true,
-		// Host history may be linked, but there is no sibling-profile adopt/seed
-		// path equivalent to Codex CrossAccountResume.
-		CrossAccountResume: false,
+		Login:              true,
+		Logout:             true,
+		Usage:              true,
+		Conversations:      true,
+		Resume:             true,
+		CrossAccountResume: true,
 		HotAccountSwitch:   false,
 		IsolatedRuntime:    true,
 		ProjectBinding:     true,
@@ -69,25 +74,66 @@ func (a *Adapter) Detect(ctx context.Context) model.DetectionResult {
 	if err != nil {
 		return model.DetectionResult{Installed: false, Error: "not found in PATH"}
 	}
-	out, _ := runtime.RunCommandCapture(ctx, bin, []string{"--version"}, os.Environ(), "")
-	return model.DetectionResult{
-		Installed:  true,
-		BinaryPath: bin,
-		Version:    strings.TrimSpace(out),
+	return versionprobe.Detect(ctx, bin)
+}
+
+// Open each directory relative to its parent. Do not follow a profile or
+// home alias into a different account, even inside the same data directory.
+func (a *Adapter) profileHome(name string, create bool) (*os.Root, error) {
+	if err := config.ValidateProfileName(name); err != nil {
+		return nil, err
 	}
+	if name == "." || !filepath.IsLocal(name) || filepath.Base(name) != name {
+		return nil, errors.New("invalid AGY profile directory")
+	}
+	data, err := config.DataDir()
+	if err != nil {
+		return nil, err
+	}
+	if create {
+		if err := os.MkdirAll(data, 0700); err != nil {
+			return nil, err
+		}
+	}
+	root, err := os.OpenRoot(data)
+	if err != nil {
+		return nil, err
+	}
+	for _, part := range []string{"profiles", string(a.ID()), name, "home"} {
+		if create {
+			if err := root.Mkdir(part, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+				root.Close()
+				return nil, err
+			}
+		}
+		info, err := root.Lstat(part)
+		if err != nil {
+			root.Close()
+			return nil, err
+		}
+		if !info.IsDir() {
+			root.Close()
+			return nil, errors.New("expected a private AGY profile directory")
+		}
+		child, err := root.OpenRoot(part)
+		root.Close()
+		if err != nil {
+			return nil, err
+		}
+		root = child
+	}
+	return root, nil
 }
 
 func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
-	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	dir, err := a.profileHome(p.Name, true)
 	if err != nil {
 		return err
 	}
-	home := filepath.Join(root, "home")
-	keyrings := filepath.Join(home, ".local", "share", "keyrings")
-	geminiDir := filepath.Join(home, ".gemini")
-
-	for _, d := range []string{root, home, keyrings, geminiDir} {
-		if err := os.MkdirAll(d, 0700); err != nil {
+	defer dir.Close()
+	home := dir.Name()
+	for _, d := range []string{".local/share/keyrings", ".gemini"} {
+		if err := dir.MkdirAll(d, 0700); err != nil {
 			return err
 		}
 	}
@@ -99,13 +145,9 @@ func (a *Adapter) Prepare(ctx context.Context, p model.Profile) error {
 		return err
 	}
 
-	// Link shared non-credential artifacts
-	hostHome := security.FindHostHome()
-	if hostHome != "" {
-		hostGemini := filepath.Join(hostHome, ".gemini")
-		if _, err := os.Stat(hostGemini); err == nil {
-			linkSharedAgyItems(home, hostGemini)
-		}
+	// Synchronize shared non-credential conversation history artifacts.
+	if err := historysync.SyncProviderHistory(string(a.ID()), p.Name, home); err != nil {
+		slog.Warn("AGY history sync warning", "profile", p.Name, "err", err)
 	}
 
 	return nil
@@ -119,7 +161,10 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 	if err != nil {
 		return model.Failure{Kind: model.FailureProvider, Message: "agy binary not found"}, err
 	}
-	root, _ := config.ProfileRoot(string(a.ID()), p.Name)
+	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	if err != nil {
+		return model.Failure{Kind: model.FailureCommand, Message: err.Error()}, err
+	}
 	home := filepath.Join(root, "home")
 	cwd, _ := os.Getwd()
 
@@ -144,7 +189,7 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 		"PYTHON_KEYRING_BACKEND":           "keyring.backends.null.Keyring",
 	}
 
-	env := runtime.EnvSet(os.Environ(), envOverrides, "DBUS_SESSION_BUS_ADDRESS", "GNOME_KEYRING_CONTROL", "GNOME_KEYRING_PID")
+	env := runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envOverrides), "DBUS_SESSION_BUS_ADDRESS", "GNOME_KEYRING_CONTROL", "GNOME_KEYRING_PID")
 
 	wrappedBin, wrappedArgs := bin, args
 	if agySecretServiceEnabled() {
@@ -159,26 +204,130 @@ func (a *Adapter) Run(ctx context.Context, p model.Profile, args []string) (mode
 			"DBUS_SESSION_BUS_ADDRESS": "unix:path=/dev/null",
 		}, "GNOME_KEYRING_CONTROL", "GNOME_KEYRING_PID")
 	}
-	return runtime.RunInteractive(wrappedBin, wrappedArgs, env, cwd)
+	return runtime.RunInteractiveWithProfileContext(ctx, wrappedBin, wrappedArgs, env, cwd, string(a.ID()), p.Name)
 }
 
 func (a *Adapter) Login(ctx context.Context, p model.Profile) error {
-	_, err := a.Run(ctx, p, nil)
+	_, err := a.Run(ctx, p, spec.MustGet("agy").LoginCommand())
 	return err
 }
 
 func (a *Adapter) Logout(ctx context.Context, p model.Profile) error {
-	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	home, err := a.profileHome(p.Name, false)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	home := filepath.Join(root, "home")
-	_ = os.RemoveAll(filepath.Join(home, ".gemini", "google_accounts.json"))
-	_ = os.RemoveAll(filepath.Join(home, ".gemini", "antigravity-oauth-token"))
-	_ = os.RemoveAll(filepath.Join(home, ".gemini", "antigravity-cli", "jetski_state.pbtxt"))
-	_ = os.RemoveAll(filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"))
-	_ = os.RemoveAll(filepath.Join(home, ".local", "share", "keyrings"))
-	return nil
+	defer home.Close()
+	var failures []error
+	for _, file := range []string{
+		".gemini/google_accounts.json",
+		".gemini/antigravity-oauth-token",
+		".gemini/antigravity-cli/jetski_state.pbtxt",
+		".gemini/antigravity-cli/antigravity-oauth-token",
+		".gemini/antigravity-cli/" + agyUnifiedTokenName,
+	} {
+		if err := home.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+			failures = append(failures, err)
+		}
+	}
+	if err := home.RemoveAll(".local/share/keyrings"); err != nil {
+		failures = append(failures, err)
+	}
+	return errors.Join(failures...)
+}
+
+// DetectHostAuth inspects the host machine for AGY credentials and installation.
+func (a *Adapter) DetectHostAuth(ctx context.Context) (model.HostAuthDetection, bool) {
+	det := model.HostAuthDetection{
+		Provider: string(a.ID()),
+	}
+	detectResult := a.Detect(ctx)
+	det.Installed = detectResult.Installed
+
+	hostHome := security.FindHostHome()
+	if hostHome == "" {
+		return det, false
+	}
+	for _, relative := range []string{
+		filepath.Join(".gemini", "antigravity-cli", "antigravity-oauth-token"),
+		filepath.Join(".gemini", "antigravity-oauth-token"),
+	} {
+		tokenPath := filepath.Join(hostHome, relative)
+		data, err := os.ReadFile(tokenPath)
+		if err != nil {
+			continue
+		}
+		if validHostAgyAuthForHome(data, hostHome) {
+			det.Available = true
+			det.AuthType = "oauth"
+			det.Plan = "Antigravity Personal"
+			return det, true
+		}
+	}
+	return det, false
+}
+
+// ImportHostAuth copies AGY's file-backed OAuth token into an isolated Nexus
+// profile. Shared conversation artifacts are handled separately by Prepare.
+func (a *Adapter) ImportHostAuth(ctx context.Context, p model.Profile) (bool, error) {
+	hostHome := security.FindHostHome()
+	if hostHome == "" {
+		return false, nil
+	}
+	home, err := config.ProfileHome(string(a.ID()), p.Name)
+	if err != nil {
+		return false, err
+	}
+	if err := a.Prepare(ctx, p); err != nil {
+		return false, err
+	}
+	for _, relative := range []string{
+		filepath.Join(".gemini", "antigravity-cli", "antigravity-oauth-token"),
+		filepath.Join(".gemini", "antigravity-oauth-token"),
+	} {
+		validate := func(data []byte) bool { return validHostAgyAuthForHome(data, hostHome) }
+		copied, err := authcopy.CopyValidatedFile(
+			filepath.Join(hostHome, relative), filepath.Join(home, relative), validate,
+		)
+		if err != nil || !copied {
+			if err != nil || errors.Is(err, authcopy.ErrDestinationExists) {
+				return copied, err
+			}
+			continue
+		}
+		if !a.InspectAuth(ctx, p).Authenticated {
+			return false, errors.New("host AGY session could not be verified in the Nexus profile")
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+func validHostAgyAuthForHome(data []byte, hostHome string) bool {
+	var credential struct {
+		Token struct {
+			AccessToken  string `json:"access_token"`
+			RefreshToken string `json:"refresh_token"`
+			Expiry       string `json:"expiry"`
+		} `json:"token"`
+	}
+	if json.Unmarshal(data, &credential) != nil {
+		return false
+	}
+	accessToken := strings.TrimSpace(credential.Token.AccessToken)
+	refreshToken := strings.TrimSpace(credential.Token.RefreshToken)
+	if accessToken == "" && refreshToken == "" {
+		return false
+	}
+	if expiry, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(credential.Token.Expiry)); err == nil && time.Now().After(expiry) {
+		if refreshToken == "" || (hostHome != "" && refreshTokenRevoked(hostHome, refreshToken)) {
+			return false
+		}
+	}
+	return true
 }
 
 func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.AccountInfo {
@@ -229,12 +378,8 @@ func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.Accoun
 		}
 	}
 
-	// 1. Check antigravity-oauth-token in antigravity-cli or .gemini
-	tokenFiles := []string{
-		filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"),
-		filepath.Join(home, ".gemini", "antigravity-oauth-token"),
-	}
-	for _, tf := range tokenFiles {
+	// 1. Check the unified token first, then the legacy OAuth token names.
+	for _, tf := range oauthTokenPaths(home) {
 		if data, err := os.ReadFile(tf); err == nil && len(data) > 0 {
 			var tok struct {
 				Token struct {
@@ -250,11 +395,10 @@ func (a *Adapter) InspectAuth(ctx context.Context, p model.Profile) model.Accoun
 						expired = time.Now().After(expTime)
 					}
 				}
-				if info.Email == "" {
-					info.Email = resolveEmailFromAccountsFile(home)
-				}
-				if info.Email == "" {
-					info.Email = emailFromIDToken(data)
+				if email := emailFromIDToken(data); email != "" {
+					info.Email = email
+				} else if email := resolveEmailFromAccountsFile(home); email != "" {
+					info.Email = email
 				}
 				if info.Email == "" {
 					info.Email = p.Name
@@ -308,10 +452,7 @@ func resolveEmailFromAccountsFile(home string) string {
 }
 
 func accessTokenExpired(home string) bool {
-	for _, tf := range []string{
-		filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token"),
-		filepath.Join(home, ".gemini", "antigravity-oauth-token"),
-	} {
+	for _, tf := range oauthTokenPaths(home) {
 		data, err := os.ReadFile(tf)
 		if err != nil {
 			continue
@@ -337,9 +478,16 @@ func accessTokenExpired(home string) bool {
 // expired profiles still show which account needs re-login in the UI.
 func emailFromIDToken(raw []byte) string {
 	var blob struct {
-		IDToken string `json:"id_token"`
+		IDToken      string `json:"id_token"`
+		IDTokenEmail string `json:"id_token_email"`
 	}
-	if json.Unmarshal(raw, &blob) != nil || strings.Count(blob.IDToken, ".") != 2 {
+	if json.Unmarshal(raw, &blob) != nil {
+		return ""
+	}
+	if email := strings.TrimSpace(blob.IDTokenEmail); email != "" {
+		return email
+	}
+	if strings.Count(blob.IDToken, ".") != 2 {
 		return ""
 	}
 	payload := strings.Split(blob.IDToken, ".")[1]
@@ -388,10 +536,22 @@ func (a *Adapter) RefreshUsage(ctx context.Context, p model.Profile) model.Usage
 	if debug {
 		slog.Debug("AGY RefreshUsage: trying live fetch first", "profile", p.Name)
 	}
+	// F2.8 (issue #228): anchor the profile's identity BEFORE the live probe
+	// runs. The AGY CLI answers with whatever Google account is active at the
+	// moment it executes, so an account switch in google_accounts.json while
+	// the probe is in flight would otherwise let account B's quota be persisted
+	// under account A's scope key.
+	var identityAnchor string
+	if p.AccountScope.Verifiable() {
+		identityAnchor = a.profileIdentityAnchor(p)
+	}
 	if live, ok := a.fetchLiveQuota(ctx, p); ok {
-		if p.AccountScope.Verifiable() {
+		if p.AccountScope.Verifiable() && a.snapshotBoundToProfile(p, live, identityAnchor) {
 			live.AccountScope = p.AccountScope
-			_ = quota.NewEngine(quota.DefaultTTL).SaveUsageForScope(p.AccountScope, live)
+			// PersistUsageForScope revalidates the generation under the shared
+			// cross-process lock, so a profile deleted or re-authenticated while
+			// this probe ran never receives this observation.
+			_ = quota.NewEngine(quota.DefaultTTL).PersistUsageForScope(p.AccountScope, live)
 		}
 		if debug {
 			slog.Debug("AGY RefreshUsage: returning live snapshot", "profile", p.Name, "status", live.Status, "windows", len(live.Windows))
@@ -419,9 +579,66 @@ func (a *Adapter) RefreshUsage(ctx context.Context, p model.Profile) model.Usage
 	}
 }
 
+// profileIdentityAnchor resolves the Google identity this profile was
+// authenticated with, using only authoritative identity artifacts: the active
+// account in google_accounts.json, jetski_state.pbtxt, or the email claim
+// inside the profile's own OAuth token. Cache files such as usage.json are
+// evidence, not identity proof, and are deliberately ignored. Returns "" when
+// no identity can be proven — the caller must then fail closed.
+func (a *Adapter) profileIdentityAnchor(p model.Profile) string {
+	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	if err != nil {
+		return ""
+	}
+	home := filepath.Join(root, "home")
+	if email := a.resolveAuthenticatedEmail(home); email != "" {
+		return strings.TrimSpace(email)
+	}
+	for _, path := range oauthTokenPaths(home) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		if email := emailFromIDToken(data); email != "" {
+			return strings.TrimSpace(email)
+		}
+	}
+	return ""
+}
+
+// snapshotBoundToProfile is the fail-closed identity gate for persisting a
+// live quota observation. The anchor is the profile identity captured before
+// the probe started; the observation may only be written to disk when the
+// snapshot's account matches that anchor and the identity artifacts still
+// agree after the probe finished. Any doubt returns false: the snapshot is
+// still returned to the caller (the profile layer discards it or degrades to
+// ESTIMATED), but no evidence of another account is ever persisted under this
+// profile's scope.
+func (a *Adapter) snapshotBoundToProfile(p model.Profile, live model.UsageSnapshot, anchor string) bool {
+	anchor = strings.TrimSpace(anchor)
+	if anchor == "" {
+		return false
+	}
+	account := strings.TrimSpace(live.Account)
+	if account == "" {
+		return false
+	}
+	if !strings.EqualFold(account, anchor) {
+		return false
+	}
+	identityAfter := a.profileIdentityAnchor(p)
+	if identityAfter == "" || !strings.EqualFold(identityAfter, anchor) {
+		return false
+	}
+	return true
+}
+
 func (a *Adapter) readCachedQuotaFiles(p model.Profile) (model.UsageSnapshot, bool) {
 	debug := os.Getenv("NEXUS_AGY_DEBUG") == "1" || os.Getenv("NEXUS_DEBUG") == "1"
-	root, _ := config.ProfileRoot(string(a.ID()), p.Name)
+	root, err := config.ProfileRoot(string(a.ID()), p.Name)
+	if err != nil {
+		return model.UsageSnapshot{}, false
+	}
 	home, _ := config.ProfileHome(string(a.ID()), p.Name)
 
 	// Resolve the authenticated email for this profile so we can reject
@@ -501,12 +718,12 @@ func (a *Adapter) readCachedQuotaFiles(p model.Profile) (model.UsageSnapshot, bo
 			Email     string `json:"email"`
 			ModelName string `json:"model_name"`
 			FiveHour  struct {
-				PercentLeft float64 `json:"percent_left"`
-				ResetsIn    string  `json:"resets_in"`
+				PercentLeft *float64 `json:"percent_left"`
+				ResetsIn    string   `json:"resets_in"`
 			} `json:"five_hour"`
 			Weekly struct {
-				PercentLeft float64 `json:"percent_left"`
-				ResetsIn    string  `json:"resets_in"`
+				PercentLeft *float64 `json:"percent_left"`
+				ResetsIn    string   `json:"resets_in"`
 			} `json:"weekly"`
 			ClaudeFiveHour struct {
 				PercentLeft *float64 `json:"percent_left"`
@@ -517,68 +734,48 @@ func (a *Adapter) readCachedQuotaFiles(p model.Profile) (model.UsageSnapshot, bo
 				ResetsIn    string   `json:"resets_in"`
 			} `json:"claude_weekly"`
 		}
-		if json.Unmarshal(data, &leg) == nil && (leg.FiveHour.PercentLeft > 0 || leg.Weekly.PercentLeft > 0 || leg.FiveHour.ResetsIn != "" || leg.ClaudeFiveHour.PercentLeft != nil || leg.ClaudeWeekly.PercentLeft != nil || leg.ClaudeFiveHour.ResetsIn != "" || leg.ClaudeWeekly.ResetsIn != "") {
+		if json.Unmarshal(data, &leg) == nil && (leg.FiveHour.PercentLeft != nil || leg.Weekly.PercentLeft != nil || leg.FiveHour.ResetsIn != "" || leg.Weekly.ResetsIn != "" || leg.ClaudeFiveHour.PercentLeft != nil || leg.ClaudeWeekly.PercentLeft != nil || leg.ClaudeFiveHour.ResetsIn != "" || leg.ClaudeWeekly.ResetsIn != "") {
+			legAccount := firstNonEmpty(leg.Account, leg.Email)
+			if authEmail != "" && legAccount != "" && !strings.EqualFold(authEmail, legAccount) {
+				if debug {
+					slog.Debug("AGY readCachedQuotaFiles: legacy account mismatch rejected", "profile", p.Name, "file", file, "cacheAccount", legAccount, "authEmail", authEmail)
+				}
+				continue
+			}
 			if debug {
-				slog.Debug("AGY readCachedQuotaFiles: found legacy format", "profile", p.Name, "file", file, "account", firstNonEmpty(leg.Account, leg.Email), "gemini5h", leg.FiveHour.PercentLeft, "geminiWeekly", leg.Weekly.PercentLeft)
-			}
-			p5h := agyClampPercent(leg.FiveHour.PercentLeft)
-			u5h := 100 - p5h
-			pWk := agyClampPercent(leg.Weekly.PercentLeft)
-			uWk := 100 - pWk
-
-			windows := []model.UsageWindow{
-				{
-					Kind:             "5h",
-					Group:            "gemini",
-					RemainingPercent: &p5h,
-					UsedPercent:      &u5h,
-					ResetDescription: leg.FiveHour.ResetsIn,
-				},
-				{
-					Kind:             "weekly",
-					Group:            "gemini",
-					RemainingPercent: &pWk,
-					UsedPercent:      &uWk,
-					ResetDescription: leg.Weekly.ResetsIn,
-				},
+				slog.Debug("AGY readCachedQuotaFiles: found legacy format", "profile", p.Name, "file", file, "account", legAccount)
 			}
 
-			// Exhausted (0%) is not absent: emit Claude when the legacy section exists.
-			hasClaude := leg.ClaudeFiveHour.PercentLeft != nil || leg.ClaudeWeekly.PercentLeft != nil ||
-				leg.ClaudeFiveHour.ResetsIn != "" || leg.ClaudeWeekly.ResetsIn != ""
-			if hasClaude {
-				c5hVal := 0.0
-				if leg.ClaudeFiveHour.PercentLeft != nil {
-					c5hVal = *leg.ClaudeFiveHour.PercentLeft
+			var windows []model.UsageWindow
+			appendLegacyWindow := func(kind, group string, rawPct *float64, resetsIn string) {
+				if rawPct == nil && resetsIn == "" {
+					return
 				}
-				pC5h := agyClampPercent(c5hVal)
-				uC5h := 100 - pC5h
-				windows = append(windows, model.UsageWindow{
-					Kind:             "claude_5h",
-					Group:            "claude_gpt",
-					RemainingPercent: &pC5h,
-					UsedPercent:      &uC5h,
-					ResetDescription: leg.ClaudeFiveHour.ResetsIn,
-				})
-				cWkVal := 0.0
-				if leg.ClaudeWeekly.PercentLeft != nil {
-					cWkVal = *leg.ClaudeWeekly.PercentLeft
+				w := model.UsageWindow{
+					Kind:             kind,
+					Group:            group,
+					ResetDescription: resetsIn,
 				}
-				pCWk := agyClampPercent(cWkVal)
-				uCWk := 100 - pCWk
-				windows = append(windows, model.UsageWindow{
-					Kind:             "claude_weekly",
-					Group:            "claude_gpt",
-					RemainingPercent: &pCWk,
-					UsedPercent:      &uCWk,
-					ResetDescription: leg.ClaudeWeekly.ResetsIn,
-				})
+				if rawPct != nil && !math.IsNaN(*rawPct) && !math.IsInf(*rawPct, 0) {
+					rem := agyClampPercent(*rawPct)
+					used := 100 - rem
+					w.RemainingPercent = &rem
+					w.UsedPercent = &used
+				}
+				windows = append(windows, w)
 			}
+			appendLegacyWindow("5h", "gemini", leg.FiveHour.PercentLeft, leg.FiveHour.ResetsIn)
+			appendLegacyWindow("weekly", "gemini", leg.Weekly.PercentLeft, leg.Weekly.ResetsIn)
+			appendLegacyWindow("claude_5h", "claude_gpt", leg.ClaudeFiveHour.PercentLeft, leg.ClaudeFiveHour.ResetsIn)
+			appendLegacyWindow("claude_weekly", "claude_gpt", leg.ClaudeWeekly.PercentLeft, leg.ClaudeWeekly.ResetsIn)
 
+			if len(windows) == 0 {
+				continue
+			}
 			snap := model.UsageSnapshot{
 				ProviderID: string(a.ID()),
 				ProfileID:  p.Name,
-				Account:    firstNonEmpty(leg.Account, leg.Email),
+				Account:    legAccount,
 				Status:     model.UsageCached,
 				Source:     model.SourceLocalFiles,
 				ModelName:  leg.ModelName,
@@ -718,7 +915,7 @@ func (a *Adapter) fetchLiveQuota(ctx context.Context, p model.Profile) (model.Us
 		"BROWSER":                runtime.NoBrowserHelperPath(probeBin),
 		"PYTHON_KEYRING_BACKEND": "keyring.backends.null.Keyring",
 	}
-	env := runtime.DisableSessionSecretService(runtime.EnvSet(os.Environ(), envOverrides))
+	env := runtime.DisableSessionSecretService(runtime.EnvSet(os.Environ(), runtime.ApplyProviderEnv(home, envOverrides)))
 	args := []string{"--output-format", "text", "--print-timeout", "12s", "--print=/quota"}
 	// Quota probes are deliberately non-interactive and must never initialize
 	// Secret Service or open a browser. Interactive re-login is the only path
@@ -768,59 +965,8 @@ func (a *Adapter) fetchLiveQuota(ctx context.Context, p model.Profile) (model.Us
 }
 
 func parseAgyQuotaOutput(output string) ([]model.UsageWindow, bool) {
-	var windows []model.UsageWindow
-	for _, raw := range strings.Split(output, "\n") {
-		line := strings.TrimSpace(raw)
-		if line == "" {
-			continue
-		}
-		fields := strings.Split(line, "\t")
-		if len(fields) < 3 {
-			continue
-		}
-		groupName := strings.ToLower(strings.TrimSpace(fields[0]))
-		label := strings.ToLower(strings.TrimSpace(fields[1]))
-		pct, err := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(fields[2]), "%"), 64)
-		if err != nil {
-			continue
-		}
-		pct = agyClampPercent(pct)
-		used := 100 - pct
-		reset := ""
-		if len(fields) >= 4 {
-			reset = formatAgyReset(strings.TrimSpace(fields[3]))
-		}
-		group := "gemini"
-		if strings.Contains(groupName, "claude") || strings.Contains(groupName, "gpt") {
-			group = "claude_gpt"
-		}
-		kind := "weekly"
-		if strings.Contains(label, "five hour") || strings.Contains(label, "5h") {
-			kind = "5h"
-			if group == "claude_gpt" {
-				kind = "claude_5h"
-			}
-		} else if strings.Contains(label, "weekly") {
-			if group == "claude_gpt" {
-				kind = "claude_weekly"
-			}
-		} else {
-			continue
-		}
-		remaining := pct
-		usedCopy := used
-		windows = append(windows, model.UsageWindow{
-			Kind:             kind,
-			Group:            group,
-			RemainingPercent: &remaining,
-			UsedPercent:      &usedCopy,
-			ResetDescription: reset,
-		})
-	}
-	if !agyQuotaComplete(windows) {
-		return nil, false
-	}
-	return windows, true
+	windows, ok := sdkagy.ParseQuotaTSV(output, time.Now())
+	return windows, ok && agyQuotaComplete(windows)
 }
 
 // agyQuotaComplete accepts output as valid when at least one recognized
@@ -835,26 +981,6 @@ func agyQuotaComplete(windows []model.UsageWindow) bool {
 		}
 	}
 	return false
-}
-
-func formatAgyReset(raw string) string {
-	if raw == "" {
-		return ""
-	}
-	t, err := time.Parse(time.RFC3339, raw)
-	if err != nil {
-		return raw
-	}
-	d := time.Until(t)
-	if d <= 0 {
-		return "Quota available"
-	}
-	hours := int(d.Hours())
-	mins := int(d.Minutes()) % 60
-	if hours > 0 {
-		return fmt.Sprintf("Refreshes in %dh %dm", hours, mins)
-	}
-	return fmt.Sprintf("Refreshes in %dm", mins)
 }
 
 func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, workspace string) ([]model.Session, error) {
@@ -878,6 +1004,12 @@ func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, worksp
 	}
 
 	seen := make(map[string]bool)
+	for _, h := range homeCandidates {
+		databasePath := filepath.Join(h, ".gemini", "antigravity-cli", "conversation_summaries.db")
+		if err := appendAGYSummarySessions(ctx, databasePath, p.Name, workspace, seen, &sessions); err != nil && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
 	for _, h := range homeCandidates {
 		histCandidates := []string{
 			filepath.Join(h, ".gemini", "antigravity-cli", "history.jsonl"),
@@ -935,6 +1067,60 @@ func (a *Adapter) ListConversations(ctx context.Context, p model.Profile, worksp
 	return sessions, nil
 }
 
+// appendAGYSummarySessions reads the provider's native session index without
+// opening it for writes. history.jsonl remains the fallback for older AGY CLI
+// installations and entries that have not reached the summary database yet.
+func appendAGYSummarySessions(ctx context.Context, path, profileName, workspace string, seen map[string]bool, sessions *[]model.Session) error {
+	uriPath := filepath.ToSlash(path)
+	if !strings.HasPrefix(uriPath, "/") {
+		uriPath = "/" + uriPath
+	}
+	uri := (&url.URL{Scheme: "file", Path: uriPath, RawQuery: "mode=ro"}).String()
+	db, err := sql.Open("sqlite", uri)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	rows, err := db.QueryContext(ctx, `SELECT conversation_id, title, last_modified_time, workspace_uris FROM conversation_summaries`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var title, modified, workspaceURIs sql.NullString
+		if err := rows.Scan(&id, &title, &modified, &workspaceURIs); err != nil || id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\\`) || seen[id] {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(filepath.Dir(path), "conversations", id+".db")); err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		seen[id] = true
+		updatedAt := parseAGYTimestamp(modified.String)
+		ws := workspace
+		var uris []string
+		if json.Unmarshal([]byte(workspaceURIs.String), &uris) == nil && len(uris) > 0 {
+			ws = strings.TrimPrefix(uris[0], "file://")
+		}
+		label := title.String
+		if label == "" {
+			label = "AGY Session " + id[:min(len(id), 8)]
+		}
+		*sessions = append(*sessions, model.Session{ProviderID: "agy", ProfileID: profileName, ID: id, Title: label, Workspace: ws, CreatedAt: updatedAt, UpdatedAt: updatedAt, ResumeSupported: true})
+	}
+	return rows.Err()
+}
+
+func parseAGYTimestamp(raw string) time.Time {
+	if parsed, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+		return parsed
+	}
+	if parsed, err := time.Parse("2006-01-02 15:04:05.999999999-07:00", raw); err == nil {
+		return parsed
+	}
+	return time.Time{}
+}
+
 func (a *Adapter) Resume(ctx context.Context, p model.Profile, sessionID string, args []string) (model.Failure, error) {
 	resumeArgs := []string{"--conversation=" + sessionID}
 	resumeArgs = append(resumeArgs, args...)
@@ -943,24 +1129,4 @@ func (a *Adapter) Resume(ctx context.Context, p model.Profile, sessionID string,
 
 func (a *Adapter) ClassifyError(err error, output string) model.Failure {
 	return classifier.Classify(err, output)
-}
-
-func linkSharedAgyItems(profileHome, hostGemini string) {
-	items := []string{
-		"antigravity-cli/history.jsonl",
-		"antigravity-cli/conversation_summaries.db",
-		"antigravity-cli/installed_extensions.json",
-		"antigravity-cli/customizations",
-	}
-
-	for _, item := range items {
-		src := filepath.Join(hostGemini, item)
-		dst := filepath.Join(profileHome, ".gemini", item)
-
-		if _, err := os.Stat(src); err != nil {
-			continue
-		}
-
-		_ = security.SafeLinkOrCopy(src, dst)
-	}
 }

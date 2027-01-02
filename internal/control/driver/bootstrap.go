@@ -2,10 +2,11 @@ package driver
 
 import (
 	"context"
+	"log/slog"
 	"os"
-	"path/filepath"
 
 	"github.com/IAPro-Community/nexus/internal/core/config"
+	"github.com/IAPro-Community/nexus/internal/core/historysync"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 	"github.com/IAPro-Community/nexus/internal/core/provider/adapters/codex"
 	"github.com/IAPro-Community/nexus/internal/core/security"
@@ -21,56 +22,29 @@ func bootstrapProfile(provider string, p model.Profile) (string, error) {
 	if err := os.MkdirAll(home, 0700); err != nil {
 		return "", err
 	}
-	cfgObj, _ := config.LoadConfig()
-	if err := security.ApplyIsolation(home, security.GetPolicy(cfgObj.IsolationPreset)); err != nil {
-		return "", err
-	}
-	hostHome := security.FindHostHome()
-	if hostHome == "" {
-		if provider == "codex" {
-			// Still run Prepare for CrossAccountResume seed across Nexus profiles.
-			_ = codex.New().Prepare(context.Background(), p)
-			home, _ = config.ProfileHome(provider, p.Name)
-		}
-		return home, nil
-	}
-	switch provider {
-	case "codex":
-		linkConversationArtifacts(home, filepath.Join(hostHome, ".codex"), []string{
-			"rules", "skills", "customizations",
-		})
-		// Ensure isolated session dirs exist (do not symlink host sessions).
-		_ = os.MkdirAll(filepath.Join(home, "sessions"), 0700)
+	if provider == "codex" {
 		// Supervised launches previously skipped adapter.Prepare, so
-		// CrossAccountResume never seeded into CODEX_HOME. Mirror the direct path.
+		// CrossAccountResume never seeded into CODEX_HOME. Prepare also owns
+		// isolation under its maintenance lock, native shared-store links,
+		// database merges and artifact sharing.
 		if err := codex.New().Prepare(context.Background(), p); err != nil {
 			return "", err
 		}
-		home, err = config.ProfileHome(provider, p.Name)
-		if err != nil {
-			return "", err
-		}
-	case "agy":
-		linkConversationArtifacts(filepath.Join(home, ".gemini"), filepath.Join(hostHome, ".gemini"), []string{
-			"antigravity-cli/history.jsonl", "antigravity-cli/conversation_summaries.db",
-		})
-	case "opencode":
-		linkConversationArtifacts(filepath.Join(home, ".local", "share", "opencode"), filepath.Join(hostHome, ".local", "share", "opencode"), []string{
-			"session", "sessions", "storage/session", "storage/message",
-		})
+		return config.ProfileHome(provider, p.Name)
+	}
+	cfgObj, _ := config.LoadConfig()
+	policy := security.GetPolicy(cfgObj.IsolationPreset)
+	var isolationErr error
+	if provider == "opencode" {
+		isolationErr = security.ApplyIsolationPreservingConfigDirs(home, policy, "opencode")
+	} else {
+		isolationErr = security.ApplyIsolation(home, policy)
+	}
+	if isolationErr != nil {
+		return "", isolationErr
+	}
+	if err := historysync.SyncProviderHistory(provider, p.Name, home); err != nil {
+		slog.Warn("provider history sync warning", "provider", provider, "profile", p.Name, "err", err)
 	}
 	return home, nil
-}
-
-func linkConversationArtifacts(destinationRoot, sourceRoot string, items []string) {
-	for _, item := range items {
-		src := filepath.Join(sourceRoot, item)
-		if _, err := os.Stat(src); err != nil {
-			continue
-		}
-		if err := security.SafeLinkOrCopy(src, filepath.Join(destinationRoot, item)); err != nil {
-			// Best-effort continuity; missing history must not block bootstrap.
-			continue
-		}
-	}
 }

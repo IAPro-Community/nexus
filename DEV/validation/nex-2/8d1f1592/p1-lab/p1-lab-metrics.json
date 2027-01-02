@@ -1,0 +1,260 @@
+{
+  "coldNavigationToPaintMs": 607,
+  "rigFirstPaintMs": 246.6,
+  "resizeCountDelta": 0,
+  "idleMetrics": {
+    "mode": "idle",
+    "targetFps": 20,
+    "frameCount": 292,
+    "p50FrameMs": 16.7,
+    "p95FrameMs": 49.9,
+    "maxFrameMs": 50,
+    "longStuttersOver100ms": 0
+  },
+  "reducedMotionFramesDelta": 0,
+  "offscreenFramesDelta": 0,
+  "viewportResumeFramesDelta": 4,
+  "moodResults": {
+    "idle": {
+      "ok": true,
+      "nonZero": 69514,
+      "edgeClip": 0,
+      "width": 420,
+      "height": 420,
+      "metrics": {
+        "firstPaintMs": 246.6,
+        "rigReady": true,
+        "atlasFallback": false,
+        "resizeCount": 0,
+        "viewportWidth": 420,
+        "viewportHeight": 420,
+        "behavior": "ambient",
+        "expression": "ambient",
+        "mood": "idle",
+        "clock": {
+          "mode": "idle",
+          "targetFps": 20,
+          "frameCount": 16,
+          "p50FrameMs": 16.7,
+          "p95FrameMs": 66.7,
+          "maxFrameMs": 66.7,
+          "longStuttersOver100ms": 0
+        }
+      }
+    },
+    "working": {
+      "ok": true,
+      "nonZero": 65696,
+      "edgeClip": 0,
+      "width": 420,
+      "height": 420,
+      "metrics": {
+        "firstPaintMs": 246.6,
+        "rigReady": true,
+        "atlasFallback": false,
+        "resizeCount": 0,
+        "viewportWidth": 420,
+        "viewportHeight": 420,
+        "behavior": "thinking",
+        "expression": "thinking",
+        "mood": "working",
+        "clock": {
+          "mode": "interactive",
+          "targetFps": 60,
+          "frameCount": 32,
+          "p50FrameMs": 16.7,
+          "p95FrameMs": 50.1,
+          "maxFrameMs": 66.7,
+          "longStuttersOver100ms": 0
+        }
+      }
+    },
+    "attention": {
+      "ok": true,
+      "nonZero": 66101,
+      "edgeClip": 0,
+      "width": 420,
+      "height": 420,
+      "metrics": {
+        "firstPaintMs": 246.6,
+        "rigReady": true,
+        "atlasFallback": false,
+        "resizeCount": 0,
+        "viewportWidth": 420,
+        "viewportHeight": 420,
+        "behavior": "attention",
+        "expression": "attention",
+        "mood": "attention",
+        "clock": {
+          "mode": "interactive",
+          "targetFps": 60,
+          "frameCount": 55,
+          "p50FrameMs": 16.7,
+          "p95FrameMs": 50,
+          "maxFrameMs": 66.7,
+          "longStuttersOver100ms": 0
+        }
+      }
+    },
+    "critical": {
+      "ok": true,
+      "nonZero": 68898,
+      "edgeClip": 0,
+      "width": 420,
+      "height": 420,
+      "metrics": {
+        "firstPaintMs": 246.6,
+        "rigReady": true,
+        "atlasFallback": false,
+        "resizeCount": 0,
+        "viewportWidth": 420,
+        "viewportHeight": 420,
+        "behavior": "error",
+        "expression": "error",
+        "mood": "critical",
+        "clock": {
+          "mode": "interactive",
+          "targetFps": 60,
+          "frameCount": 88,
+          "p50FrameMs": 16.7,
+          "p95FrameMs": 50,
+          "maxFrameMs": 66.7,
+          "longStuttersOver100ms": 0
+        }
+      }
+    },
+    "offline": {
+      "ok": true,
+      "nonZero": 70063,
+      "edgeClip": 0,
+      "width": 420,
+      "height": 420,
+      "metrics": {
+        "firstPaintMs": 246.6,
+        "rigReady": true,
+        "atlasFallback": false,
+        "resizeCount": 0,
+        "viewportWidth": 420,
+        "viewportHeight": 420,
+        "behavior": "rest",
+        "expression": "still",
+        "mood": "offline",
+        "clock": {
+          "mode": "paused",
+          "targetFps": 0,
+          "frameCount": 106,
+          "p50FrameMs": 16.7,
+          "p95FrameMs": 50,
+          "maxFrameMs": 66.7,
+          "longStuttersOver100ms": 0
+        }
+      }
+    }
+  },
+  "behaviorResults": {
+    "ambient": {
+      "behavior": "ambient",
+      "expression": "ambient",
+      "clock": {
+        "mode": "idle",
+        "targetFps": 20,
+        "frameCount": 120,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 50,
+        "maxFrameMs": 66.7,
+        "longStuttersOver100ms": 0
+      }
+    },
+    "greet": {
+      "behavior": "greet",
+      "expression": "greet",
+      "clock": {
+        "mode": "interactive",
+        "targetFps": 60,
+        "frameCount": 138,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.8,
+        "maxFrameMs": 50,
+        "longStuttersOver100ms": 0
+      }
+    },
+    "look": {
+      "behavior": "look",
+      "expression": "look",
+      "clock": {
+        "mode": "interactive",
+        "targetFps": 60,
+        "frameCount": 158,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.8,
+        "maxFrameMs": 50,
+        "longStuttersOver100ms": 0
+      }
+    },
+    "thinking": {
+      "behavior": "thinking",
+      "expression": "thinking",
+      "clock": {
+        "mode": "interactive",
+        "targetFps": 60,
+        "frameCount": 180,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.8,
+        "maxFrameMs": 50,
+        "longStuttersOver100ms": 0
+      }
+    },
+    "attention": {
+      "behavior": "attention",
+      "expression": "attention",
+      "clock": {
+        "mode": "interactive",
+        "targetFps": 60,
+        "frameCount": 207,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.8,
+        "maxFrameMs": 50,
+        "longStuttersOver100ms": 0
+      }
+    },
+    "error": {
+      "behavior": "error",
+      "expression": "error",
+      "clock": {
+        "mode": "interactive",
+        "targetFps": 60,
+        "frameCount": 231,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.8,
+        "maxFrameMs": 50,
+        "longStuttersOver100ms": 0
+      }
+    },
+    "resolved": {
+      "behavior": "resolved",
+      "expression": "resolved",
+      "clock": {
+        "mode": "interactive",
+        "targetFps": 60,
+        "frameCount": 253,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.7,
+        "maxFrameMs": 16.8,
+        "longStuttersOver100ms": 0
+      }
+    },
+    "rest": {
+      "behavior": "rest",
+      "expression": "rest",
+      "clock": {
+        "mode": "idle",
+        "targetFps": 20,
+        "frameCount": 273,
+        "p50FrameMs": 16.7,
+        "p95FrameMs": 16.7,
+        "maxFrameMs": 16.8,
+        "longStuttersOver100ms": 0
+      }
+    }
+  }
+}

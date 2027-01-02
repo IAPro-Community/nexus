@@ -1,0 +1,100 @@
+import i18n from './i18n';
+
+const pt = {
+  open: 'Agenda e reuniões',
+  privacy:
+    'Leitura local, sem gravação de áudio. O arquivo e as notas são descartados ao sair. Só as tarefas confirmadas ficam no caderno.',
+  file: 'Agenda opcional (.ics, UTF-8, até 256 KiB e 200 eventos)',
+  loading: 'Lendo agenda local…',
+  invalid: 'Não foi possível abrir esta agenda. Confira o tamanho e o formato iCalendar 2.0.',
+  skipped: 'Eventos ignorados por cancelamento, repetição ou formato incompatível ({{total}}).',
+  event: 'Escolha um compromisso para indicar a origem da tarefa.',
+  local: 'hora local',
+  clear: 'Descartar agenda',
+  source: 'Notas de reunião',
+  input: 'Notas fornecidas',
+  format:
+    'Até 12 linhas. Escreva uma decisão por linha ou use decisão | responsável | AAAA-MM-DD HH:mm. Responsável e prazo são opcionais.',
+  malformed:
+    'Revise as linhas, os separadores e as datas. Cada decisão aceita até 1.200 caracteres e cada responsável até 120.',
+  prepare: 'Separar decisões',
+  details: 'Revise e marque somente as tarefas que deseja criar.',
+  select: 'Incluir tarefa {{n}}',
+  decision: 'Decisão',
+  owner: 'Responsável',
+  due: 'Prazo local ({{zone}})',
+  limit: 'O caderno tem {{total}} vagas. Selecione menos tarefas.',
+  review: 'Revisar tarefas',
+  preview: 'Confira o que será salvo',
+  remind: 'Prazos geram lembretes só com a aba Ferramentas aberta.',
+  consent: 'Autorizo salvar estas tarefas nas notas locais.',
+  save: 'Criar tarefas ({{total}})',
+  back: 'Voltar',
+  cancel: 'Descartar e sair',
+};
+const en: typeof pt = {
+  open: 'Calendar and meetings',
+  privacy:
+    'Local reading only, with no audio recording. Files and input notes are discarded when you leave. Only confirmed tasks stay in your notebook.',
+  file: 'Optional calendar (.ics, UTF-8, up to 256 KiB and 200 events)',
+  loading: 'Reading local calendar…',
+  invalid: 'Could not open this calendar. Check the size and iCalendar 2.0 format.',
+  skipped: 'Cancelled, recurring or unsupported events skipped ({{total}}).',
+  event: 'Choose an event to identify the task source.',
+  local: 'local time',
+  clear: 'Discard calendar',
+  source: 'Meeting notes',
+  input: 'Supplied notes',
+  format:
+    'Up to 12 lines. Write one decision per line or use decision | owner | YYYY-MM-DD HH:mm. Owner and due date are optional.',
+  malformed:
+    'Check lines, separators and dates. Use up to 1,200 characters per decision and 120 per owner.',
+  prepare: 'Separate decisions',
+  details: 'Review and select only the tasks you want to create.',
+  select: 'Include task {{n}}',
+  decision: 'Decision',
+  owner: 'Owner',
+  due: 'Local due date ({{zone}})',
+  limit: 'The notebook has {{total}} spaces left. Select fewer tasks.',
+  review: 'Review tasks',
+  preview: 'Check what will be saved',
+  remind: 'Due dates trigger reminders only while the Tools tab is open.',
+  consent: 'I agree to save these tasks in local notes.',
+  save: 'Create tasks ({{total}})',
+  back: 'Back',
+  cancel: 'Discard and leave',
+};
+const es: typeof pt = {
+  open: 'Agenda y reuniones',
+  privacy:
+    'Lectura local sin grabar audio. Al salir se descartan el archivo y las notas de entrada. Solo quedan las tareas confirmadas en el cuaderno.',
+  file: 'Agenda opcional (.ics, UTF-8, hasta 256 KiB y 200 eventos)',
+  loading: 'Leyendo agenda local…',
+  invalid: 'No se pudo abrir esta agenda. Comprueba el tamaño y el formato iCalendar 2.0.',
+  skipped: 'Eventos omitidos por cancelación, repetición o formato incompatible ({{total}}).',
+  event: 'Elige un evento para indicar el origen de la tarea.',
+  local: 'hora local',
+  clear: 'Descartar agenda',
+  source: 'Notas de reunión',
+  input: 'Notas proporcionadas',
+  format:
+    'Hasta 12 líneas. Escribe una decisión por línea o usa decisión | responsable | AAAA-MM-DD HH:mm. El responsable y el plazo son opcionales.',
+  malformed:
+    'Revisa líneas, separadores y fechas. Usa hasta 1.200 caracteres por decisión y 120 por responsable.',
+  prepare: 'Separar decisiones',
+  details: 'Revisa y marca solo las tareas que quieres crear.',
+  select: 'Incluir tarea {{n}}',
+  decision: 'Decisión',
+  owner: 'Responsable',
+  due: 'Plazo local ({{zone}})',
+  limit: 'El cuaderno tiene {{total}} espacios disponibles. Selecciona menos tareas.',
+  review: 'Revisar tareas',
+  preview: 'Revisa qué se guardará',
+  remind: 'Los plazos generan recordatorios solo con la pestaña Herramientas abierta.',
+  consent: 'Autorizo guardar estas tareas en las notas locales.',
+  save: 'Crear tareas ({{total}})',
+  back: 'Volver',
+  cancel: 'Descartar y salir',
+};
+for (const [locale, messages] of Object.entries({ 'pt-BR': pt, en, es }))
+  i18n.addResourceBundle(locale, 'nexMeeting', messages);

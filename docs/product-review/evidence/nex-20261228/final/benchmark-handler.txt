@@ -1,0 +1,22 @@
+Mon Dec 28 23:30:12 UTC 2026
+bcc8becc126f6e33c21b6daf9bfcba6bc2a3d01a
+## release/v1.0.0...origin/release/v1.0.0 [ahead 1, behind 1]
+?? internal/control/web/handlers_nex_assistant_queries.go
+?? internal/control/web/nex_agent_pagination.go
+?? internal/control/web/nex_agent_pagination_test.go
+?? internal/control/web/nex_assistant_benchmark_test.go
+?? internal/control/web/nex_dialogues_test.go
+go version go1.26.12 linux/amd64
+Other package tests run concurrently in the same workspace. Measurements cover the local Go handler with synthetic SQLite records, no UI.
+goos: linux
+goarch: amd64
+pkg: github.com/IAPro-Community/nexus/internal/control/web
+cpu: Intel(R) Xeon(R) Gold 5318Y CPU @ 2.10GHz
+BenchmarkNexAgentQuery/0-10  	     100	   3633990 ns/op	         5.932 ms/p95
+BenchmarkNexAgentQuery/1-10  	     100	   5065981 ns/op	        10.20 ms/p95
+BenchmarkNexAgentQuery/27-10 	     100	  41549319 ns/op	       102.4 ms/p95
+BenchmarkNexAgentQuery/200-10         	     100	 172976619 ns/op	       321.0 ms/p95
+PASS
+ok  	github.com/IAPro-Community/nexus/internal/control/web	23.633s
+Mon Dec 28 23:30:53 UTC 2026
+exit=0

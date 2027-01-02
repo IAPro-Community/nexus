@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -45,8 +46,8 @@ func updateCmd(args []string) error {
 	if channel != "" && channel != "beta" && channel != "stable" {
 		return fmt.Errorf("invalid update channel %q; use beta or stable", channel)
 	}
-	if subcmd != "" && subcmd != "check" {
-		return fmt.Errorf("unknown update subcommand %q; use check or omit it to apply", subcmd)
+	if subcmd != "" && subcmd != "check" && subcmd != "rollback" {
+		return fmt.Errorf("unknown update subcommand %q; use check, rollback or omit it to apply", subcmd)
 	}
 
 	execP, _ := os.Executable()
@@ -56,12 +57,36 @@ func updateCmd(args []string) error {
 		ExecPath:   execP,
 	})
 
+	if subcmd == "rollback" {
+		return rollbackUpdate(svc, asJSON)
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	if subcmd == "check" {
 		res, err := svc.Check(ctx)
 		if err != nil {
+			if errors.Is(err, update.ErrManifestNotPublished) {
+				if asJSON {
+					b, _ := json.MarshalIndent(map[string]any{
+						"current_version":     res.CurrentVersion,
+						"channel":             res.Channel,
+						"installation_method": res.InstallationMethod,
+						"update_available":    false,
+						"status":              "channel_not_published",
+						"release_url":         "https://github.com/IAPro-Community/nexus/releases",
+					}, "", "  ")
+					fmt.Println(string(b))
+					return nil
+				}
+				fmt.Println("=== IAPro Nexus Update Check ===")
+				fmt.Printf("Installed:           %s\n", res.CurrentVersion)
+				fmt.Printf("Channel:             %s\n", res.Channel)
+				fmt.Printf("Installation Method: %s\n", res.InstallationMethod)
+				fmt.Printf("Status:              No signed release published for channel %q yet.\n", res.Channel)
+				return nil
+			}
 			return fmt.Errorf("update check failed: %w", err)
 		}
 		if asJSON {
@@ -78,6 +103,8 @@ func updateCmd(args []string) error {
 			fmt.Printf("Update Available:    YES\n")
 			if !res.AllowsSelfUpdate {
 				fmt.Printf("Upgrade Action:      %s\n", res.Instruction)
+			} else if channel != "" {
+				fmt.Printf("Run 'nexus update --channel=%s' to download and apply.\n", channel)
 			} else {
 				fmt.Println("Run 'nexus update' to download and apply.")
 			}
@@ -88,7 +115,21 @@ func updateCmd(args []string) error {
 	}
 
 	check, err := svc.Check(ctx)
-	if err == nil && !check.AllowsSelfUpdate {
+	if err != nil {
+		// The apply path (no explicit subcommand) must fail closed with the
+		// apply contract even when the failure happens during the pre-check.
+		return fmt.Errorf("update could not be applied: update check failed: %w", err)
+	}
+	if !check.UpdateAvailable {
+		if asJSON {
+			b, _ := json.MarshalIndent(check, "", "  ")
+			fmt.Println(string(b))
+		} else {
+			fmt.Printf("Nexus %s is already up to date on the %s channel.\n", check.CurrentVersion, check.Channel)
+		}
+		return nil
+	}
+	if !check.AllowsSelfUpdate {
 		if asJSON {
 			b, _ := json.MarshalIndent(check, "", "  ")
 			fmt.Println(string(b))
@@ -103,10 +144,13 @@ func updateCmd(args []string) error {
 		return nil
 	}
 
-	fmt.Println("=== IAPro Nexus Updater ===")
-	fmt.Println("Checking and applying updates...")
+	if !asJSON {
+		fmt.Println("=== IAPro Nexus Updater ===")
+		fmt.Println("Downloading and applying the update. This can take a few minutes...")
+	}
 
-	receipt, err := svc.Apply(ctx)
+	// The 30 seconds above are for the check. The download has its own limit.
+	receipt, err := svc.Apply(context.Background())
 	if err != nil {
 		return fmt.Errorf("update could not be applied: %w", err)
 	}
@@ -118,7 +162,38 @@ func updateCmd(args []string) error {
 	}
 
 	fmt.Printf("\n✓ Successfully updated to Nexus %s!\n", receipt.AppliedVersion)
+	printAfterUpdate(svc)
+	fmt.Println("To return to the previous version: nexus update rollback")
 	return nil
+}
+
+func rollbackUpdate(svc *update.Service, asJSON bool) error {
+	receipt, err := svc.Rollback()
+	if receipt == nil {
+		return fmt.Errorf("rollback failed: %w", err)
+	}
+	if err != nil {
+		// The versions were already swapped; running it again would undo that.
+		fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
+	}
+	if asJSON {
+		b, _ := json.MarshalIndent(receipt, "", "  ")
+		fmt.Println(string(b))
+		return nil
+	}
+	fmt.Println("✓ The previous version is back. Run 'nexus version' to see it.")
+	printAfterUpdate(svc)
+	return nil
+}
+
+// printAfterUpdate says what the replaced command line does not cover.
+func printAfterUpdate(svc *update.Service) {
+	if companions := svc.OutdatedCompanions(); len(companions) > 0 {
+		fmt.Printf("\nOnly the command line changed. Still on the other version: %s.\n", strings.Join(companions, ", "))
+		fmt.Println("Run the installer of the same version to change them too:")
+		fmt.Println("  https://github.com/IAPro-Community/nexus/releases")
+	}
+	fmt.Println("If the background service is installed, restart it: nexus service restart")
 }
 
 // PerformSystemUpdate updates the Maestro library. The Nexus binary is not replaced.

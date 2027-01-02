@@ -3,74 +3,99 @@ package provider
 import (
 	"context"
 	"fmt"
-	"sort"
-	"strings"
 	"sync"
+	"time"
 
+	sdk "github.com/IAPro-Community/IAPro-SDK/providers"
 	"github.com/IAPro-Community/nexus/internal/core/model"
 )
 
+const defaultDetectTimeout = 5 * time.Second
+
 // Registry manages registered provider adapters in a thread-safe manner.
 type Registry struct {
-	mu        sync.RWMutex
-	providers map[string]Provider
+	bindings *sdk.Bindings[Provider]
 }
+
+var (
+	defaultRegMu   sync.Mutex
+	defaultReg     *Registry
+	builtinFactors []func() Provider
+)
 
 // NewRegistry creates a new Provider Registry.
 func NewRegistry() *Registry {
 	return &Registry{
-		providers: make(map[string]Provider),
+		bindings: sdk.NewBindings[Provider](),
+	}
+}
+
+// RegisterBuiltin registers a constructor for a built-in provider adapter so
+// DefaultRegistry stays extensible without adapter-layer import cycles.
+func RegisterBuiltin(factory func() Provider) {
+	if factory == nil {
+		return
+	}
+	defaultRegMu.Lock()
+	defer defaultRegMu.Unlock()
+	builtinFactors = append(builtinFactors, factory)
+	if defaultReg != nil {
+		if p := factory(); p != nil {
+			_ = defaultReg.Register(p)
+		}
+	}
+}
+
+// DefaultRegistry returns the singleton registry pre-populated with built-in providers.
+func DefaultRegistry() *Registry {
+	defaultRegMu.Lock()
+	defer defaultRegMu.Unlock()
+	if defaultReg == nil {
+		defaultReg = NewRegistry()
+		for _, factory := range builtinFactors {
+			if p := factory(); p != nil {
+				_ = defaultReg.Register(p)
+			}
+		}
+	}
+	return defaultReg
+}
+
+// ResetDefaultRegistryForTest rebuilds the singleton registry from built-in factories.
+func ResetDefaultRegistryForTest() {
+	defaultRegMu.Lock()
+	defer defaultRegMu.Unlock()
+	defaultReg = NewRegistry()
+	for _, factory := range builtinFactors {
+		if p := factory(); p != nil {
+			_ = defaultReg.Register(p)
+		}
 	}
 }
 
 // Register adds a provider adapter to the registry.
 func (r *Registry) Register(p Provider) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	id := strings.ToLower(strings.TrimSpace(string(p.ID())))
-	if id == "" {
-		return fmt.Errorf("provider id is required")
+	if p == nil {
+		return fmt.Errorf("provider is required")
 	}
-	if _, exists := r.providers[id]; exists {
-		return fmt.Errorf("provider %q already registered", id)
-	}
-	r.providers[id] = p
-	return nil
+	return r.bindings.Register(string(p.ID()), p)
 }
 
-// Get looks up a provider by ID.
-func (r *Registry) Get(id string) (Provider, bool) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
+func (r *Registry) Unregister(id string) { r.bindings.Unregister(id) }
 
-	p, exists := r.providers[strings.ToLower(id)]
-	return p, exists
-}
+func (r *Registry) Get(id string) (Provider, bool) { return r.bindings.Get(id) }
 
-// List returns all registered providers sorted by ID.
 func (r *Registry) List() []Provider {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	var list []Provider
-	for _, p := range r.providers {
-		list = append(list, p)
+	bindings := r.bindings.List()
+	out := make([]Provider, 0, len(bindings))
+	for _, entry := range bindings {
+		out = append(out, entry.Value)
 	}
-	sort.Slice(list, func(i, j int) bool {
-		return list[i].ID() < list[j].ID()
-	})
-	return list
+	return out
 }
 
-// DetectAll queries installation and version status for all registered providers.
 func (r *Registry) DetectAll(ctx context.Context) map[string]model.DetectionResult {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	results := make(map[string]model.DetectionResult)
-	for id, p := range r.providers {
-		results[id] = p.Detect(ctx)
-	}
-	return results
+	return sdk.DetectBindings(ctx, r.bindings.List(), defaultDetectTimeout, 4, func(ctx context.Context, p Provider) model.DetectionResult {
+		return p.Detect(ctx)
+	})
 }

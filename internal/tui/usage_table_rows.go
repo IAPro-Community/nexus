@@ -1,0 +1,138 @@
+package tui
+
+import (
+	"strings"
+	"time"
+
+	"github.com/IAPro-Community/nexus/internal/conversation"
+	"github.com/IAPro-Community/nexus/internal/core/quota"
+	"github.com/IAPro-Community/nexus/internal/localization"
+)
+
+// Pure account/session filtering, availability ranking and TUI labels.
+// Split from usage_table.go without changing the sort, status or quota semantics.
+func filterUsageRows(rows []UsageTableRow, query string) []UsageTableRow {
+	query = strings.ToLower(strings.TrimSpace(query))
+	if query == "" {
+		return rows
+	}
+	filtered := make([]UsageTableRow, 0, len(rows))
+	for _, row := range rows {
+		fields := []string{
+			row.Provider, row.Profile, row.Account, row.Plan,
+			row.Group, row.Status, row.ModelName,
+		}
+		for _, cell := range row.Windows {
+			fields = append(fields, cell.Kind, cell.Value)
+		}
+		search := strings.ToLower(strings.Join(fields, " "))
+		if strings.Contains(search, query) {
+			filtered = append(filtered, row)
+		}
+	}
+	return filtered
+}
+
+func rowAvailability(row UsageTableRow) float64 {
+	if row.IsUnconfigured || row.Status == "OFF" {
+		return -5
+	}
+	if row.HasProjection {
+		switch row.Projection.TruthState {
+		case quota.TruthUnknown, quota.TruthUnauthenticated:
+			return -4
+		case quota.TruthRateLimited:
+			return -3.5
+		case quota.TruthExhausted:
+			return -3
+		case quota.TruthUnsupported:
+			return -2
+		case quota.TruthConfirmed, quota.TruthStale:
+			if row.Projection.PrimaryAvailable && row.Projection.PrimaryRemaining != nil && *row.Projection.PrimaryRemaining > 0 {
+				return 1000 + *row.Projection.PrimaryRemaining
+			}
+			if row.Projection.AuxiliaryOnly && row.Projection.AuxiliaryRemaining != nil && *row.Projection.AuxiliaryRemaining > 0 {
+				return *row.Projection.AuxiliaryRemaining
+			}
+			return 50
+		}
+	}
+	switch row.Status {
+	case "SEM DADOS":
+		return -4
+	case "RATE LTD", "RATE LIMITED":
+		// Below any positive remaining % and below exhausted.
+		return -3.5
+	case "ESGOTADA":
+		// Exhausted sorts below healthy %, above rate-limit / SEM DADOS.
+		return -3
+	}
+	if remaining, ok := measuredWindowPercent(row.Windows); ok {
+		return remaining
+	}
+	switch row.Status {
+	case "OK", "COM QUOTA", "ESTIMADA":
+		// Capacity reported without a percentage: keep the historical band.
+		return 50
+	default:
+		return -2
+	}
+}
+
+func filterSessionRows(sess []conversation.Conversation, query string) []conversation.Conversation {
+	query = strings.ToLower(strings.TrimSpace(query))
+	if query == "" {
+		return sess
+	}
+	var out []conversation.Conversation
+	for _, s := range sess {
+		search := strings.ToLower(strings.Join([]string{
+			s.Provider, s.ID, s.Title, s.Workspace,
+		}, " "))
+		if strings.Contains(search, query) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func formatProviderBadge(p string) string {
+	switch strings.ToLower(p) {
+	case "codex":
+		return "CODEX"
+	case "agy":
+		return "AGY"
+	case "claude":
+		return "CLAUDE"
+	case "opencode":
+		return "OPENCD"
+	case "cursor":
+		return "CURSOR"
+	default:
+		s := strings.ToUpper(p)
+		if len(s) > 6 {
+			s = s[:6]
+		}
+		return s
+	}
+}
+
+func formatTimeAgo(t time.Time) string {
+	if t.IsZero() {
+		return localization.T("tui.unknown")
+	}
+	diff := time.Since(t)
+	if diff < time.Minute {
+		return localization.T("tui.now")
+	}
+	if diff < time.Hour {
+		return localization.T("tui.minutes_ago", map[string]any{"Count": int(diff.Minutes())})
+	}
+	if diff < 24*time.Hour {
+		return localization.T("tui.hours_ago", map[string]any{"Count": int(diff.Hours())})
+	}
+	if diff < 48*time.Hour {
+		return localization.T("tui.yesterday")
+	}
+	return localization.T("tui.days_ago", map[string]any{"Count": int(diff.Hours() / 24)})
+}

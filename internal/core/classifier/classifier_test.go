@@ -31,6 +31,13 @@ func TestClassifyFailures(t *testing.T) {
 			wantDuration: 45 * time.Second,
 		},
 		{
+			name:         "Structured provider resource exhausted",
+			err:          nil,
+			output:       "RESOURCE_EXHAUSTED: request limit reached",
+			wantKind:     model.FailureRateLimit,
+			wantDuration: 0,
+		},
+		{
 			name:         "Auth required",
 			err:          errors.New("exit status 1"),
 			output:       "Please run /login to authenticate with your Google account.",
@@ -65,6 +72,22 @@ func TestClassifyFailures(t *testing.T) {
 			wantKind:     model.FailureUnknown,
 			wantDuration: 0,
 		},
+		{
+			// Exact AGY weekly-quota surface seen in production (2026-11-14):
+			// previously classified as Unknown, so failover never rotated.
+			name:         "AGY individual quota with weekly reset",
+			err:          errors.New("exit status 1"),
+			output:       "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 167h58m45s.\nError ID: 9afeb906-c1f0-4b24-8f6e-8382bc642753-353",
+			wantKind:     model.FailureQuota,
+			wantDuration: 167*time.Hour + 58*time.Minute + 45*time.Second,
+		},
+		{
+			name:         "AGY individual quota without reset hint",
+			err:          errors.New("exit status 1"),
+			output:       "Individual quota reached. Please upgrade your subscription to increase your limits.",
+			wantKind:     model.FailureQuota,
+			wantDuration: 0,
+		},
 	}
 
 	for _, tc := range tests {
@@ -79,5 +102,84 @@ func TestClassifyFailures(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestExtractResetDurationVariants(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want time.Duration
+	}{
+		{"weekly hours minutes seconds", "Resets in 167h58m45s", 167*time.Hour + 58*time.Minute + 45*time.Second},
+		{"minutes seconds", "Resets in 58m45s", 58*time.Minute + 45*time.Second},
+		{"only seconds", "Resets in 45s", 45 * time.Second},
+		{"only hours", "Resets in 2h", 2 * time.Hour},
+		{"no digits yields zero", "Resets in a while", 0},
+		{"retry wording still parses", "Try again in 37 minutes", 37 * time.Minute},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ExtractRetryDuration(tc.in); got != tc.want {
+				t.Fatalf("expected %v, got %v", tc.want, got)
+			}
+		})
+	}
+}
+
+func TestQuotaFailureCarriesResetAt(t *testing.T) {
+	res := Classify(errors.New("exit status 1"), "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 167h58m45s.")
+	if res.Kind != model.FailureQuota {
+		t.Fatalf("expected quota, got %s", res.Kind)
+	}
+	if res.ResetAt == nil {
+		t.Fatal("expected ResetAt to be set when the provider states a reset window")
+	}
+	if delta := time.Until(*res.ResetAt); delta <= 0 || delta > 168*time.Hour {
+		t.Fatalf("expected reset within a weekly window, got %v", delta)
+	}
+}
+
+func TestClassifyCodexTuiLimitBanners(t *testing.T) {
+	cases := []struct {
+		name   string
+		output string
+	}{
+		{"hit usage limit", "✗ You've hit your usage limit. Your limit will reset at 5pm."},
+		{"reached usage limit", "You've reached your usage limit for this plan."},
+		{"reset signal only", "Your limit will reset in 2h 30m."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res := Classify(errors.New("exit status 1"), tc.output)
+			if res.Kind != model.FailureRateLimit {
+				t.Fatalf("kind = %s, want rate limit", res.Kind)
+			}
+		})
+	}
+}
+
+func TestExtractAbsoluteResetTime(t *testing.T) {
+	got := ExtractRetryDuration("Your limit will reset at 5pm.")
+	if got <= 0 || got > 24*time.Hour {
+		t.Fatalf("expected a next-occurrence window within 24h, got %v", got)
+	}
+	target := time.Now().Add(got)
+	if target.Hour() != 17 {
+		t.Fatalf("expected reset at 17h local, got %02d:%02d", target.Hour(), target.Minute())
+	}
+
+	got = ExtractRetryDuration("reset at 9:30am")
+	if got <= 0 || got > 24*time.Hour {
+		t.Fatalf("expected a next 09:30 window, got %v", got)
+	}
+	target = time.Now().Add(got)
+	if target.Hour() != 9 || target.Minute() != 30 {
+		t.Fatalf("expected 09:30 local, got %02d:%02d", target.Hour(), target.Minute())
+	}
+
+	// Relative compound resets remain the most authoritative signal.
+	if rel := ExtractRetryDuration("resets in 2h (full schedule resets at 5pm)"); rel != 2*time.Hour {
+		t.Fatalf("expected relative reset to win, got %v", rel)
 	}
 }

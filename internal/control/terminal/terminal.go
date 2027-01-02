@@ -5,11 +5,16 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
+	"strings"
 )
 
-// prepareInteractiveCommand keeps provider TUIs from treating Nexus's
-// browser PTY as a non-interactive terminal when the parent exported
-// TERM=dumb. A real PTY is allocated by the backend immediately afterward.
+const embeddedTerm = "TERM=xterm-256color"
+
+// prepareInteractiveCommand gives the PTY child a usable TERM. The parent may
+// have none at all (the system service) or TERM=dumb (wrapper shells); either
+// way shells cannot move the cursor and provider TUIs think they are not on a
+// terminal. A real TERM chosen by the user is kept.
 func prepareInteractiveCommand(cmd *exec.Cmd) {
 	if cmd == nil {
 		return
@@ -18,12 +23,20 @@ func prepareInteractiveCommand(cmd *exec.Cmd) {
 	if env == nil {
 		env = os.Environ()
 	}
+	at := -1
 	for i, entry := range env {
-		if entry == "TERM=dumb" {
-			cmd.Env = append([]string(nil), env...)
-			cmd.Env[i] = "TERM=xterm-256color"
-			return
+		if strings.HasPrefix(entry, "TERM=") {
+			at = i // the last entry wins
 		}
+	}
+	switch {
+	case at < 0 && runtime.GOOS == "windows":
+		return // ConPTY programs do not read TERM.
+	case at < 0:
+		cmd.Env = append(append([]string(nil), env...), embeddedTerm)
+	case env[at] == "TERM=" || env[at] == "TERM=dumb":
+		cmd.Env = append([]string(nil), env...)
+		cmd.Env[at] = embeddedTerm
 	}
 }
 
@@ -72,4 +85,16 @@ type Backend interface {
 // NewBackend instantiates the optimal terminal backend for the current OS.
 func NewBackend() Backend {
 	return newPlatformBackend()
+}
+
+// NewBackendForProvider instantiates a terminal backend using provider-specific
+// platform policy where a runtime requires a real pseudo-terminal.
+func NewBackendForProvider(providerID string) Backend {
+	return newPlatformBackendForProvider(providerID)
+}
+
+// BackendMechanismForProvider describes the terminal mechanism selected for a
+// provider on the current platform.
+func BackendMechanismForProvider(providerID string) string {
+	return platformBackendMechanismForProvider(providerID)
 }

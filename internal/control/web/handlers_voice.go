@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/IAPro-Community/nexus/internal/voice"
 )
@@ -42,6 +43,31 @@ func (h *NexusHandler) handleVoiceSettings(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// handleVoiceLocal installs (POST) or removes (DELETE) transcription on this
+// computer. The state is read with the voice settings.
+func (h *NexusHandler) handleVoiceLocal(w http.ResponseWriter, r *http.Request) {
+	if h.voice == nil || h.voice.Local() == nil {
+		writeError(w, http.StatusServiceUnavailable, "voice service unavailable")
+		return
+	}
+	engine := h.voice.Local()
+	var err error
+	switch r.Method {
+	case http.MethodPost:
+		err = engine.Install()
+	case http.MethodDelete:
+		err = engine.Remove()
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, engine.View())
+}
+
 func (h *NexusHandler) handleVoiceTranscribe(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -52,6 +78,9 @@ func (h *NexusHandler) handleVoiceTranscribe(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxVoiceUploadBytes)
+	// The server's general read timeout is meant for small requests; a recording
+	// from a phone on a slow network takes longer.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(5 * time.Minute))
 	if err := r.ParseMultipartForm(maxVoiceUploadBytes); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid or oversized voice upload")
 		return

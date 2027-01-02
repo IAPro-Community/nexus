@@ -1,0 +1,39 @@
+.badge {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--nx-font-size-xs);
+  white-space: nowrap;
+
+  strong {
+    flex: 0 0 auto;
+    font-weight: 650;
+  }
+}
+
+.offer {
+  flex: 0 0 auto;
+  cursor: default;
+}
+
+.login {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nx-terminal-text-soft, var(--nx-muted));
+  text-overflow: ellipsis;
+}
+
+// The name of the terminal comes first; the menu keeps the same offer.
+@container terminal-header (max-width: 34rem) {
+  .login {
+    display: none;
+  }
+}
+
+@container terminal-header (max-width: 26rem) {
+  .offer {
+    display: none;
+  }
+}

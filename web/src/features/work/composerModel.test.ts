@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   composerActionPhase,
-  composerBriefStats,
-  composerContextBudgetPercent,
   composerContextItems,
   composerExpectedOutcome,
   composerGateForReadiness,
   composerNeedsGapConfirmation,
-  composerReadinessDisplay,
+  selectComposerNextUnknown,
+  openComposerUnknowns,
   formatComposerRelativeTime,
   formatComposerSessionTitle,
+  latestComposerArtifact,
 } from './composerModel';
 import type { ComposerSessionView } from '../../types';
 
@@ -85,48 +85,6 @@ describe('Composer finalization guard', () => {
         readiness: { state: 'READY' },
       }),
     ).toBe(true);
-  });
-});
-
-describe('composerReadinessDisplay', () => {
-  it('uses a real positive score when the backend provided one', () => {
-    expect(composerReadinessDisplay({ score: 82, state: 'READY_WITH_ASSUMPTIONS' })).toEqual({
-      mode: 'score',
-      score: 82,
-      state: 'READY_WITH_ASSUMPTIONS',
-    });
-  });
-
-  it('does not invent a percentage for zero or missing scores', () => {
-    expect(composerReadinessDisplay({ score: 0, state: 'EXPLORING' })).toEqual({
-      mode: 'semantic',
-      state: 'EXPLORING',
-    });
-    expect(composerReadinessDisplay(null)).toEqual({ mode: 'semantic', state: 'UNKNOWN' });
-  });
-});
-
-describe('composerBriefStats', () => {
-  it('counts decisions, inferred premises, risks and open unknowns from the view', () => {
-    const view = {
-      brief: {
-        goal: 'Ship',
-        decisions: ['Use Go'],
-        risks: ['Quota'],
-        open_questions: ['Security gate?'],
-        unknowns: [
-          { id: 'u1', question: 'Gate?', severity: 'BLOCKING', status: 'OPEN' },
-          { id: 'u2', question: 'Stack?', severity: 'NICE_TO_HAVE', status: 'INFERRED' },
-        ],
-      },
-    } as unknown as ComposerSessionView;
-    expect(composerBriefStats(view)).toEqual({
-      decisionsDefined: 1,
-      decisionsPending: 1,
-      premisesInferred: 1,
-      risksIdentified: 1,
-      openDoubts: 1,
-    });
   });
 });
 
@@ -224,6 +182,74 @@ describe('composer context manifest projection', () => {
     expect(composerContextItems(view, 'KEEP').map((item) => item.id)).toEqual(['keep']);
     expect(composerContextItems(view, 'REFERENCE_ONLY').map((item) => item.id)).toEqual(['ref']);
     expect(composerContextItems(view, 'DROP').map((item) => item.id)).toEqual(['drop']);
-    expect(composerContextBudgetPercent(view)).toBe(40);
+  });
+});
+
+describe('Composer Interview Engine question selection', () => {
+  it('does not re-ask inferred repository or memory facts', () => {
+    const view = {
+      brief: {
+        goal: 'Improve routing',
+        unknowns: [
+          {
+            id: 'stack',
+            question: 'Which stack?',
+            severity: 'RECOMMENDED',
+            status: 'INFERRED',
+            source: 'PROJECT_CONTEXT',
+            priority_score: 99,
+          },
+          {
+            id: 'acceptance',
+            question: 'What proves success?',
+            severity: 'RECOMMENDED',
+            status: 'OPEN',
+            source: 'INTERVIEW',
+            priority_score: 70,
+          },
+        ],
+      },
+    } as unknown as ComposerSessionView;
+
+    expect(openComposerUnknowns(view).map((item) => item.id)).toEqual(['acceptance']);
+    expect(selectComposerNextUnknown(view)?.id).toBe('acceptance');
+  });
+
+  it('prefers expected information gain over checklist order', () => {
+    const view = {
+      brief: {
+        goal: 'Improve routing',
+        unknowns: [
+          {
+            id: 'scope',
+            question: 'Scope?',
+            severity: 'RECOMMENDED',
+            status: 'OPEN',
+            priority_score: 45,
+          },
+          {
+            id: 'acceptance',
+            question: 'Success?',
+            severity: 'RECOMMENDED',
+            status: 'OPEN',
+            priority_score: 88,
+          },
+        ],
+      },
+    } as unknown as ComposerSessionView;
+
+    expect(selectComposerNextUnknown(view)?.id).toBe('acceptance');
+  });
+});
+
+describe('latestComposerArtifact', () => {
+  it('takes the highest version in whatever order the server lists them', () => {
+    const view = (...versions: number[]) =>
+      ({ artifacts: versions.map((version) => ({ version })) }) as unknown as ComposerSessionView;
+    expect(latestComposerArtifact(view(3, 2, 1))?.version).toBe(3);
+    expect(latestComposerArtifact(view(1, 2))?.version).toBe(2);
+    expect(
+      latestComposerArtifact({ artifacts: null } as unknown as ComposerSessionView),
+    ).toBeNull();
   });
 });

@@ -15,7 +15,9 @@ type FanoutStats struct {
 }
 
 type clientWorker struct {
-	conn     net.Conn
+	conn net.Conn
+	// first goes out before any output and is never discarded.
+	first    []byte
 	queue    chan []byte
 	doneChan chan struct{}
 }
@@ -40,7 +42,7 @@ func NewBoundedFanout(bufCap int) *BoundedFanout {
 	}
 }
 
-func (f *BoundedFanout) AddClient(conn net.Conn) {
+func (f *BoundedFanout) AddClient(conn net.Conn, initialFrame ...[]byte) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -52,6 +54,9 @@ func (f *BoundedFanout) AddClient(conn net.Conn) {
 		conn:     conn,
 		queue:    make(chan []byte, f.bufCap),
 		doneChan: make(chan struct{}),
+	}
+	if len(initialFrame) > 0 {
+		worker.first = initialFrame[0]
 	}
 	f.clients[conn] = worker
 
@@ -75,7 +80,10 @@ func (f *BoundedFanout) RemoveClient(conn net.Conn) {
 	}
 }
 
-func (f *BoundedFanout) Broadcast(data []byte) {
+// Broadcast queues data for every client without ever blocking the child. A
+// client whose queue is full either loses the chunk or, given screen, has its
+// backlog replaced by a redraw so that it never shows output with a hole in it.
+func (f *BoundedFanout) Broadcast(data []byte, screen ...func() []byte) {
 	if len(data) == 0 {
 		return
 	}
@@ -87,15 +95,40 @@ func (f *BoundedFanout) Broadcast(data []byte) {
 	chunk := make([]byte, len(data))
 	copy(chunk, data)
 
+	var redraw []byte
 	for _, w := range f.clients {
 		select {
 		case w.queue <- chunk:
+			continue
 		default:
-			// Slow consumer queue is full: drop chunk rather than blocking child process.
-			f.droppedChunks.Add(1)
-			f.droppedBytes.Add(uint64(len(chunk)))
+		}
+		if len(screen) == 0 {
+			f.drop(chunk)
+			continue
+		}
+		if redraw == nil {
+			redraw = screen[0]()
+		}
+		for emptied := false; !emptied; {
+			select {
+			case old := <-w.queue:
+				f.drop(old)
+			default:
+				emptied = true
+			}
+		}
+		// Broadcasts are serialized by the caller, so there is room now.
+		select {
+		case w.queue <- redraw:
+		default:
+			f.drop(chunk)
 		}
 	}
+}
+
+func (f *BoundedFanout) drop(chunk []byte) {
+	f.droppedChunks.Add(1)
+	f.droppedBytes.Add(uint64(len(chunk)))
 }
 
 // Stats returns cumulative delivery loss for all clients since creation.
@@ -107,6 +140,11 @@ func (f *BoundedFanout) Stats() FanoutStats {
 }
 
 func (f *BoundedFanout) pumpClient(w *clientWorker) {
+	if len(w.first) > 0 {
+		if _, err := w.conn.Write(w.first); err != nil {
+			return
+		}
+	}
 	for {
 		select {
 		case <-w.doneChan:

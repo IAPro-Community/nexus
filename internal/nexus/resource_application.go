@@ -17,6 +17,13 @@ type ContextualResourceReader interface {
 	ListResourcesContext(context.Context) ([]ProviderAccount, error)
 }
 
+// ManagerResourceReader exposes a local-only inventory projection for the
+// standalone Manager. It must read saved profile and quota state without
+// detecting or starting provider CLIs.
+type ManagerResourceReader interface {
+	ListManagerResourcesContext(context.Context) ([]ProviderAccount, error)
+}
+
 // ResourceApplicationService coordinates resource reads, allocation and
 // recommendations for API/CLI consumers. Domain scoring remains in the
 // existing recommendation function; this service owns the application flow.
@@ -36,6 +43,18 @@ func (s *ResourceApplicationService) List(ctx context.Context) ([]ProviderAccoun
 		return contextual.ListResourcesContext(ctx)
 	}
 	return s.reader.ListResources()
+}
+
+// ListManager reads the local projection when supported. Compatibility
+// readers used by tests and older application adapters fall back to List.
+func (s *ResourceApplicationService) ListManager(ctx context.Context) ([]ProviderAccount, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if reader, ok := s.reader.(ManagerResourceReader); ok {
+		return reader.ListManagerResourcesContext(ctx)
+	}
+	return s.List(ctx)
 }
 
 func (s *ResourceApplicationService) Allocate(ctx context.Context, agentID, provider, profile string, policy SchedulerPolicy) (*ResourceAllocation, error) {

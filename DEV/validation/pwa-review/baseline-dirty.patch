@@ -1,0 +1,751 @@
+diff --git a/docs/product/remote-access.md b/docs/product/remote-access.md
+index 19c0b604..e567a4ac 100644
+--- a/docs/product/remote-access.md
++++ b/docs/product/remote-access.md
+@@ -73,7 +73,7 @@ um por agente.
+ 
+ - Ao tocar em **Digitar**, escreva diretamente no terminal. Se o teclado estiver
+   fechado, toque na área do terminal. **Tab** pede ao programa aberto que complete
+-  o texto. Deslize a barra lateralmente para ver mais teclas. **Ctrl** modifica a
++  o texto. Use **Mais teclas do terminal** para acessar setas, Shift+Tab e outros atalhos. **Ctrl** modifica a
+   próxima letra, por exemplo **Ctrl** e depois **C** para interromper.
+ - **Texto** abre um editor opcional. O botão de teclado volta ao terminal e guarda
+   o rascunho. Digite `git st` ou, em um agente reconhecido, `/` para ver sugestões
+@@ -92,9 +92,12 @@ por toque, porque o agente pode abrir com uma confirmação própria. As opçõe
+ continuam em **Avançado**.
+ 
+ **Ver alterações**, nos agentes concluídos, abre a pasta em que o agente trabalhou:
+-lista de arquivos, depois um arquivo por vez em formato unificado. Dali é possível
+-pedir um ajuste ao agente. O commit exige confirmação. Em um aparelho somente leitura,
+-as alterações aparecem sem essas ações.
++lista de arquivos, depois um arquivo por vez em formato unificado. Abra **Pedir
++ajuste neste arquivo**, confira o destinatário e escreva o pedido. Ao trocar de
++arquivo ou de agente, o formulário guarda cada rascunho enquanto a revisão está
++aberta. Se a pasta do agente estiver indisponível, a revisão informa o erro. O
++commit exige confirmação. Em um aparelho somente leitura, as alterações aparecem
++sem essas ações.
+ 
+ **Avisos** cobrem missões e perguntas ou aprovações dos agentes, com o mesmo critério
+ da tela. Cada pergunta avisa uma vez (`attention_fingerprint` + revisão); a
+diff --git a/web/scripts/e2e-mobile-flow.mjs b/web/scripts/e2e-mobile-flow.mjs
+index dd5e49c7..25aa4c76 100644
+--- a/web/scripts/e2e-mobile-flow.mjs
++++ b/web/scripts/e2e-mobile-flow.mjs
+@@ -325,6 +325,31 @@ async function checkTerminal(browser, storageState, ids, apiOrigin, project) {
+     await page.keyboard.press('Enter');
+     await page.screenshot({ path: path.join(artifacts, 'terminal-direct.png') });
+     await noSidewaysScroll(page, 'direct');
++    const phoneSize = page.viewportSize();
++    await page.setViewportSize({ width: 320, height: 400 });
++    const extraKeys = screen.getByRole('button', { name: 'Mais teclas do terminal' });
++    const leftKey = screen.getByRole('button', { name: 'Seta para a esquerda' });
++    const visibleKeys = ['Tab', 'Ctrl', 'Esc', 'Mais teclas do terminal', 'Abrir editor de texto'];
++    for (const name of visibleKeys) {
++      const button = screen.getByRole('button', { name, exact: true });
++      const box = await button.boundingBox();
++      assert.ok(box && box.x >= 0 && box.x + box.width <= 320, name);
++    }
++    assert.equal(await extraKeys.getAttribute('aria-expanded'), 'false');
++    assert.equal(await leftKey.count(), 0);
++    await extraKeys.tap();
++    assert.equal(await extraKeys.getAttribute('aria-expanded'), 'true');
++    await noSidewaysScroll(page, 'extra terminal keys');
++    assert.deepEqual(await smallTargets(page, '[data-tour="mobile-terminal"]'), []);
++    await page.keyboard.type('echo NX_NA_OK');
++    for (let step = 0; step < 3; step++) await leftKey.tap();
++    await page.keyboard.type('V');
++    await page.keyboard.press('Enter');
++    await until(async () => (await screenText(page)).split('\n').some((line) => line.trim() === 'NX_NAV_OK'), 'touch cursor editing');
++    await page.screenshot({ path: path.join(artifacts, 'terminal-shortcuts.png') });
++    await extraKeys.tap();
++    assert.equal(await extraKeys.getAttribute('aria-expanded'), 'false');
++    await page.setViewportSize(phoneSize);
+     await live('sleep 60');
+     await screen.getByRole('button', { name: 'Ctrl', exact: true }).tap();
+     await page.keyboard.type('c');
+@@ -472,19 +497,28 @@ function pendingChanges(repo) {
+   writeFileSync(tax, 'export const tax = 0.12;\n');
+ }
+ 
+-async function checkReview(browser, storageState, ids, apiOrigin, project, repo, variant) {
++async function checkReview(browser, storageState, ids, apiOrigin, project, repo, variant, missingWorkspace = false) {
+   const { context, page, errors } = await phonePage(browser, storageState, variant);
+   const label = `${variant.width}-${variant.theme}-${variant.language}`;
+   const asked = [];
+   try {
+     await presentAsAgents(context, ids, [
+-      { title: 'Revisor de checkout', attention_reason: 'COMPLETED', attention_kind: 'completed' },
++      {
++        title: 'Revisor de checkout',
++        agent_id: 'unavailable-origin',
++        attention_reason: 'COMPLETED',
++        attention_kind: 'completed',
++        ...(missingWorkspace ? { workspace: path.join(repo, 'removed-worktree') } : {}),
++      },
+       QUESTIONS[1],
+     ]);
+     await context.route(`**/projects/${project.id}/agents`, (route) =>
+       route.request().method() === 'GET'
+         ? route.fulfill({
+-            json: [{ id: 'reviewer', project_id: project.id, name: 'Revisor', status: 'RUNNING' }],
++            json: [
++              { id: 'reviewer', project_id: project.id, name: 'Revisor', status: 'RUNNING' },
++              { id: 'reviewer-alt', project_id: project.id, name: 'Outro revisor', status: 'RUNNING' },
++            ],
+           })
+         : route.continue(),
+     );
+@@ -496,6 +530,15 @@ async function checkReview(browser, storageState, ids, apiOrigin, project, repo,
+     await page.locator('li[data-kind="completed"] button').nth(1).tap();
+     const review = page.locator('[data-tour="mobile-diff-review"]');
+     const files = review.locator('ul button');
++    if (missingWorkspace) {
++      await review.getByText(/is not registered for this project/).waitFor();
++      assert.equal(await files.count(), 0, 'an unavailable worktree never opens the primary diff');
++      assert.equal(await review.getByText('Fazer commit', { exact: true }).count(), 0);
++      assert.equal(await review.getByText('Pedir ajuste ao agente', { exact: true }).count(), 0);
++      assert.deepEqual(errors, []);
++      console.log('PASS a missing agent worktree never falls back to the primary diff');
++      return;
++    }
+     await files.first().waitFor({ timeout: 15000 });
+     assert.equal(await files.count(), 2, label);
+     await page.screenshot({ path: path.join(artifacts, `changes-${label}.png`) });
+@@ -534,8 +577,18 @@ async function checkReview(browser, storageState, ids, apiOrigin, project, repo,
+     writeFileSync(path.join(repo, 'src/checkout/tax.ts'), 'export const tax = 0.15;\n');
+     await page.getByRole('button', { name: 'Atualizar' }).tap();
+     await files.first().tap();
+-    await review.getByText('Pedir ajuste ao agente').tap();
+-    await review.getByRole('textbox').fill('Leia a taxa da configuração');
++    await review.getByText('Pedir ajuste neste arquivo').tap();
++    const target = review.getByRole('combobox').last();
++    const comment = review.getByRole('textbox');
++    assert.equal(await target.inputValue(), '', 'no implicit fallback to another agent');
++    assert.ok(await comment.isDisabled());
++    await target.selectOption('reviewer');
++    await comment.fill('Leia a taxa da configuração');
++    await target.selectOption('reviewer-alt');
++    assert.equal(await comment.inputValue(), '', 'an agent does not inherit another draft');
++    await target.selectOption('reviewer');
++    assert.equal(await comment.inputValue(), 'Leia a taxa da configuração');
++    assert.equal(asked.length, 0, 'choosing an agent does not send an adjustment');
+     await page.screenshot({ path: path.join(artifacts, 'change-ask.png') });
+     await review.getByRole('button', { name: 'Enviar comentário ao agente' }).tap();
+     await until(() => asked.length === 1, 'request to the agent');
+@@ -676,6 +729,8 @@ async function main() {
+     ]);
+     await review({ ...VIEWPORTS[1], language: 'pt-BR', theme: 'dark' });
+     console.log('PASS changes are read file by file and a request reaches the agent');
++    await checkReview(browser, storageState, ids, apiOrigin, project, isolatedProjectPath,
++      { ...VIEWPORTS[1], language: 'pt-BR', theme: 'dark' }, true);
+     await checkStart(browser, storageState, ids, apiOrigin, project);
+     console.log('PASS a new agent opens with the request waiting in the field');
+     console.log(`done in ${Math.round((Date.now() - started) / 1000)}s`);
+diff --git a/web/src/app/NexusWorkspaceSession.tsx b/web/src/app/NexusWorkspaceSession.tsx
+index 40feb9c6..9d613113 100644
+--- a/web/src/app/NexusWorkspaceSession.tsx
++++ b/web/src/app/NexusWorkspaceSession.tsx
+@@ -2032,6 +2032,7 @@ const WorkspaceCoordinator: React.FC<{
+       {reviewed && reviewedProject && (
+         <React.Suspense fallback={null}>
+           <PhoneDiffReview
++            key={reviewed.runtime.runtime_id}
+             project={reviewedProject}
+             agentId={reviewed.runtime.agent_id}
+             workspace={reviewed.runtime.workspace}
+diff --git a/web/src/features/agents/PhoneDiffAsk.tsx b/web/src/features/agents/PhoneDiffAsk.tsx
+index 8109266f..580114ca 100644
+--- a/web/src/features/agents/PhoneDiffAsk.tsx
++++ b/web/src/features/agents/PhoneDiffAsk.tsx
+@@ -17,13 +17,13 @@ export const PhoneDiffAsk: React.FC<{
+   onSent: (agent: Agent) => void;
+ }> = ({ diff, file, agents, agentId, onSent }) => {
+   const { t } = useTranslation();
+-  const [target, setTarget] = useState(
+-    () => (agents.find((agent) => agent.id === agentId) ?? agents[0])?.id ?? '',
+-  );
+-  const [comment, setComment] = useState('');
++  const [target, setTarget] = useState<string>();
++  const [drafts, setDrafts] = useState<Record<string, string>>({});
+   const [sending, setSending] = useState(false);
+   const [error, setError] = useState('');
+-  const agent = agents.find((entry) => entry.id === target);
++  const agent = agents.find((entry) => entry.id === (target ?? agentId));
++  const draftKey = JSON.stringify([agent?.id, file]);
++  const comment = drafts[draftKey] ?? '';
+   if (agents.length === 0) return null;
+ 
+   const send = async () => {
+@@ -33,7 +33,6 @@ export const PhoneDiffAsk: React.FC<{
+     try {
+       await nexus.askAgent(agent.id, buildDiffCommentPrompt(diff, comment, file), true);
+       toast.success(t('agents.diffDialog.sentToast', { name: agent.name }));
+-      setComment('');
+       onSent(agent);
+     } catch (reason) {
+       setError(reason instanceof Error ? reason.message : String(reason));
+@@ -44,10 +43,15 @@ export const PhoneDiffAsk: React.FC<{
+ 
+   return (
+     <details className={styles.ask}>
+-      <summary>{t('mobile.review.ask')}</summary>
++      <summary>{t(file ? 'mobile.review.askFile' : 'mobile.review.ask')}</summary>
+       <Select
+-        value={target}
+-        onChange={setTarget}
++        value={agent?.id ?? ''}
++        disabled={sending}
++        onChange={(value) => {
++          setTarget(value);
++          setError('');
++        }}
++        placeholder={t('mobile.review.chooseAgent')}
+         aria-label={t('agents.diffDialog.agentLabel')}
+         options={agents.map((entry) => ({ value: entry.id, label: entry.name }))}
+       />
+@@ -56,10 +60,18 @@ export const PhoneDiffAsk: React.FC<{
+         value={comment}
+         aria-label={t('agents.diffDialog.commentLabel')}
+         placeholder={t('mobile.review.askPlaceholder')}
+-        onChange={(event) => setComment(event.target.value)}
++        disabled={!agent || sending}
++        onChange={(event) => {
++          const value = event.target.value;
++          setDrafts((current) => ({ ...current, [draftKey]: value }));
++        }}
+       />
+       {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
+-      <Button tone="brand" disabled={!comment.trim() || sending} onClick={() => void send()}>
++      <Button
++        tone="brand"
++        disabled={!agent || !comment.trim() || sending}
++        onClick={() => void send()}
++      >
+         <Send size={16} aria-hidden="true" /> {t('agents.diffDialog.sendToAgent')}
+       </Button>
+     </details>
+diff --git a/web/src/features/agents/PhoneDiffReview.tsx b/web/src/features/agents/PhoneDiffReview.tsx
+index 48cce6d7..684ffdad 100644
+--- a/web/src/features/agents/PhoneDiffReview.tsx
++++ b/web/src/features/agents/PhoneDiffReview.tsx
+@@ -36,6 +36,7 @@ export const PhoneDiffReview: React.FC<{
+   onSentToAgent?: (agent: Agent) => void;
+ }> = ({ project, agentId, workspace, onClose, onSentToAgent }) => {
+   const { t } = useTranslation();
++  const origin = workspace && workspace !== project.canonical_path ? workspace : '';
+   const canChange = useSessionRole() === 'controller';
+   const [agents, setAgents] = useState<Agent[]>([]);
+   const [worktrees, setWorktrees] = useState<GitWorktree[]>([]);
+@@ -56,17 +57,15 @@ export const PhoneDiffReview: React.FC<{
+       const known =
+         branches.status === 'fulfilled' ? asArray<GitWorktree>(branches.value.worktrees) : [];
+       setWorktrees(known);
+-      setWorktree(
+-        workspace && workspace !== project.canonical_path
+-          ? (known.find((entry) => entry.path === workspace)?.path ?? '')
+-          : '',
+-      );
++      // The Git API validates the requested folder. Never substitute the
++      // primary worktree when the agent's folder is absent from the list.
++      setWorktree(origin);
+       if (list.status === 'fulfilled') setAgents(asArray<Agent>(list.value));
+     });
+     return () => {
+       active = false;
+     };
+-  }, [project.canonical_path, project.id, workspace]);
++  }, [origin, project.id]);
+ 
+   const load = useCallback(async () => {
+     if (worktree === null) return;
+@@ -96,7 +95,7 @@ export const PhoneDiffReview: React.FC<{
+ 
+   return (
+     <Dialog open full title={t('mobile.review.title')} onClose={onClose}>
+-      <div className={styles.review} data-tour="mobile-diff-review">
++      <div className={styles.review} data-feature-tour-scope data-tour="mobile-diff-review">
+         {file ? (
+           <div className={styles.fileBar}>
+             <IconButton label={t('mobile.review.backToFiles')} onClick={() => setPath('')}>
+@@ -139,6 +138,9 @@ export const PhoneDiffReview: React.FC<{
+             }}
+             options={[
+               { value: '', label: t('agents.diffDialog.primaryWorktree') },
++              ...(worktree && !worktrees.some((entry) => entry.path === worktree)
++                ? [{ value: worktree, label: worktree }]
++                : []),
+               ...worktrees
+                 .filter((entry) => entry.path !== project.canonical_path)
+                 .map((entry) => ({ value: entry.path, label: entry.branch || entry.path })),
+@@ -160,6 +162,19 @@ export const PhoneDiffReview: React.FC<{
+             hint={t('agents.diffDialog.cleanHint')}
+           />
+         ) : null}
++        {diff && files.length > 0 && canChange && (
++          <PhoneDiffAsk
++            key={worktree}
++            diff={diff}
++            file={file?.path}
++            agents={agents}
++            agentId={worktree === origin ? agentId : undefined}
++            onSent={(agent) => {
++              onClose();
++              onSentToAgent?.(agent);
++            }}
++          />
++        )}
+         {file ? (
+           <PhoneDiffFile patch={patch} />
+         ) : files.length > 0 ? (
+@@ -187,28 +202,14 @@ export const PhoneDiffReview: React.FC<{
+             })}
+           </ul>
+         ) : null}
+-        {diff && files.length > 0 && canChange ? (
+-          <>
+-            <PhoneDiffAsk
+-              diff={diff}
+-              file={file?.path}
+-              agents={agents}
+-              agentId={agentId}
+-              onSent={(agent) => {
+-                onClose();
+-                onSentToAgent?.(agent);
+-              }}
+-            />
+-            {file ? null : (
+-              <PhoneDiffCommit
+-                diff={diff}
+-                files={files}
+-                projectId={project.id}
+-                worktree={worktree || undefined}
+-                onChanged={load}
+-              />
+-            )}
+-          </>
++        {diff && files.length > 0 && canChange && !file ? (
++          <PhoneDiffCommit
++            diff={diff}
++            files={files}
++            projectId={project.id}
++            worktree={worktree || undefined}
++            onChanged={load}
++          />
+         ) : null}
+       </div>
+     </Dialog>
+diff --git a/web/src/features/mobile/PhoneTerminal.module.scss b/web/src/features/mobile/PhoneTerminal.module.scss
+index a7a0ea6d..2122d6fe 100644
+--- a/web/src/features/mobile/PhoneTerminal.module.scss
++++ b/web/src/features/mobile/PhoneTerminal.module.scss
+@@ -210,14 +210,22 @@
+ .tools {
+   display: flex;
+   gap: var(--nx-space-1);
++  flex-wrap: wrap;
+   align-items: center;
+-  padding-inline-start: var(--nx-space-2);
++  padding: var(--nx-space-1) var(--nx-space-2);
++}
++
++.extraKeys:not([hidden]) {
++  flex: 0 0 100%;
++  display: flex;
++  flex-wrap: wrap;
++  gap: var(--nx-space-1);
+ }
+ 
+ .voice button,
+ .mode {
+-  min-height: var(--nx-touch-min, 44px);
+-  min-width: var(--nx-touch-min, 44px);
++  min-height: 44px;
++  min-width: 44px;
+ }
+ 
+ .mode {
+@@ -245,75 +253,53 @@
+   font-size: var(--nx-font-size-sm);
+ }
+ 
+-.keys,
+-.suggestions {
+-  min-width: 0;
+-  display: flex;
+-  gap: 6px;
+-  padding: 6px var(--nx-space-2);
+-  overflow-x: auto;
+-  scrollbar-width: none;
+-
+-  button {
+-    flex: 0 0 auto;
+-    min-width: 46px;
+-    height: 44px;
+-    display: grid;
+-    place-items: center;
+-    padding: 0 var(--nx-space-2);
+-    border: 1px solid var(--nx-border);
+-    border-radius: var(--nx-radius-md);
+-    background: var(--nx-surface-2);
+-    color: var(--nx-text);
+-    font-family: inherit;
+-    font-size: var(--nx-font-size-sm);
+-    cursor: pointer;
+-    touch-action: manipulation;
+-    @include mixins.focus-visible-ring;
++.key,
++.suggestions > button {
++  flex: 0 0 auto;
++  min-width: 44px;
++  height: 44px;
++  display: grid;
++  place-items: center;
++  padding: 0 var(--nx-space-2);
++  border: 1px solid var(--nx-border);
++  border-radius: var(--nx-radius-md);
++  background: var(--nx-surface-2);
++  color: var(--nx-text);
++  font-family: inherit;
++  font-size: var(--nx-font-size-sm);
++  cursor: pointer;
++  touch-action: manipulation;
++  @include mixins.focus-visible-ring;
+ 
+-    &:active {
+-      background: var(--nx-surface-pressed);
+-    }
++  &:active {
++    background: var(--nx-surface-pressed);
++  }
+ 
+-    &[aria-pressed='true'] {
+-      border-color: var(--nx-accent);
+-      background: var(--nx-accent);
+-      color: var(--nx-accent-contrast);
+-    }
++  &[aria-pressed='true'] {
++    border-color: var(--nx-accent);
++    background: var(--nx-accent);
++    color: var(--nx-accent-contrast);
+   }
+ }
+ 
+ .draftLabel {
+   flex: 1;
+-  align-self: center;
+-  font-size: var(--nx-font-size-sm);
+   color: var(--nx-text-soft);
+-  @include mixins.text-ellipsis;
+-}
+-
+-.keys {
+-  flex: 1;
+-  padding-inline-start: 0;
+-  scroll-snap-type: x proximity;
+-
+-  button {
+-    scroll-snap-align: start;
+-  }
++  font-size: var(--nx-font-size-sm);
+ }
+ 
+ .suggestions {
++  min-width: 0;
++  display: flex;
++  gap: var(--nx-space-1);
+   flex-basis: 100%;
+-  padding: 0;
++  overflow-x: auto;
+ 
+   button {
+     white-space: nowrap;
+   }
+ }
+ 
+-.shiftTab {
+-  white-space: nowrap;
+-}
+-
+ .composer {
+   display: flex;
+   flex-wrap: wrap;
+diff --git a/web/src/features/mobile/PhoneTerminalScreen.tsx b/web/src/features/mobile/PhoneTerminalScreen.tsx
+index c4f53120..004c2b44 100644
+--- a/web/src/features/mobile/PhoneTerminalScreen.tsx
++++ b/web/src/features/mobile/PhoneTerminalScreen.tsx
+@@ -162,7 +162,15 @@ export const PhoneTerminalScreen: React.FC<{
+               {feedback}
+             </p>
+           )}
+-          <div className={styles.tools}>
++          <TerminalKeyRow
++            editing={editing}
++            ctrl={ctrl}
++            onCtrl={toggleCtrl}
++            onKey={(key) => {
++              toggleCtrl(false);
++              send(keySequence(key, terminal.modes()));
++            }}
++          >
+             <button
+               type="button"
+               className={styles.mode}
+@@ -197,17 +205,7 @@ export const PhoneTerminalScreen: React.FC<{
+                 {t('mobile.joinLines')}
+               </button>
+             )}
+-            <TerminalKeyRow
+-              key={editing ? 'draft' : 'direct'}
+-              editing={editing}
+-              ctrl={ctrl}
+-              onCtrl={toggleCtrl}
+-              onKey={(key) => {
+-                toggleCtrl(false);
+-                send(keySequence(key, terminal.modes()));
+-              }}
+-            />
+-          </div>
++          </TerminalKeyRow>
+           {editing && (
+             <TerminalComposer
+               draft={draft}
+diff --git a/web/src/features/mobile/TerminalKeyRow.tsx b/web/src/features/mobile/TerminalKeyRow.tsx
+index 6e7b0a62..d7cad44a 100644
+--- a/web/src/features/mobile/TerminalKeyRow.tsx
++++ b/web/src/features/mobile/TerminalKeyRow.tsx
+@@ -1,22 +1,25 @@
+-import React from 'react';
++import React, { useId, useState } from 'react';
+ import { useTranslation } from 'react-i18next';
+-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerDownLeft } from 'lucide-react';
++import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerDownLeft, Move } from 'lucide-react';
+ import type { TerminalKey } from './terminalKeys';
+ import styles from './PhoneTerminal.module.scss';
+ 
+-/** Keys a phone keyboard does not have. */
++/** Keeps common keys visible and reveals navigation keys on demand. */
+ export const TerminalKeyRow: React.FC<{
+   editing: boolean;
+   ctrl: boolean;
+   onCtrl: (pressed: boolean) => void;
+   onKey: (key: TerminalKey) => void;
+-}> = ({ editing, ctrl, onCtrl, onKey }) => {
++  children: React.ReactNode;
++}> = ({ editing, ctrl, onCtrl, onKey, children }) => {
+   const { t } = useTranslation();
++  const [expanded, setExpanded] = useState(false);
++  const extraId = useId();
+   const key = (id: TerminalKey, label: string, face: React.ReactNode) => (
+     <button
+       type="button"
++      className={styles.key}
+       aria-label={label}
+-      // Keeps the keyboard open: the field must not lose focus.
+       onPointerDown={(event) => event.preventDefault()}
+       onClick={() => onKey(id)}
+     >
+@@ -24,35 +27,43 @@ export const TerminalKeyRow: React.FC<{
+     </button>
+   );
+   return (
+-    <div className={styles.keys} role="toolbar" aria-label={t('mobile.keys.label')}>
+-      {editing ? (
+-        <span className={styles.draftLabel}>{t('mobile.draft')}</span>
+-      ) : (
+-        <>
+-          {' '}
+-          {key('tab', 'Tab', 'Tab')}
+-          {key('esc', 'Esc', 'Esc')}
+-          {key('up', t('mobile.keys.up'), <ArrowUp size={18} aria-hidden="true" />)}
+-          {key('down', t('mobile.keys.down'), <ArrowDown size={18} aria-hidden="true" />)}
+-          {key('enter', 'Enter', <CornerDownLeft size={18} aria-hidden="true" />)}
+-        </>
+-      )}
++    <div className={styles.tools} role="group" aria-label={t('mobile.keys.label')}>
++      {!editing && key('tab', 'Tab', 'Tab')}
+       <button
+         type="button"
++        className={styles.key}
+         aria-pressed={ctrl}
+         onPointerDown={(event) => event.preventDefault()}
+         onClick={() => onCtrl(!ctrl)}
+       >
+         Ctrl
+       </button>
++      {!editing && key('esc', 'Esc', 'Esc')}
+       {!editing && (
+-        <>
+-          {' '}
+-          {key('shiftTab', 'Shift + Tab', <span className={styles.shiftTab}>⇧ Tab</span>)}
+-          {key('interrupt', 'Ctrl + C', '^C')}
++        <button
++          type="button"
++          className={styles.key}
++          aria-label={t('mobile.keys.more')}
++          aria-expanded={expanded}
++          aria-controls={extraId}
++          onPointerDown={(event) => event.preventDefault()}
++          onClick={() => setExpanded((open) => !open)}
++        >
++          <Move size={18} aria-hidden="true" />
++        </button>
++      )}
++      {editing && <span className={styles.draftLabel}>{t('mobile.draft')}</span>}
++      {children}
++      {!editing && (
++        <div id={extraId} className={styles.extraKeys} hidden={!expanded}>
+           {key('left', t('mobile.keys.left'), <ArrowLeft size={18} aria-hidden="true" />)}
++          {key('up', t('mobile.keys.up'), <ArrowUp size={18} aria-hidden="true" />)}
++          {key('down', t('mobile.keys.down'), <ArrowDown size={18} aria-hidden="true" />)}
+           {key('right', t('mobile.keys.right'), <ArrowRight size={18} aria-hidden="true" />)}
+-        </>
++          {key('shiftTab', 'Shift + Tab', '⇧ Tab')}
++          {key('enter', 'Enter', <CornerDownLeft size={18} aria-hidden="true" />)}
++          {key('interrupt', 'Ctrl + C', '^C')}
++        </div>
+       )}
+     </div>
+   );
+diff --git a/web/src/features/work/featureAnnouncements.test.ts b/web/src/features/work/featureAnnouncements.test.ts
+index 657c2a82..8b369a43 100644
+--- a/web/src/features/work/featureAnnouncements.test.ts
++++ b/web/src/features/work/featureAnnouncements.test.ts
+@@ -138,12 +138,12 @@ describe('release-aware contextual feature discovery', () => {
+   it('invites previous mobile readers to discover direct typing and the optional editor', () => {
+     const item = featureAnnouncements.find((entry) => entry.id === 'mobile-terminal');
+     expect(item).toMatchObject({
+-      revision: 2,
++      revision: 3,
+       openSurface: 'terminals',
+       phoneOnly: true,
+       tourStep: 'watch-and-type',
+     });
+-    if (item) expect(isAnnouncementUnread(item, '1')).toBe(true);
++    if (item) expect(isAnnouncementUnread(item, '2')).toBe(true);
+   });
+ 
+   it('announces the separately opt-in preventive balancing control', () => {
+diff --git a/web/src/features/work/featureAnnouncements.ts b/web/src/features/work/featureAnnouncements.ts
+index 02cdb7f6..fa3cd66f 100644
+--- a/web/src/features/work/featureAnnouncements.ts
++++ b/web/src/features/work/featureAnnouncements.ts
+@@ -428,7 +428,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
+   },
+   {
+     id: 'mobile-terminal',
+-    revision: 2,
++    revision: 3,
+     surfaces: ['mobile-terminal'],
+     openSurface: 'terminals',
+     target: '[data-tour="mobile-terminal"]',
+@@ -439,7 +439,7 @@ export const featureAnnouncements: readonly FeatureAnnouncement[] = [
+   },
+   {
+     id: 'mobile-start-review',
+-    revision: 1,
++    revision: 2,
+     surfaces: ['mobile'],
+     openSurface: 'mobile-agents',
+     target: '[data-tour="mobile-new-agent"]',
+diff --git a/web/src/i18n/locales/en.ts b/web/src/i18n/locales/en.ts
+index 17387a4c..c0020173 100644
+--- a/web/src/i18n/locales/en.ts
++++ b/web/src/i18n/locales/en.ts
+@@ -2054,10 +2054,10 @@ export const en = {
+     extensionsBody: 'Choose tools once for your accounts. Each profile keeps its own sign-in.',
+     mobileTerminalTitle: 'A terminal made for touch',
+     mobileTerminalBody:
+-      'Tap Type to write directly in the terminal. Open Text to review a message or dictation before sending.',
++      'Tap Type to write directly in the terminal. Open Text to review a message or dictation before sending. Use Tab for CLI completion and open More terminal keys for arrows and other shortcuts.',
+     mobileStartTitle: 'Start and review from your phone',
+     mobileStartBody:
+-      'Tap New to choose project, account and request. On completed agents, View changes shows each file.',
++      'Tap New to choose project, account and request. On completed agents, View changes shows each file. Open a diff to request a change in the current file and check the receiving agent before sending.',
+     mobileInboxTitle: 'Agents on your phone',
+     mobileInboxBody:
+       'Whoever is waiting for your answer comes first, and you can answer right there.',
+@@ -4337,6 +4337,8 @@ export const en = {
+       noPatch: 'This file has no content to compare (new, binary or too large).',
+       emptyTitle: 'No pending changes',
+       ask: 'Ask the agent for a change',
++      askFile: 'Request a change in this file',
++      chooseAgent: 'Choose the receiving agent',
+       askPlaceholder: 'What needs to change?',
+       commit: 'Commit',
+       confirmTitle: 'Commit {{count}} file(s)?',
+@@ -4392,6 +4394,7 @@ export const en = {
+       unavailable: 'This terminal belongs to another Nexus version',
+     },
+     keys: {
++      more: 'More terminal keys',
+       label: 'Terminal keys',
+       up: 'Up arrow',
+       down: 'Down arrow',
+diff --git a/web/src/i18n/locales/es.ts b/web/src/i18n/locales/es.ts
+index 6e2ce1d6..4e925139 100644
+--- a/web/src/i18n/locales/es.ts
++++ b/web/src/i18n/locales/es.ts
+@@ -2079,10 +2079,10 @@ export const es = {
+       'Elige una vez las herramientas para tus cuentas. Cada perfil conserva su propio inicio de sesión.',
+     mobileTerminalTitle: 'Un terminal hecho para tocar',
+     mobileTerminalBody:
+-      'Toca Escribir para escribir directamente en el terminal. Abre Texto para revisar un mensaje o dictado antes de enviarlo.',
++      'Toca Escribir para escribir directamente en el terminal. Abre Texto para revisar un mensaje o dictado antes de enviarlo. Usa Tab para autocompletar en la CLI y abre Más teclas para acceder a las flechas y otros atajos.',
+     mobileStartTitle: 'Iniciar y revisar desde el móvil',
+     mobileStartBody:
+-      'Toca Nuevo para elegir proyecto, cuenta y petición. En los agentes completados, Ver cambios muestra cada archivo.',
++      'Toca Nuevo para elegir proyecto, cuenta y petición. En los agentes completados, Ver cambios muestra cada archivo. Abre un diff para pedir un ajuste en el archivo actual y verificar el agente de destino antes de enviar.',
+     mobileInboxTitle: 'Agentes en el móvil',
+     mobileInboxBody: 'Quien espera tu respuesta aparece primero, y puedes responder ahí mismo.',
+     managerUsageTitle: 'Uso de las cuentas en gráficos',
+@@ -4393,6 +4393,8 @@ export const es = {
+       noPatch: 'Este archivo no tiene contenido para comparar (nuevo, binario o demasiado grande).',
+       emptyTitle: 'Ningún cambio pendiente',
+       ask: 'Pedir un ajuste al agente',
++      askFile: 'Pedir un ajuste en este archivo',
++      chooseAgent: 'Elige el agente de destino',
+       askPlaceholder: '¿Qué hay que cambiar?',
+       commit: 'Hacer commit',
+       confirmTitle: '¿Hacer commit de {{count}} archivo(s)?',
+@@ -4448,6 +4450,7 @@ export const es = {
+       unavailable: 'Este terminal es de otra versión de Nexus',
+     },
+     keys: {
++      more: 'Más teclas del terminal',
+       label: 'Teclas del terminal',
+       up: 'Flecha arriba',
+       down: 'Flecha abajo',
+diff --git a/web/src/i18n/locales/pt-BR.ts b/web/src/i18n/locales/pt-BR.ts
+index e27cb899..c39a19d3 100644
+--- a/web/src/i18n/locales/pt-BR.ts
++++ b/web/src/i18n/locales/pt-BR.ts
+@@ -2072,10 +2072,10 @@ export const ptBR = {
+       'Escolha uma vez quais ferramentas usar nas suas contas. Cada perfil mantém seu próprio login.',
+     mobileTerminalTitle: 'Terminal feito para o toque',
+     mobileTerminalBody:
+-      'Toque em Digitar para escrever direto no terminal. Abra Texto para revisar uma mensagem ou um ditado antes de enviar.',
++      'Toque em Digitar para escrever direto no terminal. Abra Texto para revisar uma mensagem ou um ditado antes de enviar. Use Tab para completar na CLI e abra Mais teclas para acessar setas e outros atalhos.',
+     mobileStartTitle: 'Iniciar e revisar pelo celular',
+     mobileStartBody:
+-      'Toque em Novo para escolher projeto, conta e pedido. Nos agentes concluídos, Ver alterações mostra cada arquivo.',
++      'Toque em Novo para escolher projeto, conta e pedido. Nos agentes concluídos, Ver alterações mostra cada arquivo. Ao abrir um diff, peça um ajuste no arquivo atual e confira o agente de destino antes de enviar.',
+     mobileInboxTitle: 'Agentes no celular',
+     mobileInboxBody: 'Quem espera sua resposta aparece primeiro, e dá para responder dali mesmo.',
+     managerUsageTitle: 'Uso das contas em gráficos',
+@@ -4378,6 +4378,8 @@ export const ptBR = {
+       noPatch: 'Este arquivo não tem conteúdo para comparar (novo, binário ou grande demais).',
+       emptyTitle: 'Nenhuma alteração pendente',
+       ask: 'Pedir ajuste ao agente',
++      askFile: 'Pedir ajuste neste arquivo',
++      chooseAgent: 'Escolha o agente de destino',
+       askPlaceholder: 'O que precisa mudar?',
+       commit: 'Fazer commit',
+       confirmTitle: 'Fazer commit de {{count}} arquivo(s)?',
+@@ -4433,6 +4435,7 @@ export const ptBR = {
+       unavailable: 'Este terminal é de outra versão do Nexus',
+     },
+     keys: {
++      more: 'Mais teclas do terminal',
+       label: 'Teclas do terminal',
+       up: 'Seta para cima',
+       down: 'Seta para baixo',

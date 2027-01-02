@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/IAPro-Community/nexus/internal/control/events"
@@ -15,8 +16,9 @@ import (
 // MissionRun control. Lifecycle rules remain in Nexus and MissionRunner; this
 // service prevents HTTP handlers from assembling those calls independently.
 type RunApplicationService struct {
-	nexus *Nexus
-	bus   *events.Bus
+	nexus         *Nexus
+	bus           *events.Bus
+	notifications *MissionNotificationService
 }
 
 // RunStartRequest contains the approved inputs needed to create a MissionRun.
@@ -41,7 +43,21 @@ func NewRunApplicationService(n *Nexus) *RunApplicationService {
 }
 
 func NewRunApplicationServiceWithBus(n *Nexus, bus *events.Bus) *RunApplicationService {
-	return &RunApplicationService{nexus: n, bus: bus}
+	service := &RunApplicationService{nexus: n, bus: bus}
+	if n != nil && n.st != nil {
+		service.notifications = NewMissionNotificationService(n.st, nil)
+		if runs, err := n.Runner().ListRuns(context.Background()); err == nil {
+			if err := service.notifications.Recover(context.Background(), runs); err != nil {
+				log.Printf("nexus mission notification recovery deferred: %s", security.Redact(err.Error()))
+			}
+			if _, err := n.reconcileEphemeralMissionAgents(runs, ""); err != nil {
+				log.Printf("nexus mission Agent cleanup deferred: %s", security.Redact(err.Error()))
+			}
+		} else {
+			log.Printf("nexus mission notification recovery deferred: %s", security.Redact(err.Error()))
+		}
+	}
+	return service
 }
 
 func (s *RunApplicationService) ready(ctx context.Context) error {
@@ -116,16 +132,30 @@ func (s *RunApplicationService) Routing(ctx context.Context, runID string) (Rout
 	return BuildRoutingDecisionReport(run)
 }
 
-func (s *RunApplicationService) Step(ctx context.Context, runID string) (*RunStepResult, error) {
+func (s *RunApplicationService) Step(ctx context.Context, runID string) (result *RunStepResult, err error) {
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
-	before, _ := s.nexus.Runner().GetRun(ctx, runID)
+	stepCtx, finish, err := s.nexus.beginManualMissionStep(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { finish(err) }()
+	before, _ := s.nexus.Runner().GetRun(stepCtx, runID)
 	if before != nil {
 		s.publishRunEvent(before, events.EventMissionStepStarted, "Mission step started", map[string]any{"run_id": runID})
 	}
-	run, completed, err := s.nexus.Runner().ExecuteNextStep(ctx, runID)
+	run, completed, err := s.nexus.Runner().ExecuteNextStep(stepCtx, runID)
 	if err != nil {
+		if stepCtx.Err() != nil {
+			if errors.Is(err, errMissionRuntimeStopFailed) {
+				return nil, err
+			}
+			if cause := context.Cause(stepCtx); errors.Is(cause, errManualMissionStepInterrupted) {
+				return nil, cause
+			}
+			return nil, stepCtx.Err()
+		}
 		if run != nil {
 			if run.State == runner.StateBlockedNeedsUser && run.NeedsHuman != nil && (before == nil || before.NeedsHuman == nil || before.NeedsHuman.ID != run.NeedsHuman.ID) {
 				s.publishRunEvent(run, events.EventHumanInterventionCreated, "Human intervention created", map[string]any{
@@ -154,8 +184,9 @@ func (s *RunApplicationService) Pause(ctx context.Context, runID, reason string)
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
+	before, _ := s.nexus.Runner().GetRun(ctx, runID)
 	run, err := s.nexus.PauseMissionRun(ctx, runID, reason)
-	if err == nil {
+	if err == nil && run != nil && run.State == runner.StatePaused && (before == nil || before.State != runner.StatePaused) {
 		s.publishRunEvent(run, events.EventMissionPaused, "Mission run paused", map[string]any{"reason": reason})
 	}
 	return run, err
@@ -166,7 +197,7 @@ func (s *RunApplicationService) TakeControl(ctx context.Context, runID, reason s
 		return nil, err
 	}
 	run, err := s.nexus.TakeControlMissionRun(ctx, runID, reason)
-	if err == nil {
+	if err == nil && run != nil && run.State == runner.StatePaused {
 		s.publishRunEvent(run, events.EventMissionPaused, "Mission run taken under manual control", map[string]any{"reason": reason})
 	}
 	return run, err
@@ -210,6 +241,14 @@ func (s *RunApplicationService) ResolveIntervention(ctx context.Context, runID, 
 		return nil, err
 	}
 	run, created, err := s.nexus.ResolveMissionInterventionWithOutcome(ctx, runID, interventionID, version, optionID, resolvedBy)
+	if created && run != nil {
+		s.publishRunEvent(run, events.EventHumanInterventionResolved, "Mission intervention resolved", map[string]any{
+			"intervention_id": interventionID, "version": version, "option_id": security.Redact(optionID),
+		})
+		if run.ResumeRequest != nil {
+			s.publishRunEvent(run, events.EventMissionResumeRequested, "Mission resume requested", map[string]any{"idempotency_key": run.ResumeRequest.IdempotencyKey})
+		}
+	}
 	if err != nil {
 		if errors.Is(err, runner.ErrStaleIntervention) {
 			if current, getErr := s.nexus.Runner().GetRun(ctx, runID); getErr == nil {
@@ -218,17 +257,9 @@ func (s *RunApplicationService) ResolveIntervention(ctx context.Context, runID, 
 				})
 			}
 		}
-		return nil, err
+		return run, err
 	}
-	if err == nil && created {
-		s.publishRunEvent(run, events.EventHumanInterventionResolved, "Mission intervention resolved", map[string]any{
-			"intervention_id": interventionID, "version": version, "option_id": security.Redact(optionID),
-		})
-		if run.ResumeRequest != nil {
-			s.publishRunEvent(run, events.EventMissionResumeRequested, "Mission resume requested", map[string]any{"idempotency_key": run.ResumeRequest.IdempotencyKey})
-		}
-	}
-	return run, err
+	return run, nil
 }
 
 type RunCoordinationResult struct {
@@ -238,6 +269,9 @@ type RunCoordinationResult struct {
 
 func (s *RunApplicationService) SubmitCoordination(ctx context.Context, runID string, req runner.CoordinationRequest, materialize bool) (*RunCoordinationResult, error) {
 	if err := s.ready(ctx); err != nil {
+		return nil, err
+	}
+	if err := RequireAdvancedFeature(FeatureMissions); err != nil {
 		return nil, err
 	}
 	saved, err := s.nexus.Runner().SubmitCoordinationRequest(ctx, runID, req)
@@ -291,6 +325,9 @@ func (s *RunApplicationService) SubmitCoordination(ctx context.Context, runID st
 
 func (s *RunApplicationService) MaterializeCoordination(ctx context.Context, runID, requestID string) (*RunCoordinationResult, error) {
 	if err := s.ready(ctx); err != nil {
+		return nil, err
+	}
+	if err := RequireAdvancedFeature(FeatureMissions); err != nil {
 		return nil, err
 	}
 	current, err := s.nexus.Runner().GetRun(ctx, runID)
@@ -347,6 +384,9 @@ func (s *RunApplicationService) MaterializeCoordination(ctx context.Context, run
 
 func (s *RunApplicationService) ResolveCoordination(ctx context.Context, runID, requestID string, status runner.CoordinationStatus, summary, receiptID string) (*runner.CoordinationRequest, error) {
 	if err := s.ready(ctx); err != nil {
+		return nil, err
+	}
+	if err := RequireAdvancedFeature(FeatureMissions); err != nil {
 		return nil, err
 	}
 	resolved, err := s.nexus.Runner().ResolveCoordinationRequest(ctx, runID, requestID, status, summary, receiptID)
@@ -460,14 +500,18 @@ func (s *RunApplicationService) publishCoordinationTransitions(before, after *ru
 }
 
 func (s *RunApplicationService) Attention(ctx context.Context) (*runner.AttentionGroup, error) {
+	return s.AttentionFiltered(ctx, runner.AttentionFilter{})
+}
+
+func (s *RunApplicationService) AttentionFiltered(ctx context.Context, filter runner.AttentionFilter) (*runner.AttentionGroup, error) {
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
-	return s.nexus.AttentionCenter().ListAttention(ctx)
+	return s.nexus.AttentionCenter().ListAttentionFiltered(ctx, filter)
 }
 
 func (s *RunApplicationService) publishRunEvent(run *runner.MissionRun, eventType events.EventType, summary string, data map[string]any) {
-	if s == nil || s.bus == nil || run == nil {
+	if s == nil || run == nil {
 		return
 	}
 	runtimeID, provider, profile := "", "", ""
@@ -485,5 +529,12 @@ func (s *RunApplicationService) publishRunEvent(run *runner.MissionRun, eventTyp
 			eventData["agent_id"] = pkg.AssignedAgent
 		}
 	}
-	s.bus.Publish(events.NewEventWithCorrelation(run.ID, runtimeID, provider, profile, eventType, summary, eventData))
+	if s.bus != nil {
+		s.bus.Publish(events.NewEventWithCorrelation(run.ID, runtimeID, provider, profile, eventType, summary, eventData))
+	}
+	if s.notifications != nil {
+		if err := s.notifications.ObserveRun(run); err != nil {
+			log.Printf("nexus mission notification delivery deferred: %s", security.Redact(err.Error()))
+		}
+	}
 }
