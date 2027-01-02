@@ -58,7 +58,10 @@ try {
     await context.addInitScript((preset) => {
       localStorage.setItem('iapro:nexus:language:v1', 'pt-BR');
       localStorage.setItem('iapro:welcome:v1:seen', '1');
-      localStorage.setItem('iapro:nexus:theme:v1', JSON.stringify({ preset }));
+      // The default theme follows the system unless a scheme is set, and the
+      // test browser prefers light: name it so that the dark one is what is swept.
+      const scheme = preset === 'nexus-dark' ? 'dark' : undefined;
+      localStorage.setItem('iapro:nexus:theme:v1', JSON.stringify({ preset, scheme }));
     }, theme);
     const page = await context.newPage();
     page.setDefaultTimeout(15_000);
