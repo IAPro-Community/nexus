@@ -28,6 +28,7 @@ async function main() {
   let page;
   let collectors;
   const sockets = [];
+  const seeded = new WeakSet();
   const socketUrls = [];
   const clientFrames = [];
   let runtimeActive = false;
@@ -120,6 +121,7 @@ async function main() {
               ),
             }),
           );
+          seeded.add(socket);
         }, 20);
       },
     );
@@ -133,9 +135,7 @@ async function main() {
       timeout: 15000,
     });
     await page
-      .getByText(
-        /Agent disconnected|Agente desconectado/i,
-      )
+      .getByText(/Agent disconnected|Agente desconectado/i)
       .waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(sockets.length, 0, 'stopped Agent must not attempt a terminal WebSocket attach');
     assert.equal(launchRequests, 0, 'viewing a stopped Agent must not launch or recover a runtime');
@@ -582,13 +582,43 @@ async function main() {
       'a dismissed or promoted Mission prompt must not reappear after another disconnect',
     );
 
+    // A keyboard nobody holds: looking takes nothing, writing takes it once.
+    const acquires = () => clientFrames.filter((frame) => frame.type === 'lease_acquire').length;
+    assert.equal(socketUrls[0].searchParams.get('mode'), 'view', 'attach must be view only');
+    const acquiredBefore = acquires();
+    // Sent before the opening frames, it would be undone by them.
+    const seedDeadline = Date.now() + 5000;
+    while (!seeded.has(sockets[6]) && Date.now() < seedDeadline) await page.waitForTimeout(20);
+    assert.ok(seeded.has(sockets[6]), 'the last socket never sent its opening frames');
+    sockets[6].send(JSON.stringify({ type: 'lease', role: 'VIEW_ONLY', code: 'LEASE_FREE' }));
+    await page
+      .getByText(/TYPE TO TAKE OVER|DIGITE PARA ASSUMIR|ESCRIBE PARA TOMARLO/i)
+      .first()
+      .waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(acquires(), acquiredBefore, 'a free keyboard must not be taken by looking');
+    await page.screenshot({ path: path.join(artifacts, 'agent-terminal-keyboard-free.png') });
+    await page.locator('.nx-agent-terminal__xterm .xterm-screen').click();
+    assert.equal(acquires(), acquiredBefore, 'clicking the terminal must not take the keyboard');
+    await page.keyboard.type('k');
+    const freeDeadline = Date.now() + 5000;
+    while (
+      !clientFrames.some((frame) => frame.type === 'input' && frame.data === 'k') &&
+      Date.now() < freeDeadline
+    ) {
+      await page.waitForTimeout(50);
+    }
+    assert.equal(acquires(), acquiredBefore + 1, 'writing takes the free keyboard once');
+    assert.equal(
+      clientFrames.filter((frame) => frame.type === 'input' && frame.data === 'k').length,
+      1,
+      'what was typed to take the keyboard is delivered once',
+    );
+
     // The ended projection must not reattach or issue any start/recover call.
     runtimeActive = false;
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
     await page
-      .getByText(
-        /Agent disconnected|Agente desconectado/i,
-      )
+      .getByText(/Agent disconnected|Agente desconectado/i)
       .waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(sockets.length, 7, 'ended runtime must not create another terminal WebSocket');
     assert.equal(launchRequests, 0, 'terminal viewing must not launch or revive a runtime');
@@ -777,6 +807,7 @@ async function main() {
     console.log('PASS stopped Agent does not attach or launch; live Agent attaches without launch');
     console.log('PASS ended Agent does not reconnect or revive after terminal teardown');
     console.log('PASS attach is VIEW_ONLY; no lease is requested automatically');
+    console.log('PASS a free keyboard is taken only by writing, and only once');
     console.log('PASS explicit pause preserves scroll position and resume follows live output');
     console.log('PASS keyboard input requires explicit lease; revoke/reconnect remains VIEW_ONLY');
     console.log(
