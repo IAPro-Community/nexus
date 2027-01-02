@@ -26,6 +26,9 @@ func startShellHost(t *testing.T, projectID string, agents map[string]string) (*
 		t.Fatal(err)
 	}
 	t.Setenv("NEXUS_DATA_DIR", t.TempDir())
+	// The login folder is the simulated one, whoever runs the test.
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
 	previous := foregroundInterval
 	foregroundInterval = 50 * time.Millisecond
 	t.Cleanup(func() { foregroundInterval = previous })
@@ -87,6 +90,32 @@ func TestTypedAgentAppearsAndLeavesWithItsProcess(t *testing.T) {
 	if row().State != registry.StateRunning {
 		t.Fatalf("the shell stopped: %s", row().State)
 	}
+}
+
+func TestTypedAgentIsRecordedAfterAFailedWrite(t *testing.T) {
+	sh, row := startShellHost(t, "p1", map[string]string{"claude": "read -r _"})
+	typeLine(t, sh, "claude claude.sh\r")
+	eventually(t, "agent recognized", func() bool { _, ok := row().Foreground(); return ok })
+
+	// The registry cannot be written at the moment the agent leaves.
+	good := sh.registry
+	blocked := filepath.Join(t.TempDir(), "runtimes.json")
+	if err := os.Mkdir(blocked, 0700); err != nil {
+		t.Fatal(err)
+	}
+	setRegistry := func(reg *registry.Registry) {
+		sh.foreground.mu.Lock()
+		defer sh.foreground.mu.Unlock()
+		sh.foreground.registry = reg
+	}
+	setRegistry(registry.NewRegistry(blocked))
+	typeLine(t, sh, "\r")
+	eventually(t, "agent left", func() bool { return !sh.hasForegroundAgent() })
+	if _, ok := row().Foreground(); !ok {
+		t.Fatal("the write did not fail")
+	}
+	setRegistry(good)
+	eventually(t, "the exit is recorded", func() bool { _, ok := row().Foreground(); return !ok })
 }
 
 func TestShellOutsideAProjectStaysAShell(t *testing.T) {

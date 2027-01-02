@@ -31,30 +31,30 @@ Criar `internal/control/registry/foreground_agent.go`, `internal/control/driver/
 - Produz: `registry.ForegroundAgent{ProviderID, ProviderSessionID, StartedAt, Login}`; `(RuntimeSession).Foreground() (ForegroundAgent, bool)`; `(RuntimeSession).AgentProvider() string`; `(*Registry).SetForegroundAgent(id string, agent *ForegroundAgent) error`.
 - Produz: `driver.FindTypedAgent(shellPID int) (TypedAgent, bool)`; `TypedAgent{ProviderID, PID, Start, StartedAt, Login, Args}` com `SessionID() string`, `Idle() bool`, `Running() bool`; `driver.ShellInForeground(shellPID int) bool`.
 - Produz: `(*SessionHost).refreshForeground()`.
-- [ ] Testes do reconhecimento com `/proc` simulado: direto, via `node`, script que chama o agente, `claude -p`, `codex exec`, `nexus claude`, shell parado, outro grupo; ID provado só com horário de início igual; login `nexus` quando a pasta é de uma conta do Nexus.
-- [ ] Testes do registro: gravar, ler, limpar; sessão encerrada não tem agente; gravação por versão antiga preserva; JSON da API traz `foreground_agent` sem pasta nem ambiente.
-- [ ] Teste do host com PTY real e programa simulado: aparece ao abrir, some ao sair.
-- [ ] Ver falhar, implementar, ver passar, `golangci-lint`, commit `feat(terminal): reconhece claude e codex digitados no terminal`.
+- [x] Testes do reconhecimento com `/proc` simulado: direto, via `node`, script que chama o agente, `claude -p`, `codex exec`, `nexus claude`, shell parado, outro grupo; ID provado só com horário de início igual; login `nexus` quando a pasta é de uma conta do Nexus.
+- [x] Testes do registro: gravar, ler, limpar; sessão encerrada não tem agente; gravação por versão antiga preserva; JSON da API traz `foreground_agent` sem pasta nem ambiente.
+- [x] Teste do host com PTY real e programa simulado: aparece ao abrir, some ao sair.
+- [x] Ver falhar, implementar, ver passar, `golangci-lint`, commit `feat(terminal): reconhece claude e codex digitados no terminal`.
 
 ### T2. Estado e avisos
 Alterar `attention.go`, `osc7501_probe.go`, `quota_pattern.go` (ponto de observação), `hud_runtime_attention.go`, `agent_finish.go`, `push_attention.go`, `handlers_agent_summary.go`.
 - Produz: `(*AttentionDetector).SetForeground(providerID string)`; vazio limpa a atenção e volta a `RUNNING`.
-- [ ] Testes: sem agente não responde à pergunta; com agente responde; sinal de outro `app` ignorado; pergunta vira `NeedsYou()`; sair limpa; título do terminal não muda; texto da tela não é interpretado; focos 1 e 2; aviso diz "Claude" e não "Shell"; agente fora do Nexus silencioso.
-- [ ] Implementar, ver passar, commit `feat(terminal): avisa quando o agente digitado precisa de você`.
+- [x] Testes: sem agente não responde à pergunta; com agente responde; sinal de outro `app` ignorado; pergunta vira `NeedsYou()`; sair limpa; título do terminal não muda; texto da tela não é interpretado; focos 1 e 2; aviso diz "Claude" e não "Shell"; agente fora do Nexus silencioso.
+- [x] Implementar, ver passar, commit `feat(terminal): avisa quando o agente digitado precisa de você`.
 
 ### T3. Tela
 Criar `web/src/shared/runtimeAgent.ts` (`agentProvider(runtime): string`, `foregroundAgent(runtime)`, `isPlainShell(runtime): boolean`). Trocar por ele as comparações com `'shell'` em `agentInboxModel.ts`, `AttentionNotificationManager.tsx`, `NexusWorkspaceSession.tsx`. Mostrar "Claude · login deste computador" no cabeçalho do terminal e na linha de Sessões.
-- [ ] Testes: shell comum continua fora das listas; com agente entra com o nome certo; sem estado não inventa estado; sair remove.
-- [ ] Implementar com i18n nos três idiomas; commit `feat(web): mostra o agente digitado no terminal`.
+- [x] Testes: shell comum continua fora das listas; com agente entra com o nome certo; sem estado não inventa estado; sair remove.
+- [x] Implementar com i18n nos três idiomas; commit `feat(web): mostra o agente digitado no terminal`.
 
 ### T4. Troca de conta
 Criar `internal/control/driver/typed_agent_command.go`, `internal/control/host/foreground_switch.go`, `internal/control/web/handlers_typed_agent.go`, `web/src/features/sessions/UseNexusAccountDialog.tsx` e testes. Alterar protocolo, `api`, `featureAnnouncements.ts`, `docs/product/terminals.md`, `docs/product/remote-access.md`.
 - Produz: `(TypedAgent).SwitchCommand(profile, sessionID string) (string, error)` e `(TypedAgent).ReturnCommand(sessionID string) (string, error)`; `protocol.CmdTypedAgent` (consulta) e `protocol.CmdSwitchTypedAgent` com `{profile_id, started_at}`.
 - Rota `GET` e `POST /api/v1/runtimes/<id>/typed-agent`, sob `authMiddleware` (sessão, controle e CSRF).
 - Códigos: `AGENT_CHANGED`, `AGENT_BUSY`, `AGENT_DRAFT`, `CONVERSATION_UNPROVEN`, `ACCOUNT_UNAVAILABLE`, `AGENT_DID_NOT_EXIT`, `SWITCH_IN_PROGRESS`, `TERMINAL_OUTDATED`.
-- [ ] Testes de cada código, do comando gerado (Claude e Codex, modo e modelo mantidos, texto inicial descartado) e dos focos 3 a 5.
-- [ ] Diálogo com conta sugerida, lista, comando e volta ao login anterior; roteiro de navegador; capturas em celular, tablet e desktop.
-- [ ] Commit `feat(terminal): continua a conversa digitada com uma conta do Nexus`.
+- [x] Testes de cada código, do comando gerado (Claude e Codex, modo e modelo mantidos, texto inicial descartado) e dos focos 3 a 5.
+- [x] Diálogo com conta sugerida, lista, comando e volta ao login anterior; roteiro de navegador; capturas em celular, tablet e desktop.
+- [x] Commit `feat(terminal): continua a conversa digitada com uma conta do Nexus`.
 
 ### T5. Verificação final
 - [ ] Uso real com Claude e Codex em terminal e dados temporários.

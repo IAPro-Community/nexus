@@ -9,6 +9,7 @@ import type {
   ProfileInfo,
   Project,
   ProviderInfo,
+  ForegroundAgent,
   RuntimeSession,
   Workspace,
 } from '../types';
@@ -39,6 +40,15 @@ function sameProjectSnapshot(a: Project[], b: Project[]): boolean {
   return true;
 }
 
+function sameForegroundAgent(a?: ForegroundAgent, b?: ForegroundAgent): boolean {
+  return (
+    a?.provider_id === b?.provider_id &&
+    a?.started_at === b?.started_at &&
+    a?.provider_session_id === b?.provider_session_id &&
+    a?.login === b?.login
+  );
+}
+
 function sameRuntimeSnapshot(a: RuntimeSession[], b: RuntimeSession[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
@@ -61,7 +71,8 @@ function sameRuntimeSnapshot(a: RuntimeSession[], b: RuntimeSession[]): boolean 
       left.title !== right.title ||
       left.dynamic_title !== right.dynamic_title ||
       left.provider_id !== right.provider_id ||
-      left.profile_id !== right.profile_id
+      left.profile_id !== right.profile_id ||
+      !sameForegroundAgent(left.foreground_agent, right.foreground_agent)
     ) {
       return false;
     }

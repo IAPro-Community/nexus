@@ -26,6 +26,18 @@ describe('shellAgentData', () => {
     expect(shellAgentData(surface(data!), runtime(), false)).toBeNull();
   });
 
+  it('offers an account only when Nexus has one and the agent uses the computer login', () => {
+    const accounts = new Set(['claude']);
+    expect(shellAgentData(surface(), runtime(), false, accounts)?.typedOffer).toBe('true');
+    expect(shellAgentData(surface(), runtime(), false, new Set(['codex']))?.typedOffer).toBe(
+      undefined,
+    );
+    const nexus = runtime({
+      foreground_agent: { provider_id: 'claude', started_at: 'x', login: 'nexus' },
+    });
+    expect(shellAgentData(surface(), nexus, false, accounts)?.typedOffer).toBeUndefined();
+  });
+
   it('marks a question as unread until the terminal is looked at', () => {
     const asking = runtime({
       state: 'WAITING',

@@ -204,6 +204,27 @@ describe('useNexusData polling lanes', () => {
     hook.unmount();
   });
 
+  it('shows an agent typed into a terminal, its conversation and its end', async () => {
+    const shell = { runtime_id: 'r1', provider_id: 'shell', state: 'RUNNING' };
+    const agent = { provider_id: 'claude', started_at: 'x', login: 'computer' };
+    vi.mocked(api.getRuntimes).mockResolvedValue([shell] as never);
+    const hook = renderHook(useNexusData);
+    await settle();
+    for (const typed of [
+      agent,
+      { ...agent, provider_session_id: 'c' },
+      { ...agent, started_at: 'y' },
+      undefined,
+    ]) {
+      vi.mocked(api.getRuntimes).mockResolvedValue([
+        { ...shell, foreground_agent: typed },
+      ] as never);
+      await wait(FAST_POLL_MS);
+      expect(hook.result.current.runtimes[0]?.foreground_agent).toEqual(typed);
+    }
+    hook.unmount();
+  });
+
   it('asks for the name of an unknown agent once', async () => {
     vi.mocked(api.getRuntimes).mockResolvedValue([
       { runtime_id: 'r1', agent_id: 'worker', state: 'RUNNING' },

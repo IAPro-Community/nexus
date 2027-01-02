@@ -1,3 +1,4 @@
+import { typedAgentTitle } from '../shared/runtimeAgent';
 import i18n from '../i18n';
 import type { EventRecord, RuntimeSession } from '../types';
 
@@ -134,6 +135,7 @@ export function notificationFromRuntime(runtime: RuntimeSession): InAppNotificat
   const message =
     runtime.attention_context ||
     runtime.last_task_summary ||
+    typedAgentTitle(runtime) ||
     runtime.dynamic_title ||
     i18n.t(
       reason === 'TASK_COMPLETED'

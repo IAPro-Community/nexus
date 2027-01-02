@@ -2,6 +2,8 @@
 
 package driver
 
+import "errors"
+
 // Recognizing a typed agent needs /proc. Elsewhere a shell stays a shell.
 
 func FindTypedAgent(int) (TypedAgent, bool) { return TypedAgent{}, false }
@@ -9,6 +11,8 @@ func FindTypedAgent(int) (TypedAgent, bool) { return TypedAgent{}, false }
 func ShellInForeground(int) bool { return false }
 
 func (a TypedAgent) Running() bool { return false }
+
+func (a TypedAgent) AskToExit() error { return errors.ErrUnsupported }
 
 func (a TypedAgent) SessionID() string { return "" }
 

@@ -28,6 +28,16 @@ export interface FeatureAnnouncement {
 
 export const featureAnnouncements: readonly FeatureAnnouncement[] = [
   {
+    id: 'typed-agent',
+    revision: 1,
+    surfaces: ['terminals'],
+    openSurface: 'terminals',
+    target: '[data-tour="terminals-layout"]',
+    title: 'discovery.typedAgentTitle',
+    summary: 'discovery.typedAgentBody',
+    tourStep: 'typed-agent',
+  },
+  {
     id: 'terminal-keys-search',
     revision: 1,
     surfaces: ['terminals'],

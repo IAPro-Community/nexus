@@ -14,6 +14,7 @@ import styles from './TerminalsHost.module.scss';
 import paletteStyles from './terminalPalette.module.scss';
 import { TerminalTabStrip } from './TerminalTabStrip';
 import { TerminalWindowMenu } from './TerminalWindowMenu';
+import { typedAgentMenuItems } from './typedAgentMenuItem';
 import { TypedAgentBadge } from './TypedAgentBadge';
 
 /** One terminal at a time, or two sharing the area. */
@@ -60,6 +61,7 @@ export const TerminalTabs: React.FC<{
   const actionsFor = (surface: WorkspaceSurface, point?: ContextMenuPoint): ContextMenuItem[] => {
     const viewId = surfaceViewId(surface);
     const items: ContextMenuItem[] = [
+      ...typedAgentMenuItems(surface, t),
       {
         type: 'item',
         id: 'customize',
@@ -106,7 +108,7 @@ export const TerminalTabs: React.FC<{
           }}
           onClose={onRequestClose}
         />
-        {focused ? <TypedAgentBadge surface={focused} /> : null}
+        {focused ? <TypedAgentBadge surface={focused} name={nameOf(focused)} /> : null}
         {focused ? (
           <TerminalWindowMenu
             viewId={surfaceViewId(focused)}

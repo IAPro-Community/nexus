@@ -2,7 +2,7 @@ import { buildAttentionRadar, type RadarBadge } from '../../app/attentionRadarMo
 import { isActiveAttentionRuntime } from '../../app/documentTitle';
 import { buildFocusQueue } from '../../app/focusQueueModel';
 import { wasAttentionAnswered } from '../../shared/attentionAnswered';
-import { agentProvider, isPlainShell } from '../../shared/runtimeAgent';
+import { agentProvider, isPlainShell, typedAgentTitle } from '../../shared/runtimeAgent';
 import type { RuntimeSession } from '../../types';
 
 /** `answered`: the reply left this screen and the agent has not reacted yet. */
@@ -46,7 +46,13 @@ export function agentTitle(runtime: RuntimeSession, agents: NamedAgent[]): strin
   const agent = runtime.agent_id
     ? agents.find((entry) => entry.id === runtime.agent_id)
     : undefined;
-  return agent?.name || runtime.title || runtime.dynamic_title || runtime.runtime_id;
+  return (
+    agent?.name ||
+    typedAgentTitle(runtime) ||
+    runtime.title ||
+    runtime.dynamic_title ||
+    runtime.runtime_id
+  );
 }
 
 /** A lost session stays on the home screen this long; later, on the agent's. */

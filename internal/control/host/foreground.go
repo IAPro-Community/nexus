@@ -22,6 +22,8 @@ type foregroundWatch struct {
 	present  bool
 	known    registry.ForegroundAgent
 	provenAt time.Time
+	unsaved  bool               // the last change did not reach the registry
+	registry *registry.Registry // replaced in tests
 }
 
 // watchesForeground is true only for shells of a project: notices are about
@@ -64,6 +66,9 @@ func (sh *SessionHost) refreshForeground() {
 	agent, present := find(pid)
 	same := present && w.present && agent.PID == w.agent.PID && agent.Start == w.agent.Start
 	if !present && !w.present {
+		if w.unsaved {
+			sh.recordForeground(nil)
+		}
 		return
 	}
 	if !same {
@@ -84,7 +89,7 @@ func (sh *SessionHost) refreshForeground() {
 			id, w.provenAt = proven, time.Now()
 		}
 	}
-	if !same || id != w.known.ProviderSessionID {
+	if !same || w.unsaved || id != w.known.ProviderSessionID {
 		w.known.ProviderSessionID = id
 		known := w.known
 		sh.recordForeground(&known)
@@ -97,8 +102,14 @@ func (sh *SessionHost) hasForegroundAgent() bool {
 	return sh.foreground.present
 }
 
+// recordForeground runs with foreground.mu held. A write that fails is tried
+// again at the next look, or the terminal would show a gone agent for good.
 func (sh *SessionHost) recordForeground(agent *registry.ForegroundAgent) {
-	_ = sh.registry.SetForegroundAgent(sh.session.RuntimeID, agent)
+	target := sh.foreground.registry
+	if target == nil {
+		target = sh.registry
+	}
+	sh.foreground.unsaved = target.SetForegroundAgent(sh.session.RuntimeID, agent) != nil
 }
 
 var osc7501Prefix = []byte("\x1b]7501;")

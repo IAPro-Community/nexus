@@ -34,7 +34,9 @@ export function terminalPanelInfo(
     liveTitle: live.title || surface.data?.dynamicTitle,
     allowAiTitle: win?.allowAiTitle,
   });
-  const kind = live.questionnaire ? 'needs_user' : surface.data?.attentionKind || '';
+  // Anything can be printed in a shell: only the agent typed into it has a state.
+  const asks = live.questionnaire && surface.type !== 'project-shell';
+  const kind = asks ? 'needs_user' : surface.data?.attentionKind || '';
   return {
     identity,
     heading,

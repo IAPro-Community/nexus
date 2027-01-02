@@ -2,6 +2,30 @@ import type { EffectiveCapabilities } from './usage';
 
 /* ---- Runtime, project and agent identities shared by every domain ---- */
 
+export interface TypedAgentAccount {
+  profile_id: string;
+  suggested: boolean;
+  same_as_computer: boolean;
+  command: string;
+}
+
+export interface TypedAgentState {
+  provider_id: string;
+  provider_session_id?: string;
+  started_at: string;
+  login: 'computer' | 'nexus';
+  /** Code of what prevents the change of account now. */
+  blocked?: string;
+  options: string[] | null;
+  /** Options of the original command that do not follow the conversation. */
+  dropped: string[] | null;
+  return_command?: string;
+}
+
+export interface TypedAgentOffer extends TypedAgentState {
+  accounts: TypedAgentAccount[] | null;
+}
+
 export interface ForegroundAgent {
   provider_id: string;
   provider_session_id?: string;

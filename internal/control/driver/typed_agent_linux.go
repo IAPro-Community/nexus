@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -130,6 +131,14 @@ func processFolder(dir, provider string) folder {
 func (a TypedAgent) Running() bool {
 	fields := statFields(a.PID)
 	return fields != nil && fields[0] != "Z" && fields[statStart] == a.Start
+}
+
+// AskToExit asks this very process to end. Nothing here ever forces it.
+func (a TypedAgent) AskToExit() error {
+	if !a.Running() {
+		return nil
+	}
+	return syscall.Kill(a.PID, syscall.SIGTERM)
 }
 
 // SessionID is the conversation proven to belong to this process, or "".

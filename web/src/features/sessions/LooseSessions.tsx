@@ -6,6 +6,7 @@ import { translateStatus } from '../../i18n';
 import { agentStatusTone } from '../../shared/agentStatusTone';
 import { agentLabel, foregroundAgent } from '../../shared/runtimeAgent';
 import { folderName, isReported, runtimeStatus, waitsForAnswer } from '../../shared/runtimeStatus';
+import { offerNexusAccount } from '../../shared/useNexusAccount';
 import type { RuntimeSession } from '../../types';
 import { runtimeAccount } from './sessionMove';
 import { SessionMoveMenu } from './SessionMoveMenu';
@@ -19,7 +20,9 @@ export const LooseSessions: React.FC<{
   runtimes: RuntimeSession[];
   onTerminal: (runtime: RuntimeSession) => void;
   onMove: (runtime: RuntimeSession, move: 'switch' | 'continue' | 'stop') => void;
-}> = ({ runtimes, onTerminal, onMove }) => {
+  /** Services with an account in Nexus. */
+  accountProviders: ReadonlySet<string>;
+}> = ({ runtimes, onTerminal, onMove, accountProviders }) => {
   const { t } = useTranslation();
   if (runtimes.length === 0) return null;
   return (
@@ -57,7 +60,22 @@ export const LooseSessions: React.FC<{
                   <Terminal size={13} aria-hidden="true" /> {t('sessions.open')}
                 </Button>
                 {/* A typed agent belongs to its terminal: it is closed there. */}
-                {typed ? null : (
+                {typed ? (
+                  typed.login === 'computer' && accountProviders.has(typed.provider_id) ? (
+                    <Button
+                      size="sm"
+                      aria-label={t('typedAgent.useNamed', { name })}
+                      onClick={() =>
+                        offerNexusAccount({
+                          runtimeId: runtime.runtime_id,
+                          provider: typed.provider_id,
+                        })
+                      }
+                    >
+                      {t('typedAgent.use')}
+                    </Button>
+                  ) : null
+                ) : (
                   <SessionMoveMenu
                     name={name}
                     onSwitch={() => onMove(runtime, 'switch')}

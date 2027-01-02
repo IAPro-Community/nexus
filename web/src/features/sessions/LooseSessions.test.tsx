@@ -20,9 +20,16 @@ const typed = (over: Partial<RuntimeSession> = {}) =>
 
 let host: HTMLDivElement;
 let root: Root;
-const show = async (runtime: RuntimeSession) => {
+const show = async (runtime: RuntimeSession, accounts: string[] = []) => {
   await act(async () =>
-    root.render(<LooseSessions runtimes={[runtime]} onTerminal={vi.fn()} onMove={vi.fn()} />),
+    root.render(
+      <LooseSessions
+        runtimes={[runtime]}
+        accountProviders={new Set(accounts)}
+        onTerminal={vi.fn()}
+        onMove={vi.fn()}
+      />,
+    ),
   );
   return host.querySelector('li')!;
 };
@@ -46,6 +53,18 @@ describe('an agent typed into a terminal', () => {
     expect(row.textContent).not.toMatch(/shell|local/);
     // Moving and stopping act on a whole session, which here is the terminal.
     expect(row.querySelectorAll('button')).toHaveLength(1);
+  });
+
+  it('offers a Nexus account only when there is one for that service', async () => {
+    const asked = vi.fn();
+    window.addEventListener('nexus:use-nexus-account', asked);
+    const row = await show(typed(), ['claude']);
+    const use = [...row.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Usar conta do Nexus',
+    );
+    await act(async () => use!.click());
+    expect(asked.mock.calls[0]![0].detail).toEqual({ runtimeId: 'r', provider: 'claude' });
+    window.removeEventListener('nexus:use-nexus-account', asked);
   });
 
   it('shows that it waits for a person', async () => {

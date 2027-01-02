@@ -129,6 +129,10 @@ func (c *Client) SendContext(ctx context.Context, cmd CommandType, payload any) 
 	}
 
 	deadline := time.Now().Add(5 * time.Second)
+	if cmd == CmdSwitchTypedAgent {
+		// The agent has up to ten seconds to close what it was doing.
+		deadline = deadline.Add(15 * time.Second)
+	}
 	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
 		deadline = ctxDeadline
 	}

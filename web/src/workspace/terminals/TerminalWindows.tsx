@@ -18,6 +18,7 @@ import { TerminalCustomizer, customizeTarget, type CustomizeTarget } from './Ter
 import { TerminalPanelHeader } from './TerminalPanelHeader';
 import { afterLayout, surfaceIdentity, terminalPanelInfo } from './terminalPanelModel';
 import { TerminalWindow } from './TerminalWindow';
+import { typedAgentMenuItems } from './typedAgentMenuItem';
 import { TypedAgentBadge } from './TypedAgentBadge';
 import { useExpandedTile } from './useExpandedTile';
 import { useTerminalWindowGestures } from './useTerminalWindowGestures';
@@ -115,6 +116,7 @@ export const TerminalWindows: React.FC<{
     const viewId = surfaceViewId(surface);
     const maximized = state.windows[viewId]?.maximized === true;
     const items: ContextMenuItem[] = [
+      ...typedAgentMenuItems(surface, t),
       {
         type: 'item',
         id: 'customize',
@@ -243,7 +245,7 @@ export const TerminalWindows: React.FC<{
                 accented={Boolean(accent)}
                 movable={!fills}
                 items={actionsFor(surface)}
-                badge={<TypedAgentBadge surface={surface} />}
+                badge={<TypedAgentBadge surface={surface} name={info.identity} />}
                 expand={expandFor(viewId, info.identity, win.maximized)}
                 onClose={surface.closable === false ? undefined : () => onClose(surface)}
                 onPointerDown={(event) => {

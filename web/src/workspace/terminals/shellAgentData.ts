@@ -6,6 +6,7 @@ import { shouldMarkUnread, surfaceTitleFromAgent } from '../surfaceAttention';
 const KEYS = [
   'typedAgent',
   'typedLogin',
+  'typedOffer',
   'hasAttention',
   'unreadAttention',
   'attentionKind',
@@ -20,6 +21,7 @@ export function shellAgentData(
   surface: WorkspaceSurface,
   runtime: RuntimeSession | undefined,
   focused: boolean,
+  providersWithAccount: ReadonlySet<string> = new Set(),
 ): Record<string, string> | null {
   const agent = foregroundAgent(runtime);
   const current = surface.data ?? {};
@@ -40,6 +42,9 @@ export function shellAgentData(
         }));
     next.typedAgent = agent.provider_id;
     next.typedLogin = agent.login;
+    if (agent.login === 'computer' && providersWithAccount.has(agent.provider_id)) {
+      next.typedOffer = 'true';
+    }
     if (shown.hasAttention) next.hasAttention = 'true';
     if (unread) next.unreadAttention = 'true';
     if (shown.attentionKind) next.attentionKind = shown.attentionKind;

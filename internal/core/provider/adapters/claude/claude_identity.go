@@ -1,8 +1,11 @@
 package claude
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+
+	"github.com/IAPro-Community/nexus/internal/core/security"
 )
 
 // readClaudeIdentityJSON reads Claude Code's identity state from both known
@@ -26,4 +29,30 @@ func readClaudeIdentityJSON(home string) ([]byte, error) {
 		}
 	}
 	return nil, os.ErrNotExist
+}
+
+// HostAccountEmail is the account this computer is signed in to, or "". It is
+// only compared with other accounts, never shown.
+func HostAccountEmail() string {
+	home := security.FindHostHome()
+	if home == "" {
+		return ""
+	}
+	raw, err := readClaudeIdentityJSON(home)
+	if err != nil {
+		return ""
+	}
+	var identity struct {
+		Account struct {
+			Email        string `json:"email"`
+			EmailAddress string `json:"emailAddress"`
+		} `json:"oauthAccount"`
+	}
+	if json.Unmarshal(raw, &identity) != nil {
+		return ""
+	}
+	if identity.Account.EmailAddress != "" {
+		return identity.Account.EmailAddress
+	}
+	return identity.Account.Email
 }

@@ -66,6 +66,24 @@ export const en = {
     es: 'Español',
   },
   apiErrors: {
+    AGENT_CHANGED: 'The agent in this terminal changed or has already ended. Nothing was changed.',
+    AGENT_BUSY: 'The agent is working or waiting for an answer. Try again when it finishes.',
+    AGENT_DRAFT: 'There is unsent text in the terminal. Send or erase it before switching.',
+    CONVERSATION_UNPROVEN:
+      'The conversation cannot be confirmed yet. Send a message to the agent and try again.',
+    CONVERSATION_BOUND:
+      'This conversation can only continue with the account that created it or holds its latest version.',
+    FOLDER_UNSUPPORTED:
+      'This agent uses its own settings folder, which Nexus accounts do not read.',
+    OPTION_UNSUPPORTED: 'The original command has a model or mode that cannot be repeated safely.',
+    ACCOUNT_UNAVAILABLE: 'This account is not connected or cannot be used now.',
+    AGENT_DID_NOT_EXIT:
+      'The agent did not close in time. Nexus never forces it: the switch was cancelled.',
+    TERMINAL_BUSY:
+      'The agent closed, but the terminal is busy or has typed text. Copy the command and use it when the terminal is free.',
+    SWITCH_IN_PROGRESS: 'The switch is already in progress in this terminal.',
+    TERMINAL_OUTDATED:
+      'This terminal was opened by an earlier version of Nexus. Close and reopen it to use this feature.',
     NOT_FOUND: 'What was asked for was not found. Refresh and try again.',
     PROJECT_NOT_FOUND: 'What was asked for was not found. Refresh and try again.',
     SESSION_NOT_FOUND: 'What was asked for was not found. Refresh and try again.',
@@ -2206,6 +2224,9 @@ export const en = {
     agentInspectorTitle: 'Inspector in a window',
     agentInspectorBody:
       'From the agent menu, open the inspector and use Keep in a window to watch state, evidence and lineage beside your terminals.',
+    typedAgentTitle: 'Agents typed in a terminal',
+    typedAgentBody:
+      'Type claude or codex in a project terminal, on Linux. Nexus shows its state and tells you when it needs you, without changing your login. If you want, continue the same conversation with a Nexus account.',
     terminalKeysTitle: 'Terminal: keys, search and reconnection',
     terminalKeysBody:
       'CLI keys reach the CLI and Shift+Enter starts a new line. Ctrl+F searches the history. Inside a terminal, Ctrl+Shift+P opens the command search and Ctrl+Shift+B shows the projects. After a drop the terminal comes back by itself, and opening it on another device does not take the keyboard from whoever is typing.',
@@ -2437,6 +2458,9 @@ export const en = {
     agentInspectorTitle: 'Inspector in a window',
     agentInspectorBody:
       'From the agent menu, open the inspector and use Keep in a window to watch state, evidence and lineage beside your terminals.',
+    typedAgentTitle: 'Agents typed in a terminal',
+    typedAgentBody:
+      'Type claude or codex in a project terminal, on Linux. Nexus shows its state and tells you when it needs you, without changing your login. If you want, continue the same conversation with a Nexus account.',
     terminalKeysTitle: 'Terminal: keys, search and reconnection',
     terminalKeysBody:
       'CLI keys reach the CLI and Shift+Enter starts a new line. Ctrl+F searches the history. Inside a terminal, Ctrl+Shift+P opens the command search and Ctrl+Shift+B shows the projects. After a drop the terminal comes back by itself, and opening it on another device does not take the keyboard from whoever is typing.',
@@ -4487,6 +4511,25 @@ export const en = {
     why: 'Why:',
   },
   typedAgent: {
+    use: 'Use a Nexus account',
+    useNamed: 'Use a Nexus account in {{name}}',
+    title: 'Continue {{agent}} with a Nexus account',
+    hint: '{{agent}} will be closed and the same conversation continues in this terminal with the chosen account. This is the command that will be typed:',
+    sameAccount: '{{account}} (the same account as this computer)',
+    command: 'Command that will be typed',
+    dropped: 'These options of the original command are not carried over: {{options}}.',
+    confirm: 'Switch account',
+    switching: 'Closing the agent…',
+    checkAgain: 'Check again',
+    loading: 'Checking the conversation…',
+    noAccount: 'No {{agent}} account is connected in Nexus. Connect one in Accounts.',
+    sent: 'Command sent to the terminal with the account {{account}}.',
+    backHint:
+      "If something goes wrong, the conversation is still saved. To go back to this computer's login, close the agent and type:",
+    backCommand: "Command to go back to this computer's login",
+    copy: 'Copy command',
+    copied: 'Command copied',
+    notCopied: 'Could not copy',
     computerLogin: "this computer's login",
     nexusLogin: 'Nexus account',
   },

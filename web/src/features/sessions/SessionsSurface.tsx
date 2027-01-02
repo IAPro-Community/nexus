@@ -16,6 +16,7 @@ import {
 import { asArray } from '../../lib/safeArray';
 import { isLiveRuntimeState } from '../../nexus/agentTerminalModel';
 import { nexus } from '../../nexus/api';
+import { useSessionRole } from '../../shared/useSessionRole';
 import { isPlainShell } from '../../shared/runtimeAgent';
 import type { Agent, ProfileInfo, ProviderInfo, RuntimeSession } from '../../types';
 import { FeatureTour } from '../work/FeatureTour';
@@ -61,6 +62,7 @@ export const SessionsSurface: React.FC<{
   onRuntimeTerminal,
 }) => {
   const { t } = useTranslation();
+  const role = useSessionRole();
   const { details, missing, loading, reload } = useAgentSessions(
     asArray(agents),
     asArray(runtimes),
@@ -83,6 +85,16 @@ export const SessionsSurface: React.FC<{
       !isPlainShell(runtime) &&
       (!runtime.project_id || runtime.project_id === projectId) &&
       (isLiveRuntimeState(runtime.state) || runtime.state === 'DETACHED'),
+  );
+
+  const accountProviders = useMemo(
+    () =>
+      new Set(
+        role && role !== 'viewer'
+          ? asArray<ProfileInfo>(profiles).map((item) => item.provider)
+          : [],
+      ),
+    [profiles, role],
   );
 
   const moved = async () => {
@@ -215,6 +227,7 @@ export const SessionsSurface: React.FC<{
 
         <LooseSessions
           runtimes={loose}
+          accountProviders={accountProviders}
           onTerminal={onRuntimeTerminal}
           onMove={(runtime, kind) => setMove({ kind, runtime, name: looseName(runtime) })}
         />

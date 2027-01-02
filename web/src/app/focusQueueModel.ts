@@ -1,3 +1,4 @@
+import { typedAgentTitle } from '../shared/runtimeAgent';
 import type { RuntimeSession } from '../types';
 import { sanitizeAttentionText } from '../components/attentionText';
 import {
@@ -85,7 +86,8 @@ export function buildFocusQueue(
     seen.add(key);
 
     const projectId = runtime.project_id || runtime.workspace || 'unknown';
-    const title = runtime.dynamic_title || runtime.title || runtime.runtime_id;
+    const title =
+      typedAgentTitle(runtime) || runtime.dynamic_title || runtime.title || runtime.runtime_id;
     const context = honest ? sanitizeAttentionText(runtime.attention_context, '') : '';
     items.push({
       key,

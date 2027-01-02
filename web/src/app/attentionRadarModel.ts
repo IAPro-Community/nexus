@@ -1,3 +1,4 @@
+import { typedAgentTitle } from '../shared/runtimeAgent';
 import type { RuntimeSession } from '../types';
 import { sanitizeAttentionText } from '../components/attentionText';
 import {
@@ -73,7 +74,8 @@ export function buildAttentionRadar(runtimes: RuntimeSession[]): RadarProjectGro
       providerSessionId: runtime.provider_session_id || undefined,
       projectId,
       projectName,
-      title: runtime.dynamic_title || runtime.title || runtime.runtime_id,
+      title:
+        typedAgentTitle(runtime) || runtime.dynamic_title || runtime.title || runtime.runtime_id,
       badge: honest ? 'needs_user' : badge === 'needs_user' ? 'idle' : badge,
       context: sanitizedContext || undefined,
       fingerprint: messageKey,

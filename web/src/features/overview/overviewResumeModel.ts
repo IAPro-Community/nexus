@@ -1,3 +1,4 @@
+import { typedAgentTitle } from '../../shared/runtimeAgent';
 import { wasAttentionAnswered } from '../../shared/attentionAnswered';
 import { asksSomething } from '../../shared/runtimeStatus';
 import type { Agent, MissionRun, Project, RuntimeSession } from '../../types';
@@ -86,5 +87,12 @@ export function countOverviewDecisions(
 
 /** Short name of a session, without falling back to an internal id. */
 export function resumeTitle({ agent, runtime }: ResumeItem): string {
-  return agent?.name || runtime.title || runtime.dynamic_title || runtime.provider_id || '';
+  return (
+    agent?.name ||
+    typedAgentTitle(runtime) ||
+    runtime.title ||
+    runtime.dynamic_title ||
+    runtime.provider_id ||
+    ''
+  );
 }

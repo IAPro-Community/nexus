@@ -17,6 +17,12 @@ export function isPlainShell(runtime: RuntimeSession): boolean {
   return agentProvider(runtime).toLowerCase() === 'shell';
 }
 
+/** "Claude · Terminal 2": who speaks and where. Empty without a typed agent. */
+export function typedAgentTitle(runtime: RuntimeSession): string {
+  const agent = foregroundAgent(runtime);
+  return agent ? [agentLabel(agent.provider_id), runtime.title].filter(Boolean).join(' · ') : '';
+}
+
 export function agentLabel(provider: string): string {
   return LABELS[provider.toLowerCase()] ?? provider;
 }

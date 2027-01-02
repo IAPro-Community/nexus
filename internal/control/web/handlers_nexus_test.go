@@ -837,6 +837,9 @@ func TestNexusCSRFEnforcement(t *testing.T) {
 	attentionBody := []byte(`{"input":"y","attention_fingerprint":"fingerprint","attention_revision":1,"attention_generation":"1:1"}`)
 	assertNoCSRF(http.MethodPost, attentionPath, attentionBody)
 	assertBadCSRF(http.MethodPost, attentionPath, attentionBody)
+	typedAgentPath := "/api/v1/runtimes/unknown-runtime/typed-agent"
+	assertNoCSRF(http.MethodPost, typedAgentPath, []byte(`{}`))
+	assertBadCSRF(http.MethodPost, typedAgentPath, []byte(`{}`))
 	unauthenticated := &http.Client{}
 	unauthenticatedRequest, _ := http.NewRequest(http.MethodPost, base+attentionPath, bytes.NewReader(attentionBody))
 	unauthenticatedResponse, unauthenticatedErr := unauthenticated.Do(unauthenticatedRequest)

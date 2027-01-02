@@ -76,6 +76,7 @@ import { isLiveRuntimeState } from '../nexus/agentTerminalModel';
 import { sweepExpiredTerminalDrafts } from '../features/mobile/terminalDraft';
 import { usePushSubscriptionChangeListener } from '../shared/usePushNotifications';
 import { useAppBadge } from '../shared/useAppBadge';
+import { asArray } from '../lib/safeArray';
 import { useSessionRole } from '../shared/useSessionRole';
 
 const CommandPalette = React.lazy(() =>
@@ -106,6 +107,11 @@ const PhoneSessionLauncher = React.lazy(() =>
 const PhoneDiffReview = React.lazy(() =>
   import('../features/agents/PhoneDiffReview').then((module) => ({
     default: module.PhoneDiffReview,
+  })),
+);
+const TypedAgentAccountHost = React.lazy(() =>
+  import('../features/sessions/TypedAgentAccountHost').then((m) => ({
+    default: m.TypedAgentAccountHost,
   })),
 );
 const DirectSessionLauncher = React.lazy(() =>
@@ -1853,6 +1859,11 @@ const WorkspaceCoordinator: React.FC<{
       }
     });
 
+    const providersWithAccount = new Set(
+      sessionRole && sessionRole !== 'viewer'
+        ? asArray<{ provider: string }>(data.profiles).map((item) => item.provider)
+        : [],
+    );
     for (const surface of allSurfaces) {
       if (surface.type !== 'project-shell') continue;
       const runtime = data.runtimes.find((item) => item.runtime_id === surface.data?.runtimeId);
@@ -1862,7 +1873,7 @@ const WorkspaceCoordinator: React.FC<{
         stackActiveIds: focusedIds,
         activePtyViewId,
       });
-      const shellData = shellAgentData(surface, runtime, focused);
+      const shellData = shellAgentData(surface, runtime, focused, providersWithAccount);
       if (shellData) workspace.updateSurface(surface.id, { data: shellData });
     }
 
@@ -1870,6 +1881,8 @@ const WorkspaceCoordinator: React.FC<{
   }, [
     data.runtimes,
     data.agents,
+    data.profiles,
+    sessionRole,
     project.name,
     project.id,
     workspace.model.root,
@@ -2479,6 +2492,10 @@ const WorkspaceCoordinator: React.FC<{
           />
         </React.Suspense>
       )}
+
+      <React.Suspense fallback={null}>
+        <TypedAgentAccountHost onDone={async () => void (await data.refreshGlobal())} />
+      </React.Suspense>
 
       {directSession && (
         <React.Suspense fallback={null}>

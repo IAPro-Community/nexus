@@ -289,6 +289,12 @@ func (sh *SessionHost) streamAttachedInput(conn net.Conn, reader *bufio.Reader) 
 }
 
 func (sh *SessionHost) handleRPCRequest(conn net.Conn, req protocol.Request) {
+	if req.Command == protocol.CmdTypedAgent || req.Command == protocol.CmdSwitchTypedAgent {
+		// These read the process table and may wait for the agent to close.
+		data, _ := json.Marshal(sh.answerTypedAgent(req))
+		_, _ = conn.Write(append(data, '\n'))
+		return
+	}
 	// The detector calls back into the host while it holds its own lock, so it
 	// is read before the host lock is taken.
 	var answeredAtTerminal bool

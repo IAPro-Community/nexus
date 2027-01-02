@@ -67,6 +67,24 @@ export const ptBR = {
     es: 'Español',
   },
   apiErrors: {
+    AGENT_CHANGED: 'O agente deste terminal mudou ou já foi encerrado. Nada foi alterado.',
+    AGENT_BUSY: 'O agente está trabalhando ou esperando uma resposta. Tente quando ele terminar.',
+    AGENT_DRAFT: 'Há um texto não enviado no terminal. Envie ou apague antes de trocar.',
+    CONVERSATION_UNPROVEN:
+      'Ainda não dá para confirmar qual é a conversa. Envie uma mensagem ao agente e tente de novo.',
+    CONVERSATION_BOUND:
+      'Esta conversa só pode continuar com a conta que a criou ou que tem a versão mais recente.',
+    FOLDER_UNSUPPORTED:
+      'Este agente usa uma pasta de configuração própria, que as contas do Nexus não leem.',
+    OPTION_UNSUPPORTED:
+      'O comando original tem um modelo ou modo que não pode ser repetido com segurança.',
+    ACCOUNT_UNAVAILABLE: 'Esta conta não está conectada ou não pode ser usada agora.',
+    AGENT_DID_NOT_EXIT: 'O agente não encerrou a tempo. O Nexus não força: a troca foi cancelada.',
+    TERMINAL_BUSY:
+      'O agente encerrou, mas o terminal está ocupado ou tem texto digitado. Copie o comando e use quando ele ficar livre.',
+    SWITCH_IN_PROGRESS: 'A troca já está em andamento neste terminal.',
+    TERMINAL_OUTDATED:
+      'Este terminal foi aberto por uma versão anterior do Nexus. Feche e abra o terminal para usar este recurso.',
     NOT_FOUND: 'O item pedido não foi encontrado. Atualize a tela e tente de novo.',
     PROJECT_NOT_FOUND: 'O item pedido não foi encontrado. Atualize a tela e tente de novo.',
     SESSION_NOT_FOUND: 'O item pedido não foi encontrado. Atualize a tela e tente de novo.',
@@ -2218,6 +2236,9 @@ export const ptBR = {
     agentInspectorTitle: 'Inspetor em janela',
     agentInspectorBody:
       'No menu do agente, abra o inspetor e use Manter em janela para acompanhar estado, provas e linhagem ao lado dos terminais.',
+    typedAgentTitle: 'Agentes digitados no terminal',
+    typedAgentBody:
+      'Digite claude ou codex em um terminal do projeto, no Linux. O Nexus mostra o estado e avisa quando ele precisa de você, sem mudar seu login. Se quiser, continue a mesma conversa com uma conta do Nexus.',
     terminalKeysTitle: 'Terminal: teclas, busca e reconexão',
     terminalKeysBody:
       'As teclas da CLI chegam à CLI e Shift+Enter abre linha nova. Ctrl+F busca no histórico. Dentro do terminal, Ctrl+Shift+P abre a busca de comandos e Ctrl+Shift+B mostra os projetos. Depois de uma queda, o terminal volta sozinho, e abrir em outro aparelho não toma o teclado de quem digita.',
@@ -2452,6 +2473,9 @@ export const ptBR = {
     agentInspectorTitle: 'Inspetor em janela',
     agentInspectorBody:
       'No menu do agente, abra o inspetor e use Manter em janela para acompanhar estado, provas e linhagem ao lado dos terminais.',
+    typedAgentTitle: 'Agentes digitados no terminal',
+    typedAgentBody:
+      'Digite claude ou codex em um terminal do projeto, no Linux. O Nexus mostra o estado e avisa quando ele precisa de você, sem mudar seu login. Se quiser, continue a mesma conversa com uma conta do Nexus.',
     terminalKeysTitle: 'Terminal: teclas, busca e reconexão',
     terminalKeysBody:
       'As teclas da CLI chegam à CLI e Shift+Enter abre linha nova. Ctrl+F busca no histórico. Dentro do terminal, Ctrl+Shift+P abre a busca de comandos e Ctrl+Shift+B mostra os projetos. Depois de uma queda, o terminal volta sozinho, e abrir em outro aparelho não toma o teclado de quem digita.',
@@ -4524,6 +4548,25 @@ export const ptBR = {
     why: 'Por quê:',
   },
   typedAgent: {
+    use: 'Usar conta do Nexus',
+    useNamed: 'Usar conta do Nexus em {{name}}',
+    title: 'Continuar {{agent}} com uma conta do Nexus',
+    hint: 'O {{agent}} será encerrado e a mesma conversa continua neste terminal com a conta escolhida. Este é o comando que será digitado:',
+    sameAccount: '{{account}} (a mesma conta deste computador)',
+    command: 'Comando que será digitado',
+    dropped: 'Estas opções do comando original não vão junto: {{options}}.',
+    confirm: 'Trocar de conta',
+    switching: 'Encerrando o agente…',
+    checkAgain: 'Verificar de novo',
+    loading: 'Conferindo a conversa…',
+    noAccount: 'Nenhuma conta de {{agent}} conectada no Nexus. Conecte uma em Contas.',
+    sent: 'Comando enviado ao terminal com a conta {{account}}.',
+    backHint:
+      'Se algo der errado, a conversa continua salva. Para voltar ao login deste computador, encerre o agente e digite:',
+    backCommand: 'Comando para voltar ao login deste computador',
+    copy: 'Copiar comando',
+    copied: 'Comando copiado',
+    notCopied: 'Não foi possível copiar',
     computerLogin: 'login deste computador',
     nexusLogin: 'conta do Nexus',
   },

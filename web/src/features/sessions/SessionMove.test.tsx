@@ -17,7 +17,7 @@ const api = vi.hoisted(() => ({
   stopRuntime: vi.fn(),
 }));
 vi.mock('../../nexus/api', () => ({ nexus: nexusApi }));
-vi.mock('../../api', () => ({ api }));
+vi.mock('../../api', () => ({ api, request: async () => ({ role: 'controller' }) }));
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 vi.mock('../work/FeatureTour', () => ({ FeatureTour: () => null }));
 

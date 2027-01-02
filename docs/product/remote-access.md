@@ -112,8 +112,9 @@ aberta. Se a pasta do agente estiver indisponível, a revisão informa o erro. O
 commit exige confirmação. Em um aparelho somente leitura, as alterações aparecem
 sem essas ações.
 
-**Avisos** cobrem missões e perguntas ou aprovações dos agentes, com o mesmo critério
-da tela. Cada pergunta avisa uma vez (`attention_fingerprint` + revisão); a
+**Avisos** cobrem missões e perguntas ou aprovações dos agentes, inclusive os
+[digitados em um terminal do Nexus](terminals.md#agentes-digitados-no-terminal), com o
+mesmo critério da tela. Cada pergunta avisa uma vez (`attention_fingerprint` + revisão); a
 verificação ocorre a cada 5 s e só quando há aparelho inscrito. A tela bloqueada
 mostra agente, projeto e tipo do pedido. O texto da pergunta é uma opção de cada
 aparelho, desligada por padrão. Tocar abre `/p/:projeto/terminals/:runtime` na janela

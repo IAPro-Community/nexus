@@ -483,6 +483,10 @@ func (s *Server) routeRuntime(h *NexusHandler) http.HandlerFunc {
 			s.authMiddleware(h.handleRuntimeExecutionRole)(w, r)
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/typed-agent") {
+			s.authMiddleware(s.api.handleTypedAgent)(w, r)
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/attachments") {
 			s.authMiddleware(s.api.handleRuntimeAttachment)(w, r)
 			return

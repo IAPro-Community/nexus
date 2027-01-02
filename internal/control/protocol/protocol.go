@@ -39,6 +39,8 @@ const (
 	CmdSlash              CommandType = "slash"
 	CmdLeaseAcquire       CommandType = "lease_acquire"
 	CmdLeaseRelease       CommandType = "lease_release"
+	CmdTypedAgent         CommandType = "typed_agent"
+	CmdSwitchTypedAgent   CommandType = "switch_typed_agent"
 	CmdRuntimeChanged     CommandType = "runtime_changed"  // Gate 4: notify WS clients of generation switch
 	CmdAgentState         CommandType = "agent_state"      // Gate 4: push effective agent state
 	CmdContinuityState    CommandType = "continuity_state" // Gate 4: push continuity status
@@ -99,6 +101,45 @@ type InputPayload struct {
 type AttentionResponsePayload struct {
 	Text string `json:"text"`
 }
+
+// TypedAgentPayload names the exact agent and conversation the person saw when
+// confirming a change of account.
+type TypedAgentPayload struct {
+	ProfileID         string    `json:"profile_id"`
+	ProviderSessionID string    `json:"provider_session_id"`
+	StartedAt         time.Time `json:"started_at"`
+}
+
+// TypedAgentData describes the agent typed into a terminal. It never carries
+// the folder, the environment or what the person asked.
+type TypedAgentData struct {
+	ProviderID        string    `json:"provider_id"`
+	ProviderSessionID string    `json:"provider_session_id,omitempty"`
+	StartedAt         time.Time `json:"started_at"`
+	Login             string    `json:"login"`
+	// Blocked is the code of what prevents the change now, or empty.
+	Blocked string   `json:"blocked,omitempty"`
+	Options []string `json:"options"`
+	// Dropped names the options that do not follow the conversation.
+	Dropped       []string `json:"dropped"`
+	ReturnCommand string   `json:"return_command,omitempty"`
+}
+
+// Why a typed agent keeps its login.
+const (
+	TypedAgentChanged      = "AGENT_CHANGED"
+	TypedAgentBusy         = "AGENT_BUSY"
+	TypedAgentDraft        = "AGENT_DRAFT"
+	TypedAgentUnproven     = "CONVERSATION_UNPROVEN"
+	TypedAgentBound        = "CONVERSATION_BOUND"
+	TypedAgentFolder       = "FOLDER_UNSUPPORTED"
+	TypedAgentOption       = "OPTION_UNSUPPORTED"
+	TypedAgentAccount      = "ACCOUNT_UNAVAILABLE"
+	TypedAgentDidNotExit   = "AGENT_DID_NOT_EXIT"
+	TypedAgentTerminalBusy = "TERMINAL_BUSY"
+	TypedAgentSwitching    = "SWITCH_IN_PROGRESS"
+	TypedAgentOutdated     = "TERMINAL_OUTDATED"
+)
 
 // EventsPayload bounds a read-only event query.
 type EventsPayload struct {

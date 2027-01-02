@@ -4,6 +4,8 @@ import { inConnectFrame, rememberConnectFrame, tellConnect } from './shared/conn
 import {
   Workspace,
   RuntimeSession,
+  TypedAgentOffer,
+  TypedAgentState,
   ProviderInfo,
   ProfileInfo,
   EventRecord,
@@ -655,6 +657,16 @@ export const api = {
   stopRuntime: (id: string) =>
     request<import('./types').RuntimeControlResponse>(`/api/v1/runtimes/${id}/stop`, {
       method: 'POST',
+    }),
+  typedAgent: (id: string) =>
+    request<TypedAgentOffer>(`/api/v1/runtimes/${encodeURIComponent(id)}/typed-agent`),
+  switchTypedAgent: (
+    id: string,
+    wanted: { profile_id: string; provider_session_id: string; started_at: string },
+  ) =>
+    request<TypedAgentState>(`/api/v1/runtimes/${encodeURIComponent(id)}/typed-agent`, {
+      method: 'POST',
+      body: JSON.stringify(wanted),
     }),
   accountHandoff: (id: string, target: string) =>
     request<RuntimeSession>(`/api/v1/runtimes/${id}/handoff`, {

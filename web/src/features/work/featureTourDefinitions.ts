@@ -471,6 +471,12 @@ export const featureTourSteps: Record<FeatureTourSurface, TourStep[]> = {
       title: 'tour.terminalKeysTitle',
       body: 'tour.terminalKeysBody',
     },
+    {
+      id: 'typed-agent',
+      target: '[data-tour="terminals-layout"]',
+      title: 'tour.typedAgentTitle',
+      body: 'tour.typedAgentBody',
+    },
   ],
   workspace: [
     {

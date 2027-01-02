@@ -1,3 +1,4 @@
+import { typedAgentTitle } from '../shared/runtimeAgent';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, HelpCircle, X } from 'lucide-react';
@@ -24,11 +25,12 @@ export const AttentionNotificationCard: React.FC<AttentionNotificationCardProps>
   const isApproval = runtime.attention_reason === 'APPROVAL';
   const contextText = sanitizeAttentionText(runtime.attention_context, '');
   const runtimeLabel =
-    runtime.title && runtime.title !== runtime.runtime_id
+    typedAgentTitle(runtime) ||
+    (runtime.title && runtime.title !== runtime.runtime_id
       ? runtime.title
       : runtime.runtime_id.length > 16
         ? `${runtime.runtime_id.slice(0, 16)}…`
-        : runtime.runtime_id;
+        : runtime.runtime_id);
   const actions = attentionCardActions(runtime);
 
   if (!contextText) {

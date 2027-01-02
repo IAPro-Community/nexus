@@ -16,7 +16,17 @@ Na interface Web/Desktop, use **Projects → + New → AI Session → Provider �
 
 A barra do alto escolhe entre **Mosaico**, **Abas**, **Dividir** (dois terminais, lado a lado ou um sobre o outro) e **Janelas**. Dividir pede pelo menos dois terminais. **Arranjar** aparece no Mosaico e em Janelas.
 
-Cada terminal mostra o nome, a conta e o estado do agente: Trabalhando, Espera você, Pronto. O estado vem do próprio agente; um shell não tem estado. O menu do painel minimiza, renomeia e muda a cor. Os minimizados ficam na barra, ainda com o estado à vista.
+Cada terminal mostra o nome, a conta e o estado do agente: Trabalhando, Espera você, Pronto. O estado vem do próprio agente; um shell só mostra estado enquanto há um agente digitado nele (veja [Agentes digitados no terminal](#agentes-digitados-no-terminal)). O menu do painel minimiza, renomeia e muda a cor. Os minimizados ficam na barra, ainda com o estado à vista.
+
+## Agentes digitados no terminal
+
+Digitar `claude` ou `codex` em um terminal de projeto basta para o Nexus mostrar qual agente está ali, com que login, e avisar quando ele precisar de você. O comando, o login, as opções e a configuração do agente ficam como estão: o Nexus não troca nada sozinho.
+
+- **Onde aparece:** no cabeçalho do terminal, em Sessões, nos avisos do computador e nos do celular. Quando o agente fecha, o terminal volta a ser um shell comum.
+- **O que é lido:** os processos do próprio terminal, os avisos de estado que o agente escreve nele e o arquivo de sessão do agente. Do ambiente do processo só são lidos `HOME`, `CLAUDE_CONFIG_DIR` e `CODEX_HOME`, nunca gravados nem enviados.
+- **Limites:** só no Linux, só em terminais de um projeto aberto no Nexus e só no modo interativo. Agentes abertos em outros programas não aparecem.
+
+**Usar conta do Nexus** continua a mesma conversa com uma conta cadastrada, no mesmo terminal. O botão fica no cabeçalho, no menu do terminal e em Sessões. Antes de confirmar você vê o comando exato e as opções que não vão junto. O Nexus pede que o agente encerre, espera até 10 segundos e só então digita o comando; se o agente não encerrar, nada é digitado. A troca é recusada enquanto o agente trabalha ou espera uma resposta, se há texto por enviar ou se ele usa uma pasta de configuração própria. No fim aparece o comando para voltar ao login do computador.
 
 ## Modos de execução
 
