@@ -51,8 +51,12 @@ func TestToolImportRoutes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	system := "/etc"
+	if runtime.GOOS == "windows" {
+		system = os.Getenv("SystemRoot")
+	}
 	raw, _ := json.Marshal(map[string]any{"herdr-app": map[string]any{"value": map[string]any{"spaces": []any{
-		map[string]any{"name": "loja-secreta", "folder": shop}, map[string]any{"name": "sistema", "folder": "/etc"},
+		map[string]any{"name": "loja-secreta", "folder": shop}, map[string]any{"name": "sistema", "folder": system},
 	}}}})
 	if err := os.WriteFile(docs, raw, 0o600); err != nil {
 		t.Fatal(err)
@@ -61,8 +65,7 @@ func TestToolImportRoutes(t *testing.T) {
 	if status != 200 || !strings.Contains(body, `"suggested":true`) {
 		t.Fatalf("preview: %d %s", status, body)
 	}
-	// Windows has no /etc, so the folder is not there to be refused.
-	if runtime.GOOS != "windows" && !strings.Contains(body, `"blocked":"FOLDER_BLOCKED"`) {
+	if !strings.Contains(body, `"blocked":"FOLDER_BLOCKED"`) {
 		t.Fatalf("system folder not refused: %s", body)
 	}
 	status, body = toolImportCall(t, owner, http.MethodGet, base+"/conversations?path="+url.QueryEscape(shop), csrf, "")

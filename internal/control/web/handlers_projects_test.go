@@ -33,7 +33,7 @@ func createProjectBody(t *testing.T, client *http.Client, csrf, base, name, path
 // kernel state to every agent and remote viewer with project read access.
 func TestProjectCreationRejectsSensitivePaths(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("the refused system directories are Unix paths")
+		t.Skip("Windows has its own folders: TestProjectCreationRejectsWindowsSystemFolders")
 	}
 	client, srv, csrf, _ := workspaceChatTestEnv(t)
 	base := srv.URL()

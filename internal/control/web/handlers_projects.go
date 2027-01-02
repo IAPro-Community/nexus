@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -342,34 +341,18 @@ func (h *NexusHandler) handleProjectLayout(w http.ResponseWriter, r *http.Reques
 	}
 }
 
-// sensitiveProjectPathPrefixes are host-wide system trees that must never be
+// rejectSensitiveProjectPath refuses host-wide system trees, which must never be
 // registered as projects even on loopback: serving them through the project
 // files endpoint turns a mis-click (or a compromised local CLI) into a reader
 // for credentials, SSH keys and kernel state. Project work belongs in the
 // user's own trees.
-var sensitiveProjectPathPrefixes = []string{
-	"/etc", "/boot", "/proc", "/sys", "/dev",
-	"/root", "/var/run", "/run",
-	"/usr", "/bin", "/sbin", "/lib", "/lib64", "/opt",
-}
-
 func rejectSensitiveProjectPath(raw string) error {
 	candidate, err := store.CanonicalPath(strings.TrimSpace(raw))
 	if err != nil {
 		return fmt.Errorf("invalid project path: %w", err)
 	}
-	for _, prefix := range sensitiveProjectPathPrefixes {
-		// The candidate has its links resolved, so compare with the resolved
-		// prefix too: on macOS /etc is a link to /private/etc.
-		forms := []string{prefix}
-		if resolved, err := filepath.EvalSymlinks(prefix); err == nil && resolved != prefix {
-			forms = append(forms, resolved)
-		}
-		for _, form := range forms {
-			if candidate == form || strings.HasPrefix(candidate, form+"/") {
-				return fmt.Errorf("path %s is a system directory and cannot be registered as a project", prefix)
-			}
-		}
+	if folder := systemFolderOf(candidate); folder != "" {
+		return fmt.Errorf("path %s is a system directory and cannot be registered as a project", folder)
 	}
 	return nil
 }

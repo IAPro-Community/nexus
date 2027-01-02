@@ -187,6 +187,9 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 
 ### Segurança
 
+- **Pastas do sistema no Windows:** `C:\Windows`, `Program Files` e `ProgramData`
+  não podem mais ser adicionadas como projeto, como já acontecia com as pastas
+  do sistema no Linux e no macOS.
 - **Aparelhos só de leitura:** as rotas que mudam alguma coisa passam a aceitar
   apenas o método próprio, a lista de links de observação fica restrita a quem
   controla o computador e a transmissão do navegador fecha quando o acesso é
