@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
 import { Toaster } from 'sonner';
+import { isPlainShell } from '../shared/runtimeAgent';
 import type { RuntimeSession } from '../types';
 import { useNexHubStatus } from '../notifications/nexHubRouting';
 import { sanitizeAttentionText } from './attentionText';
@@ -42,7 +43,7 @@ export const AttentionNotificationManager: React.FC<AttentionNotificationManager
     const uniqueByRuntime = new Map<string, RuntimeSession>();
     for (const runtime of runtimes) {
       if (!shouldRenderAttentionCard(runtime)) continue;
-      if ((runtime.provider_id || runtime.provider || '').toLowerCase() === 'shell') continue;
+      if (isPlainShell(runtime)) continue;
       if (!sanitizeAttentionText(runtime.attention_context, '')) continue;
       const key = attentionToastKey(runtime);
       if (dismissedFingerprints.includes(key)) continue;

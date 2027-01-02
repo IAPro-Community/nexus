@@ -4486,6 +4486,10 @@ export const en = {
     riskNA: 'risk n/a',
     why: 'Why:',
   },
+  typedAgent: {
+    computerLogin: "this computer's login",
+    nexusLogin: 'Nexus account',
+  },
   terminalsView: {
     layout: 'Terminal layout',
     splitNeedsTwo: 'Open two terminals to split the area',

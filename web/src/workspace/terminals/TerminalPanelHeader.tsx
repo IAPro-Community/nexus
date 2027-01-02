@@ -15,6 +15,8 @@ export const TerminalPanelHeader: React.FC<{
   accented: boolean;
   movable: boolean;
   items: ContextMenuItem[];
+  /** What runs in a plain terminal. */
+  badge?: React.ReactNode;
   /** Hidden when the terminal already fills the area on its own. */
   expand?: { expanded: boolean; label: string; onToggle: () => void };
   onClose?: () => void;
@@ -27,6 +29,7 @@ export const TerminalPanelHeader: React.FC<{
   accented,
   movable,
   items,
+  badge,
   expand,
   onClose,
   onPointerDown,
@@ -51,6 +54,7 @@ export const TerminalPanelHeader: React.FC<{
         <strong>{info.heading}</strong>
         {info.detail ? <span className={styles.detail}>{info.detail}</span> : null}
       </div>
+      {badge}
       <TerminalState state={info.state} unread={info.unread} />
       <div className={styles.actions} onPointerDown={(event) => event.stopPropagation()}>
         <TerminalWindowMenu viewId={viewId} name={info.identity} items={items} />

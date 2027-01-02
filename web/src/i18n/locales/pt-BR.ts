@@ -4523,6 +4523,10 @@ export const ptBR = {
     riskNA: 'risco n/d',
     why: 'Por quê:',
   },
+  typedAgent: {
+    computerLogin: 'login deste computador',
+    nexusLogin: 'conta do Nexus',
+  },
   terminalsView: {
     layout: 'Disposição dos terminais',
     splitNeedsTwo: 'Abra dois terminais para dividir a área',

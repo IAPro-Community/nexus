@@ -149,7 +149,9 @@ import { currentRuntimeForAgent } from './runtimeAgentMapping';
 import { opensWelcomeByItself, rememberWelcomeSeen } from './welcomeGuide';
 import { rememberGuideResume, takeGuideResume } from './modals/onboardingGuideModel';
 import { useTranslation } from 'react-i18next';
+import { agentLabel, foregroundAgent, isPlainShell } from '../shared/runtimeAgent';
 import { shouldMarkUnread, surfaceTitleFromAgent } from '../workspace/surfaceAttention';
+import { shellAgentData } from '../workspace/terminals/shellAgentData';
 import { KeyboardShortcutRegistry } from '../keyboard/KeyboardShortcutRegistry';
 import { pushNotifications } from '../notifications/PushNotificationManager';
 import {
@@ -1851,6 +1853,19 @@ const WorkspaceCoordinator: React.FC<{
       }
     });
 
+    for (const surface of allSurfaces) {
+      if (surface.type !== 'project-shell') continue;
+      const runtime = data.runtimes.find((item) => item.runtime_id === surface.data?.runtimeId);
+      const focused = isPtyAttentionFocused({
+        terminalsProductSurfaceId: terminalsProductId,
+        agentViewId: surfaceViewId(surface),
+        stackActiveIds: focusedIds,
+        activePtyViewId,
+      });
+      const shellData = shellAgentData(surface, runtime, focused);
+      if (shellData) workspace.updateSurface(surface.id, { data: shellData });
+    }
+
     document.title = buildDocumentTitle(project.name, data.runtimes);
   }, [
     data.runtimes,
@@ -1974,8 +1989,7 @@ const WorkspaceCoordinator: React.FC<{
     const activePtyViewId = presentation.state.activePtyViewId;
 
     for (const runtime of data.runtimes) {
-      const provider = (runtime.provider_id || runtime.provider || '').toLowerCase();
-      if (provider === 'shell') continue;
+      if (isPlainShell(runtime)) continue;
 
       const reason = runtime.attention_reason;
       if (
@@ -1997,9 +2011,10 @@ const WorkspaceCoordinator: React.FC<{
       const agentSurface = isCurrentProject
         ? allSurfaces.find(
             (surface) =>
-              surface.type === 'terminal' &&
-              surface.data?.agentId &&
-              surface.data.agentId === runtime.agent_id,
+              (surface.type === 'terminal' &&
+                surface.data?.agentId &&
+                surface.data.agentId === runtime.agent_id) ||
+              (surface.type === 'project-shell' && surface.data?.runtimeId === runtime.runtime_id),
           )
         : null;
       const focused = agentSurface
@@ -2017,8 +2032,10 @@ const WorkspaceCoordinator: React.FC<{
 
       notifiedFingerprints.current.add(fingerprint);
 
+      const typed = foregroundAgent(runtime);
       const agentName =
         knownAgents.find((agent) => agent.id === runtime.agent_id)?.name ||
+        (typed && agentLabel(typed.provider_id)) ||
         runtime.dynamic_title ||
         runtime.title ||
         undefined;

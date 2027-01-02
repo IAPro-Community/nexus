@@ -14,6 +14,7 @@ import type { AttentionItem, EventRecord, RuntimeSession } from '../types';
 import { api } from '../api';
 import { nexus } from '../nexus/api';
 import { useVisibilityInterval } from '../lib/useVisibilityInterval';
+import { isPlainShell } from '../shared/runtimeAgent';
 import { sanitizeAttentionText } from '../components/attentionText';
 import { Button, IconButton } from '../design-system';
 import { ContextDrawer } from '../design-system/primitives/ContextDrawer';
@@ -149,9 +150,7 @@ export const InAppNotificationCenter: React.FC<{
       ? runtimes.filter((runtime) => runtime.project_id === focusedProjectId)
       : [];
     const runtimeNotifs = scoped
-      .filter(
-        (runtime) => (runtime.provider_id || runtime.provider || '').toLowerCase() !== 'shell',
-      )
+      .filter((runtime) => !isPlainShell(runtime))
       .map(notificationFromRuntime)
       .filter((notification): notification is InAppNotification => notification !== null);
 

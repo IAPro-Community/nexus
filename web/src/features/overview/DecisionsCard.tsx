@@ -6,6 +6,7 @@ import { attentionCardActions } from '../../components/attentionActions';
 import { Button } from '../../design-system';
 import { useCompactViewport } from '../../shared/useCompactViewport';
 import { formatOpenedAgo } from '../../shared/relativeTime';
+import { agentProvider } from '../../shared/runtimeAgent';
 import type { MissionRun } from '../../types';
 import { OverviewCard } from './OverviewCard';
 import { resumeTitle, type ResumeItem } from './overviewResumeModel';
@@ -46,9 +47,7 @@ export const DecisionsCard: React.FC<{
                 <div className={rows.byline}>
                   <strong>{resumeTitle(item) || t('nav.terminals')}</strong>
                   <span className={rows.muted}>
-                    {[runtime.provider_id || runtime.provider, ago(runtime.updated_at)]
-                      .filter(Boolean)
-                      .join(', ')}
+                    {[agentProvider(runtime), ago(runtime.updated_at)].filter(Boolean).join(', ')}
                   </span>
                 </div>
                 <p className={rows.question}>

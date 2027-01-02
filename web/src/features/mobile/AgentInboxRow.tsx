@@ -13,6 +13,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../design-system';
 import { AttentionReply } from '../../components/AttentionReply';
+import { agentProvider } from '../../shared/runtimeAgent';
 import { formatOpenedAgo } from '../../shared/relativeTime';
 import { findHarnessProfile } from './terminalProfiles';
 import { StopAgentButton } from './StopAgentButton';
@@ -47,7 +48,7 @@ export const AgentInboxRow: React.FC<{
   const activity =
     runtime.dynamic_title && runtime.dynamic_title !== item.title ? runtime.dynamic_title : '';
   const since = formatOpenedAgo(runtime.updated_at || runtime.started_at, i18n.language, '');
-  const rawProvider = runtime.provider_id || runtime.provider;
+  const rawProvider = agentProvider(runtime);
   const harnessLabel = findHarnessProfile(rawProvider)?.name || rawProvider || '';
   return (
     <li className={styles.row} data-kind={item.kind} data-runtime-id={runtime.runtime_id}>

@@ -1,0 +1,21 @@
+.badge {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--nx-font-size-xs);
+  white-space: nowrap;
+
+  strong {
+    flex: 0 0 auto;
+    font-weight: 650;
+  }
+}
+
+.login {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nx-terminal-text-soft, var(--nx-muted));
+  text-overflow: ellipsis;
+}

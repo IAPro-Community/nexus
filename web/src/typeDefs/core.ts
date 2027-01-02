@@ -2,6 +2,13 @@ import type { EffectiveCapabilities } from './usage';
 
 /* ---- Runtime, project and agent identities shared by every domain ---- */
 
+export interface ForegroundAgent {
+  provider_id: string;
+  provider_session_id?: string;
+  started_at: string;
+  login: 'computer' | 'nexus';
+}
+
 export interface RuntimeSession {
   runtime_id: string;
   agent_id?: string;
@@ -56,6 +63,8 @@ export interface RuntimeSession {
   attention_submitted_revision?: number;
   /** Set by the server: a live question that nobody has answered yet. */
   needs_you?: boolean;
+  /** The agent typed into this terminal, while it runs. */
+  foreground_agent?: ForegroundAgent;
   attention_source?: 'INFERRED' | 'SIGNALLED' | 'AUTHORITATIVE';
   attention_interaction_id?: string;
   attention_options?: Array<{ option_id: string; name: string }>;

@@ -1,8 +1,11 @@
 import React from 'react';
 import { Terminal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '../../design-system';
-import { folderName } from '../../shared/runtimeStatus';
+import { Badge, Button } from '../../design-system';
+import { translateStatus } from '../../i18n';
+import { agentStatusTone } from '../../shared/agentStatusTone';
+import { agentLabel, foregroundAgent } from '../../shared/runtimeAgent';
+import { folderName, isReported, runtimeStatus, waitsForAnswer } from '../../shared/runtimeStatus';
 import type { RuntimeSession } from '../../types';
 import { runtimeAccount } from './sessionMove';
 import { SessionMoveMenu } from './SessionMoveMenu';
@@ -11,7 +14,7 @@ import styles from './LooseSessions.module.scss';
 export const looseName = (runtime: RuntimeSession) =>
   runtime.title || folderName(runtime.workspace) || runtime.runtime_id;
 
-/** What runs on this computer without an agent, such as `nx` in a terminal. */
+/** What runs without an agent of Nexus, such as `nx` or `claude` typed in a terminal. */
 export const LooseSessions: React.FC<{
   runtimes: RuntimeSession[];
   onTerminal: (runtime: RuntimeSession) => void;
@@ -26,15 +29,26 @@ export const LooseSessions: React.FC<{
         {runtimes.map((runtime) => {
           const name = looseName(runtime);
           const { provider, profile } = runtimeAccount(runtime);
+          const typed = foregroundAgent(runtime);
+          const login = typed?.login === 'nexus' ? 'nexusLogin' : 'computerLogin';
+          const account = typed
+            ? `${agentLabel(typed.provider_id)} · ${t(`typedAgent.${login}`)}`
+            : `${provider} · ${profile}`;
+          const status = runtimeStatus(runtime);
           return (
             <li key={runtime.runtime_id} className={styles.row}>
               <div className={styles.identity}>
                 <strong>{name}</strong>
                 <span>
-                  {provider} · {profile} · {folderName(runtime.workspace)}
+                  {account} · {folderName(runtime.workspace)}
                 </span>
               </div>
               <div className={styles.actions}>
+                {waitsForAnswer(runtime) ? (
+                  <Badge tone="warning">{t('agents.needsYou')}</Badge>
+                ) : typed && isReported(runtime) ? (
+                  <Badge tone={agentStatusTone(status)}>{translateStatus(status)}</Badge>
+                ) : null}
                 <Button
                   size="sm"
                   aria-label={t('sessions.terminalNamed', { name })}
@@ -42,12 +56,15 @@ export const LooseSessions: React.FC<{
                 >
                   <Terminal size={13} aria-hidden="true" /> {t('sessions.open')}
                 </Button>
-                <SessionMoveMenu
-                  name={name}
-                  onSwitch={() => onMove(runtime, 'switch')}
-                  onContinue={() => onMove(runtime, 'continue')}
-                  onStop={() => onMove(runtime, 'stop')}
-                />
+                {/* A typed agent belongs to its terminal: it is closed there. */}
+                {typed ? null : (
+                  <SessionMoveMenu
+                    name={name}
+                    onSwitch={() => onMove(runtime, 'switch')}
+                    onContinue={() => onMove(runtime, 'continue')}
+                    onStop={() => onMove(runtime, 'stop')}
+                  />
+                )}
               </div>
             </li>
           );

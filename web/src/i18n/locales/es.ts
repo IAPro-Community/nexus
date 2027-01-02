@@ -4546,6 +4546,10 @@ export const es = {
     riskNA: 'riesgo n/d',
     why: 'Por qué:',
   },
+  typedAgent: {
+    computerLogin: 'inicio de sesión de este equipo',
+    nexusLogin: 'cuenta de Nexus',
+  },
   terminalsView: {
     layout: 'Disposición de los terminales',
     splitNeedsTwo: 'Abre dos terminales para dividir el área',

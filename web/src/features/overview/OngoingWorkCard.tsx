@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Badge, Button } from '../../design-system';
 import { translateStatus } from '../../i18n';
 import { wasAttentionAnswered } from '../../shared/attentionAnswered';
+import { agentProvider } from '../../shared/runtimeAgent';
 import type { RuntimeSession } from '../../types';
 import { OverviewCard } from './OverviewCard';
 import { agentStatusTone } from '../../shared/agentStatusTone';
@@ -50,7 +51,7 @@ export const OngoingWorkCard: React.FC<{
                       ? t('mobile.answered')
                       : activity && activity !== name
                         ? activity
-                        : runtime.provider_id || runtime.provider}
+                        : agentProvider(runtime)}
                   </span>
                 </span>
                 <span className={rows.folder} title={runtime.workspace}>

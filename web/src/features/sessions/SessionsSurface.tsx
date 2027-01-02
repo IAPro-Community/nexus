@@ -16,6 +16,7 @@ import {
 import { asArray } from '../../lib/safeArray';
 import { isLiveRuntimeState } from '../../nexus/agentTerminalModel';
 import { nexus } from '../../nexus/api';
+import { isPlainShell } from '../../shared/runtimeAgent';
 import type { Agent, ProfileInfo, ProviderInfo, RuntimeSession } from '../../types';
 import { FeatureTour } from '../work/FeatureTour';
 import { ContinueElsewhereDialog } from './ContinueElsewhereDialog';
@@ -79,7 +80,7 @@ export const SessionsSurface: React.FC<{
   const loose = asArray<RuntimeSession>(runtimes).filter(
     (runtime) =>
       !runtime.agent_id &&
-      (runtime.provider_id || runtime.provider) !== 'shell' &&
+      !isPlainShell(runtime) &&
       (!runtime.project_id || runtime.project_id === projectId) &&
       (isLiveRuntimeState(runtime.state) || runtime.state === 'DETACHED'),
   );

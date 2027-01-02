@@ -2,6 +2,7 @@ import { buildAttentionRadar, type RadarBadge } from '../../app/attentionRadarMo
 import { isActiveAttentionRuntime } from '../../app/documentTitle';
 import { buildFocusQueue } from '../../app/focusQueueModel';
 import { wasAttentionAnswered } from '../../shared/attentionAnswered';
+import { agentProvider, isPlainShell } from '../../shared/runtimeAgent';
 import type { RuntimeSession } from '../../types';
 
 /** `answered`: the reply left this screen and the agent has not reacted yet. */
@@ -36,10 +37,6 @@ const SECTION_ORDER: readonly AgentInboxSectionKind[] = [
   'completed',
   'idle',
 ];
-
-function isShell(runtime: RuntimeSession): boolean {
-  return (runtime.provider_id || runtime.provider || '').toLowerCase() === 'shell';
-}
 
 function changedAt(runtime: RuntimeSession): number {
   return Date.parse(runtime.updated_at || runtime.started_at || '') || 0;
@@ -91,7 +88,9 @@ export function buildAgentInbox(
   agents: NamedAgent[] = [],
   now: number = Date.now(),
 ): AgentInboxSection[] {
-  const active = (Array.isArray(runtimes) ? runtimes : []).filter((runtime) => !isShell(runtime));
+  const active = (Array.isArray(runtimes) ? runtimes : []).filter(
+    (runtime) => !isPlainShell(runtime),
+  );
   const byId = new Map(active.map((runtime) => [runtime.runtime_id, runtime]));
   const rank = new Map(buildFocusQueue(active, now).map((item, index) => [item.runtimeId, index]));
   const items: AgentInboxItem[] = [];
@@ -151,8 +150,7 @@ export interface AgentInboxFilter {
 
 export const NO_FILTER: AgentInboxFilter = { kind: '', projectId: '', provider: '' };
 
-const providerOf = (item: AgentInboxItem) =>
-  (item.runtime.provider_id || item.runtime.provider || '').toLowerCase();
+const providerOf = (item: AgentInboxItem) => agentProvider(item.runtime).toLowerCase();
 
 export function filterAgentInbox(
   sections: AgentInboxSection[],

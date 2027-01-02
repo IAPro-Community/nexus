@@ -13,6 +13,7 @@ import {
   type PhoneTerminalTarget,
 } from './phoneTerminalRoute';
 import { findHarnessProfile } from './terminalProfiles';
+import { agentProvider } from '../../shared/runtimeAgent';
 import { useSessionRole } from '../../shared/useSessionRole';
 
 const NO_AGENTS: NamedAgent[] = [];
@@ -162,8 +163,7 @@ export const PhoneTerminals: React.FC<{
       runtimeId={runtimeId}
       draftKey={stableAgentId || runtimeId}
       provider={
-        runtime?.provider_id ||
-        runtime?.provider ||
+        (runtime && agentProvider(runtime)) ||
         (fallbackSession?.runtimeId === runtimeId ? fallbackSession.providerId : undefined) ||
         findHarnessProfile(runtimeId.split('-')[0])?.id
       }
