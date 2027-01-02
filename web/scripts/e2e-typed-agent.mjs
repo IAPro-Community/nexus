@@ -224,9 +224,11 @@ try {
     await page.getByRole('button', { name: 'Novo terminal', exact: true }).first().click();
     await until('another terminal ready', async () => (await ready.count()) === extra + 2);
   }
-  const last = page.locator('.xterm-rows:visible').last();
-  await until('prompt shown', async () => /\$/.test((await last.textContent()) ?? ''));
-  await page.locator('.xterm-screen:visible').last().click();
+  // The page order of the panes varies: never type into the first terminal, where the
+  // continued conversation is still reading.
+  const fresh = page.locator('.xterm:visible').filter({ hasNotText: 'conversa retomada' }).last();
+  await until('prompt shown', async () => /\$/.test((await fresh.textContent()) ?? ''));
+  await fresh.locator('.xterm-screen').click();
   await page.keyboard.type('claude');
   await page.keyboard.press('Enter');
   await badge.first().waitFor({ timeout: 20000 });

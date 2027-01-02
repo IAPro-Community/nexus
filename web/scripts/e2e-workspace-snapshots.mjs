@@ -200,9 +200,11 @@ async function main() {
     );
     await page.waitForSelector('.nx-os-shell', { timeout: 15000 });
     // The Home screen has its own tour button; this one is in the status bar.
-    const exploreWorkspace = page.getByRole('status', { name: 'Status Bar' }).getByRole('button', {
-      name: /Explore this area|Conhecer esta área|Conocer esta área/i,
-    });
+    const exploreWorkspace = page
+      .getByRole('status', { name: /Barra de estado|Status bar/i })
+      .getByRole('button', {
+        name: /Explore this area|Conhecer esta área|Conocer esta área/i,
+      });
     await exploreWorkspace.waitFor({ state: 'visible', timeout: 10000 });
     await exploreWorkspace.click();
     await page.waitForSelector('.nx-tour-layer', { timeout: 10000 });
