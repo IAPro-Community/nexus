@@ -313,3 +313,11 @@ func TestMain(m *testing.M) {
 	}
 	os.Exit(m.Run())
 }
+
+func TestReadOrcaKeepsAFolderThatIsAlsoInAnotherMachine(t *testing.T) {
+	home := t.TempDir()
+	_ = writeOrca(t, home, "orca", document{"repos",
+		`[{"path":"/p/loja","displayName":"Longe","connectionId":"ssh-1"},{"path":"/p/loja","displayName":"Loja"}]`, 1}).Close()
+	wantFolders(t, only(t, home, Orca),
+		Folder{Name: "Longe", Path: "/p/loja", Remote: true}, Folder{Name: "Loja", Path: "/p/loja"})
+}

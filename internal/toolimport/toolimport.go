@@ -117,17 +117,22 @@ func inside(base, file string) bool {
 
 // usable drops repeated and impossible paths and limits what reaches a screen.
 func usable(folders []Folder) []Folder {
-	seen := map[string]bool{}
+	type place struct {
+		path   string
+		remote bool
+	}
+	seen := map[place]bool{}
 	out := []Folder{}
 	for _, f := range folders {
 		if len(f.Path) > maxPath || strings.ContainsFunc(f.Path, unicode.IsControl) || !filepath.IsAbs(f.Path) {
 			continue
 		}
 		f.Path = filepath.Clean(f.Path)
-		if seen[f.Path] {
+		at := place{f.Path, f.Remote}
+		if seen[at] {
 			continue
 		}
-		seen[f.Path] = true
+		seen[at] = true
 		if f.Name = PlainName(f.Name); f.Name == "" {
 			f.Name = filepath.Base(f.Path)
 		}

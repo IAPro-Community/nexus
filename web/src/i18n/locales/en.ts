@@ -2243,7 +2243,7 @@ export const en = {
       'From the agent menu, open the inspector and use Keep in a window to watch state, evidence and lineage beside your terminals.',
     toolImportTitle: 'Bring from Herdr and Orca',
     toolImportBody:
-      'Use Bring from Herdr or Orca to choose folders and Claude and Codex conversations and continue them in Nexus terminals. Nothing changes in the other tool. It works only on this computer.',
+      'If you use Herdr or Orca on this computer, open Projects and use Bring from Herdr or Orca to choose folders and Claude and Codex conversations and continue them in Nexus terminals. Nothing changes in the other tool.',
     typedAgentTitle: 'Agents typed in a terminal',
     typedAgentBody:
       'Type claude or codex in a project terminal, on Linux. Nexus shows its state and tells you when it needs you, without changing your login. If you want, continue the same conversation with a Nexus account.',
@@ -2480,7 +2480,7 @@ export const en = {
       'From the agent menu, open the inspector and use Keep in a window to watch state, evidence and lineage beside your terminals.',
     toolImportTitle: 'Bring from Herdr and Orca',
     toolImportBody:
-      'Use Bring from Herdr or Orca to choose folders and Claude and Codex conversations and continue them in Nexus terminals. Nothing changes in the other tool. It works only on this computer.',
+      'If you use Herdr or Orca on this computer, open Projects and use Bring from Herdr or Orca to choose folders and Claude and Codex conversations and continue them in Nexus terminals. Nothing changes in the other tool.',
     typedAgentTitle: 'Agents typed in a terminal',
     typedAgentBody:
       'Type claude or codex in a project terminal, on Linux. Nexus shows its state and tells you when it needs you, without changing your login. If you want, continue the same conversation with a Nexus account.',

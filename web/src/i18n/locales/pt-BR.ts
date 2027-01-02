@@ -2255,7 +2255,7 @@ export const ptBR = {
       'No menu do agente, abra o inspetor e use Manter em janela para acompanhar estado, provas e linhagem ao lado dos terminais.',
     toolImportTitle: 'Traga do Herdr e do Orca',
     toolImportBody:
-      'Use Trazer do Herdr ou Orca para escolher pastas e conversas de Claude e Codex e continuar em terminais do Nexus. Nada muda na outra ferramenta. Funciona só neste computador.',
+      'Se você usa o Herdr ou o Orca neste computador, abra Projetos e use Trazer do Herdr ou Orca para escolher pastas e conversas de Claude e Codex e continuar em terminais do Nexus. Nada muda na outra ferramenta.',
     typedAgentTitle: 'Agentes digitados no terminal',
     typedAgentBody:
       'Digite claude ou codex em um terminal do projeto, no Linux. O Nexus mostra o estado e avisa quando ele precisa de você, sem mudar seu login. Se quiser, continue a mesma conversa com uma conta do Nexus.',
@@ -2495,7 +2495,7 @@ export const ptBR = {
       'No menu do agente, abra o inspetor e use Manter em janela para acompanhar estado, provas e linhagem ao lado dos terminais.',
     toolImportTitle: 'Traga do Herdr e do Orca',
     toolImportBody:
-      'Use Trazer do Herdr ou Orca para escolher pastas e conversas de Claude e Codex e continuar em terminais do Nexus. Nada muda na outra ferramenta. Funciona só neste computador.',
+      'Se você usa o Herdr ou o Orca neste computador, abra Projetos e use Trazer do Herdr ou Orca para escolher pastas e conversas de Claude e Codex e continuar em terminais do Nexus. Nada muda na outra ferramenta.',
     typedAgentTitle: 'Agentes digitados no terminal',
     typedAgentBody:
       'Digite claude ou codex em um terminal do projeto, no Linux. O Nexus mostra o estado e avisa quando ele precisa de você, sem mudar seu login. Se quiser, continue a mesma conversa com uma conta do Nexus.',
