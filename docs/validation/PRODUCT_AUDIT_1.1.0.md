@@ -368,6 +368,23 @@ curta digitada no terminal da web.
 O caso do Claude não se repetiu em duas execuções com os bytes registrados: a
 tela manda `\r`. Fica registrado, sem correção.
 
+### Missão autônoma com IA real (01/01/2027)
+
+`scripts/certify-live-mission.sh`, com Codex: os agentes criaram o arquivo e o
+`npm test` passou, mas a missão parou em `BLOCKED_NEEDS_USER` nas duas
+tentativas. **FAIL**: o passo de arquitetura adiantava o trabalho e o de
+implementação, sem o que mudar, pedia a pessoa. Corrigido com teste que
+reproduz o caso; **a missão real não foi repetida**, porque o Codex chegou ao
+limite de 10 mensagens. Com agy ela é recusada antes de chamar o provedor: o
+isolamento de escrita sem rede não é verificado para ele (NOT APPLICABLE).
+
+### Teste de 8 horas
+
+O roteiro de certificação faz chamadas reais no início e no fim. Sem mensagens
+disponíveis, ele roda aqui **sem essas chamadas**: estabilidade do servidor,
+uma reinicialização no meio e amostras de memória. Não vale como certificação
+com provedores.
+
 ### Túnel real com dois aparelhos (01/01/2027)
 
 `web/scripts/e2e-remote-access.mjs`, com Quick Tunnel: pareamento de controle e
