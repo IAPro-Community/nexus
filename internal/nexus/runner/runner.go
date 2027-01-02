@@ -666,7 +666,7 @@ func (r *MissionRunner) ExecuteNextStep(ctx context.Context, runID string) (*Mis
 			}
 		}
 	case StateTesting:
-		if implementedNothing(opCtx, pkg) {
+		if implementedNothing(opCtx, run, pkg) {
 			message := "The step finished without changing any file."
 			pkg.ErrorMessage = message
 			r.blockNeedsHuman(run, pkg, ReasonNoChangesProduced, message, "Redo the step, or accept it because there was nothing to change?", nil)

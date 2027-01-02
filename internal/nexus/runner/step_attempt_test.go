@@ -202,3 +202,38 @@ func TestAnOpenQuestionOfAnEarlierVersionCanRedoTheStep(t *testing.T) {
 		}
 	}
 }
+
+func startTwoSteps(t *testing.T, exec PackageExecutor, firstEvidence []string) (*MissionRunner, *MissionRun) {
+	t.Helper()
+	r := NewMissionRunner(NewMemoryRunRepository(), exec)
+	contract := DefaultAutonomyContract()
+	contract.VerificationCommands = []string{verificationSuccessCommand()}
+	run, err := r.StartMissionRun(context.Background(), PlanSpec{ID: "plan", ProjectID: "project", Revision: 1, Packages: []PackageSpec{
+		{ID: "design", PhaseID: "p", Title: "Design", Goal: "Change", RequiredEvidence: firstEvidence},
+		{ID: "code", PhaseID: "p", Title: "Code", Goal: "Change", Dependencies: []string{"design"}, RequiredEvidence: []string{implementedEvidence}},
+	}}, stepGitRepo(t), contract, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, run
+}
+
+// A planning step that already did the work leaves the implementation with nothing to change.
+func TestImplementationDoneByAnEarlierPlanningStepIsNotAsked(t *testing.T) {
+	exec := &writingExecutor{fakeExecutor: fakeExecutor{reviewOK: true}, writesFrom: 1}
+	r, run := startTwoSteps(t, exec, nil)
+	run = runUntilStop(t, r, run.ID)
+	if run.State != StateCompletedVerified {
+		t.Fatalf("run = %s %+v", run.State, run.NeedsHuman)
+	}
+}
+
+// Another implementation step's changes say nothing about this one.
+func TestSecondImplementationStepStillNeedsItsOwnChanges(t *testing.T) {
+	exec := &writingExecutor{fakeExecutor: fakeExecutor{reviewOK: true}, writesFrom: 1}
+	r, run := startTwoSteps(t, exec, []string{implementedEvidence})
+	run = runUntilStop(t, r, run.ID)
+	if run.State != StateBlockedNeedsUser || run.NeedsHuman.ReasonCode != ReasonNoChangesProduced || run.NeedsHuman.TaskID != "code" {
+		t.Fatalf("run = %s %+v", run.State, run.NeedsHuman)
+	}
+}

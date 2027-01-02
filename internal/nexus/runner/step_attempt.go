@@ -56,11 +56,11 @@ func noChangesOptions(packageID string) []InterventionOption {
 // it found it. Passing checks prove nothing then: they already passed before.
 // Without an observed starting point, or when Git cannot be read, it answers
 // false, as nothing is known.
-func implementedNothing(ctx context.Context, pkg *PackageRun) bool {
+func implementedNothing(ctx context.Context, run *MissionRun, pkg *PackageRun) bool {
 	if pkg.NoChangesAccepted || pkg.ContextCapsule == nil || strings.TrimSpace(pkg.ContextCapsule.Head) == "" {
 		return false
 	}
-	if !mustImplement(pkg) {
+	if !mustImplement(pkg) || doneAhead(run, pkg) {
 		return false
 	}
 	head := gitText(ctx, pkg.Workspace, "rev-parse", "HEAD")
@@ -75,6 +75,20 @@ func implementedNothing(ctx context.Context, pkg *PackageRun) bool {
 		return false
 	}
 	return len(changedSinceSnapshot(pkg.ContextCapsule.BaselineWorkspaceSnapshot, after)) == 0
+}
+
+// doneAhead reports that the step found its work already in place: a step of this
+// run that was not meant to implement, such as the architecture one, delivered it.
+func doneAhead(run *MissionRun, pkg *PackageRun) bool {
+	return slices.ContainsFunc(run.PackageRuns, func(other PackageRun) bool {
+		if other.PackageID == pkg.PackageID || other.State != StateVerified || mustImplement(&other) || other.WorkReceipt == nil {
+			return false
+		}
+		return slices.ContainsFunc(other.WorkReceipt.ChangedFiles, func(file string) bool {
+			_, here := pkg.ContextCapsule.BaselineWorkspaceSnapshot[file]
+			return here
+		})
+	})
 }
 
 // mustImplement is true for steps whose purpose is to change files. Plans made by

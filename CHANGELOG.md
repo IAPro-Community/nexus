@@ -52,6 +52,9 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 
 ### Correções
 
+- **Missão autônoma:** parava pedindo a pessoa quando o passo de arquitetura já
+  deixava o trabalho pronto e o de implementação não tinha o que mudar.
+
 - **Inglês e espanhol:** o navegador do Nexus, o terminal do projeto, a barra de
   estado e alguns campos ainda mostravam texto fixo em português ou inglês; o
   aviso de agente sem mensagem também aparecia em inglês.
