@@ -41,3 +41,16 @@ func TestServiceRollbackSwapsVersionsAndKeepsReceiptsInTheDataFolder(t *testing.
 		t.Fatalf("package-managed rollback = %v", err)
 	}
 }
+
+// The clock of Windows is coarse enough to give two receipts the same time.
+func TestReceiptsOfTheSameInstantAreBothKept(t *testing.T) {
+	dir := t.TempDir()
+	for _, content := range []string{"first", "second"} {
+		if err := writeReceipt(dir, 1, []byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if receipts, _ := filepath.Glob(filepath.Join(dir, "update-*.json")); len(receipts) != 2 {
+		t.Fatalf("receipts = %v", receipts)
+	}
+}

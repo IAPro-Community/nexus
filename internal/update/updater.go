@@ -178,10 +178,25 @@ func (u *Updater) saveReceipt(receipt *Receipt) error {
 	if err := os.MkdirAll(receiptDir, 0755); err != nil {
 		return err
 	}
-	receiptPath := filepath.Join(receiptDir, fmt.Sprintf("update-%d.json", time.Now().UnixNano()))
 	b, err := json.MarshalIndent(receipt, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(receiptPath, b, 0644)
+	return writeReceipt(receiptDir, time.Now().UnixNano(), b)
+}
+
+// writeReceipt never replaces a receipt: when the name of that instant is taken,
+// it takes the next one.
+func writeReceipt(dir string, stamp int64, b []byte) error {
+	for ; ; stamp++ {
+		file, err := os.OpenFile(filepath.Join(dir, fmt.Sprintf("update-%d.json", stamp)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		_, err = file.Write(b)
+		return errors.Join(err, file.Close())
+	}
 }

@@ -75,7 +75,10 @@ func TestToolImportRoutes(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	const id = "0199aaaa-1111-7222-8333-444455556666"
-	item := `{"path":"` + shop + `","provider":"claude","conversation_id":"` + id + `","profile_id":"ia1"}`
+	// A Windows path has backslashes, which a JSON string has to escape.
+	quoted, _ := json.Marshal(shop)
+	folder := `"path":` + string(quoted)
+	item := `{` + folder + `,"provider":"claude","conversation_id":"` + id + `","profile_id":"ia1"}`
 	for name, c := range map[string]struct {
 		body   string
 		status int
@@ -99,7 +102,7 @@ func TestToolImportRoutes(t *testing.T) {
 		t.Errorf("the log tells what the person has: %s", text)
 	}
 
-	status, body = toolImportCall(t, owner, http.MethodPost, base, csrf, `{"items":[{"path":"`+shop+`"}]}`)
+	status, body = toolImportCall(t, owner, http.MethodPost, base, csrf, `{"items":[{`+folder+`}]}`)
 	if status != 200 || !strings.Contains(body, `"result":"added"`) {
 		t.Fatalf("bring: %d %s", status, body)
 	}
@@ -113,7 +116,7 @@ func TestToolImportRoutes(t *testing.T) {
 			t.Errorf("viewer GET %s = %d %s", path, status, body)
 		}
 	}
-	if status, _ := viewer(http.MethodPost, "/api/v1/tool-import", `{"items":[{"path":"`+shop+`"}]}`); status != 403 {
+	if status, _ := viewer(http.MethodPost, "/api/v1/tool-import", `{"items":[{`+folder+`}]}`); status != 403 {
 		t.Errorf("viewer POST = %d", status)
 	}
 }
