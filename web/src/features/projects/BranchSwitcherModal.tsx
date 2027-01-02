@@ -145,7 +145,7 @@ export const BranchSwitcherModal: React.FC<BranchSwitcherModalProps> = ({
                 <Input
                   value={newBranchName}
                   onChange={setNewBranchName}
-                  placeholder="ex: feature/nova-tela, fix/bug-123"
+                  placeholder={t('projects.branchPlaceholder')}
                   mono
                   onEnter={() => handleCheckout(newBranchName, true)}
                 />

@@ -405,11 +405,11 @@ GitHub: isso é decisão do dono.
 | #115 | Homologação em aparelho real | Bloqueia: depende do celular, do HUD e dos pacotes instalados |
 | #96 | Regras de proteção no GitHub | Precisa de administrador do repositório |
 | #74 | Autorização dos autores externos | Autorização confirmada; falta conferir dependências e atualizar a matriz legal |
-| #100 | Central de atenção para todos os provedores | Parcial: uma regra de "Precisa de você"; só o `agy` relata estado |
+| #100 | Central de atenção para todos os provedores | Parcial: uma regra de "Precisa de você"; `agy` e Codex (pedido de aprovação, prova real em 01/01/2027) relatam estado; os demais provedores não foram provados |
 | #78 | Terminais e reconexão | Corrigido no Linux (T1 a T14); Windows e macOS não testados |
 | #77 | Primeiro uso em um fluxo | Coberto pelas jornadas de primeiro uso; conferir e fechar |
 | #102 | Composer, Flow e tours | Sem mudança nesta versão; certificação visual pendente |
-| #83 | Navegador com MCP e assumir o controle | Parcial: falta prova com os CLIs reais |
+| #83 | Navegador com MCP e assumir o controle | REAL E2E PASS com Codex e OpenCode reais (01/01/2027): abrir, inspecionar, pedir a pessoa, devolver e responder com o título. Controle exclusivo e revogação: testes automatizados, sem prova com dois clientes reais |
 | #27 | Contrato completo do Agent Workspace | Sem frase ausente; ver `CONTRACT_1.1.0.md` |
 | #232, #176 | Fronteira Nexus × Maestro | Depois de migrada, a memória local não decide; demais itens adiados |
 | #235, #237 a #242 | Extração para o IAPro SDK | Fora da 1.1.0 |

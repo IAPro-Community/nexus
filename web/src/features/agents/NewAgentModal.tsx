@@ -714,7 +714,7 @@ export const NewAgentModal: React.FC<{
                   value={commandTemplate}
                   onChange={setCommandTemplate}
                   data-mono="true"
-                  placeholder='docker exec -it -w "{target_cwd}" <seu-container> {provider} {args}'
+                  placeholder='docker exec -it -w "{target_cwd}" <container> {provider} {args}'
                 />
                 <small className={styles.hintText}>
                   {t('agents.commandTemplateHint', {
@@ -750,7 +750,7 @@ export const NewAgentModal: React.FC<{
                   value={targetProbeTemplate}
                   onChange={setTargetProbeTemplate}
                   data-mono="true"
-                  placeholder="docker exec <seu-container> {provider} {args}"
+                  placeholder="docker exec <container> {provider} {args}"
                 />
                 <small className={styles.hintText}>
                   {t('agents.targetProbeTemplateHint', {

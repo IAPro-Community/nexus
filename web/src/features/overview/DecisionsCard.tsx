@@ -11,6 +11,7 @@ import type { MissionRun } from '../../types';
 import { OverviewCard } from './OverviewCard';
 import { resumeTitle, type ResumeItem } from './overviewResumeModel';
 import rows from './OverviewRows.module.scss';
+import { sanitizeAttentionText } from '../../components/attentionText';
 
 export const DecisionsCard: React.FC<{
   items: ResumeItem[];
@@ -51,7 +52,7 @@ export const DecisionsCard: React.FC<{
                   </span>
                 </div>
                 <p className={rows.question}>
-                  {runtime.attention_context || t('overview.needsYou')}
+                  {sanitizeAttentionText(runtime.attention_context, t('overview.needsYou'))}
                 </p>
                 {replies ? (
                   <div className={rows.reply}>

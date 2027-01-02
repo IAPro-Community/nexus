@@ -7,6 +7,7 @@ import {
   waitsForAnswer,
 } from '../../shared/runtimeStatus';
 import type { Agent, RuntimeSession } from '../../types';
+import { sanitizeAttentionText } from '../../components/attentionText';
 
 export const ROSTER_BUCKETS = ['needsYou', 'working', 'active', 'problem', 'stopped'] as const;
 export type RosterBucket = (typeof ROSTER_BUCKETS)[number];
@@ -74,9 +75,10 @@ export function rosterRow(agent: Agent, runtimes: RuntimeSession[]): RosterRow {
     agent,
     bucket: waiting ? 'needsYou' : bucketFor(status),
     status,
-    task:
-      (waiting ? live.attention_context : live.last_task_summary || live.dynamic_title)?.trim() ||
+    task: sanitizeAttentionText(
+      waiting ? live.attention_context : live.last_task_summary || live.dynamic_title,
       '',
+    ),
     answered,
     guessed: waiting && !isReported(live),
     runtime: live,

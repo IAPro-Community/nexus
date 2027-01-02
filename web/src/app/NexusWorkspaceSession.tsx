@@ -177,6 +177,7 @@ import {
   isExperimentalRouteBlocked,
   isExperimentalWorkspaceSurfaceBlocked,
 } from './composerFlowFlag';
+import { sanitizeAttentionText } from '../components/attentionText';
 
 const selectedProjectKey = 'iapro:nexus:selected-project:v1';
 const tourKey = 'iapro:nexus:tour-complete:v1';
@@ -2056,7 +2057,7 @@ const WorkspaceCoordinator: React.FC<{
       const projName = runtime.project_name || runtimeProject?.name || project.name;
       const body = formatAttentionPushBody({
         reason,
-        context: runtime.attention_context || runtime.last_task_summary || '',
+        context: sanitizeAttentionText(runtime.attention_context || runtime.last_task_summary, ''),
         promptKind: runtime.prompt_kind,
         agentName,
         projectName: projName,
@@ -2076,7 +2077,7 @@ const WorkspaceCoordinator: React.FC<{
             reason,
             context: attentionPushContext(
               reason,
-              runtime.attention_context || '',
+              sanitizeAttentionText(runtime.attention_context, ''),
               runtime.last_task_summary || '',
               body,
             ),

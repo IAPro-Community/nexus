@@ -1418,8 +1418,8 @@ export const BrowserSurface: React.FC<{
             type="button"
             disabled={!session || busy}
             onClick={() => void perform({ type: 'back' })}
-            aria-label="Voltar"
-            title="Voltar"
+            aria-label={t('browser.goBack')}
+            title={t('browser.goBack')}
           >
             <ArrowLeft size={15} />
           </button>
@@ -1436,8 +1436,8 @@ export const BrowserSurface: React.FC<{
             type="button"
             disabled={!session || busy}
             onClick={() => void perform({ type: 'reload' })}
-            aria-label="Recarregar página"
-            title="Recarregar"
+            aria-label={t('browser.reloadPage')}
+            title={t('browser.reload')}
           >
             <RefreshCw size={15} />
           </button>
@@ -1455,9 +1455,9 @@ export const BrowserSurface: React.FC<{
           <div className={styles.addressWrapper}>
             <span
               className={`${styles.liveIndicator} ${live ? styles.isLive : ''}`}
-              title={live ? 'Conexão CDP ao vivo' : 'Capturas / Reconectando'}
+              title={live ? t('browser.liveConnection') : t('browser.fallbackFrames')}
               role="img"
-              aria-label={live ? 'Ao vivo' : 'Reconectando'}
+              aria-label={live ? t('browser.live') : t('browser.reconnecting')}
             />
             <Search size={13} className={styles.searchIcon} aria-hidden="true" />
             <input
@@ -1465,8 +1465,8 @@ export const BrowserSurface: React.FC<{
               type="text"
               inputMode="url"
               className={styles.address}
-              aria-label="Barra de endereço ou busca"
-              placeholder="Digite uma URL ou termo de busca..."
+              aria-label={t('browser.addressBar')}
+              placeholder={t('browser.addressPlaceholder')}
               value={address}
               onChange={(e) => {
                 lastHumanInteraction.current = Date.now();
@@ -1485,8 +1485,8 @@ export const BrowserSurface: React.FC<{
               type="submit"
               className={styles.goButton}
               disabled={!session || busy || !address.trim()}
-              aria-label="Navegar"
-              title="Ir / Pesquisar"
+              aria-label={t('browser.navigate')}
+              title={t('browser.go')}
             >
               <ArrowRight size={13} />
             </button>
@@ -1500,14 +1500,10 @@ export const BrowserSurface: React.FC<{
               className={styles.leasePill}
               data-controller={controller}
               onClick={toggleControl}
-              title={
-                controller
-                  ? 'Você está no controle exclusivo. Clique para liberar.'
-                  : 'Somente visualização. Clique para assumir o controle.'
-              }
+              title={controller ? t('browser.controlHeld') : t('browser.controlFree')}
             >
               {controller ? <Lock size={12} /> : <Unlock size={12} />}
-              <span>{controller ? 'Você' : 'Assumir'}</span>
+              <span>{controller ? t('browser.controllerYou') : t('browser.controllerTake')}</span>
             </button>
           )}
 
@@ -1538,15 +1534,13 @@ export const BrowserSurface: React.FC<{
           <button
             type="button"
             onClick={() => setViewMode((mode) => (mode === 'fit' ? 'actual' : 'fit'))}
-            title={
-              viewMode === 'fit'
-                ? 'Visualização ajustada: clique para tamanho 100% real'
-                : 'Tamanho 100% real: clique para ajustar à tela'
-            }
-            aria-label={viewMode === 'fit' ? 'Ajustado à tela' : 'Tamanho real 100%'}
+            title={viewMode === 'fit' ? t('browser.fittedTitle') : t('browser.actualTitle')}
+            aria-label={viewMode === 'fit' ? t('browser.fitted') : t('browser.actualSize')}
           >
             {viewMode === 'fit' ? <Scaling size={14} /> : <Maximize2 size={14} />}
-            <span className={styles.modeText}>{viewMode === 'fit' ? 'Ajustar' : `${zoom}%`}</span>
+            <span className={styles.modeText}>
+              {viewMode === 'fit' ? t('browser.fit') : `${zoom}%`}
+            </span>
           </button>
           {viewMode === 'actual' && (
             <>
@@ -1554,8 +1548,8 @@ export const BrowserSurface: React.FC<{
                 type="button"
                 onClick={() => setZoom((val) => Math.max(50, val - 25))}
                 disabled={zoom <= 50}
-                aria-label="Diminuir zoom"
-                title="Diminuir zoom"
+                aria-label={t('browser.zoomOut')}
+                title={t('browser.zoomOut')}
               >
                 −
               </button>
@@ -1563,8 +1557,8 @@ export const BrowserSurface: React.FC<{
                 type="button"
                 onClick={() => setZoom((val) => Math.min(250, val + 25))}
                 disabled={zoom >= 250}
-                aria-label="Aumentar zoom"
-                title="Aumentar zoom"
+                aria-label={t('browser.zoomIn')}
+                title={t('browser.zoomIn')}
               >
                 +
               </button>
@@ -1574,11 +1568,13 @@ export const BrowserSurface: React.FC<{
           <button
             type="button"
             onClick={() => void copySelection()}
-            aria-label="Copiar seleção para área de transferência"
+            aria-label={t('browser.copySelection')}
             title={
               selectionText
-                ? `Copiar "${selectionText.slice(0, 40)}${selectionText.length > 40 ? '…' : ''}" (Ctrl+C)`
-                : 'Copiar texto selecionado (Ctrl+C)'
+                ? t('browser.copyQuoted', {
+                    text: `${selectionText.slice(0, 40)}${selectionText.length > 40 ? '…' : ''}`,
+                  })
+                : t('browser.copySelectedText')
             }
           >
             <Copy size={13} />
@@ -1592,11 +1588,11 @@ export const BrowserSurface: React.FC<{
             className={styles.devToolsToggle}
             data-active={devToolsOpen}
             onClick={() => setDevToolsOpen((open) => !open)}
-            aria-label="Alternar console de inspeção e conexões de agentes"
+            aria-label={t('browser.inspectorToggle')}
             title={t('browserDesignInspect.drawerLabel')}
           >
             <PanelBottom size={14} />
-            <span className={styles.modeText}>Inspetor</span>
+            <span className={styles.modeText}>{t('browser.inspector')}</span>
             {(elements.length > 0 || grants.length > 0) && (
               <span className={styles.badgeCount}>{elements.length || grants.length}</span>
             )}
@@ -1616,23 +1612,23 @@ export const BrowserSurface: React.FC<{
           <div className={styles.handoffText}>
             <strong>
               {handoff.status === 'requested'
-                ? 'Agente solicita intervenção:'
-                : 'Você está no controle:'}
+                ? t('browser.handoffRequested')
+                : t('browser.handoffHeld')}
             </strong>
-            <span>{handoff.reason || 'Conclua a autenticação na página.'}</span>
+            <span>{handoff.reason || t('browser.handoffDefaultReason')}</span>
           </div>
           <div className={styles.handoffActions}>
             {handoff.status === 'requested' ? (
               <button type="button" onClick={() => void respondToHuman('begin')}>
-                Assumir para autenticar
+                {t('browser.handoffTake')}
               </button>
             ) : (
               <>
                 <button type="button" onClick={() => void respondToHuman('complete')}>
-                  Concluído · devolver ao agente
+                  {t('browser.handoffDone')}
                 </button>
                 <button type="button" onClick={() => void respondToHuman('cancel')}>
-                  Cancelar
+                  {t('browser.handoffCancel')}
                 </button>
               </>
             )}
@@ -1698,12 +1694,12 @@ export const BrowserSurface: React.FC<{
               }
               touchStart.current = null;
             }}
-            aria-label="Página do navegador (clique para interagir, arraste para selecionar, digite diretamente)"
+            aria-label={t('browser.pageCanvas')}
           >
-            <img src={frame} alt="Visualização atual da página" draggable={false} />
+            <img src={frame} alt={t('browser.pageImage')} draggable={false} />
           </button>
         ) : (
-          <div className={styles.placeholder}>Iniciando Chromium / aguardando imagem…</div>
+          <div className={styles.placeholder}>{t('browser.starting')}</div>
         )}
       </div>
 

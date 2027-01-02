@@ -73,7 +73,7 @@ export const WorkspaceTaskbar: React.FC<{
       data-tour="taskbar"
       data-feature-tour-scope="workspace"
       role="status"
-      aria-label="Status Bar"
+      aria-label={t('workspace.statusBar')}
     >
       {/* Left: Project & Branch */}
       <div className="nx-statusbar-left">
@@ -200,7 +200,7 @@ export const WorkspaceTaskbar: React.FC<{
           >
             <span className={`nx-statusbar-item ${styles.intelligenceStatus}`}>
               <span className={`nx-status-dot ${styles.accentDot}`} />
-              <span>{intelligence.provider || 'Intelligence'}</span>
+              <span>{intelligence.provider || t('workspace.intelligence')}</span>
             </span>
           </Tooltip>
         )}

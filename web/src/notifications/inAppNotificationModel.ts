@@ -1,6 +1,7 @@
 import { typedAgentTitle } from '../shared/runtimeAgent';
 import i18n from '../i18n';
 import type { EventRecord, RuntimeSession } from '../types';
+import { sanitizeAttentionText } from '../components/attentionText';
 
 export type InAppNotificationAction = {
   type: 'account_handoff' | 'context_continue';
@@ -133,7 +134,7 @@ export function notificationFromRuntime(runtime: RuntimeSession): InAppNotificat
   }
 
   const message =
-    runtime.attention_context ||
+    sanitizeAttentionText(runtime.attention_context, '') ||
     runtime.last_task_summary ||
     typedAgentTitle(runtime) ||
     runtime.dynamic_title ||

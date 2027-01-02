@@ -324,7 +324,7 @@ export const WorkspaceSurfaceHost: React.FC<{
           onOpenComposer={openComposer}
         />
       ) : (
-        <EmptyState title="Flow Run unavailable" />
+        <EmptyState title={t('workspace.flowRunUnavailable')} />
       );
     }
 
@@ -457,7 +457,7 @@ export const WorkspaceSurfaceHost: React.FC<{
           }}
         />
       ) : (
-        <EmptyState title="Project shell unavailable" />
+        <EmptyState title={t('terminal.shellUnavailable')} />
       );
     }
 

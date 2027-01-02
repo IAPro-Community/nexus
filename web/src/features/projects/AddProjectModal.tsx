@@ -161,7 +161,7 @@ export const AddProjectModal: React.FC<{
               value={name}
               onChange={setName}
               onEnter={handleCreate}
-              placeholder="Payment Backend Service"
+              placeholder={t('projects.namePlaceholder')}
             />
           </label>
 

@@ -990,7 +990,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
             )}
 
             {/* Terminal Font Size Zoom Controls */}
-            <div className={styles.zoomGroup} role="group" aria-label="Terminal font size">
+            <div className={styles.zoomGroup} role="group" aria-label={t('terminal.fontSizeGroup')}>
               <button
                 type="button"
                 className={styles.zoomBtn}
@@ -1029,7 +1029,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
             ) : (
               <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-[var(--nx-warning-soft)] text-[var(--nx-warning)] border border-[var(--nx-warning)]">
                 <ShieldAlert className="w-3 h-3 mr-1" />
-                VIEW ONLY
+                {t('terminal.viewOnlyBadge')}
               </span>
             )}
 
@@ -1049,7 +1049,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
                 onClick={releaseControl}
                 className="px-2 py-0.5 rounded bg-[var(--nx-surface-2)] hover:bg-[var(--nx-surface-3)] text-[var(--nx-text-soft)] font-sans text-xs transition"
               >
-                Release
+                {t('terminal.releaseControlShort')}
               </button>
             )}
 
@@ -1142,7 +1142,7 @@ export const TerminalPane: React.FC<TerminalPaneProps> = ({
       {/* Window/mosaic chrome hides the header: never hide the writer lease action. */}
       {hideHeader && role === 'VIEW_ONLY' && !connecting && !disconnected && (
         <div className={styles.terminalControlOverlay} role="status">
-          <span>VIEW ONLY</span>
+          <span>{t('terminal.viewOnlyBadge')}</span>
           <button type="button" onClick={requestControl}>
             {t('terminal.takeControl')}
           </button>

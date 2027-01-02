@@ -9,6 +9,7 @@ import type {
   RuntimeGeneration,
   RuntimeSession,
 } from '../../types';
+import { sanitizeAttentionText } from '../../components/attentionText';
 
 export const SESSION_FILTERS = ['all', 'live', 'ended'] as const;
 export type SessionFilter = (typeof SESSION_FILTERS)[number];
@@ -97,7 +98,7 @@ export function sessionTask({ live, runtime }: SessionRow): string {
   const text = waitsForAnswer(runtime)
     ? runtime.attention_context
     : runtime.last_task_summary || runtime.dynamic_title;
-  return text?.trim() || '';
+  return sanitizeAttentionText(text, '');
 }
 
 export const sessionAccount = ({ generation }: SessionRow) =>

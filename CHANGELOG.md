@@ -52,6 +52,10 @@ Reúne o que mudou desde a `1.0.1`. Enquanto ela não sai, a versão de teste
 
 ### Correções
 
+- **Inglês e espanhol:** o navegador do Nexus, o terminal do projeto, a barra de
+  estado e alguns campos ainda mostravam texto fixo em português ou inglês; o
+  aviso de agente sem mensagem também aparecia em inglês.
+
 - **Terminal do agente em janela pequena:** a barra usa mais linhas em vez de
   esconder ações, como **Assumir controle**, à direita.
 
