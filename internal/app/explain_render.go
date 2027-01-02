@@ -19,7 +19,7 @@ func explainFactorText(f scheduler.ScoreFactor) string {
 	}
 	switch f.Code {
 	case "capacity", "priority", "bound", "binding_ignored",
-		"default", "opaque_quota", "unknown_quota", "unmeasured_capacity", "open_sessions":
+		"default", "opaque_quota", "unknown_quota", "unmeasured_capacity", "open_sessions", "plan_capacity":
 		return localization.T("explain.factor."+f.Code, data)
 	}
 	return ""

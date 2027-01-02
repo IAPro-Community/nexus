@@ -11,7 +11,9 @@ e `nexus.RecommendResources` (web).
 1. Só entram contas elegíveis. A elegibilidade é a da CLI, que é quem abre a sessão.
 2. Vínculo do projeto (respeitando o piso de quota atual).
 3. Prioridade configurada pelo usuário.
-4. Menos sessões abertas: contas livres primeiro.
+4. Menos sessões abertas: contas livres primeiro. No Codex, as sessões de um
+   plano Pro pesam conforme o tamanho dele (5x ou 20x o Plus), arredondando
+   para cima (ajuste de 02/01/2027, pedido pelo dono).
 5. Maior quota restante, o mesmo percentual exibido na web (a janela mais apertada).
 6. Conta padrão e, por fim, nome.
 

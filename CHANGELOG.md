@@ -17,6 +17,11 @@ do contrato Agent Workspace sem prova
 - **Arquivo citado no terminal:** no computador, clicar no nome de um arquivo
   alterado na saída abre a Revisão dele, na pasta daquele terminal.
 
+- **Conta Codex Pro volta a ser escolhida:** a ordem das contas contava cada
+  sessão aberta igual em qualquer plano, e uma conta Pro com algumas sessões
+  paradas nunca era usada. Agora as sessões pesam conforme o plano (Pro aceita
+  5 ou 20 vezes mais). Conta livre continua entrando primeiro.
+
 - **Primeiro uso:** guia em três passos, instalação do Claude ou do Codex pelo
   instalador oficial e menu mais curto. "Abrir IA no terminal" virou a ação
   principal do projeto.

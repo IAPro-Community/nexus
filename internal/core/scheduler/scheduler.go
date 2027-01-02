@@ -27,6 +27,22 @@ const (
 	defaultBoost    = 0.001
 )
 
+// planCapacity is how many Plus accounts' worth of Codex usage a plan carries.
+// OpenAI sells Pro with 5x or 20x the usage of Plus; "prolite" is taken as the
+// smaller one. Other providers report no size that can be compared this way.
+func planCapacity(provider, plan string) int {
+	if provider != "codex" {
+		return 1
+	}
+	switch strings.ToLower(strings.TrimPrefix(plan, "ChatGPT ")) {
+	case "prolite":
+		return 5
+	case "pro":
+		return 20
+	}
+	return 1
+}
+
 // Refusals of the profile itself, which are not quota eligibility reasons.
 const (
 	reasonDisabled       quota.EligibilityReason = "DISABLED"
@@ -571,8 +587,12 @@ func (s *Selector) evaluateAll(provider string, candidates []model.Profile, acco
 		}
 
 		// Free accounts enter before busy ones; then the most remaining quota.
+		// On a larger plan several sessions take the room of one, rounded up so
+		// that a free account still comes first.
 		ev.OpenSessions = openSessions[identityKey]
-		score += float64(maxBusy-min(ev.OpenSessions, maxBusy)) * busyBand
+		capacity := planCapacity(provider, acc.Plan)
+		busy := (ev.OpenSessions + capacity - 1) / capacity
+		score += float64(maxBusy-min(busy, maxBusy)) * busyBand
 
 		scoreView := quota.ModelGroupView(provider, modelName, qv)
 		_, tier, pointsOK := scoreView.SchedulingPointsAt(time.Now())
@@ -609,6 +629,10 @@ func (s *Selector) evaluateAll(provider string, candidates []model.Profile, acco
 		if ev.OpenSessions > 0 {
 			breakdown = append(breakdown, fmt.Sprintf("%d open sessions", ev.OpenSessions))
 			factors = append(factors, ScoreFactor{Code: "open_sessions", Value: float64(ev.OpenSessions)})
+		}
+		if busy != ev.OpenSessions {
+			breakdown = append(breakdown, fmt.Sprintf("%dx plan: sessions weigh as %d", capacity, busy))
+			factors = append(factors, ScoreFactor{Code: "plan_capacity", Value: float64(capacity)})
 		}
 
 		// User configured priority outranks capacity.
